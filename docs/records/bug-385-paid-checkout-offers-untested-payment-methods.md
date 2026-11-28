@@ -1,6 +1,6 @@
 # BUG-385: Paid Checkout Offers Payment Methods Nothing Has Tested
 
-**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; then cards only in Checkout, the paid portal and subscription invoices (option 1), red first
+**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; then cards only in Checkout, the paid portal and card-paid subscriptions' invoices (option 1), red first
 **Priority:** P2
 **Date:** 2026-11-28
 
@@ -90,24 +90,23 @@ All three still hold, but none covers what this record found. No test exercises 
   - So every path that reuses or hands back a Session requires its `payment_method_types` to read exactly `['card']`, and expires and replaces one that does not. This is red first.
   - What stays open: a pre-fix Session that reads only cards, because the Dashboard was already card-only when it was opened, can still be reused for those 24 hours. Its methods follow the Dashboard. Turning a method back on in the Dashboard within 24 hours of the release is the one case the check may not catch.
 - **Release.**
-  - The fix adds two steps to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets:
+  - The fix adds two steps to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets (Link's save box aside):
     - one reads the methods the paid Checkout page offers;
     - one reads the methods the paid portal offers when adding a payment method.
 
     The portal's opening and cancellation steps (15-17) pass whatever methods it offers, so they cannot show this.
   - The procedure's paid checkout (step 12), those two steps and the portal steps run on the dev preview before promotion.
-  - `stripe.md`'s Checkout Rules say that every app-opened Session, the paid portal and stored subscriptions' invoices offer only cards, and why.
+  - `stripe.md`'s Checkout Rules say that every app-opened Session, the paid portal and card-paid subscriptions' invoices offer only cards, and why.
 
 ## Verification
 
 - [ ] The Dashboard change: the live Review preview of a $29 subscription shows only Card.
-- [ ] The invoice default payment-method configuration, read in the live Dashboard, has only cards and card wallets enabled, so hosted invoice pages offer nothing else. If it is the same configuration as Checkout's, the record says so. If it still has another method enabled, that method is turned off before this box is ticked.
-- [ ] The code merged with its red-first tests, and the provider contract asserts card-only. On the dev preview, the billing QA's two payment-method steps that the fix adds showed only cards and card wallets, and its paid checkout and portal steps passed.
+- [ ] The invoice default payment-method configuration, read in the live Dashboard, has only cards and card wallets enabled. If it is the same configuration as Checkout's, the record says so.
+- [ ] The code, its fake-contracts row and `stripe.md`'s rule merged with red-first tests, and the provider contract's card-only assertion passed. On the dev preview, the billing QA's two payment-method steps that the fix adds showed only cards and card wallets (Link's save box aside), and its paid checkout and portal steps passed.
 - [ ] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks.
-- [ ] Production. The fix is promoted, and three live reads are recorded:
-  - the Review preview of a subscription Session the released code created shows only cards;
+- [ ] Production. The fix is promoted, and two live reads are recorded:
   - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on;
-  - a live subscription stored after the release reads `payment_settings.payment_method_types` as `['card']`.
+  - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`.
 
 ## Related
 
