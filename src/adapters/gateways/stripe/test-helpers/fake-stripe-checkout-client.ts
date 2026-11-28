@@ -219,6 +219,9 @@ function cloneSession(session: TrackedCheckoutSession): TrackedCheckoutSession {
             : session.metadata,
         }),
     ...(lineItems ? { line_items: lineItems } : {}),
+    ...(session.payment_method_types
+      ? { payment_method_types: [...session.payment_method_types] }
+      : {}),
   };
 }
 

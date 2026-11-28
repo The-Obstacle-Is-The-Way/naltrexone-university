@@ -81,6 +81,30 @@ describe('FakeStripeCheckoutClient offered payment methods', () => {
     },
   );
 
+  it('keeps the stored and replayed methods out of reach of a create-response override', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const options = { idempotencyKey: 'key_override_methods' };
+    stripe.setCreateResponseOverride((session) => {
+      session.payment_method_types?.push('cashapp');
+      return session;
+    });
+
+    const created = await stripe.checkout.sessions.create(
+      subscriptionParams,
+      options,
+    );
+
+    expect(created.payment_method_types).toEqual(['card', 'cashapp']);
+    stripe.setCreateResponseOverride(null);
+    const replayed = await stripe.checkout.sessions.create(
+      subscriptionParams,
+      options,
+    );
+    expect(replayed.payment_method_types).toEqual(['card']);
+    const retrieved = await stripe.checkout.sessions.retrieve(created.id);
+    expect(retrieved.payment_method_types).toEqual(['card']);
+  });
+
   it('keeps the methods a Session was created with when the account changes later', async () => {
     const stripe = new FakeStripeCheckoutClient();
     stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
