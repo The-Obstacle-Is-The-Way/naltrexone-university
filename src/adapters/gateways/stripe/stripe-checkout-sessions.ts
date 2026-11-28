@@ -116,7 +116,7 @@ function checkoutRenewalMetadataMatches(
 
 // BUG-385: every Session the app opens offers only cards (card wallets ride
 // on `card`). A Session that offers more, such as one opened before that
-// change or by an older deployment, is never handed back or continued from.
+// change or by an older deployment, is never handed back or reused.
 const CHECKOUT_PAYMENT_METHOD_TYPES: readonly CheckoutPaymentMethodType[] = [
   'card',
 ];

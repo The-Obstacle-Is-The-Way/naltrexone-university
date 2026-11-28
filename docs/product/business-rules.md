@@ -271,7 +271,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-concurrency.test.ts`: `expires superseded concurrent different-plan creates so one completable session survives`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `throws when reconciliation cannot expire a superseded checkout session`
 
-### R33. Every checkout page the app opens offers only cards, card wallets included. A checkout never hands back, or continues from, a page that offers more, such as one opened before this rule: it ends that page and opens a card-only one.
+### R33. Every checkout page the app opens offers only cards, card wallets included. A checkout never hands back or reuses a page that offers more, such as one opened before this rule: it ends that page and opens a card-only one.
 
 - `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `offers only cards on the %s Checkout`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-trials.test.ts`: `creates a customer-less setup Checkout Session with signed server-owned consent state`
