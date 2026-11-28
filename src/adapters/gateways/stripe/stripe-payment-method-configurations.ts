@@ -4,22 +4,35 @@ import type {
   StripeClient,
   StripePaymentMethodConfiguration,
 } from '@/src/adapters/shared/stripe-types';
-import { ApplicationError } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type { StripeCallBudget } from './stripe-call-budget';
 import { callStripeWithRetry } from './stripe-retry';
 
-// BUG-385: the paid portal offers only cards, as Checkout does. Stripe's
-// payment-method configurations carry no metadata, so the adapter owns one
-// by this versioned name; a change to what it turns on needs a new version.
+// BUG-385: the paid portal offers only cards, card wallets included, as
+// Checkout's `['card']` allow-list does. Stripe's payment-method
+// configurations carry no metadata, so the adapter owns one by this
+// versioned name; a change to what it turns on needs a new version.
 const PAYMENT_METHOD_CONFIGURATION_VERSION = '2026-11-28';
 export const CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME = `app_portal_cards_only:${PAYMENT_METHOD_CONFIGURATION_VERSION}`;
 const LIST_PAGE_SIZE = 100;
 
-const CARD_ONLY_PARAMS: PaymentMethodConfigurationCreateParams = {
-  name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
-  card: { display_preference: { preference: 'on' } },
-};
+// Apple Pay and Google Pay pay with a card, so they stay, as in Checkout.
+const CARD_METHODS: ReadonlySet<string> = new Set([
+  'card',
+  'apple_pay',
+  'google_pay',
+]);
+
+export const CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS: PaymentMethodConfigurationCreateParams =
+  {
+    name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+    card: { display_preference: { preference: 'on' } },
+    apple_pay: { display_preference: { preference: 'on' } },
+    google_pay: { display_preference: { preference: 'on' } },
+  };
+
+const OFFERS_OTHER_METHODS_MESSAGE =
+  'The card-only payment-method configuration offers other methods; the paid portal goes without payment-method updates';
 
 // Stripe gives every method its own field with a display preference, so
 // scanning the fields also sees a method Stripe adds later.
@@ -43,13 +56,16 @@ function offersOnlyCards(
   configuration: StripePaymentMethodConfiguration,
 ): boolean {
   const on = paymentMethodsOn(configuration);
-  return on.length === 1 && on[0] === 'card';
+  return on.includes('card') && on.every((method) => CARD_METHODS.has(method));
 }
 
-// Finds the app's active card-only configuration, or creates it. A
-// configuration with the name that offers more, say after a Dashboard edit,
-// is never used. Concurrent first requests may create two; the smallest id
-// is chosen every time.
+// Finds the app's active card-only configuration, or creates it when none
+// has its name. One with its name that offers other methods, after a
+// Dashboard edit or because Stripe turned on more at creation, is never used,
+// and no second one is created beside it: the answer is null, and the paid
+// portal goes without payment-method updates until someone looks.
+// Concurrent first requests may create two; the smallest id is chosen every
+// time.
 export async function resolveCardOnlyPaymentMethodConfigurationId({
   stripe,
   logger,
@@ -58,9 +74,9 @@ export async function resolveCardOnlyPaymentMethodConfigurationId({
   stripe: Pick<StripeClient, 'paymentMethodConfigurations'>;
   logger: Logger;
   budget?: StripeCallBudget | undefined;
-}): Promise<string> {
+}): Promise<string | null> {
   const configurations = stripe.paymentMethodConfigurations;
-  const matches: StripePaymentMethodConfiguration[] = [];
+  const named: StripePaymentMethodConfiguration[] = [];
   let startingAfter: string | undefined;
   do {
     const cursor = startingAfter;
@@ -75,38 +91,49 @@ export async function resolveCardOnlyPaymentMethodConfigurationId({
       logger,
       budget,
     });
-    matches.push(
+    named.push(
       ...page.data.filter(
         (configuration) =>
-          configuration.name === CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME &&
-          offersOnlyCards(configuration),
+          configuration.name === CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
       ),
     );
     startingAfter = page.has_more ? page.data.at(-1)?.id : undefined;
   } while (startingAfter);
 
-  const [smallest] = matches.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const [smallest] = named
+    .filter(offersOnlyCards)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   if (smallest) return smallest.id;
+  if (named.length > 0) {
+    logger.error(
+      {
+        paymentMethodConfigurationIds: named.map(({ id }) => id),
+        methodsOn: named.map(paymentMethodsOn),
+      },
+      OFFERS_OTHER_METHODS_MESSAGE,
+    );
+    return null;
+  }
 
   const idempotencyKey = `payment_method_configuration:cards_only:${PAYMENT_METHOD_CONFIGURATION_VERSION}:${randomUUID()}`;
   const created = await callStripeWithRetry({
     operation: 'paymentMethodConfigurations.create',
-    fn: () => configurations.create(CARD_ONLY_PARAMS, { idempotencyKey }),
+    fn: () =>
+      configurations.create(CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS, {
+        idempotencyKey,
+      }),
     logger,
     budget,
   });
   if (!offersOnlyCards(created)) {
     logger.error(
       {
-        paymentMethodConfigurationId: created.id,
-        methodsOn: paymentMethodsOn(created),
+        paymentMethodConfigurationIds: [created.id],
+        methodsOn: [paymentMethodsOn(created)],
       },
-      'Stripe turned on more than cards in the card-only payment-method configuration it created',
+      OFFERS_OTHER_METHODS_MESSAGE,
     );
-    throw new ApplicationError(
-      'STRIPE_ERROR',
-      'Stripe payment-method configuration offers more than cards',
-    );
+    return null;
   }
   return created.id;
 }

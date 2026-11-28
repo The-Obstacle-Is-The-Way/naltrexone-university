@@ -15,7 +15,7 @@ function appMetadata(profile: 'trial' | 'paid', version = '2026-11-28') {
 function seedCardsOnly(stripe: FakeStripeCheckoutClient): string {
   return stripe.paymentMethodConfigurations.seed({
     name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
-    methodsOn: ['card'],
+    methodsOn: ['card', 'apple_pay', 'google_pay'],
   });
 }
 
@@ -69,6 +69,15 @@ describe('portalConfigurationParams', () => {
           payment_method_configuration: 'pmc_cards',
         },
       },
+      metadata: appMetadata('paid'),
+    });
+    expect(
+      portalConfigurationParams({
+        profile: 'paid',
+        paymentMethodConfigurationId: null,
+      }),
+    ).toEqual({
+      features: { ...shared, payment_method_update: { enabled: false } },
       metadata: appMetadata('paid'),
     });
   });
@@ -126,6 +135,106 @@ describe('resolvePortalConfigurationId', () => {
       enabled: true,
       payment_method_configuration: 'pmc_fake_1',
     });
+  });
+
+  // A paying customer must still reach cancel when the card-only
+  // configuration cannot be had: the paid portal then goes without
+  // payment-method updates, and failed payments still use Stripe's hosted
+  // page (BUG-384).
+  it('opens the paid profile without payment-method updates when its payment-method configuration offers other methods', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    stripe.paymentMethodConfigurations.seed({
+      name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+      methodsOn: ['card', 'cashapp'],
+    });
+
+    const id = await resolve(stripe, 'paid');
+
+    expect(stripe.portalConfigurations.createCalls).toEqual([
+      expect.objectContaining({
+        params: portalConfigurationParams({
+          profile: 'paid',
+          paymentMethodConfigurationId: null,
+        }),
+      }),
+    ]);
+    const [created] = (
+      await stripe.billingPortal.configurations.list({
+        active: true,
+        limit: 100,
+      })
+    ).data;
+    expect(created?.id).toBe(id);
+    expect(created?.features.payment_method_update.enabled).toBe(false);
+  });
+
+  it('opens the paid profile without payment-method updates when Stripe cannot list payment-method configurations', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    vi.spyOn(stripe.paymentMethodConfigurations, 'list').mockRejectedValue(
+      Object.assign(new Error('This API key cannot read this resource'), {
+        type: 'StripePermissionError',
+        statusCode: 403,
+      }),
+    );
+    const logger = new FakeLogger();
+
+    await resolvePortalConfigurationId({ stripe, profile: 'paid', logger });
+
+    expect(stripe.portalConfigurations.createCalls).toEqual([
+      expect.objectContaining({
+        params: portalConfigurationParams({
+          profile: 'paid',
+          paymentMethodConfigurationId: null,
+        }),
+      }),
+    ]);
+    expect(logger.errorCalls).toEqual([
+      expect.objectContaining({
+        msg: 'Could not resolve the card-only payment-method configuration; the paid portal goes without payment-method updates',
+      }),
+    ]);
+  });
+
+  // A failure that is not the account's lasting refusal (a dropped
+  // connection, a rate limit, a Stripe outage) fails the portal as before;
+  // falling back would only add noise before the portal's own call fails.
+  it('fails as before when Stripe cannot be reached for payment-method configurations', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const unreachable = Object.assign(new Error('socket hang up'), {
+      type: 'StripeConnectionError',
+    });
+    vi.spyOn(stripe.paymentMethodConfigurations, 'list').mockRejectedValue(
+      unreachable,
+    );
+    const logger = new FakeLogger();
+
+    await expect(
+      resolvePortalConfigurationId({ stripe, profile: 'paid', logger }),
+    ).rejects.toBe(unreachable);
+
+    expect(stripe.portalConfigurations.createCalls).toEqual([]);
+    expect(logger.errorCalls).toEqual([]);
+  });
+
+  it('leaves the fallback configuration once its card-only payment-method configuration exists', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    stripe.portalConfigurations.seed({
+      metadata: appMetadata('paid'),
+      paymentMethodUpdate: false,
+    });
+    const cardsOnly = seedCardsOnly(stripe);
+
+    const id = await resolve(stripe, 'paid');
+
+    expect(id).toBe('bpc_fake_2');
+    expect(stripe.portalConfigurations.createCalls).toEqual([
+      expect.objectContaining({
+        params: portalConfigurationParams({
+          profile: 'paid',
+          paymentMethodConfigurationId: cardsOnly,
+        }),
+      }),
+    ]);
   });
 
   it('ignores a paid configuration that names another payment-method configuration, or none', async () => {

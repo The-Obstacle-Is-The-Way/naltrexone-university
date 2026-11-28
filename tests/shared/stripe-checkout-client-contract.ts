@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createStripeCheckoutSession } from '@/src/adapters/gateways/stripe/stripe-checkout-sessions';
 import { listStripeBlockingCustomerSubscriptions } from '@/src/adapters/gateways/stripe/stripe-customer-subscriptions';
-import { paymentMethodsOn } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
+import {
+  CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS,
+  paymentMethodsOn,
+} from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { portalConfigurationParams } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import type {
   CheckoutSessionCreateParams,
@@ -75,6 +78,9 @@ export type StripeCheckoutClientContractHarness = {
   customers: Required<Pick<StripeCustomersClient, 'search' | 'retrieve'>>;
   portalConfigurations: StripeClient['billingPortal']['configurations'];
   paymentMethodConfigurations: StripeClient['paymentMethodConfigurations'];
+  // Deactivates a payment-method configuration, as the Dashboard or cleanup
+  // would; the adapter never deactivates one.
+  deactivatePaymentMethodConfiguration(id: string): Promise<void>;
   subscriptionParams: SubscriptionParams;
   advanceCreationTime(): Promise<void>;
   // Creates one active Subscription for the harness customer and returns
@@ -913,18 +919,30 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
   },
   {
     // BUG-385: the paid portal names the app's card-only payment-method
-    // configuration. One created with only `card` on must offer only cards,
-    // be found among the active ones, and be accepted and read back by a
-    // paid portal configuration.
+    // configuration. One created with the adapter's parameters must offer
+    // cards and card wallets only, be found among the active ones, leave
+    // that listing once deactivated, and be accepted and read back by a paid
+    // portal configuration.
     name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[15],
     async run(harness) {
-      const name = `debt472_cards_only_${randomUUID()}`;
-      const params = {
-        name,
-        card: { display_preference: { preference: 'on' } },
-      } as const;
+      const name = `bug385_contract_cards_only_${randomUUID()}`;
+      const params = { ...CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS, name };
       const options = {
         idempotencyKey: idempotencyKey('payment_method_configuration'),
+      };
+      const listActiveNamed = async () => {
+        const listed: StripePaymentMethodConfiguration[] = [];
+        let startingAfter: string | undefined;
+        do {
+          const page = await harness.paymentMethodConfigurations.list({
+            active: true,
+            limit: 100,
+            ...(startingAfter ? { starting_after: startingAfter } : {}),
+          });
+          listed.push(...page.data);
+          startingAfter = page.has_more ? page.data.at(-1)?.id : undefined;
+        } while (startingAfter);
+        return listed.filter((configuration) => configuration.name === name);
       };
 
       const first = await harness.paymentMethodConfigurations.create(
@@ -935,20 +953,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         params,
         options,
       );
-      const listed: StripePaymentMethodConfiguration[] = [];
-      let startingAfter: string | undefined;
-      do {
-        const page = await harness.paymentMethodConfigurations.list({
-          active: true,
-          limit: 100,
-          ...(startingAfter ? { starting_after: startingAfter } : {}),
-        });
-        listed.push(...page.data);
-        startingAfter = page.has_more ? page.data.at(-1)?.id : undefined;
-      } while (startingAfter);
-      const found = listed.filter(
-        (configuration) => configuration.name === name,
-      );
+      const found = await listActiveNamed();
       const portal = await harness.portalConfigurations.create(
         {
           ...portalConfigurationParams({
@@ -959,18 +964,24 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         },
         { idempotencyKey: idempotencyKey('paid_portal_configuration') },
       );
+      await harness.deactivatePaymentMethodConfiguration(first.id);
+      const foundAfterDeactivation = await listActiveNamed();
 
       expect(first.active).toBe(true);
-      expect(paymentMethodsOn(first)).toEqual(['card']);
+      expect([...paymentMethodsOn(first)].sort()).toEqual([
+        'apple_pay',
+        'card',
+        'google_pay',
+      ]);
       expect(replay.id === first.id).toBe(true);
       expect(found).toHaveLength(1);
       expect(found[0]?.id === first.id).toBe(true);
-      expect(paymentMethodsOn(found[0] ?? first)).toEqual(['card']);
       expect(portal.features.payment_method_update.enabled).toBe(true);
       expect(
         portal.features.payment_method_update.payment_method_configuration ===
           first.id,
       ).toBe(true);
+      expect(foundAfterDeactivation).toEqual([]);
     },
   },
 ];

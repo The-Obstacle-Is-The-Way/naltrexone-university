@@ -6,6 +6,7 @@ import type {
   StripeRequestOptions,
 } from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS } from './stripe-payment-method-configurations';
 import {
   type StripeRequestClient,
   stripeRequestClient,
@@ -172,10 +173,7 @@ const OPTIONED_CALLS: Array<[string, string, string, OptionedCall]> = [
     '/v1/payment_method_configurations',
     (client, options) =>
       client.paymentMethodConfigurations.create(
-        {
-          name: 'cards only',
-          card: { display_preference: { preference: 'on' } },
-        },
+        CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS,
         options,
       ),
   ],

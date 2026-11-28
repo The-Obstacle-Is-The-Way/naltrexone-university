@@ -212,9 +212,14 @@ export type StripePaymentMethodConfiguration = {
   card?: StripePaymentMethodSetting;
 };
 
+type PaymentMethodTurnedOn = { display_preference: { preference: 'on' } };
+
+// Cards and the card wallets, which pay with a card (BUG-385).
 export type PaymentMethodConfigurationCreateParams = {
   name: string;
-  card: { display_preference: { preference: 'on' } };
+  card: PaymentMethodTurnedOn;
+  apple_pay: PaymentMethodTurnedOn;
+  google_pay: PaymentMethodTurnedOn;
 };
 
 export type PaymentMethodConfigurationListParams = {

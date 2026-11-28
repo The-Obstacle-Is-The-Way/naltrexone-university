@@ -1,4 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_INTERNAL_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+} from '@/src/adapters/shared/http-status';
+import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type {
   BillingPortalConfigurationCreateParams,
   StripeBillingPortalConfiguration,
@@ -21,11 +27,12 @@ const PROFILE_METADATA_KEY = 'app_portal_profile';
 const VERSION_METADATA_KEY = 'app_portal_version';
 const LIST_PAGE_SIZE = 100;
 
-// The paid profile cannot be built without the card-only payment-method
-// configuration it names.
+// The paid profile names the card-only payment-method configuration, or,
+// when none can be had, goes without payment-method updates (null), so a
+// paying customer can still cancel.
 export type PortalConfigurationTarget =
   | { profile: 'trial' }
-  | { profile: 'paid'; paymentMethodConfigurationId: string };
+  | { profile: 'paid'; paymentMethodConfigurationId: string | null };
 
 export function portalConfigurationParams(
   target: PortalConfigurationTarget,
@@ -42,7 +49,7 @@ export function portalConfigurationParams(
       // records consent to be charged. A paying customer may replace a card,
       // only with a card (BUG-385).
       payment_method_update:
-        target.profile === 'paid'
+        target.profile === 'paid' && target.paymentMethodConfigurationId
           ? {
               enabled: true,
               payment_method_configuration: target.paymentMethodConfigurationId,
@@ -77,9 +84,55 @@ function isTargetConfiguration(
     configuration.metadata?.[VERSION_METADATA_KEY] ===
       PORTAL_CONFIGURATION_VERSION &&
     (target.profile === 'trial' ||
-      configuration.features.payment_method_update
-        .payment_method_configuration === target.paymentMethodConfigurationId)
+      (target.paymentMethodConfigurationId === null
+        ? !configuration.features.payment_method_update.enabled
+        : configuration.features.payment_method_update.enabled &&
+          configuration.features.payment_method_update
+            .payment_method_configuration ===
+            target.paymentMethodConfigurationId))
   );
+}
+
+// A 4xx other than a rate limit is the account's lasting refusal, such as a
+// key that may not read payment-method configurations. Anything else, a
+// dropped connection, a rate limit, a Stripe outage or an open circuit,
+// would fail the portal's own calls too.
+function isLastingStripeRefusal(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const status: unknown = Reflect.get(error, 'statusCode');
+  return (
+    typeof status === 'number' &&
+    status >= HTTP_BAD_REQUEST &&
+    status < HTTP_INTERNAL_SERVER_ERROR &&
+    status !== HTTP_TOO_MANY_REQUESTS
+  );
+}
+
+// The account's lasting refusal of the card-only configuration must not
+// take the portal, and its cancel, away from a paying customer.
+async function resolvePaidPaymentMethodConfigurationId({
+  stripe,
+  logger,
+  budget,
+}: {
+  stripe: StripeClient;
+  logger: Logger;
+  budget?: StripeCallBudget | undefined;
+}): Promise<string | null> {
+  try {
+    return await resolveCardOnlyPaymentMethodConfigurationId({
+      stripe,
+      logger,
+      budget,
+    });
+  } catch (error) {
+    if (!isLastingStripeRefusal(error)) throw error;
+    logger.error(
+      { cause: projectSafeErrorDiagnostics(error) },
+      'Could not resolve the card-only payment-method configuration; the paid portal goes without payment-method updates',
+    );
+    return null;
+  }
 }
 
 // Finds the active configuration for the profile and version, or creates it.
@@ -103,7 +156,7 @@ export async function resolvePortalConfigurationId({
       ? {
           profile,
           paymentMethodConfigurationId:
-            await resolveCardOnlyPaymentMethodConfigurationId({
+            await resolvePaidPaymentMethodConfigurationId({
               stripe,
               logger,
               budget,

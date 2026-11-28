@@ -171,6 +171,9 @@ runStripeCheckoutClientContract(
       paymentMethods,
       portalConfigurations,
       paymentMethodConfigurations,
+      deactivatePaymentMethodConfiguration: async (id) => {
+        await stripe.paymentMethodConfigurations.update(id, { active: false });
+      },
       seedPaymentMethod: async () => {
         const paymentMethod = await stripe.paymentMethods.create({
           type: 'card',

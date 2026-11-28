@@ -41,10 +41,10 @@ function clone(configuration: StoredConfiguration): StoredConfiguration {
 }
 
 // Payment-method configurations as the portal adapter uses them (BUG-385):
-// an idempotent create that saves its first response, and a cursor listing
-// of the active ones. The shared Stripe contract proves both against TEST
-// mode, and that a configuration created with only `card` on offers only
-// cards.
+// an idempotent create that turns on what it names and saves its first
+// response, and a cursor listing of the active ones. The shared Stripe
+// contract proves both against TEST mode, that a deactivated one leaves the
+// listing, and that a created one offers only what it named.
 export class FakeStripePaymentMethodConfigurations
   implements PaymentMethodConfigurations
 {
@@ -73,6 +73,19 @@ export class FakeStripePaymentMethodConfigurations
   // mode did not do on 2026-11-28; the adapter must then refuse the result.
   setMethodsOnAtCreation(types: readonly string[]): void {
     this.methodsOnAtCreation = [...types];
+  }
+
+  // Models a deactivation, by the Dashboard or the contract's own cleanup,
+  // an action outside the adapter. A saved idempotent response still reports
+  // the configuration as created.
+  deactivate(id: string): void {
+    const configuration = this.configurations.find(
+      (candidate) => candidate.id === id,
+    );
+    if (!configuration) {
+      throw new Error(`Unknown payment-method configuration: ${id}`);
+    }
+    configuration.active = false;
   }
 
   create = async (
@@ -106,7 +119,16 @@ export class FakeStripePaymentMethodConfigurations
     const configuration = this.store({
       name: params.name,
       active: true,
-      methodsOn: ['card', ...this.methodsOnAtCreation],
+      methodsOn: [
+        ...Object.entries(params)
+          .filter(
+            ([, setting]) =>
+              typeof setting === 'object' &&
+              setting.display_preference.preference === 'on',
+          )
+          .map(([method]) => method),
+        ...this.methodsOnAtCreation,
+      ],
     });
     if (idempotencyKey) {
       this.savedByIdempotencyKey.set(idempotencyKey, {
@@ -119,9 +141,11 @@ export class FakeStripePaymentMethodConfigurations
 
   list = async (params: PaymentMethodConfigurationListParams) => {
     this.listCalls.push({ ...params });
-    const active = this.configurations.filter(
-      (configuration) => configuration.active === params.active,
-    );
+    // Newest first, as Stripe lists most resources; the contract does not
+    // pin the order, and the adapter does not depend on it.
+    const active = this.configurations
+      .filter((configuration) => configuration.active === params.active)
+      .reverse();
     const start = params.starting_after
       ? active.findIndex(({ id }) => id === params.starting_after) + 1
       : 0;
