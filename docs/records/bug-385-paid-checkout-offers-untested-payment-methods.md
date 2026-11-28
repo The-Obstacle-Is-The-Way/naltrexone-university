@@ -1,6 +1,6 @@
 # BUG-385: Paid Checkout Offers Payment Methods Nothing Has Tested
 
-**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; then cards only in Checkout and the paid portal (option 1), red first
+**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; then cards only in Checkout, the paid portal and subscription invoices (option 1), red first
 **Priority:** P2
 **Date:** 2026-11-28
 
@@ -56,7 +56,7 @@ The app's tests, the hosted smoke and the billing QA procedure pay only by card.
    - Set `allowed_payment_method_types: ['card']` on the subscription Sessions, as the add-card Session does. Card wallets stay, per Stripe's wallet docs.
    - Have the paid portal profile name a card-only payment-method configuration that the adapter creates and versions, as it does its portal configurations.
    - A method outside the allow-list never appears, even if someone turns it on later in the Dashboard (Stripe's integration-options page). Stripe's pages differ on whether the Dashboard also bounds the list: the API reference calls it a filter on the eligible set, and a support article calls it an opt-out from Dashboard-managed methods. The add-card Session keeps cards enabled in the Dashboard either way (BUG-310).
-   - Checkout cannot narrow hosted invoice pages, so the Dashboard restriction in option 2 stays for them.
+   - Checkout cannot narrow hosted invoice pages; a subscription update can (`payment_settings`).
 2. **Turn the three methods off in the live Dashboard.** It is quick and needs no release. But it is the owner's setting, a later toggle undoes it silently, and nothing tests it.
 3. **Exclude the three by name** (`excluded_payment_method_types`). A method enabled later would still appear.
 4. **Keep them, and test each.** It needs a hosted journey and a QA step per method, counsel's view on Klarna, refund notes and support notes. That cost buys nothing until buyers show they want them.
@@ -75,10 +75,11 @@ All three still hold, but none covers what this record found. No test exercises 
 - **First, the Dashboard (option 2).**
   - The owner, or an agent at the owner's explicit yes, turns off Cash App Pay, Amazon Pay and Klarna in live mode's default payment-method configuration, and in the invoice default configuration if it is separate.
   - A fresh read of the Review preview for a $29 subscription then shows only Card.
-  - It stays off permanently for the hosted invoice pages.
+  - Stripe may turn a method on later, with notice, so this alone does not keep hosted invoice pages card-only.
 - **Then the code (option 1), red first.**
   - A unit test asserts `allowed_payment_method_types: ['card']` on the paid and trial-start Session parameters, replacing the test that pins dynamic methods.
   - Another asserts that the paid portal profile names the card-only configuration, with `PORTAL_CONFIGURATION_VERSION` bumped. A payment-method configuration carries no metadata, so the adapter finds its own by name, and uses it only after checking that only cards are on.
+  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method is not a card is left alone, since its invoices could not then use that method.
   - Widen the port type in `src/adapters/shared/stripe-types.ts`.
   - Carry the field through `FakeStripeCheckoutClient` and its contract scenario.
   - Update the register row in `docs/guides/testing/fake-contracts.md`.
@@ -103,9 +104,10 @@ All three still hold, but none covers what this record found. No test exercises 
 - [ ] The invoice default payment-method configuration, read in the live Dashboard, has only cards and card wallets enabled, so hosted invoice pages offer nothing else. If it is the same configuration as Checkout's, the record says so. If it still has another method enabled, that method is turned off before this box is ticked.
 - [ ] The code merged with its red-first tests, and the provider contract asserts card-only. On the dev preview, the billing QA's two payment-method steps that the fix adds showed only cards and card wallets, and its paid checkout and portal steps passed.
 - [ ] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks.
-- [ ] Production. The fix is promoted, and two live reads are recorded:
+- [ ] Production. The fix is promoted, and three live reads are recorded:
   - the Review preview of a subscription Session the released code created shows only cards;
   - after the first paid portal session in live mode, the live Dashboard lists the app's card-only payment-method configuration, with only cards and card wallets on.
+  - a live subscription stored after the release lists only cards for its invoices.
 
 ## Related
 
