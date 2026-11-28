@@ -10,6 +10,7 @@ import type {
   StripeSetupIntent,
   StripeSubscriptionListParams,
 } from '@/src/adapters/shared/stripe-types';
+import { FakeStripePaymentMethodConfigurations } from './fake-stripe-payment-method-configurations';
 import { FakeStripePortalConfigurations } from './fake-stripe-portal-configurations';
 
 const CHECKOUT_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
@@ -769,6 +770,9 @@ export class FakeStripeCheckoutClient implements StripeClient {
   readonly portalConfigurations = new FakeStripePortalConfigurations(() =>
     this.nowMs(),
   );
+
+  readonly paymentMethodConfigurations =
+    new FakeStripePaymentMethodConfigurations();
 
   readonly billingPortal: StripeClient['billingPortal'] = {
     sessions: {

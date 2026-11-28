@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME } from './stripe-payment-method-configurations';
 import { createStripePortalSession } from './stripe-portal';
+import { PORTAL_CONFIGURATION_VERSION } from './stripe-portal-configurations';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
 
 describe('createStripePortalSession', () => {
@@ -32,8 +34,12 @@ describe('createStripePortalSession', () => {
     const paid = stripe.portalConfigurations.seed({
       metadata: {
         app_portal_profile: 'paid',
-        app_portal_version: '2026-09-28',
+        app_portal_version: PORTAL_CONFIGURATION_VERSION,
       },
+      paymentMethodConfiguration: stripe.paymentMethodConfigurations.seed({
+        name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+        methodsOn: ['card'],
+      }),
     });
     const create = vi.spyOn(stripe.billingPortal.sessions, 'create');
 
@@ -69,7 +75,7 @@ describe('createStripePortalSession', () => {
     stripe.portalConfigurations.seed({
       metadata: {
         app_portal_profile: 'paid',
-        app_portal_version: '2026-09-28',
+        app_portal_version: PORTAL_CONFIGURATION_VERSION,
       },
     });
     const create = vi.spyOn(stripe.billingPortal.sessions, 'create');

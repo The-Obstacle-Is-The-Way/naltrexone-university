@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME } from './stripe-payment-method-configurations';
 import {
   PORTAL_CONFIGURATION_VERSION,
   portalConfigurationParams,
@@ -7,8 +8,15 @@ import {
 } from './stripe-portal-configurations';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
 
-function appMetadata(profile: 'trial' | 'paid', version = '2026-09-28') {
+function appMetadata(profile: 'trial' | 'paid', version = '2026-11-28') {
   return { app_portal_profile: profile, app_portal_version: version };
+}
+
+function seedCardsOnly(stripe: FakeStripeCheckoutClient): string {
+  return stripe.paymentMethodConfigurations.seed({
+    name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+    methodsOn: ['card'],
+  });
 }
 
 function resolve(stripe: FakeStripeCheckoutClient, profile: 'trial' | 'paid') {
@@ -22,8 +30,10 @@ function resolve(stripe: FakeStripeCheckoutClient, profile: 'trial' | 'paid') {
 describe('portalConfigurationParams', () => {
   // A change here must bump PORTAL_CONFIGURATION_VERSION, so the adapter
   // creates a new configuration instead of reusing one with other features.
-  it('pins both profiles to version 2026-09-28', () => {
-    expect(PORTAL_CONFIGURATION_VERSION).toBe('2026-09-28');
+  // BUG-385 bumped it: the paid profile names the card-only payment-method
+  // configuration, so a paying customer can add only a card.
+  it('pins both profiles to version 2026-11-28', () => {
+    expect(PORTAL_CONFIGURATION_VERSION).toBe('2026-11-28');
     const shared = {
       customer_update: {
         enabled: true,
@@ -42,12 +52,23 @@ describe('portalConfigurationParams', () => {
       subscription_update: { enabled: false },
     };
 
-    expect(portalConfigurationParams('trial')).toEqual({
+    expect(portalConfigurationParams({ profile: 'trial' })).toEqual({
       features: { ...shared, payment_method_update: { enabled: false } },
       metadata: appMetadata('trial'),
     });
-    expect(portalConfigurationParams('paid')).toEqual({
-      features: { ...shared, payment_method_update: { enabled: true } },
+    expect(
+      portalConfigurationParams({
+        profile: 'paid',
+        paymentMethodConfigurationId: 'pmc_cards',
+      }),
+    ).toEqual({
+      features: {
+        ...shared,
+        payment_method_update: {
+          enabled: true,
+          payment_method_configuration: 'pmc_cards',
+        },
+      },
       metadata: appMetadata('paid'),
     });
   });
@@ -61,10 +82,10 @@ describe('resolvePortalConfigurationId', () => {
 
     expect(stripe.portalConfigurations.createCalls).toEqual([
       {
-        params: portalConfigurationParams('trial'),
+        params: portalConfigurationParams({ profile: 'trial' }),
         options: {
           idempotencyKey: expect.stringMatching(
-            /^portal_configuration:trial:2026-09-28:[0-9a-f-]{36}$/,
+            /^portal_configuration:trial:2026-11-28:[0-9a-f-]{36}$/,
           ),
         },
       },
@@ -77,6 +98,56 @@ describe('resolvePortalConfigurationId', () => {
     ).data;
     expect(created?.id).toBe(id);
     expect(created?.features.payment_method_update.enabled).toBe(false);
+    expect(stripe.paymentMethodConfigurations.listCalls).toEqual([]);
+  });
+
+  it('names the card-only payment-method configuration in the paid configuration it creates', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+
+    const id = await resolve(stripe, 'paid');
+
+    expect(stripe.paymentMethodConfigurations.createCalls).toHaveLength(1);
+    expect(stripe.portalConfigurations.createCalls).toEqual([
+      expect.objectContaining({
+        params: portalConfigurationParams({
+          profile: 'paid',
+          paymentMethodConfigurationId: 'pmc_fake_1',
+        }),
+      }),
+    ]);
+    const [created] = (
+      await stripe.billingPortal.configurations.list({
+        active: true,
+        limit: 100,
+      })
+    ).data;
+    expect(created?.id).toBe(id);
+    expect(created?.features.payment_method_update).toEqual({
+      enabled: true,
+      payment_method_configuration: 'pmc_fake_1',
+    });
+  });
+
+  it('ignores a paid configuration that names another payment-method configuration, or none', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const cardsOnly = seedCardsOnly(stripe);
+    stripe.portalConfigurations.seed({
+      metadata: appMetadata('paid'),
+      paymentMethodConfiguration: 'pmc_other',
+    });
+    stripe.portalConfigurations.seed({ metadata: appMetadata('paid') });
+
+    const id = await resolve(stripe, 'paid');
+
+    expect(id).toBe('bpc_fake_3');
+    expect(stripe.portalConfigurations.createCalls).toEqual([
+      expect.objectContaining({
+        params: portalConfigurationParams({
+          profile: 'paid',
+          paymentMethodConfigurationId: cardsOnly,
+        }),
+      }),
+    ]);
   });
 
   it('reuses the active configuration for the profile and version', async () => {
@@ -86,6 +157,7 @@ describe('resolvePortalConfigurationId', () => {
     });
     const paid = stripe.portalConfigurations.seed({
       metadata: appMetadata('paid'),
+      paymentMethodConfiguration: seedCardsOnly(stripe),
     });
 
     await expect(resolve(stripe, 'trial')).resolves.toBe(trial);
@@ -114,6 +186,7 @@ describe('resolvePortalConfigurationId', () => {
     const stripe = new FakeStripeCheckoutClient();
     const wanted = stripe.portalConfigurations.seed({
       metadata: appMetadata('paid'),
+      paymentMethodConfiguration: seedCardsOnly(stripe),
     });
     for (let index = 0; index < 100; index += 1) {
       stripe.portalConfigurations.seed();
@@ -161,11 +234,16 @@ describe('resolvePortalConfigurationId', () => {
   it('picks the oldest match when concurrent first requests created two', async () => {
     let nowMs = Date.UTC(2026, 8, 28, 3, 0, 0);
     const stripe = new FakeStripeCheckoutClient(() => nowMs);
+    const cardsOnly = seedCardsOnly(stripe);
     const older = stripe.portalConfigurations.seed({
       metadata: appMetadata('paid'),
+      paymentMethodConfiguration: cardsOnly,
     });
     nowMs += 1_000;
-    stripe.portalConfigurations.seed({ metadata: appMetadata('paid') });
+    stripe.portalConfigurations.seed({
+      metadata: appMetadata('paid'),
+      paymentMethodConfiguration: cardsOnly,
+    });
 
     await expect(resolve(stripe, 'paid')).resolves.toBe(older);
   });

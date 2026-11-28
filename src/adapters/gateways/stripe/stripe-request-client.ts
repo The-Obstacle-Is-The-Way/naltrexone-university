@@ -83,6 +83,13 @@ export function stripeRequestClient(
     setupIntents: {
       retrieve: (id, params) => client.setupIntents.retrieve(id, params),
     },
+    paymentMethodConfigurations: {
+      list: (params) => client.paymentMethodConfigurations.list(params),
+      create: (params, options) =>
+        withOptions(options, () =>
+          client.paymentMethodConfigurations.create(params, options),
+        ),
+    },
     billingPortal: {
       sessions: {
         create: (params, options) =>

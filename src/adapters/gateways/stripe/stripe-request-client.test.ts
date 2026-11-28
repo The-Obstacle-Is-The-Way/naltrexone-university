@@ -166,6 +166,19 @@ const OPTIONED_CALLS: Array<[string, string, string, OptionedCall]> = [
     (client, options) =>
       client.billingPortal.configurations.create(PORTAL_CONFIGURATION, options),
   ],
+  [
+    'paymentMethodConfigurations.create',
+    'POST',
+    '/v1/payment_method_configurations',
+    (client, options) =>
+      client.paymentMethodConfigurations.create(
+        {
+          name: 'cards only',
+          card: { display_preference: { preference: 'on' } },
+        },
+        options,
+      ),
+  ],
 ];
 
 const PLAIN_CALLS: Array<[string, string, string, PlainCall]> = [
@@ -214,6 +227,13 @@ const PLAIN_CALLS: Array<[string, string, string, PlainCall]> = [
     '/v1/billing_portal/configurations',
     (client) =>
       client.billingPortal.configurations.list({ active: true, limit: 1 }),
+  ],
+  [
+    'paymentMethodConfigurations.list',
+    'GET',
+    '/v1/payment_method_configurations',
+    (client) =>
+      client.paymentMethodConfigurations.list({ active: true, limit: 1 }),
   ],
 ];
 

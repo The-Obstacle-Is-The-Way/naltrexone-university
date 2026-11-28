@@ -151,7 +151,12 @@ export type BillingPortalConfigurationCreateParams = {
       allowed_updates: Array<'address' | 'email' | 'name' | 'phone'>;
     };
     invoice_history: { enabled: boolean };
-    payment_method_update: { enabled: boolean };
+    // BUG-385: the paid profile names the app's card-only payment-method
+    // configuration; without one Stripe uses the account's default.
+    payment_method_update: {
+      enabled: boolean;
+      payment_method_configuration?: string;
+    };
     subscription_cancel: {
       enabled: boolean;
       mode: 'at_period_end';
@@ -174,7 +179,10 @@ export type StripeBillingPortalConfiguration = {
   created: number;
   metadata: Record<string, string> | null;
   features: {
-    payment_method_update: { enabled: boolean };
+    payment_method_update: {
+      enabled: boolean;
+      payment_method_configuration?: string | null;
+    };
     subscription_update: { enabled: boolean };
   };
 };
@@ -187,6 +195,36 @@ export type BillingPortalConfigurationListParams = {
 
 export type StripeBillingPortalConfigurationList = {
   data: StripeBillingPortalConfiguration[];
+  has_more: boolean;
+};
+
+// A payment-method configuration as the portal adapter reads it (BUG-385).
+// Stripe gives each method its own top-level field; the adapter scans every
+// field with a display preference, so a method Stripe adds later is seen.
+export type StripePaymentMethodSetting = {
+  display_preference: { value: string };
+};
+
+export type StripePaymentMethodConfiguration = {
+  id: string;
+  active: boolean;
+  name: string;
+  card?: StripePaymentMethodSetting;
+};
+
+export type PaymentMethodConfigurationCreateParams = {
+  name: string;
+  card: { display_preference: { preference: 'on' } };
+};
+
+export type PaymentMethodConfigurationListParams = {
+  active: true;
+  limit: number;
+  starting_after?: string;
+};
+
+export type StripePaymentMethodConfigurationList = {
+  data: StripePaymentMethodConfiguration[];
   has_more: boolean;
 };
 
@@ -297,6 +335,15 @@ export type StripeClient = {
       params?: undefined,
       options?: StripeRequestOptions,
     ): Promise<StripePaymentMethod>;
+  };
+  paymentMethodConfigurations: {
+    list(
+      params: PaymentMethodConfigurationListParams,
+    ): Promise<StripePaymentMethodConfigurationList>;
+    create(
+      params: PaymentMethodConfigurationCreateParams,
+      options?: StripeRequestOptions,
+    ): Promise<StripePaymentMethodConfiguration>;
   };
   billingPortal: {
     sessions: {

@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { runManageBillingAction } from '@/lib/manage-billing/manage-billing-core';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { createStripePortalSession } from '@/src/adapters/gateways/stripe/stripe-portal';
+import { PORTAL_CONFIGURATION_VERSION } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import { callStripeWithRetry } from '@/src/adapters/gateways/stripe/stripe-retry';
 import { FakeStripeCheckoutClient } from '@/src/adapters/gateways/stripe/test-helpers/fake-stripe-checkout-client';
 import { ApplicationError } from '@/src/application/errors';
@@ -49,8 +51,12 @@ describe('operational action diagnostics', () => {
       stripe.portalConfigurations.seed({
         metadata: {
           app_portal_profile: 'paid',
-          app_portal_version: '2026-09-28',
+          app_portal_version: PORTAL_CONFIGURATION_VERSION,
         },
+        paymentMethodConfiguration: stripe.paymentMethodConfigurations.seed({
+          name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+          methodsOn: ['card'],
+        }),
       });
       if (failure === 'missing URL') {
         // Shape-only fault: Stripe returning no URL is not provider behavior.

@@ -149,12 +149,28 @@ runStripeCheckoutClientContract(
       },
     } satisfies StripeClient['billingPortal']['configurations'];
 
+    // Stripe cannot delete a payment-method configuration either; cleanup
+    // deactivates each one this case created.
+    const createdPaymentMethodConfigurationIds = new Set<string>();
+    const paymentMethodConfigurations = {
+      list: (params) => stripe.paymentMethodConfigurations.list(params),
+      create: async (params, options) => {
+        const configuration = await stripe.paymentMethodConfigurations.create(
+          params,
+          options,
+        );
+        createdPaymentMethodConfigurationIds.add(configuration.id);
+        return configuration;
+      },
+    } satisfies StripeClient['paymentMethodConfigurations'];
+
     return {
       sessions,
       subscriptions,
       customers,
       paymentMethods,
       portalConfigurations,
+      paymentMethodConfigurations,
       seedPaymentMethod: async () => {
         const paymentMethod = await stripe.paymentMethods.create({
           type: 'card',
@@ -262,6 +278,21 @@ runStripeCheckoutClientContract(
             cleanupErrors.push(
               new Error(
                 'Failed to clean up a Stripe contract portal configuration',
+                { cause: error },
+              ),
+            );
+          }
+        }
+
+        for (const configurationId of createdPaymentMethodConfigurationIds) {
+          try {
+            await stripe.paymentMethodConfigurations.update(configurationId, {
+              active: false,
+            });
+          } catch (error) {
+            cleanupErrors.push(
+              new Error(
+                'Failed to clean up a Stripe contract payment-method configuration',
                 { cause: error },
               ),
             );

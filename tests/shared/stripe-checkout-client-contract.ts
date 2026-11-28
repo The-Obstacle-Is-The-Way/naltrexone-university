@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createStripeCheckoutSession } from '@/src/adapters/gateways/stripe/stripe-checkout-sessions';
 import { listStripeBlockingCustomerSubscriptions } from '@/src/adapters/gateways/stripe/stripe-customer-subscriptions';
+import { paymentMethodsOn } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { portalConfigurationParams } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import type {
   CheckoutSessionCreateParams,
@@ -9,6 +10,7 @@ import type {
   StripeBillingPortalConfiguration,
   StripeClient,
   StripeCustomerSearchResult,
+  StripePaymentMethodConfiguration,
 } from '@/src/adapters/shared/stripe-types';
 import {
   FakeLogger,
@@ -72,6 +74,7 @@ export type StripeCheckoutClientContractHarness = {
   paymentMethods: Required<StripePaymentMethodsClient>;
   customers: Required<Pick<StripeCustomersClient, 'search' | 'retrieve'>>;
   portalConfigurations: StripeClient['billingPortal']['configurations'];
+  paymentMethodConfigurations: StripeClient['paymentMethodConfigurations'];
   subscriptionParams: SubscriptionParams;
   advanceCreationTime(): Promise<void>;
   // Creates one active Subscription for the harness customer and returns
@@ -566,7 +569,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
     async run(harness) {
       const marker = `debt414_f05_${randomUUID()}`;
       const params = {
-        ...portalConfigurationParams('trial'),
+        ...portalConfigurationParams({ profile: 'trial' }),
         metadata: { contract_marker: marker },
       };
       const options = {
@@ -906,6 +909,68 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(retrievedTrial.payment_method_types).toEqual(['card']);
       expect(listed.data[0]?.id === paid.id).toBe(true);
       expect(listed.data[0]?.payment_method_types).toEqual(['card']);
+    },
+  },
+  {
+    // BUG-385: the paid portal names the app's card-only payment-method
+    // configuration. One created with only `card` on must offer only cards,
+    // be found among the active ones, and be accepted and read back by a
+    // paid portal configuration.
+    name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[15],
+    async run(harness) {
+      const name = `debt472_cards_only_${randomUUID()}`;
+      const params = {
+        name,
+        card: { display_preference: { preference: 'on' } },
+      } as const;
+      const options = {
+        idempotencyKey: idempotencyKey('payment_method_configuration'),
+      };
+
+      const first = await harness.paymentMethodConfigurations.create(
+        params,
+        options,
+      );
+      const replay = await harness.paymentMethodConfigurations.create(
+        params,
+        options,
+      );
+      const listed: StripePaymentMethodConfiguration[] = [];
+      let startingAfter: string | undefined;
+      do {
+        const page = await harness.paymentMethodConfigurations.list({
+          active: true,
+          limit: 100,
+          ...(startingAfter ? { starting_after: startingAfter } : {}),
+        });
+        listed.push(...page.data);
+        startingAfter = page.has_more ? page.data.at(-1)?.id : undefined;
+      } while (startingAfter);
+      const found = listed.filter(
+        (configuration) => configuration.name === name,
+      );
+      const portal = await harness.portalConfigurations.create(
+        {
+          ...portalConfigurationParams({
+            profile: 'paid',
+            paymentMethodConfigurationId: first.id,
+          }),
+          metadata: { contract_marker: name },
+        },
+        { idempotencyKey: idempotencyKey('paid_portal_configuration') },
+      );
+
+      expect(first.active).toBe(true);
+      expect(paymentMethodsOn(first)).toEqual(['card']);
+      expect(replay.id === first.id).toBe(true);
+      expect(found).toHaveLength(1);
+      expect(found[0]?.id === first.id).toBe(true);
+      expect(paymentMethodsOn(found[0] ?? first)).toEqual(['card']);
+      expect(portal.features.payment_method_update.enabled).toBe(true);
+      expect(
+        portal.features.payment_method_update.payment_method_configuration ===
+          first.id,
+      ).toBe(true);
     },
   },
 ];

@@ -7,21 +7,30 @@ import type {
 import type { PortalProfile } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { StripeCallBudget } from './stripe-call-budget';
+import { resolveCardOnlyPaymentMethodConfigurationId } from './stripe-payment-method-configurations';
 import { callStripeWithRetry } from './stripe-retry';
 
 // DEBT-414 F05: the portal's features are set here, not in the Dashboard's
 // default configuration. Changing any feature requires a new version, so
 // the adapter creates a new configuration instead of reusing one whose
-// features differ.
-export const PORTAL_CONFIGURATION_VERSION = '2026-09-28';
+// features differ. 2026-11-28 (BUG-385): the paid profile names the
+// card-only payment-method configuration.
+export const PORTAL_CONFIGURATION_VERSION = '2026-11-28';
 
 const PROFILE_METADATA_KEY = 'app_portal_profile';
 const VERSION_METADATA_KEY = 'app_portal_version';
 const LIST_PAGE_SIZE = 100;
 
+// The paid profile cannot be built without the card-only payment-method
+// configuration it names.
+export type PortalConfigurationTarget =
+  | { profile: 'trial' }
+  | { profile: 'paid'; paymentMethodConfigurationId: string };
+
 export function portalConfigurationParams(
-  profile: PortalProfile,
+  target: PortalConfigurationTarget,
 ): BillingPortalConfigurationCreateParams {
+  const { profile } = target;
   return {
     features: {
       customer_update: {
@@ -30,8 +39,15 @@ export function portalConfigurationParams(
       },
       invoice_history: { enabled: true },
       // A trial's first card comes only through the add-card flow, which
-      // records consent to be charged.
-      payment_method_update: { enabled: profile === 'paid' },
+      // records consent to be charged. A paying customer may replace a card,
+      // only with a card (BUG-385).
+      payment_method_update:
+        target.profile === 'paid'
+          ? {
+              enabled: true,
+              payment_method_configuration: target.paymentMethodConfigurationId,
+            }
+          : { enabled: false },
       subscription_cancel: {
         enabled: true,
         mode: 'at_period_end',
@@ -52,14 +68,17 @@ export function portalConfigurationParams(
   };
 }
 
-function isProfileConfiguration(
+function isTargetConfiguration(
   configuration: StripeBillingPortalConfiguration,
-  profile: PortalProfile,
+  target: PortalConfigurationTarget,
 ): boolean {
   return (
-    configuration.metadata?.[PROFILE_METADATA_KEY] === profile &&
+    configuration.metadata?.[PROFILE_METADATA_KEY] === target.profile &&
     configuration.metadata?.[VERSION_METADATA_KEY] ===
-      PORTAL_CONFIGURATION_VERSION
+      PORTAL_CONFIGURATION_VERSION &&
+    (target.profile === 'trial' ||
+      configuration.features.payment_method_update
+        .payment_method_configuration === target.paymentMethodConfigurationId)
   );
 }
 
@@ -79,6 +98,18 @@ export async function resolvePortalConfigurationId({
   logger: Logger;
   budget?: StripeCallBudget | undefined;
 }): Promise<string> {
+  const target: PortalConfigurationTarget =
+    profile === 'paid'
+      ? {
+          profile,
+          paymentMethodConfigurationId:
+            await resolveCardOnlyPaymentMethodConfigurationId({
+              stripe,
+              logger,
+              budget,
+            }),
+        }
+      : { profile };
   const { configurations } = stripe.billingPortal;
   const matches: StripeBillingPortalConfiguration[] = [];
   let startingAfter: string | undefined;
@@ -97,7 +128,7 @@ export async function resolvePortalConfigurationId({
     });
     matches.push(
       ...page.data.filter((configuration) =>
-        isProfileConfiguration(configuration, profile),
+        isTargetConfiguration(configuration, target),
       ),
     );
     startingAfter = page.has_more ? page.data.at(-1)?.id : undefined;
@@ -110,7 +141,7 @@ export async function resolvePortalConfigurationId({
   const created = await callStripeWithRetry({
     operation: 'billingPortal.configurations.create',
     fn: () =>
-      configurations.create(portalConfigurationParams(profile), {
+      configurations.create(portalConfigurationParams(target), {
         idempotencyKey,
       }),
     logger,

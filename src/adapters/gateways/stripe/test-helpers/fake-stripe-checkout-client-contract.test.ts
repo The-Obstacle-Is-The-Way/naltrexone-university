@@ -44,6 +44,7 @@ runStripeCheckoutClientContract('FakeStripeCheckoutClient', async () => {
     customers: stripe.customers,
     paymentMethods: stripe.paymentMethods,
     portalConfigurations: stripe.billingPortal.configurations,
+    paymentMethodConfigurations: stripe.paymentMethodConfigurations,
     seedPaymentMethod: async () => {
       paymentMethodSequence += 1;
       const id = `pm_fake_${paymentMethodSequence}`;
