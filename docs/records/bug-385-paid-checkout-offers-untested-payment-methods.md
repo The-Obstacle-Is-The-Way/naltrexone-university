@@ -1,6 +1,6 @@
 # BUG-385: Paid Checkout Offers Payment Methods Nothing Has Tested
 
-**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; then cards only in Checkout, the paid portal and card-paid subscriptions' invoices (option 1), red first
+**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; Checkout and paid portal cards-only on merge, then billing QA on the dev preview, then card-paid subscriptions' invoices
 **Priority:** P2
 **Date:** 2026-11-28
 
@@ -78,8 +78,8 @@ All three still hold, but none covers what this record found. No test exercises 
   - Stripe may turn a method on later, with notice (Stripe support, "How do I turn off payment methods"), so this alone does not keep hosted invoice pages card-only.
 - **Then the code (option 1), red first.**
   - A unit test asserts `allowed_payment_method_types: ['card']` on the paid and trial-start Session parameters, replacing the test that pins dynamic methods.
-  - Another asserts that the paid portal profile names the card-only configuration, with `PORTAL_CONFIGURATION_VERSION` bumped. A payment-method configuration carries no metadata, so the adapter finds its own by name, and uses it only after checking that only cards are on.
-  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method, or its customer's invoice default, is not a card is left alone, since its payments would then fail; its invoices stay on the Dashboard configuration.
+  - Another asserts that the paid portal profile names the card-only configuration, with `PORTAL_CONFIGURATION_VERSION` bumped. A payment-method configuration carries no metadata, so the adapter finds its own by name, `app_portal_cards_only:2026-11-28`, and uses it only after checking that only cards, Apple Pay and Google Pay are on. If it offers more, or Stripe refuses it, the paid portal goes without payment-method updates, keeping cancellation, and no second one is created beside it.
+  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method, or its customer's invoice default, is not a card is left alone, since its payments would then fail; its invoices stay on the Dashboard configuration. This step ships after the other two, in its own change.
   - Widen the port type in `src/adapters/shared/stripe-types.ts`.
   - Carry the field through `FakeStripeCheckoutClient` and its contract scenario.
   - Update the register row in `docs/guides/testing/fake-contracts.md`.
@@ -90,7 +90,7 @@ All three still hold, but none covers what this record found. No test exercises 
   - So every path that reuses or hands back a Session requires its `payment_method_types` to read exactly `['card']`, and expires and replaces one that does not. This is red first.
   - What stays open: a pre-fix Session that reads only cards, because the Dashboard was already card-only when it was opened, can still be reused for those 24 hours. Its methods follow the Dashboard. Turning a method back on in the Dashboard within 24 hours of the release is the one case the check may not catch.
 - **Release.**
-  - The fix adds two steps to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets (Link's save box aside):
+  - The fix adds two steps, 11a and 15a, to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets (Link's save box aside):
     - one reads the methods the paid Checkout page offers;
     - one reads the methods the paid portal offers when adding a payment method.
 
