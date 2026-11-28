@@ -106,7 +106,7 @@ All three still hold, but none covers what this record found. No test exercises 
 - [ ] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks.
 - [ ] Production. The fix is promoted, and three live reads are recorded:
   - the Review preview of a subscription Session the released code created shows only cards;
-  - after the first paid portal session in live mode, the live Dashboard lists the app's card-only payment-method configuration, with only cards and card wallets on;
+  - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on;
   - a live subscription stored after the release reads `payment_settings.payment_method_types` as `['card']`.
 
 ## Related
