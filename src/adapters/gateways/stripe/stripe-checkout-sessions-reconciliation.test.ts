@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import type { CheckoutSessionCreateParams } from '@/src/adapters/shared/stripe-types';
 import {
   FakeLogger,
   FakeOperationalAlerts,
@@ -46,6 +47,9 @@ describe('createStripeCheckoutSession post-create reconciliation', () => {
   function stageRacingSession(
     stripe: FakeStripeCheckoutClient,
     racerClockMs: number,
+    racerParams: (
+      params: CheckoutSessionCreateParams,
+    ) => CheckoutSessionCreateParams = (params) => params,
   ): void {
     let staged = false;
     stripe.setRetrieveOverride(async (session) => {
@@ -55,7 +59,7 @@ describe('createStripeCheckoutSession post-create reconciliation', () => {
       if (!params) throw new Error('Expected the adapter create params');
       const before = fakeNowMs;
       fakeNowMs = racerClockMs;
-      await stripe.checkout.sessions.create(params, {
+      await stripe.checkout.sessions.create(racerParams(params), {
         idempotencyKey: `race:${randomUUID()}`,
       });
       fakeNowMs = before;
@@ -181,6 +185,27 @@ describe('createStripeCheckoutSession post-create reconciliation', () => {
     });
 
     expect(stripe.expireCalls).toEqual([]);
+  });
+
+  // BUG-385: a racing Session that offers more than cards, such as one an
+  // older deployment opened, is never handed back; it is expired.
+  it('expires a racing Session that offers more than cards and keeps the card-only one', async () => {
+    const logger = new FakeLogger();
+    const stripe = createFake();
+    stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
+    // Same second: the racer `cs_fake_2`, the larger id, would otherwise be
+    // canonical.
+    stageRacingSession(stripe, fixedNowMs, (params) => {
+      const moreThanCards = structuredClone(params);
+      delete moreThanCards.allowed_payment_method_types;
+      return moreThanCards;
+    });
+
+    await expect(createCheckout(stripe, logger)).resolves.toEqual({
+      url: sessionUrl('cs_fake_1'),
+    });
+
+    expect(stripe.expireCalls).toEqual([{ sessionId: 'cs_fake_2' }]);
   });
 
   it('ignores inactive listed sessions when choosing the canonical checkout session', async () => {

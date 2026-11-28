@@ -110,17 +110,66 @@ describe('createStripeCheckoutSession', () => {
     });
   }
 
-  // BUG-310's decision: paid Checkout keeps Stripe's dynamic payment methods.
-  // Its consent says "payment method", subscription mode offers only methods
-  // that support recurring billing, and access waits on the Subscription.
-  it('leaves the paid Checkout on dynamic payment methods', async () => {
+  // BUG-385 overturns BUG-310's choice to keep paid Checkout on dynamic
+  // methods: no test exercises another method's renewals, refunds or
+  // disputes, so paid and trial Checkout offer only cards, card wallets
+  // included, as the add-card Session does.
+  it.each([
+    ['paid', input],
+    ['trial-start', { ...input, trialPeriodDays: 7 }],
+  ] as const)(
+    'offers only cards on the %s Checkout',
+    {
+      meta: {
+        ruleProof: {
+          file: 'src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts',
+          title: 'offers only cards on the %s Checkout',
+        },
+      },
+    },
+    async (_label, checkoutInput) => {
+      const stripe = createFake();
+
+      await createCheckout(stripe, checkoutInput);
+
+      const params = stripe.createCalls[0]?.params;
+      expect(params).toHaveProperty('allowed_payment_method_types', ['card']);
+      expect(params).not.toHaveProperty('payment_method_types');
+    },
+  );
+
+  // A Session opened before that change, or while Stripe's settings enabled
+  // more, offers what it was created with for up to 24 hours. It is replaced,
+  // not handed back.
+  it('expires a same-price open session that offers more than cards and creates a card-only one', async () => {
     const stripe = createFake();
+    stripe.setAccountPaymentMethodTypes(['card', 'cashapp', 'klarna']);
+    const existingId = await seedOpenSession(stripe, {
+      metadata: createTestCheckoutRenewalMetadata({
+        userId: appUserId,
+        hashDisclosure: (text) => sha256Hasher.hash(text),
+      }),
+      clockMs: fixedNowMs - DAY_MS + 1_000,
+    });
+    const seededCreates = stripe.createCalls.length;
 
-    await createCheckout(stripe);
+    const result = await createCheckout(stripe);
 
-    const params = stripe.createCalls[0]?.params;
-    expect(params).not.toHaveProperty('payment_method_types');
-    expect(params).not.toHaveProperty('allowed_payment_method_types');
+    expect(stripe.expireCalls).toEqual([expireCall(existingId)]);
+    expect(result).not.toEqual({ url: sessionUrl(existingId) });
+    const created = stripe.createCalls.slice(seededCreates);
+    expect(created).toHaveLength(1);
+    expect(created[0]?.params).toHaveProperty('allowed_payment_method_types', [
+      'card',
+    ]);
+    expect(logger.warnCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          msg: 'Expiring existing checkout session to enforce requested checkout terms',
+          context: expect.objectContaining({ offersOnlyCards: false }),
+        }),
+      ]),
+    );
   });
 
   // DEBT-414 F15: a consent text can exceed Stripe's 500-character metadata

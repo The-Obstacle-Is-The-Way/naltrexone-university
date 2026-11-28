@@ -13,4 +13,5 @@ export const STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES = [
   'expires an open Session, replays a same-key repeat, and refuses a fresh expire of an expired Session or of an unknown id',
   "reads a customer's blocking Subscriptions, normalized, through the checkout-refusal adapter and leaves out a canceled one",
   'leaves one open Session, the newer, when the checkout adapter retries a request that could not expire the earlier one',
+  'offers only cards on a subscription Session whose allow-list names only cards, on create, retrieve and list',
 ] as const;

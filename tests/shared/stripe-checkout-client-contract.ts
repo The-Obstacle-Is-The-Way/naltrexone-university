@@ -854,6 +854,33 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(stillOpen[0]?.url === retried.url).toBe(true);
     },
   },
+  {
+    // BUG-385: the app's subscription Sessions name only cards. TEST mode's
+    // account enables more methods, so this proves the allow-list narrows
+    // what Stripe offers, as the provider contract does for the app's own
+    // Session.
+    name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[14],
+    async run(harness) {
+      const created = await harness.sessions.create(
+        {
+          ...harness.subscriptionParams,
+          allowed_payment_method_types: ['card'],
+        },
+        { idempotencyKey: idempotencyKey('cards_only') },
+      );
+      const retrieved = await harness.sessions.retrieve(created.id);
+      const listed = await harness.sessions.list({
+        customer: harness.subscriptionParams.customer,
+        limit: 1,
+      });
+      await harness.sessions.expire(created.id);
+
+      expect(created.payment_method_types).toEqual(['card']);
+      expect(retrieved.payment_method_types).toEqual(['card']);
+      expect(listed.data[0]?.id === created.id).toBe(true);
+      expect(listed.data[0]?.payment_method_types).toEqual(['card']);
+    },
+  },
 ];
 
 export function runStripeCheckoutClientContract(

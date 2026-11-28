@@ -277,6 +277,34 @@ describe('createStripeCheckoutSession replay tail jump', () => {
     );
   });
 
+  // BUG-385: a Session that offers more than cards is never a tail to
+  // continue from, whatever its metadata says.
+  it('ignores a newer Session that offers more than cards', async () => {
+    const harness = createHarness();
+    const { tail, params } = await seedCompletedChain(harness, 2);
+    harness.stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
+    harness.advanceOneSecond();
+    const moreThanCardsParams = structuredClone(params);
+    delete moreThanCardsParams.allowed_payment_method_types;
+    await seedTerminalSession({
+      harness,
+      params: moreThanCardsParams,
+      idempotencyKey: 'more_than_cards',
+    });
+    const createCallsBefore = harness.stripe.createCalls.length;
+
+    await expect(createCheckout(harness)).resolves.toEqual({
+      url: 'https://checkout.stripe.test/cs_fake_4',
+    });
+
+    const invocationCreateCalls =
+      harness.stripe.createCalls.slice(createCallsBefore);
+    expect(invocationCreateCalls).toHaveLength(2);
+    expect(invocationCreateCalls[1]?.options?.idempotencyKey).toBe(
+      recoveryKey(harness.input, tail.id),
+    );
+  });
+
   it('falls back after the bounded scan cannot reach an exact-metadata tail', async () => {
     const harness = createHarness();
     const { params } = await seedCompletedChain(harness, 2);

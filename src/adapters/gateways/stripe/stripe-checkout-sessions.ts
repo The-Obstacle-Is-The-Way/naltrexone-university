@@ -4,6 +4,7 @@ import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
 import { getStripePriceId } from '@/src/adapters/config/stripe-prices';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import {
+  type CheckoutPaymentMethodType,
   type CheckoutSessionCreateParams,
   isValidStripeSubscriptionStatus,
   type StripeCheckoutSession,
@@ -110,6 +111,24 @@ function checkoutRenewalMetadataMatches(
   const expected = checkoutRenewalMetadata(input);
   return Object.entries(expected).every(
     ([key, value]) => session.metadata?.[key] === value,
+  );
+}
+
+// BUG-385: every Session the app opens offers only cards (card wallets ride
+// on `card`). A Session that offers more, such as one opened before that
+// change or by an older deployment, is never handed back or continued from.
+const CHECKOUT_PAYMENT_METHOD_TYPES: readonly CheckoutPaymentMethodType[] = [
+  'card',
+];
+
+function offersOnlyCheckoutPaymentMethods(
+  session: StripeCheckoutSession,
+): boolean {
+  const offered = session.payment_method_types;
+  return (
+    offered !== undefined &&
+    offered.length === CHECKOUT_PAYMENT_METHOD_TYPES.length &&
+    CHECKOUT_PAYMENT_METHOD_TYPES.every((type) => offered.includes(type))
   );
 }
 
@@ -225,7 +244,8 @@ async function findUniqueNewestMatchingCheckoutSession({
 
       const metadataMatches =
         session.mode === 'subscription' &&
-        checkoutRenewalMetadataMatches(session, input);
+        checkoutRenewalMetadataMatches(session, input) &&
+        offersOnlyCheckoutPaymentMethods(session);
       if (!metadataMatches) continue;
       if (!hasRecognizedCheckoutSessionStatus(session)) {
         return logFallback('newest-matching-session-status-is-missing');
@@ -287,7 +307,7 @@ export async function createStripeTrialPaymentMethodSetupSession({
     // Endive replaced `payment_method_types` with this field, which filters
     // the methods enabled in Stripe's payment-method settings, so card must
     // stay enabled there.
-    allowed_payment_method_types: ['card'],
+    allowed_payment_method_types: [...CHECKOUT_PAYMENT_METHOD_TYPES],
     consent_collection: { terms_of_service: 'required' },
     // BUG-308: prefills the learner's email without naming a customer; the
     // webhook attaches the card only after verifying ownership.
@@ -715,18 +735,23 @@ async function reconcileOpenCheckoutSessions({
   const reconciliationNowMs = nowMs();
   const isInactiveAtReconciliation = (session: StripeCheckoutSession) =>
     isSessionInactive(session, () => reconciliationNowMs);
+  // A Session without renewal metadata, or one that offers more than cards,
+  // is never handed back; it is expired with the superseded ones.
+  const isCompatible = (session: StripeCheckoutSession) =>
+    hasCheckoutRenewalMetadata(session) &&
+    offersOnlyCheckoutPaymentMethods(session);
   const listedActiveCandidates = listed.data.filter(
     (session) =>
       !ignoredSessionIds.has(session.id) &&
       session.id !== heldSession.id &&
-      hasCheckoutRenewalMetadata(session) &&
+      isCompatible(session) &&
       !isInactiveAtReconciliation(session),
   );
   const incompatibleListedActiveCandidates = listed.data.filter(
     (session) =>
       !ignoredSessionIds.has(session.id) &&
       session.id !== heldSession.id &&
-      !hasCheckoutRenewalMetadata(session) &&
+      !isCompatible(session) &&
       !isInactiveAtReconciliation(session),
   );
   // The held Session stays a candidate even when this listing omits it: it
@@ -1297,10 +1322,14 @@ export async function createStripeCheckoutSession({
       const consentEvidenceMatches =
         retrievedSession !== null &&
         checkoutRenewalMetadataMatches(retrievedSession, input);
+      const offersOnlyCards =
+        retrievedSession !== null &&
+        offersOnlyCheckoutPaymentMethods(retrievedSession);
 
       if (
         checkoutVariantMatches &&
         consentEvidenceMatches &&
+        offersOnlyCards &&
         (!retrievedSession || !isSessionInactive(retrievedSession, nowMs))
       ) {
         return handBackNewestOpenCheckoutSession({
@@ -1332,6 +1361,7 @@ export async function createStripeCheckoutSession({
             existingCheckoutVariant,
             requestedCheckoutVariant,
             consentEvidenceMatches,
+            offersOnlyCards,
             trialRequested,
           },
           'Expiring existing checkout session to enforce requested checkout terms',
@@ -1444,6 +1474,9 @@ export async function createStripeCheckoutSession({
     line_items: [{ price: priceId, quantity: 1 }],
     allow_promotion_codes: false,
     billing_address_collection: 'auto',
+    // BUG-385: only cards, as the add-card Session offers (BUG-310). The
+    // hosted invoice pages follow Stripe's settings, which stay card-only.
+    allowed_payment_method_types: [...CHECKOUT_PAYMENT_METHOD_TYPES],
     consent_collection: { terms_of_service: 'required' },
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,

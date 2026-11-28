@@ -28,6 +28,10 @@ export type StripeRetrievedCustomer = {
   metadata?: Record<string, string>;
 };
 
+// The only payment method type the app asks Stripe to offer (BUG-310,
+// BUG-385). Card wallets such as Apple Pay ride on `card`.
+export type CheckoutPaymentMethodType = 'card';
+
 type CheckoutSessionCreateParamsBase = {
   success_url: string;
   cancel_url: string;
@@ -36,6 +40,9 @@ type CheckoutSessionCreateParamsBase = {
   consent_collection?: {
     terms_of_service: 'required';
   };
+  // Endive's filter on the methods the account enables in Stripe's
+  // payment-method settings: a type outside it is never offered.
+  allowed_payment_method_types?: CheckoutPaymentMethodType[];
 };
 
 export type CheckoutSessionCreateParams =
@@ -59,7 +66,6 @@ export type CheckoutSessionCreateParams =
   | (CheckoutSessionCreateParamsBase & {
       mode: 'setup';
       currency: string;
-      allowed_payment_method_types?: Array<'card'>;
       // Prefills the email field; a setup Session names no customer.
       customer_email?: string;
     });
@@ -92,6 +98,8 @@ export type StripeCheckoutSession = {
   // A completed subscription-mode Session names the Subscription it created.
   subscription?: string | { id: string } | null;
   consent?: { terms_of_service?: 'accepted' | 'required' | null } | null;
+  // The methods Stripe offers on this Session, fixed when it was created.
+  payment_method_types?: string[];
 };
 
 export type StripeSetupIntent = {

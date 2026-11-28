@@ -246,6 +246,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
   >();
   private readonly liveSessionsById = new Map<string, TrackedCheckoutSession>();
   private retrieveOverride: RetrieveOverride | null = null;
+  private accountPaymentMethodTypes: string[] = ['card'];
   private listHook: ListHook | null = null;
   private createResponseOverride: CreateResponseOverride | null = null;
   private createFault: CreateFault | null = null;
@@ -847,6 +848,13 @@ export class FakeStripeCheckoutClient implements StripeClient {
     this.setTerminalState(sessionId, 'expired');
   }
 
+  // Models the methods the account enables in Stripe's payment-method
+  // settings, an action outside the adapter. A Session keeps the methods it
+  // was created with (BUG-385).
+  setAccountPaymentMethodTypes(types: readonly string[]): void {
+    this.accountPaymentMethodTypes = [...types];
+  }
+
   setRetrieveOverride(override: RetrieveOverride | null): void {
     this.retrieveOverride = override;
   }
@@ -891,6 +899,10 @@ export class FakeStripeCheckoutClient implements StripeClient {
       ),
       mode: params.mode,
       metadata: params.metadata ? { ...params.metadata } : null,
+      // Stripe offers the methods the account enables, narrowed by the
+      // allow-list; the contract proves a card-only allow-list reads back
+      // as ['card'] against TEST mode, whose account enables more.
+      payment_method_types: this.offeredPaymentMethodTypes(params),
       ...(params.mode === 'setup'
         ? {}
         : {
@@ -908,6 +920,16 @@ export class FakeStripeCheckoutClient implements StripeClient {
           }),
     };
     return session;
+  }
+
+  private offeredPaymentMethodTypes(
+    params: CheckoutSessionCreateParams,
+  ): string[] {
+    const allowed = params.allowed_payment_method_types;
+    if (allowed === undefined) return [...this.accountPaymentMethodTypes];
+    return this.accountPaymentMethodTypes.filter((type) =>
+      allowed.some((allowedType) => allowedType === type),
+    );
   }
 
   private setTerminalState(
