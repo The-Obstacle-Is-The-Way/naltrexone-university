@@ -1509,8 +1509,7 @@ export async function createStripeCheckoutSession({
     allow_promotion_codes: false,
     billing_address_collection: 'auto',
     // BUG-385: only cards, as the add-card Session offers (BUG-310). The
-    // hosted invoice pages follow Stripe's payment-method settings instead,
-    // which BUG-385 restricts in the Dashboard.
+    // hosted invoice pages follow Stripe's payment-method settings instead.
     allowed_payment_method_types: [...CHECKOUT_PAYMENT_METHOD_TYPES],
     consent_collection: { terms_of_service: 'required' },
     success_url: input.successUrl,

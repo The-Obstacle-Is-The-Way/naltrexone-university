@@ -96,7 +96,7 @@ All three still hold, but none covers what this record found. No test exercises 
 
     The portal's opening and cancellation steps (15-17) pass whatever methods it offers, so they cannot show this.
   - The procedure's paid checkout (step 12), those two steps and the portal steps run on the dev preview before promotion.
-  - `stripe.md`'s Checkout Rules say that every app-opened Session, the paid portal and card-paid subscriptions' invoices offer only cards, and why.
+  - `stripe.md`'s Checkout Rules say that every app-opened Session and the paid portal offer only cards, and why.
 
 ## Verification
 

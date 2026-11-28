@@ -85,7 +85,7 @@ A major release can also remove a request field, and the SDK release that pins i
   - Every Session the app opens sets `allowed_payment_method_types: ['card']`, so Stripe offers cards and card wallets such as Apple Pay, whatever the Dashboard enables.
   - Before the app reuses an open Session or hands one back, it requires `payment_method_types` to read exactly `['card']`, and expires one that offers more (`offersOnlyCheckoutPaymentMethods`, `src/adapters/gateways/stripe/stripe-checkout-sessions.ts:124-133`). A Session it has just created that offers more fails the checkout instead.
   - The paid portal names the app's own payment-method configuration, `app_portal_cards_only:<version>`, with only cards, Apple Pay and Google Pay on (`src/adapters/gateways/stripe/stripe-payment-method-configurations.ts`). Configurations carry no metadata, so the app finds it by name. If it offers anything else, or Stripe refuses it, the paid portal opens without payment-method updates, still with cancellation, and logs an error; the app never creates a second one beside it. Change what it turns on with a new version in the code, not in the Dashboard.
-  - Hosted invoice pages follow the Dashboard's invoice default configuration, which BUG-385 keeps card-only until its invoice step sets each card-paid subscription's own list.
+  - Hosted invoice pages still follow the Dashboard's invoice default configuration, which this code does not narrow. BUG-385 tracks the owner's change to it and the invoice step.
 
 ## Idempotent Requests
 
