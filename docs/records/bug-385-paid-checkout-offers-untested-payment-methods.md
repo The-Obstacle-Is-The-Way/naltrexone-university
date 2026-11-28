@@ -75,11 +75,11 @@ All three still hold, but none covers what this record found. No test exercises 
 - **First, the Dashboard (option 2).**
   - The owner, or an agent at the owner's explicit yes, turns off Cash App Pay, Amazon Pay and Klarna in live mode's default payment-method configuration, and in the invoice default configuration if it is separate.
   - A fresh read of the Review preview for a $29 subscription then shows only Card.
-  - Stripe may turn a method on later, with notice, so this alone does not keep hosted invoice pages card-only.
+  - Stripe may turn a method on later, with notice (Stripe support, "How do I turn off payment methods"), so this alone does not keep hosted invoice pages card-only.
 - **Then the code (option 1), red first.**
   - A unit test asserts `allowed_payment_method_types: ['card']` on the paid and trial-start Session parameters, replacing the test that pins dynamic methods.
   - Another asserts that the paid portal profile names the card-only configuration, with `PORTAL_CONFIGURATION_VERSION` bumped. A payment-method configuration carries no metadata, so the adapter finds its own by name, and uses it only after checking that only cards are on.
-  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method is not a card is left alone, since its invoices could not then use that method.
+  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method, or its customer's invoice default, is not a card is left alone, since its payments would then fail; its invoices stay on the Dashboard configuration.
   - Widen the port type in `src/adapters/shared/stripe-types.ts`.
   - Carry the field through `FakeStripeCheckoutClient` and its contract scenario.
   - Update the register row in `docs/guides/testing/fake-contracts.md`.
@@ -88,7 +88,7 @@ All three still hold, but none covers what this record found. No test exercises 
   - The reuse match compares price, variant and consent metadata only (`stripe-checkout-sessions.ts:1294-1306`), so an open Session from before the change is handed back for up to 24 hours.
   - Timing the release cannot close this. The old code can open a Session just before the release, however long after the Dashboard change.
   - So every path that reuses or hands back a Session requires its `payment_method_types` to read exactly `['card']`, and expires and replaces one that does not. This is red first.
-  - What stays open: a pre-fix Session that reads only cards, because the Dashboard was already card-only when it was opened, can still be reused for those 24 hours. Its methods follow the Dashboard, which this record keeps card-only. Turning a method back on in the Dashboard within 24 hours of the release is the one case the check may not catch.
+  - What stays open: a pre-fix Session that reads only cards, because the Dashboard was already card-only when it was opened, can still be reused for those 24 hours. Its methods follow the Dashboard. Turning a method back on in the Dashboard within 24 hours of the release is the one case the check may not catch.
 - **Release.**
   - The fix adds two steps to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets:
     - one reads the methods the paid Checkout page offers;
@@ -96,7 +96,7 @@ All three still hold, but none covers what this record found. No test exercises 
 
     The portal's opening and cancellation steps (15-17) pass whatever methods it offers, so they cannot show this.
   - The procedure's paid checkout (step 12), those two steps and the portal steps run on the dev preview before promotion.
-  - `stripe.md`'s Checkout Rules say that every app-opened Session and the paid portal offer only cards, and why.
+  - `stripe.md`'s Checkout Rules say that every app-opened Session, the paid portal and stored subscriptions' invoices offer only cards, and why.
 
 ## Verification
 
@@ -106,8 +106,8 @@ All three still hold, but none covers what this record found. No test exercises 
 - [ ] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks.
 - [ ] Production. The fix is promoted, and three live reads are recorded:
   - the Review preview of a subscription Session the released code created shows only cards;
-  - after the first paid portal session in live mode, the live Dashboard lists the app's card-only payment-method configuration, with only cards and card wallets on.
-  - a live subscription stored after the release lists only cards for its invoices.
+  - after the first paid portal session in live mode, the live Dashboard lists the app's card-only payment-method configuration, with only cards and card wallets on;
+  - a live subscription stored after the release reads `payment_settings.payment_method_types` as `['card']`.
 
 ## Related
 
