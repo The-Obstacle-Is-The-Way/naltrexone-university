@@ -24,6 +24,8 @@ test.describe
           allowsPromotionCodes: false,
           billingAddressCollection: 'auto',
           paymentMethodCollection: 'always',
+          // BUG-385: Stripe offers this Session only cards.
+          paymentMethodTypes: ['card'],
         },
         openSessionRejected: true,
         localSubscriptionCountAfterOpenRejection: 1,
@@ -76,6 +78,8 @@ test.describe
           allowsPromotionCodes: false,
           billingAddressCollection: 'auto',
           paymentMethodCollection: 'if_required',
+          // BUG-385: Stripe offers this Session only cards.
+          paymentMethodTypes: ['card'],
         },
         openSessionRejected: true,
         localSubscriptionCountAfterOpenRejection: 0,

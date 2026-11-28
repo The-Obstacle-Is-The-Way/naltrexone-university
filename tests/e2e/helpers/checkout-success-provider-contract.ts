@@ -51,6 +51,7 @@ type ProviderContractEvidence = {
     allowsPromotionCodes: boolean;
     billingAddressCollection: string | null;
     paymentMethodCollection: string | null;
+    paymentMethodTypes: string[];
   };
   openSessionRejected: boolean;
   localSubscriptionCountAfterOpenRejection: number;
@@ -301,6 +302,7 @@ export async function runCheckoutSuccessProviderContract(
         allowsPromotionCodes: appSession.allow_promotion_codes === true,
         billingAddressCollection: appSession.billing_address_collection,
         paymentMethodCollection: appSession.payment_method_collection,
+        paymentMethodTypes: appSession.payment_method_types,
       },
       openSessionRejected,
       localSubscriptionCountAfterOpenRejection: localRowsAfterOpen.length,
