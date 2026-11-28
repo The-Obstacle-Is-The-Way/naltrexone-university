@@ -132,6 +132,41 @@ function offersOnlyCheckoutPaymentMethods(
   );
 }
 
+// Every Session this adapter creates names the card-only allow-list, so a
+// live one that offers more means Stripe did not honor it. Creating another
+// would not help: the checkout refuses and says why.
+function refuseIfCreatedSessionOffersMoreThanCards({
+  session,
+  input,
+  logger,
+  nowMs,
+}: {
+  session: StripeCheckoutSession;
+  input: CheckoutSessionInput;
+  logger: Logger;
+  nowMs: () => number;
+}): void {
+  if (
+    isSessionInactive(session, nowMs) ||
+    offersOnlyCheckoutPaymentMethods(session)
+  ) {
+    return;
+  }
+  logger.error(
+    {
+      userId: input.userId,
+      externalCustomerId: input.externalCustomerId,
+      sessionId: session.id,
+      paymentMethodTypes: session.payment_method_types ?? null,
+    },
+    'Stripe offered more than cards on a Checkout Session created with a card-only allow-list',
+  );
+  throw new ApplicationError(
+    'STRIPE_ERROR',
+    'Stripe Checkout Session offers more than cards',
+  );
+}
+
 function hasCheckoutRenewalMetadata(session: StripeCheckoutSession): boolean {
   const metadata = session.metadata;
   if (!metadata) return false;
@@ -1559,6 +1594,7 @@ export async function createStripeCheckoutSession({
     budget,
     policy: 'fallback-to-created',
   });
+  refuseIfCreatedSessionOffersMoreThanCards({ session, input, logger, nowMs });
 
   // A Session that offers more than cards (BUG-385) is never handed back.
   // It can still be the newest in a replay chain, as after a rollback, so it
@@ -1626,6 +1662,12 @@ export async function createStripeCheckoutSession({
       logger,
       budget,
       policy: 'fallback-to-created',
+    });
+    refuseIfCreatedSessionOffersMoreThanCards({
+      session,
+      input,
+      logger,
+      nowMs,
     });
     sessionIsInactive = cannotHandBack(session);
   }

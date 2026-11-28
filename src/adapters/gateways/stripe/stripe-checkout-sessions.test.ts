@@ -171,6 +171,30 @@ describe('createStripeCheckoutSession', () => {
     );
   });
 
+  // If Stripe ever offered more than cards on a Session created with the
+  // card-only allow-list, creating another would not help. The checkout
+  // refuses at once, and says why, instead of walking the recovery chain.
+  it('refuses at once when Stripe offers more than cards on a Session it just created with the allow-list', async () => {
+    const stripe = createFake();
+    stripe.setRetrieveOverride((session) => ({
+      ...session,
+      payment_method_types: ['card', 'link'],
+    }));
+
+    await expect(createCheckout(stripe)).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+    });
+
+    expect(stripe.createCalls).toHaveLength(1);
+    expect(logger.errorCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          msg: 'Stripe offered more than cards on a Checkout Session created with a card-only allow-list',
+        }),
+      ]),
+    );
+  });
+
   // The deploy transition: the earlier code opened a Session under the same
   // key without the allow-list. Stripe refuses that key with other
   // parameters, so the create falls back to the request-fingerprint key.
