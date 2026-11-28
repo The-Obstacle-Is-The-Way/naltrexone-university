@@ -244,8 +244,7 @@ async function findUniqueNewestMatchingCheckoutSession({
 
       const metadataMatches =
         session.mode === 'subscription' &&
-        checkoutRenewalMetadataMatches(session, input) &&
-        offersOnlyCheckoutPaymentMethods(session);
+        checkoutRenewalMetadataMatches(session, input);
       if (!metadataMatches) continue;
       if (!hasRecognizedCheckoutSessionStatus(session)) {
         return logFallback('newest-matching-session-status-is-missing');
@@ -1475,7 +1474,8 @@ export async function createStripeCheckoutSession({
     allow_promotion_codes: false,
     billing_address_collection: 'auto',
     // BUG-385: only cards, as the add-card Session offers (BUG-310). The
-    // hosted invoice pages follow Stripe's settings, which stay card-only.
+    // hosted invoice pages follow Stripe's payment-method settings instead,
+    // which BUG-385 restricts in the Dashboard.
     allowed_payment_method_types: [...CHECKOUT_PAYMENT_METHOD_TYPES],
     consent_collection: { terms_of_service: 'required' },
     success_url: input.successUrl,
@@ -1560,7 +1560,14 @@ export async function createStripeCheckoutSession({
     policy: 'fallback-to-created',
   });
 
-  let sessionIsInactive = isSessionInactive(session, nowMs);
+  // A Session that offers more than cards (BUG-385) is never handed back.
+  // It can still be the newest in a replay chain, as after a rollback, so it
+  // stays the tail the chain continues from, which keeps the chain from
+  // cycling; the post-create sweep then expires it.
+  const cannotHandBack = (candidate: StripeCheckoutSession) =>
+    isSessionInactive(candidate, nowMs) ||
+    !offersOnlyCheckoutPaymentMethods(candidate);
+  let sessionIsInactive = cannotHandBack(session);
   if (sessionIsInactive) {
     const newestMatchingSession = await findUniqueNewestMatchingCheckoutSession(
       { stripe, input, logger, budget },
@@ -1576,7 +1583,7 @@ export async function createStripeCheckoutSession({
               policy: 'fallback-to-created',
             })
           : newestMatchingSession;
-      sessionIsInactive = isSessionInactive(session, nowMs);
+      sessionIsInactive = cannotHandBack(session);
     }
   }
 
@@ -1620,7 +1627,7 @@ export async function createStripeCheckoutSession({
       budget,
       policy: 'fallback-to-created',
     });
-    sessionIsInactive = isSessionInactive(session, nowMs);
+    sessionIsInactive = cannotHandBack(session);
   }
 
   return handBackNewestOpenCheckoutSession({

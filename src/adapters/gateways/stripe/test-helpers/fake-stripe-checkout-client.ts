@@ -849,8 +849,9 @@ export class FakeStripeCheckoutClient implements StripeClient {
   }
 
   // Models the methods the account enables in Stripe's payment-method
-  // settings, an action outside the adapter. A Session keeps the methods it
-  // was created with (BUG-385).
+  // settings, an action outside the adapter (BUG-385). A Session keeps the
+  // methods it was created with; whether Stripe's does after a settings
+  // change is not contracted, and the adapter is safe either way.
   setAccountPaymentMethodTypes(types: readonly string[]): void {
     this.accountPaymentMethodTypes = [...types];
   }

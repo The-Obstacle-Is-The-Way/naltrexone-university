@@ -277,32 +277,47 @@ describe('createStripeCheckoutSession replay tail jump', () => {
     );
   });
 
-  // BUG-385: a Session that offers more than cards is never a tail to
-  // continue from, whatever its metadata says.
-  it('ignores a newer Session that offers more than cards', async () => {
+  // BUG-385: after a rollback, the newest Session in a chain may offer more
+  // than cards. It stays the tail the chain continues from, so the chain
+  // cannot cycle, but it is never handed back: a card-only Session is created
+  // under its recovery key and the sweep expires it.
+  it('continues from an open tail that offers more than cards without handing it back', async () => {
     const harness = createHarness();
     const { tail, params } = await seedCompletedChain(harness, 2);
     harness.stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
     harness.advanceOneSecond();
     const moreThanCardsParams = structuredClone(params);
     delete moreThanCardsParams.allowed_payment_method_types;
-    await seedTerminalSession({
-      harness,
-      params: moreThanCardsParams,
-      idempotencyKey: 'more_than_cards',
-    });
+    const openTail = await harness.stripe.checkout.sessions.create(
+      moreThanCardsParams,
+      { idempotencyKey: recoveryKey(harness.input, tail.id) },
+    );
+    const list = harness.stripe.checkout.sessions.list;
+    let hideOpenTailFromPreflight = true;
+    harness.stripe.checkout.sessions.list = async (listParams) => {
+      const page = await list(listParams);
+      if (
+        hideOpenTailFromPreflight &&
+        listParams.status === 'open' &&
+        listParams.limit === 1
+      ) {
+        hideOpenTailFromPreflight = false;
+        return { ...page, data: [] };
+      }
+      return page;
+    };
     const createCallsBefore = harness.stripe.createCalls.length;
 
-    await expect(createCheckout(harness)).resolves.toEqual({
-      url: 'https://checkout.stripe.test/cs_fake_4',
-    });
+    const result = await createCheckout(harness);
 
+    expect(result).not.toEqual({ url: openTail.url });
     const invocationCreateCalls =
       harness.stripe.createCalls.slice(createCallsBefore);
     expect(invocationCreateCalls).toHaveLength(2);
     expect(invocationCreateCalls[1]?.options?.idempotencyKey).toBe(
-      recoveryKey(harness.input, tail.id),
+      recoveryKey(harness.input, openTail.id),
     );
+    expect(harness.stripe.expireCalls).toEqual([{ sessionId: openTail.id }]);
   });
 
   it('falls back after the bounded scan cannot reach an exact-metadata tail', async () => {

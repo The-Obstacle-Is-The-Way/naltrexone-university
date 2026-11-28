@@ -855,29 +855,56 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
     },
   },
   {
-    // BUG-385: the app's subscription Sessions name only cards. TEST mode's
-    // account enables more methods, so this proves the allow-list narrows
-    // what Stripe offers, as the provider contract does for the app's own
-    // Session.
+    // BUG-385: the app's subscription Sessions name only cards. The control
+    // Session names none and must offer more than cards; otherwise the case
+    // could not tell an allow-list that works from an account that enables
+    // only cards. The trial shape is the app's trial-start Session's, which
+    // collects a payment method only if one is required.
     name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[14],
     async run(harness) {
-      const created = await harness.sessions.create(
+      const control = await harness.sessions.create(
+        harness.subscriptionParams,
+        { idempotencyKey: idempotencyKey('cards_only_control') },
+      );
+      const trial = await harness.sessions.create(
+        {
+          ...harness.subscriptionParams,
+          allowed_payment_method_types: ['card'],
+          payment_method_collection: 'if_required',
+          subscription_data: {
+            trial_period_days: 7,
+            trial_settings: {
+              end_behavior: { missing_payment_method: 'cancel' },
+            },
+          },
+        },
+        { idempotencyKey: idempotencyKey('cards_only_trial') },
+      );
+      await harness.advanceCreationTime();
+      const paid = await harness.sessions.create(
         {
           ...harness.subscriptionParams,
           allowed_payment_method_types: ['card'],
         },
-        { idempotencyKey: idempotencyKey('cards_only') },
+        { idempotencyKey: idempotencyKey('cards_only_paid') },
       );
-      const retrieved = await harness.sessions.retrieve(created.id);
+      const retrievedPaid = await harness.sessions.retrieve(paid.id);
+      const retrievedTrial = await harness.sessions.retrieve(trial.id);
       const listed = await harness.sessions.list({
         customer: harness.subscriptionParams.customer,
         limit: 1,
       });
-      await harness.sessions.expire(created.id);
+      for (const session of [control, trial, paid]) {
+        await harness.sessions.expire(session.id);
+      }
 
-      expect(created.payment_method_types).toEqual(['card']);
-      expect(retrieved.payment_method_types).toEqual(['card']);
-      expect(listed.data[0]?.id === created.id).toBe(true);
+      expect(control.payment_method_types).toContain('card');
+      expect(control.payment_method_types?.length).toBeGreaterThan(1);
+      expect(paid.payment_method_types).toEqual(['card']);
+      expect(retrievedPaid.payment_method_types).toEqual(['card']);
+      expect(trial.payment_method_types).toEqual(['card']);
+      expect(retrievedTrial.payment_method_types).toEqual(['card']);
+      expect(listed.data[0]?.id === paid.id).toBe(true);
       expect(listed.data[0]?.payment_method_types).toEqual(['card']);
     },
   },

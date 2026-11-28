@@ -276,8 +276,9 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `offers only cards on the %s Checkout`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-trials.test.ts`: `creates a customer-less setup Checkout Session with signed server-owned consent state`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `expires a same-price open session that offers more than cards and creates a card-only one`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `replaces a Session opened under the same key without the allow-list, through the request-fingerprint key`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `expires a racing Session that offers more than cards and keeps the card-only one`
-- `src/adapters/gateways/stripe/stripe-checkout-sessions-tail-jump.test.ts`: `ignores a newer Session that offers more than cards`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-tail-jump.test.ts`: `continues from an open tail that offers more than cards without handing it back`
 
 ### R30. The first observed subscription termination starts the retention clock; a replay changes no consent record. Consent evidence is kept for at least three UTC calendar years after acceptance or one year after that termination, whichever is later. A longer stored floor is preserved. February 29 plus one year is March 1.
 

@@ -98,7 +98,7 @@ export type StripeCheckoutSession = {
   // A completed subscription-mode Session names the Subscription it created.
   subscription?: string | { id: string } | null;
   consent?: { terms_of_service?: 'accepted' | 'required' | null } | null;
-  // The methods Stripe offers on this Session, fixed when it was created.
+  // The methods Stripe offers on this Session.
   payment_method_types?: string[];
 };
 

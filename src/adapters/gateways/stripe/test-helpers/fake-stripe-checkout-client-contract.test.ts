@@ -13,6 +13,9 @@ runStripeCheckoutClientContract('FakeStripeCheckoutClient', async () => {
   let subscriptionSequence = 0;
   let paymentMethodSequence = 0;
   const stripe = new FakeStripeCheckoutClient(() => nowMs);
+  // TEST mode's account enables more methods than cards, and the fifteenth
+  // scenario's control Session requires that; so does this account.
+  stripe.setAccountPaymentMethodTypes(['card', 'link']);
   // BUG-321: Stripe sends these on every Subscription, a canceled one
   // included, and the adapter's schema requires them. The fake stores what a
   // case seeds, so both seeds carry them, as a Subscription just created on

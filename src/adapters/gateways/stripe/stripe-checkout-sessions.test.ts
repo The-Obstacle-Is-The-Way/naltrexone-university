@@ -138,9 +138,8 @@ describe('createStripeCheckoutSession', () => {
     },
   );
 
-  // A Session opened before that change, or while Stripe's settings enabled
-  // more, offers what it was created with for up to 24 hours. It is replaced,
-  // not handed back.
+  // A Session opened before that change can stay open for up to 24 hours
+  // and offer more than cards. It is replaced, not handed back.
   it('expires a same-price open session that offers more than cards and creates a card-only one', async () => {
     const stripe = createFake();
     stripe.setAccountPaymentMethodTypes(['card', 'cashapp', 'klarna']);
@@ -169,6 +168,48 @@ describe('createStripeCheckoutSession', () => {
           context: expect.objectContaining({ offersOnlyCards: false }),
         }),
       ]),
+    );
+  });
+
+  // The deploy transition: the earlier code opened a Session under the same
+  // key without the allow-list. Stripe refuses that key with other
+  // parameters, so the create falls back to the request-fingerprint key.
+  it('replaces a Session opened under the same key without the allow-list, through the request-fingerprint key', async () => {
+    const probe = createFake();
+    await createCheckout(probe);
+    const firstCall = probe.createCalls[0];
+    const primaryKey = firstCall?.options?.idempotencyKey;
+    if (!firstCall || !primaryKey) throw new Error('Expected the first create');
+    const earlierParams = structuredClone(firstCall.params);
+    delete earlierParams.allowed_payment_method_types;
+    const stripe = createFake();
+    stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
+    const earlier = await stripe.checkout.sessions.create(earlierParams, {
+      idempotencyKey: primaryKey,
+    });
+    const seededCreates = stripe.createCalls.length;
+
+    await expect(createCheckout(stripe)).resolves.toEqual({
+      url: sessionUrl('cs_fake_2'),
+    });
+
+    expect(stripe.expireCalls).toEqual([expireCall(earlier.id)]);
+    expect(
+      stripe.createCalls
+        .slice(seededCreates)
+        .map((call) => call.options?.idempotencyKey),
+    ).toEqual([
+      primaryKey,
+      expect.stringMatching(
+        new RegExp(
+          `^checkout_session_recovery:${appUserId}:monthly:request:[0-9a-f]{16}$`,
+        ),
+      ),
+    ]);
+    await expect(
+      stripe.checkout.sessions.retrieve('cs_fake_2'),
+    ).resolves.toEqual(
+      expect.objectContaining({ payment_method_types: ['card'] }),
     );
   });
 
