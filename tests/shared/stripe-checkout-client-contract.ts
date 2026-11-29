@@ -1022,7 +1022,6 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         status: 'active',
         paymentMethodTypes: null,
         subscriptionDefaultType: null,
-        customerDeleted: false,
         customerInvoiceDefaultType: 'card',
       });
       expect(updated.payment_settings?.payment_method_types).toEqual(['card']);
@@ -1030,7 +1029,6 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         status: 'active',
         paymentMethodTypes: ['card'],
         subscriptionDefaultType: 'card',
-        customerDeleted: false,
         customerInvoiceDefaultType: 'card',
       });
     },

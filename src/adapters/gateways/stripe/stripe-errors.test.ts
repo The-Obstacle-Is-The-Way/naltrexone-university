@@ -128,6 +128,18 @@ describe('isLastingStripeRefusal', () => {
     },
   );
 
+  // stripe-node raises StripeRateLimitError for a 400 whose code is
+  // rate_limit, as for a 429.
+  it('treats a rate limit sent as a 400 as one a later try may pass', () => {
+    expect(
+      isLastingStripeRefusal({
+        type: 'StripeRateLimitError',
+        statusCode: 400,
+        code: 'rate_limit',
+      }),
+    ).toBe(false);
+  });
+
   it('treats an error without a numeric status as one a later try may pass', () => {
     expect(isLastingStripeRefusal(new Error('socket hang up'))).toBe(false);
     expect(isLastingStripeRefusal({ statusCode: '400' })).toBe(false);

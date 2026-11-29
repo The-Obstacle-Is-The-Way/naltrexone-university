@@ -257,7 +257,6 @@ describe('readSubscriptionInvoicePaymentMethods', () => {
       status: 'active',
       paymentMethodTypes: ['card'],
       subscriptionDefaultType: 'card',
-      customerDeleted: false,
       customerInvoiceDefaultType: 'link',
     });
   });
@@ -275,7 +274,6 @@ describe('readSubscriptionInvoicePaymentMethods', () => {
       status: 'canceled',
       paymentMethodTypes: null,
       subscriptionDefaultType: null,
-      customerDeleted: true,
       customerInvoiceDefaultType: null,
     });
   });

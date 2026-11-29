@@ -6,7 +6,10 @@ import {
 } from '@/src/application/test-helpers/fakes';
 import { createTestWebhookSubscriptionUpdate } from '@/src/application/test-helpers/webhook-event-results';
 import { processStripeWebhook } from './stripe-webhook-controller';
-import { createStripeWebhookTestHarness } from './test-helpers/stripe-webhook-controller-harness';
+import {
+  createRollbackAwareStripeWebhookTestHarness,
+  createStripeWebhookTestHarness,
+} from './test-helpers/stripe-webhook-controller-harness';
 
 // BUG-385: once a subscription is stored, the webhook asks the gateway to set
 // its invoice payment methods to cards. A failure fails the delivery, so
@@ -81,7 +84,9 @@ describe('processStripeWebhook card-only invoice payment methods', () => {
       subscriptionEvent('evt_created', userId),
       async () => (await subscriptions.findByUserId(userId)) !== null,
     );
-    const harness = createStripeWebhookTestHarness({
+    // Its transactions work on copies, so the subscription is stored only once
+    // the write commits.
+    const harness = createRollbackAwareStripeWebhookTestHarness({
       paymentGateway,
       subscriptions,
     });

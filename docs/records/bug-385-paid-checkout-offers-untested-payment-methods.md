@@ -94,15 +94,17 @@ All three still hold, but none covers what this record found. No test exercises 
     - one reads the methods the paid Checkout page offers;
     - one reads the methods the paid portal offers when adding a payment method.
 
+    The invoice step adds 12a, which reads the paid subscription's `payment_settings.payment_method_types` as `['card']`.
+
     The portal's opening and cancellation steps (15-17) pass whatever methods it offers, so they cannot show this.
-  - The procedure's paid checkout (step 12), those two steps and the portal steps run on the dev preview before promotion.
+  - The procedure's paid checkout (step 12), those three steps and the portal steps run on the dev preview before promotion.
   - `stripe.md`'s Checkout Rules say that every app-opened Session and the paid portal offer only cards, and why.
 
 ## Verification
 
 - [ ] The Dashboard change: the live Review preview of a $29 subscription shows only Card.
 - [ ] The invoice default payment-method configuration, read in the live Dashboard, has only cards and card wallets enabled. If it is the same configuration as Checkout's, the record says so.
-- [ ] The code, its fake-contracts row and `stripe.md`'s rule merged with red-first tests, and the provider contract's card-only assertion passed. On the dev preview, the billing QA's two payment-method steps that the fix adds showed only cards and card wallets (Link's save box aside), and its paid checkout and portal steps passed.
+- [ ] The code, its fake-contracts row and `stripe.md`'s rule merged with red-first tests, and the provider contract's card-only assertion passed. On the dev preview, the billing QA's steps 11a and 15a showed only cards and card wallets (Link's save box aside), step 12a read `['card']`, and its paid checkout and portal steps passed.
 - [ ] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks.
 - [ ] Production. The fix is promoted, and two live reads are recorded:
   - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on;

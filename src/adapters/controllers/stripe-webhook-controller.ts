@@ -755,13 +755,14 @@ async function processSubscriptionWebhook(
         deps,
         redeliveredSubscriptionId,
       );
-      settleSweepAndInvoiceStep(
+      const failure = deliveryFailure(
         deps,
         event,
         sweep,
         invoiceStep,
         redeliveredSubscriptionId,
       );
+      if (failure.failed) throw failure.error;
       return;
     }
 
@@ -824,13 +825,14 @@ async function processSubscriptionWebhook(
     deps,
     kept.storedSubscriptionId,
   );
-  settleSweepAndInvoiceStep(
+  const failure = deliveryFailure(
     deps,
     event,
     sweep,
     invoiceStep,
     kept.storedSubscriptionId,
   );
+  if (failure.failed) throw failure.error;
 }
 
 type StepOutcome = { failed: false } | { failed: true; error: unknown };
@@ -859,29 +861,27 @@ function attemptCardOnlyInvoices(
 }
 
 // A failed sweep or card-only invoice step fails the delivery, so Stripe
-// sends it again. The sweep's error is the one thrown; a step error beside
-// it would otherwise be lost, so it is logged.
-function settleSweepAndInvoiceStep(
+// sends it again. The sweep's failure is the one the caller throws; a step
+// error beside it would otherwise be lost, so it is logged.
+function deliveryFailure(
   deps: StripeWebhookDeps,
   event: StripeWebhookEvent,
   sweep: StepOutcome,
   invoiceStep: StepOutcome,
   externalSubscriptionId: string | null,
-): void {
-  if (sweep.failed) {
-    if (invoiceStep.failed) {
-      deps.logger.error(
-        {
-          eventId: event.eventId,
-          externalSubscriptionId,
-          error: projectSafeErrorDiagnostics(invoiceStep.error),
-        },
-        "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
-      );
-    }
-    throw sweep.error;
+): StepOutcome {
+  if (!sweep.failed) return invoiceStep;
+  if (invoiceStep.failed) {
+    deps.logger.error(
+      {
+        eventId: event.eventId,
+        externalSubscriptionId,
+        error: projectSafeErrorDiagnostics(invoiceStep.error),
+      },
+      "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
+    );
   }
-  if (invoiceStep.failed) throw invoiceStep.error;
+  return sweep;
 }
 
 // BUG-343 option 3: once this environment has stored a completed

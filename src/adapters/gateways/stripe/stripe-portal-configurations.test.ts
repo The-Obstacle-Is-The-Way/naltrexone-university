@@ -196,7 +196,8 @@ describe('resolvePortalConfigurationId', () => {
   });
 
   // A failure that is not the account's lasting refusal (a dropped
-  // connection, a rate limit, a Stripe outage) fails the portal as before;
+  // connection, a conflict, a rate limit, a Stripe outage) fails the portal
+  // as before;
   // falling back would only add noise before the portal's own call fails.
   it('fails as before when Stripe cannot be reached for payment-method configurations', async () => {
     const stripe = new FakeStripeCheckoutClient();

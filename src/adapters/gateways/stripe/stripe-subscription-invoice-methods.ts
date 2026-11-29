@@ -14,9 +14,11 @@ import { FINAL_STRIPE_SUBSCRIPTION_STATUSES } from './stripe-subscription-status
 // BUG-385: Stripe pays a Subscription's invoices, on its hosted invoice page
 // and in recovery flows, from the Subscription's own payment_settings list
 // ahead of the Dashboard's invoice default configuration. The app sets that
-// list to cards, as Checkout's allow-list does, unless a default payment
-// method that would pay the invoices is not a card: Stripe could not then
-// charge it, so that Subscription stays on the Dashboard configuration.
+// list to cards, as Checkout's allow-list does, unless the Subscription's
+// default payment method or its customer's invoice default is not a card:
+// Stripe says a payment from a default left out of the list fails
+// (/invoicing/payment-methods), so that Subscription stays on the Dashboard
+// configuration.
 export const SUBSCRIPTION_INVOICE_EXPAND: readonly string[] = [
   'default_payment_method',
   'customer.invoice_settings.default_payment_method',
@@ -62,7 +64,6 @@ export type SubscriptionInvoicePaymentMethods = {
   status: string;
   paymentMethodTypes: string[] | null;
   subscriptionDefaultType: string | null;
-  customerDeleted: boolean;
   customerInvoiceDefaultType: string | null;
 };
 
@@ -77,7 +78,6 @@ function parseSubscriptionInvoicePaymentMethods(
     status,
     paymentMethodTypes: payment_settings.payment_method_types,
     subscriptionDefaultType: default_payment_method?.type ?? null,
-    customerDeleted: 'deleted' in customer,
     customerInvoiceDefaultType:
       'invoice_settings' in customer
         ? (customer.invoice_settings.default_payment_method?.type ?? null)
