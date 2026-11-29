@@ -280,7 +280,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `expires a racing Session that offers more than cards and keeps the card-only one`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-tail-jump.test.ts`: `continues from an open tail that offers more than cards without handing it back`
 
-### R34. The invoices a card-paid subscription creates once the app stores it offer only cards, on Stripe's hosted invoice page and in payment recovery. A subscription whose default payment method, or its customer's invoice default, is not a card keeps the Dashboard's methods, since Stripe could not otherwise charge it.
+### R34. Once the app has set a stored card-paid subscription's invoice payment methods to cards, the invoices it creates offer only cards, on Stripe's hosted invoice page and in payment recovery. A subscription whose default payment method, or its customer's invoice default, is not a card keeps the Dashboard's methods, since Stripe could not otherwise charge it; so does one whose update Stripe refuses for good, or whose answer the app cannot read, which is logged.
 
 - `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `sets card-only invoice payment methods on %s`
 - `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `leaves a Subscription on the Dashboard configuration when %s is not a card, since its payments would fail`

@@ -119,7 +119,9 @@ describe('isLastingStripeRefusal', () => {
     },
   );
 
-  it.each([429, 500, 503])(
+  // Stripe's SDK retries a 409, a conflicting concurrent request, as it
+  // does a 429.
+  it.each([409, 429, 500, 503])(
     'treats a %i answer as one a later try may pass',
     (statusCode) => {
       expect(isLastingStripeRefusal({ statusCode })).toBe(false);

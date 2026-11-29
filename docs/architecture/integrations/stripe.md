@@ -90,7 +90,7 @@ A major release can also remove a request field, and the SDK release that pins i
   - The paid portal names the app's own payment-method configuration, `app_portal_cards_only:<version>`, with only cards, Apple Pay and Google Pay on (`src/adapters/gateways/stripe/stripe-payment-method-configurations.ts`). Configurations carry no metadata, so the app finds it by name. If it offers anything else, or Stripe refuses it, the paid portal opens without payment-method updates, still with cancellation, and logs an error; the app never creates a second one beside it. Change what it turns on with a new version in the code, not in the Dashboard.
   - Each subscription the webhook stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the invoices the subscription creates from then on, ahead of the Dashboard's invoice default configuration, on the hosted invoice page and in payment recovery (`restrictSubscriptionInvoicesToCards`, `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.ts`).
     - A subscription whose default payment method, or its customer's invoice default, is not a card keeps the Dashboard's methods, since Stripe could not otherwise charge it. A subscription stored before this step gets the list with its next subscription event, and an invoice it already created keeps the Dashboard's methods.
-    - A lasting refusal is logged and leaves the Dashboard's methods; any other failure fails the delivery, so Stripe sends it again.
+    - A lasting refusal, or an answer the app cannot read, is logged and leaves the Dashboard's methods; any other failure, a 409 conflict included, fails the delivery, so Stripe sends it again.
 
 ## Idempotent Requests
 

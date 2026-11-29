@@ -376,6 +376,31 @@ describe('Stripe webhook renewal acknowledgment and the card-only invoice step',
       "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
     );
   });
+
+  it("runs the card-only invoice step on a redelivery whose sweep fails again, and fails it with the sweep's error", async () => {
+    const { harness, observed } = harnessWith({
+      otherCheckoutSessionsError: new Error('expire failed'),
+      cardOnlyInvoicesError: new Error('update failed'),
+    });
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('expire failed');
+
+    // Stripe sends it again: the event is already processed, the sweep
+    // still fails, and the step still runs.
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('expire failed');
+
+    expect(observed.gateway?.cardOnlyInvoiceInputs).toHaveLength(2);
+    expect(
+      harness.logger.errorCalls.filter(
+        ({ msg }) =>
+          msg ===
+          "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
+      ),
+    ).toHaveLength(2);
+  });
 });
 
 describe('Stripe webhook renewal acknowledgment', () => {
