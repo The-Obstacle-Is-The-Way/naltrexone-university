@@ -42,8 +42,11 @@ describe.each(WORKFLOWS)('$file scheduled run report', ({ file, testJob }) => {
     );
   });
 
-  it('holds only the permissions the report needs, and leaves the test job read-only', () => {
+  it('holds only the permissions the report needs, and leaves every other job read-only', () => {
     const workflow = readWorkflow(file);
+    const jobsWithPermissions = Object.entries(workflow.jobs ?? {})
+      .filter(([, job]) => job.permissions !== undefined)
+      .map(([name]) => name);
 
     expect(workflow.jobs?.report?.permissions).toEqual({
       contents: 'read',
@@ -51,7 +54,7 @@ describe.each(WORKFLOWS)('$file scheduled run report', ({ file, testJob }) => {
       actions: 'read',
     });
     expect(workflow.permissions).toEqual({ contents: 'read' });
-    expect(workflow.jobs?.[testJob]?.permissions).toBeUndefined();
+    expect(jobsWithPermissions).toEqual(['report']);
   });
 
   it("runs the report with the test job's result and the workflow's file", () => {

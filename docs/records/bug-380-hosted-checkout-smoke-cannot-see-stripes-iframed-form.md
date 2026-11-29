@@ -53,8 +53,10 @@ Then dispatch a hosted run on the fix branch.
 
 - [x] The helpers find every control they touch inside Checkout's iframe, and on a page without one: the card choice (`Card` button, radio or "Pay with card"); the card number, expiry, CVC, name and postal code fields, even in a nested frame; the save-information and terms boxes; the Email field; `getByText(email)`; and the Subscribe (or start-trial) and Save buttons. Proven by `hosted-checkout-frames.spec.ts` (seven cases), and by a local `pnpm test:e2e:stripe-hosted` run against Stripe TEST on 2026-11-29 that passed all five journeys (06:49:27Z–06:51:45Z).
 - [x] A dispatched `Stripe hosted Checkout compatibility` run on the fix branch passes all five journeys: run 46239446657, 2026-11-29 07:45:34Z–07:49:35Z, with its report job skipped, as a dispatched run's is.
-- [x] A failed scheduled run opens an issue assigned to the owner, and the next green scheduled run closes it, while a passing re-run of an older run leaves it open, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts, red first in the tests above.
-- [ ] The first scheduled run on `main` after the fix's promotion passes.
+- [x] The report's decisions, red first in the tests above, against `MemoryIssues`: a failed scheduled run opens or updates the owner's issue, and the next green one closes it, while a passing re-run of an older run leaves it open, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts. No hosted run has executed the report job yet.
+- [ ] The first scheduled run on `main` after the fix's promotion passes, and its report job succeeds, which shows its token can list the workflow's runs and search the repository's issues.
+
+Opening, assigning and closing an issue from this job first run on a hosted run when the lane next fails and then recovers, an accepted limit: the job cannot be run hosted except on a schedule. The same path, `syncAlertIssue` with `createGithubAlertIssues(repositoryOwner())` under a job's `issues: write` token, opened #1761 from the upstream-fix watch on 2026-11-28, and `github-actions[bot]` assigned it to the owner at 23:45:57Z.
 
 ## Related
 
