@@ -3,7 +3,7 @@
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md). [How records work](#how-records-work) is at the end.
 
 **Now** — 2026-11-29.
-- **Verifying, by due date.** BUG-321 11-29; BUG-377 12-04; BUG-343 12-09.
+- **Verifying, by due date.** BUG-377 12-04; BUG-343 12-09.
 - **Next.** BUG-380's hosted-smoke fix, 12-02, which BUG-343's TEST-mode re-run waits for. BUG-360's remote-target removal. DEBT-514's read-only Biome hook. DEBT-528's five deletions and DEBT-526's four fixes. DEBT-503 item 3. DEBT-540's first mutation wave, the checkout adapter.
 - **Before the first live sale.** BUG-385: billing QA on the dev preview, then promotion. BUG-377's drill, which BUG-343's hand refunds rely on. DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** BUG-385: turn off Cash App Pay, Amazon Pay and Klarna in live Stripe, by 12-01. Clerk's verify-at-sign-up check (DEBT-502). Post BUG-333's drafted evidence to clerk/javascript#10411 by 12-02. BUG-383's content-repository fix and DEBT-541's four answers, by 12-06. DEBT-414's F08 specimens and F14 entity facts, before counsel's review.
@@ -14,7 +14,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
-|[BUG-321](./bug-321-already-subscribed-answer-discarded.md)|Stripe's "already subscribed" answer is discarded for signed-in users|P2|Verifying — the scheduled Stripe provider contracts run on `main` logs `executed=16 passed=16 skipped=0`; due 2026-11-29|
+|[BUG-321](./bug-321-already-subscribed-answer-discarded.md)|Stripe's "already subscribed" answer is discarded for signed-in users|P2|Open — closes as Resolved: the scheduled Stripe provider contracts run on `main` logged `executed=16 passed=16 skipped=0` on 2026-11-29|
 |[BUG-343](./bug-343-a-second-checkout-can-leave-a-hidden-second-subscription.md)|A second checkout can leave a hidden second subscription|P2|Verifying — an agent re-runs the TEST-mode reproduction on released code, once BUG-380's fix lets the helpers complete Stripe's page; due 2026-12-09|
 |[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)|
 |[BUG-377](./bug-377-operational-alerts-can-miss-the-owner-unnoticed.md)|Operational alerts can miss the owner, and nothing notices|P2|Verifying — the next drill arrives by both routes; due 2026-12-04|

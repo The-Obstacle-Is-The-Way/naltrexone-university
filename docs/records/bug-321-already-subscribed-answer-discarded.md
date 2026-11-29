@@ -1,6 +1,6 @@
 # BUG-321: Stripe's "Already Subscribed" Answer Is Discarded for Signed-In Users
 
-**Status:** Verifying — the scheduled Stripe provider contracts run on `main` logs `executed=16 passed=16 skipped=0`; due 2026-11-29
+**Status:** Open — closes as Resolved: the scheduled Stripe provider contracts run on `main` logged `executed=16 passed=16 skipped=0` on 2026-11-29
 **Priority:** P2
 **Date:** 2026-10-05
 
@@ -10,7 +10,7 @@
 
 When Stripe held a subscription that our database did not, a signed-in user who pressed "Start free trial" or "Subscribe" landed back on the same pricing page with no message. The Stripe adapter refused to create a second Checkout, and the page ignored that refusal. If our database never learned of the subscription, a paying person had no access and no route to the billing portal.
 
-The fix is in production. Its last provider-contract case was built on 2026-11-25 and waits for its first hosted run.
+The fix is in production. Its last provider-contract case was built on 2026-11-25, and its first hosted run passed on 2026-11-29.
 
 ## Evidence
 
@@ -48,7 +48,7 @@ Option 2, with option 3's notice when the sync fails. Shipped 2026-10-06; ADR-01
 
 - [x] Use case, sync, adapter and page tests, red first, over the fake gateway and the contracted `FakeStripeCheckoutClient`: a refusal with no local row syncs and shows the user subscribed; a failed sync still shows the notice and portal link; BUG-275's stale-link case still shows the database's state.
 - [x] The new contract case passes on the fake, and in Stripe TEST from a clone: `pnpm test:stripe-provider` logged `executed=15 passed=15 skipped=0` on 2026-11-25, and 16 of 16 the next day with BUG-343's scenario.
-- [ ] A hosted run executes it. The runner requires every listed title (`STRIPE_PROVIDER_CONTRACT_CASE_TITLES` in `scripts/test-lanes/run-stripe-provider-contracts.ts`), so the `Stripe provider contracts` workflow (`.github/workflows/stripe-trial-clock-smoke.yml`, Sundays 07:17 UTC, or a manual dispatch) must log `executed=16 passed=16 skipped=0`; it logged 14 of 14 on 2026-11-22. The schedule runs from `main`, so the case must be promoted first. Then this record closes as Resolved.
+- [x] A hosted run executes it. The runner requires every listed title (`STRIPE_PROVIDER_CONTRACT_CASE_TITLES` in `scripts/test-lanes/run-stripe-provider-contracts.ts`), so the `Stripe provider contracts` workflow (`.github/workflows/stripe-trial-clock-smoke.yml`, scheduled on Sundays from `main`) had to log `executed=16 passed=16 skipped=0`; it logged 14 of 14 on 2026-11-22, before the case was promoted. The scheduled run of 2026-11-29 did: run 46282909390, on `main` at `b88ba1d7`, logged `[stripe-provider] PASS executed=16 passed=16 skipped=0` at 16:16:57Z. `main` listed 16 titles then, and this case is the thirteenth of the contract's 14. The cron reads 07:17 UTC; GitHub started this run at 16:14:51Z.
 - **Known limit.** A failed sync in production raises `checkout_stripe_holds_unrecorded`, a count only; its IDs live in Vercel Hobby's one-hour logs.
 
 Corrected 2026-11-15: the lapsed 2026-10-20 test is kept and made builder-ready (reviewing session; the proposal to decline it is withdrawn), with a new due date of 2026-11-29. Finished build history and the pre-fix line references are in git at 34d9aea0.
