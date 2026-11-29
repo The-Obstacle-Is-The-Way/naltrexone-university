@@ -1,6 +1,6 @@
 # BUG-343: A Second Checkout Can Leave a Hidden Second Subscription
 
-**Status:** Verifying — an agent re-runs the TEST-mode reproduction on released code, once BUG-380's fix lets the helpers complete Stripe's page; due 2026-12-09
+**Status:** Open — closes as Resolved: the TEST-mode re-run passed on released code on 2026-11-29, for a trial and for a returning customer
 **Priority:** P2
 **Date:** 2026-10-13
 
@@ -60,10 +60,15 @@ Options 2, 3, 5 and 6, decided 2026-10-14, each for the case the one before cann
 - [x] Two independent audits of the record against the code and Stripe's documentation (2026-10-13), and the TEST-mode reproduction (2026-10-14).
 - [x] Options 6 and 2, 3 and 5 (2026-10-14): red-first unit, controller and contract tests, each with mutations that fail a test; the provider contracts passed in TEST mode. Rules R24 and R25 name the proving tests.
 - [x] Option 9 was built red first (2026-11-25): after each reproduction in Evidence, the retry leaves one open subscription Session. Seven cases failed before the fix, an eighth states the limit above, and a ninth, with one in the reconciliation tests, failed before the refusal on expiry. The contract scenario passed in Stripe TEST on 2026-11-26 (`executed=16 passed=16 skipped=0`), and again on 2026-11-28 after the expire lost the adapter's key, and fails on the fake with the old reuse path put back. A mutation run scoped to the changed code left no surviving mutant in the new exit or its two calls; the pull request lists the survivors in the older reconcile lines.
-- [ ] The TEST-mode reproduction, re-run on the released code for a trial and for a returning customer: a second page still open when the first completes is expired by the sweep, and two pages completed before the sweep leave one live subscription after the next reconcile run. An agent runs it with disposable test customers. Each case completes two of Stripe's hosted Checkout pages, which the E2E helpers cannot do until BUG-380's fix: Stripe's form is in an `iframe` they do not search. So the re-run follows that fix.
+- [x] The TEST-mode reproduction, re-run on the released code (2026-11-29): `main` at #1766's merge, run locally against Stripe TEST with disposable customers, since production runs live mode. A trial customer and a returning customer each passed three cases:
+  - **The 2026-10-14 race.** The second request, held after its subscription listing while the first page was completed, was refused with `ALREADY_SUBSCRIBED`. No page stayed open, and the customer held one subscription.
+  - **A second page still open when the first completes.** The completion webhook's sweep expired it.
+  - **Two pages completed before the sweep.** The customer held two subscriptions until the reconcile ran, which canceled one and refunded nothing. The returning customer had paid for both, $228.
+
+  Option 9 hands back one page while its listing returns every open one. So in the last two cases the second page was requested through a Stripe client whose open-Session listings left out the first. Stripe cannot reach a local app, so each completion's own event was replayed to the app's signed webhook route. The closing pull request's description holds the method and each case's readings.
 - [x] The owner's Dashboard checks (2026-11-25, BUG-384; answered under Resolution).
 - [x] R25's last sentence and the runbook's `stripe_duplicate_subscription` row (`docs/architecture/observability.md`) stop promising option 4: R25 says the daily reconcile cancels the duplicate and the owner refunds any charge by hand, and the runbook row adds the check of the kept subscription's invoices. *Done 2026-11-15 in the records review.*
-- [ ] At closing, the index's Waiting table gains that option-4a row.
+- [x] At closing, the index's Waiting table gains that option-4a row. *Added 2026-11-29.*
 
 Corrected 2026-11-15: production has had one enabled live webhook endpoint since 2026-11-13, so the two-endpoint note is gone. The owner declined automatic refunds; the session declined option 7 and kept the Dashboard checks; the former-trial hold was lifted by its own condition. Added: Stripe's cancel stops collection of the customer's finalized invoices, and the reconcile's correction window depends on DEBT-501 item 9. The promotions are #1493, #1495 and #1497, not #1497 alone. Finished build history, the pre-fix evidence at `a57f5c0f` and the review receipts are in git at 34d9aea0.
 
