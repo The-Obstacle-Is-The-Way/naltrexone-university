@@ -308,6 +308,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-318 · Sentry Receives Credentials on Every Server Error Event · Resolved · 2026-10-05 · docs/_archive/bugs/bug-318-sentry-sends-credentials-on-server-error-events.md
 - BUG-319 · Subscribe and Add-Card Fail for a Page Loaded Before a Deploy · Resolved · 2026-10-23 · docs/records/bug-319-subscribe-actions-break-after-a-deploy.md · #1599 · d3647ae4170968e95caac45890e2baa03d137795
 - BUG-320 · A New User's First Visit Can Fail When Two Requests Create Their Row at Once · Resolved · 2026-10-21 · docs/records/bug-320-first-pricing-render-user-upsert-race.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e
+- BUG-321 · Stripe's "Already Subscribed" Answer Is Discarded for Signed-In Users · Resolved · 2026-11-29 · docs/records/bug-321-already-subscribed-answer-discarded.md · #1765 · a545ff5d389e6b9ec52e92bf849455f03dde1856
 - BUG-322 · A Checkout Error Is Hidden Behind the Consent Dialog That Reopens · Resolved · 2026-10-06 · docs/_archive/bugs/bug-322-checkout-error-hidden-behind-dialog.md
 - BUG-323 · Anonymous Requests Can Spend Clerk's Shared Backend API Limit · Resolved · 2026-11-11 · docs/records/bug-323-anonymous-requests-can-spend-clerks-shared-api-limit.md · #1670 · d7f92df519305dfdded44328d5241887d556a864
 - BUG-324 · Exported Server Actions Accept Caller-Supplied Dependencies · Resolved · 2026-10-06 · docs/_archive/bugs/bug-324-server-actions-accept-caller-supplied-dependencies.md
@@ -323,6 +324,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-334 · Next.js Logs Invariant E592 When E2E Opens a Question · Resolved · 2026-11-15 · docs/records/bug-334-nextjs-logs-e592-when-e2e-opens-a-question.md · #1704 · 859db4008fb04f13fdf45837697262450089c9bb
 - BUG-335 · The Merge Guard Mistakes a Merged-In `main` Commit for the Approved Head · Resolved · 2026-10-10 · docs/_archive/bugs/bug-335-merge-guard-mistakes-a-merged-in-main-commit-for-the-approved-head.md
 - BUG-336 · Local E2E Cleanup Gives Up on a Slow Process Listing and Leaves Playwright's Web Server Running · Resolved · 2026-11-05 · docs/records/bug-336-local-e2e-cleanup-gives-up-on-a-slow-process-listing.md · #1650 · 054e9c53eb8e6f32a0239e5a854b5c763eea6667
+- BUG-337 · A Session's First Question Can Fail to Load With "Failed to Fetch" · Resolved · 2026-11-29 · docs/records/bug-337-session-first-question-can-fail-to-fetch.md · #1763 · 88ec278c92996be2cd75de78f7378efce0a802aa
 - BUG-338 · The Published Security Contact Leads Nowhere · Resolved · 2026-11-07 · docs/records/bug-338-the-published-security-contact-leads-nowhere.md · #1653 · c20903f00775b5f6feb0dcfa6b0fa8b1ad5e5977
 - BUG-339 · The Register Budget Test Can Time Out in CI's Coverage Run · Resolved · 2026-10-21 · docs/records/bug-339-register-budget-test-can-time-out-in-ci.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e
 - BUG-340 · Stripe Renamed Checkout's Save-Information Checkbox, So the Hosted Smoke Cannot Submit · Resolved · 2026-10-21 · docs/records/bug-340-stripe-renamed-checkout-save-information-checkbox.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e

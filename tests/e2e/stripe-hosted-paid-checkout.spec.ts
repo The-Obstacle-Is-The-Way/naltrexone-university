@@ -17,6 +17,7 @@ import { runE2EUserStateReset } from './helpers/reset-e2e-user-state';
 import {
   acceptHostedCheckoutTerms,
   fillHostedCheckoutTestCard,
+  subscribeOnHostedCheckout,
 } from './helpers/stripe-hosted-checkout';
 
 test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
@@ -63,9 +64,7 @@ test.describe
       });
       await fillHostedCheckoutTestCard(page);
       await acceptHostedCheckoutTerms(page);
-      await page
-        .getByRole('button', { name: 'Subscribe', exact: true })
-        .click();
+      await subscribeOnHostedCheckout(page);
 
       await expect(
         page.getByRole('heading', {

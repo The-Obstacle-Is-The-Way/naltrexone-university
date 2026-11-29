@@ -6,6 +6,7 @@ import type {
   StripeRequestOptions,
 } from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS } from './stripe-payment-method-configurations';
 import {
   type StripeRequestClient,
   stripeRequestClient,
@@ -166,6 +167,16 @@ const OPTIONED_CALLS: Array<[string, string, string, OptionedCall]> = [
     (client, options) =>
       client.billingPortal.configurations.create(PORTAL_CONFIGURATION, options),
   ],
+  [
+    'paymentMethodConfigurations.create',
+    'POST',
+    '/v1/payment_method_configurations',
+    (client, options) =>
+      client.paymentMethodConfigurations.create(
+        CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS,
+        options,
+      ),
+  ],
 ];
 
 const PLAIN_CALLS: Array<[string, string, string, PlainCall]> = [
@@ -214,6 +225,13 @@ const PLAIN_CALLS: Array<[string, string, string, PlainCall]> = [
     '/v1/billing_portal/configurations',
     (client) =>
       client.billingPortal.configurations.list({ active: true, limit: 1 }),
+  ],
+  [
+    'paymentMethodConfigurations.list',
+    'GET',
+    '/v1/payment_method_configurations',
+    (client) =>
+      client.paymentMethodConfigurations.list({ active: true, limit: 1 }),
   ],
 ];
 

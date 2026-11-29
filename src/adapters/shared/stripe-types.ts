@@ -28,6 +28,10 @@ export type StripeRetrievedCustomer = {
   metadata?: Record<string, string>;
 };
 
+// The only payment method type the app asks Stripe to offer (BUG-310,
+// BUG-385). Card wallets such as Apple Pay ride on `card`.
+export type CheckoutPaymentMethodType = 'card';
+
 type CheckoutSessionCreateParamsBase = {
   success_url: string;
   cancel_url: string;
@@ -36,6 +40,9 @@ type CheckoutSessionCreateParamsBase = {
   consent_collection?: {
     terms_of_service: 'required';
   };
+  // Endive's filter on the methods the account enables in Stripe's
+  // payment-method settings: a type outside it is never offered.
+  allowed_payment_method_types?: CheckoutPaymentMethodType[];
 };
 
 export type CheckoutSessionCreateParams =
@@ -59,7 +66,6 @@ export type CheckoutSessionCreateParams =
   | (CheckoutSessionCreateParamsBase & {
       mode: 'setup';
       currency: string;
-      allowed_payment_method_types?: Array<'card'>;
       // Prefills the email field; a setup Session names no customer.
       customer_email?: string;
     });
@@ -92,6 +98,8 @@ export type StripeCheckoutSession = {
   // A completed subscription-mode Session names the Subscription it created.
   subscription?: string | { id: string } | null;
   consent?: { terms_of_service?: 'accepted' | 'required' | null } | null;
+  // The methods Stripe offers on this Session.
+  payment_method_types?: string[];
 };
 
 export type StripeSetupIntent = {
@@ -100,6 +108,16 @@ export type StripeSetupIntent = {
   // An object, with its type, when retrieved with `expand: ['payment_method']`.
   payment_method?: string | { id: string; type?: string } | null;
 };
+
+// The two Subscription updates the app makes: the trial's default card
+// (BUG-364), and card-only invoice payment methods (BUG-385).
+export type SubscriptionUpdateParams =
+  | { default_payment_method: string }
+  | {
+      payment_settings: {
+        payment_method_types: CheckoutPaymentMethodType[];
+      };
+    };
 
 export type StripePaymentMethod = {
   id: string;
@@ -143,7 +161,12 @@ export type BillingPortalConfigurationCreateParams = {
       allowed_updates: Array<'address' | 'email' | 'name' | 'phone'>;
     };
     invoice_history: { enabled: boolean };
-    payment_method_update: { enabled: boolean };
+    // BUG-385: the paid profile names the app's card-only payment-method
+    // configuration; without one Stripe uses the account's default.
+    payment_method_update: {
+      enabled: boolean;
+      payment_method_configuration?: string;
+    };
     subscription_cancel: {
       enabled: boolean;
       mode: 'at_period_end';
@@ -166,7 +189,10 @@ export type StripeBillingPortalConfiguration = {
   created: number;
   metadata: Record<string, string> | null;
   features: {
-    payment_method_update: { enabled: boolean };
+    payment_method_update: {
+      enabled: boolean;
+      payment_method_configuration?: string | null;
+    };
     subscription_update: { enabled: boolean };
   };
 };
@@ -179,6 +205,41 @@ export type BillingPortalConfigurationListParams = {
 
 export type StripeBillingPortalConfigurationList = {
   data: StripeBillingPortalConfiguration[];
+  has_more: boolean;
+};
+
+// A payment-method configuration as the portal adapter reads it (BUG-385).
+// Stripe gives each method its own top-level field; the adapter scans every
+// field with a display preference, so a method Stripe adds later is seen.
+export type StripePaymentMethodSetting = {
+  display_preference: { value: string };
+};
+
+export type StripePaymentMethodConfiguration = {
+  id: string;
+  active: boolean;
+  name: string;
+  card?: StripePaymentMethodSetting;
+};
+
+type PaymentMethodTurnedOn = { display_preference: { preference: 'on' } };
+
+// Cards and the card wallets, which pay with a card (BUG-385).
+export type PaymentMethodConfigurationCreateParams = {
+  name: string;
+  card: PaymentMethodTurnedOn;
+  apple_pay: PaymentMethodTurnedOn;
+  google_pay: PaymentMethodTurnedOn;
+};
+
+export type PaymentMethodConfigurationListParams = {
+  active: true;
+  limit: number;
+  starting_after?: string;
+};
+
+export type StripePaymentMethodConfigurationList = {
+  data: StripePaymentMethodConfiguration[];
   has_more: boolean;
 };
 
@@ -253,7 +314,7 @@ export type StripeClient = {
   subscriptions: {
     retrieve(
       subscriptionId: string,
-      params?: undefined,
+      params?: { expand?: string[] },
       options?: StripeRequestOptions,
     ): Promise<StripeSubscription>;
     list(
@@ -267,7 +328,7 @@ export type StripeClient = {
     ): Promise<StripeSubscription>;
     update(
       subscriptionId: string,
-      params: { default_payment_method: string },
+      params: SubscriptionUpdateParams,
       options?: StripeRequestOptions,
     ): Promise<StripeSubscription>;
   };
@@ -289,6 +350,15 @@ export type StripeClient = {
       params?: undefined,
       options?: StripeRequestOptions,
     ): Promise<StripePaymentMethod>;
+  };
+  paymentMethodConfigurations: {
+    list(
+      params: PaymentMethodConfigurationListParams,
+    ): Promise<StripePaymentMethodConfigurationList>;
+    create(
+      params: PaymentMethodConfigurationCreateParams,
+      options?: StripeRequestOptions,
+    ): Promise<StripePaymentMethodConfiguration>;
   };
   billingPortal: {
     sessions: {

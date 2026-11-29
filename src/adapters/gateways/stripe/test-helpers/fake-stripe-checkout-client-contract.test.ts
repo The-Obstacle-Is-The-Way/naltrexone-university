@@ -13,6 +13,19 @@ runStripeCheckoutClientContract('FakeStripeCheckoutClient', async () => {
   let subscriptionSequence = 0;
   let paymentMethodSequence = 0;
   const stripe = new FakeStripeCheckoutClient(() => nowMs);
+  // TEST mode's account enables more methods than cards, and the fifteenth
+  // scenario's control Session requires that; so does this account.
+  stripe.setAccountPaymentMethodTypes(['card', 'link']);
+  // As in TEST mode, the harness customer's invoice default is a card the
+  // harness attached before its first Subscription.
+  const contractCustomer = stripe.seedCustomer(
+    {},
+    { invoiceDefaultPaymentMethod: 'pm_contract_default' },
+  );
+  stripe.seedPaymentMethod({
+    id: 'pm_contract_default',
+    customer: contractCustomer,
+  });
   // BUG-321: Stripe sends these on every Subscription, a canceled one
   // included, and the adapter's schema requires them. The fake stores what a
   // case seeds, so both seeds carry them, as a Subscription just created on
@@ -41,6 +54,10 @@ runStripeCheckoutClientContract('FakeStripeCheckoutClient', async () => {
     customers: stripe.customers,
     paymentMethods: stripe.paymentMethods,
     portalConfigurations: stripe.billingPortal.configurations,
+    paymentMethodConfigurations: stripe.paymentMethodConfigurations,
+    deactivatePaymentMethodConfiguration: async (id) => {
+      stripe.paymentMethodConfigurations.deactivate(id);
+    },
     seedPaymentMethod: async () => {
       paymentMethodSequence += 1;
       const id = `pm_fake_${paymentMethodSequence}`;
@@ -60,26 +77,26 @@ runStripeCheckoutClientContract('FakeStripeCheckoutClient', async () => {
       const id = `sub_fake_${subscriptionSequence}`;
       stripe.seedSubscription({
         id,
-        customer: 'cus_contract',
+        customer: contractCustomer,
         status: 'active',
         ...subscriptionFieldsStripeAlwaysSends(),
       });
-      return { id, customer: 'cus_contract' };
+      return { id, customer: contractCustomer };
     },
     seedCanceledSubscription: async () => {
       subscriptionSequence += 1;
       const id = `sub_fake_${subscriptionSequence}`;
       stripe.seedSubscription({
         id,
-        customer: 'cus_contract',
+        customer: contractCustomer,
         status: 'canceled',
         ...subscriptionFieldsStripeAlwaysSends(),
       });
-      return { id, customer: 'cus_contract' };
+      return { id, customer: contractCustomer };
     },
     subscriptionParams: {
       mode: 'subscription',
-      customer: 'cus_contract',
+      customer: contractCustomer,
       line_items: [{ price: 'price_contract', quantity: 1 }],
       success_url: 'https://app.example.com/success',
       cancel_url: 'https://app.example.com/cancel',

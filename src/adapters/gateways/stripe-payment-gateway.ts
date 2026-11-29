@@ -33,6 +33,8 @@ import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import type { StripeCallBudget } from './stripe/stripe-call-budget';
 import { listStripeBlockingCustomerSubscriptions } from './stripe/stripe-customer-subscriptions';
 import { callStripeWithRetry } from './stripe/stripe-retry';
+import { restrictSubscriptionInvoicesToCards } from './stripe/stripe-subscription-invoice-methods';
+import { FINAL_STRIPE_SUBSCRIPTION_STATUSES } from './stripe/stripe-subscription-status';
 import type { CheckoutDisclosureResolver } from './stripe/stripe-webhook-processor';
 
 // The Subscription fields a trial card's detach reads. Stripe sends the default
@@ -44,12 +46,6 @@ const trialSetupSubscriptionSchema = z.object({
     .nullable()
     .optional(),
 });
-
-// Stripe refuses any update to a Subscription in these statuses.
-const FINAL_STRIPE_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set([
-  'canceled',
-  'incomplete_expired',
-]);
 
 export type StripePaymentGatewayDeps = {
   stripe: StripeClient;
@@ -285,6 +281,17 @@ export class StripePaymentGateway implements PaymentGateway {
       logger: this.deps.logger,
       budget: this.deps.budget,
       operationalAlerts: this.deps.operationalAlerts,
+    });
+  }
+
+  async restrictSubscriptionInvoicesToCards(input: {
+    externalSubscriptionId: string;
+  }): Promise<void> {
+    await restrictSubscriptionInvoicesToCards({
+      stripe: this.deps.stripe,
+      externalSubscriptionId: input.externalSubscriptionId,
+      logger: this.deps.logger,
+      budget: this.deps.budget,
     });
   }
 

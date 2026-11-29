@@ -18,6 +18,7 @@ export type SeededPortalConfiguration = {
   active?: boolean;
   metadata?: Record<string, string>;
   paymentMethodUpdate?: boolean;
+  paymentMethodConfiguration?: string;
 };
 
 function clone(
@@ -49,6 +50,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
       active: input.active ?? true,
       metadata: input.metadata ?? {},
       paymentMethodUpdate: input.paymentMethodUpdate ?? true,
+      paymentMethodConfiguration: input.paymentMethodConfiguration ?? null,
       subscriptionUpdate: false,
     }).id;
   }
@@ -95,6 +97,9 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
       active: true,
       metadata: params.metadata,
       paymentMethodUpdate: params.features.payment_method_update.enabled,
+      paymentMethodConfiguration:
+        params.features.payment_method_update.payment_method_configuration ??
+        null,
       subscriptionUpdate: params.features.subscription_update.enabled,
     });
     if (idempotencyKey) {
@@ -122,6 +127,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
     active: boolean;
     metadata: Record<string, string>;
     paymentMethodUpdate: boolean;
+    paymentMethodConfiguration: string | null;
     subscriptionUpdate: boolean;
   }): StripeBillingPortalConfiguration {
     this.sequence += 1;
@@ -131,7 +137,11 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
       created: Math.floor(this.nowMs() / 1000),
       metadata: { ...input.metadata },
       features: {
-        payment_method_update: { enabled: input.paymentMethodUpdate },
+        // Stripe answers null when a configuration names none.
+        payment_method_update: {
+          enabled: input.paymentMethodUpdate,
+          payment_method_configuration: input.paymentMethodConfiguration,
+        },
         subscription_update: { enabled: input.subscriptionUpdate },
       },
     };

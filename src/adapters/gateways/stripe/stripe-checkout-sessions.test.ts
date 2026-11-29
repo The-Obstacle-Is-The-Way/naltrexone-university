@@ -110,17 +110,131 @@ describe('createStripeCheckoutSession', () => {
     });
   }
 
-  // BUG-310's decision: paid Checkout keeps Stripe's dynamic payment methods.
-  // Its consent says "payment method", subscription mode offers only methods
-  // that support recurring billing, and access waits on the Subscription.
-  it('leaves the paid Checkout on dynamic payment methods', async () => {
+  // BUG-385 overturns BUG-310's choice to keep paid Checkout on dynamic
+  // methods: no test exercises another method's renewals, refunds or
+  // disputes, so paid and trial Checkout offer only cards, card wallets
+  // included, as the add-card Session does.
+  it.each([
+    ['paid', input],
+    ['trial-start', { ...input, trialPeriodDays: 7 }],
+  ] as const)(
+    'offers only cards on the %s Checkout',
+    {
+      meta: {
+        ruleProof: {
+          file: 'src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts',
+          title: 'offers only cards on the %s Checkout',
+        },
+      },
+    },
+    async (_label, checkoutInput) => {
+      const stripe = createFake();
+
+      await createCheckout(stripe, checkoutInput);
+
+      const params = stripe.createCalls[0]?.params;
+      expect(params).toHaveProperty('allowed_payment_method_types', ['card']);
+      expect(params).not.toHaveProperty('payment_method_types');
+    },
+  );
+
+  // A Session opened before that change can stay open for up to 24 hours
+  // and offer more than cards. It is replaced, not handed back.
+  it('expires a same-price open session that offers more than cards and creates a card-only one', async () => {
     const stripe = createFake();
+    stripe.setAccountPaymentMethodTypes(['card', 'cashapp', 'klarna']);
+    const existingId = await seedOpenSession(stripe, {
+      metadata: createTestCheckoutRenewalMetadata({
+        userId: appUserId,
+        hashDisclosure: (text) => sha256Hasher.hash(text),
+      }),
+      clockMs: fixedNowMs - DAY_MS + 1_000,
+    });
+    const seededCreates = stripe.createCalls.length;
 
-    await createCheckout(stripe);
+    const result = await createCheckout(stripe);
 
-    const params = stripe.createCalls[0]?.params;
-    expect(params).not.toHaveProperty('payment_method_types');
-    expect(params).not.toHaveProperty('allowed_payment_method_types');
+    expect(stripe.expireCalls).toEqual([expireCall(existingId)]);
+    expect(result).not.toEqual({ url: sessionUrl(existingId) });
+    const created = stripe.createCalls.slice(seededCreates);
+    expect(created).toHaveLength(1);
+    expect(created[0]?.params).toHaveProperty('allowed_payment_method_types', [
+      'card',
+    ]);
+    expect(logger.warnCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          msg: 'Expiring existing checkout session to enforce requested checkout terms',
+          context: expect.objectContaining({ offersOnlyCards: false }),
+        }),
+      ]),
+    );
+  });
+
+  // If Stripe ever offered more than cards on a Session created with the
+  // card-only allow-list, creating another would not help. The checkout
+  // refuses at once, and says why, instead of walking the recovery chain.
+  it('refuses at once when Stripe offers more than cards on a Session it just created with the allow-list', async () => {
+    const stripe = createFake();
+    stripe.setRetrieveOverride((session) => ({
+      ...session,
+      payment_method_types: ['card', 'link'],
+    }));
+
+    await expect(createCheckout(stripe)).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+    });
+
+    expect(stripe.createCalls).toHaveLength(1);
+    expect(logger.errorCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          msg: 'Stripe offered more than cards on a Checkout Session created with a card-only allow-list',
+        }),
+      ]),
+    );
+  });
+
+  // The deploy transition: the earlier code opened a Session under the same
+  // key without the allow-list. Stripe refuses that key with other
+  // parameters, so the create falls back to the request-fingerprint key.
+  it('replaces a Session opened under the same key without the allow-list, through the request-fingerprint key', async () => {
+    const probe = createFake();
+    await createCheckout(probe);
+    const firstCall = probe.createCalls[0];
+    const primaryKey = firstCall?.options?.idempotencyKey;
+    if (!firstCall || !primaryKey) throw new Error('Expected the first create');
+    const earlierParams = structuredClone(firstCall.params);
+    delete earlierParams.allowed_payment_method_types;
+    const stripe = createFake();
+    stripe.setAccountPaymentMethodTypes(['card', 'cashapp']);
+    const earlier = await stripe.checkout.sessions.create(earlierParams, {
+      idempotencyKey: primaryKey,
+    });
+    const seededCreates = stripe.createCalls.length;
+
+    await expect(createCheckout(stripe)).resolves.toEqual({
+      url: sessionUrl('cs_fake_2'),
+    });
+
+    expect(stripe.expireCalls).toEqual([expireCall(earlier.id)]);
+    expect(
+      stripe.createCalls
+        .slice(seededCreates)
+        .map((call) => call.options?.idempotencyKey),
+    ).toEqual([
+      primaryKey,
+      expect.stringMatching(
+        new RegExp(
+          `^checkout_session_recovery:${appUserId}:monthly:request:[0-9a-f]{16}$`,
+        ),
+      ),
+    ]);
+    await expect(
+      stripe.checkout.sessions.retrieve('cs_fake_2'),
+    ).resolves.toEqual(
+      expect.objectContaining({ payment_method_types: ['card'] }),
+    );
   });
 
   // DEBT-414 F15: a consent text can exceed Stripe's 500-character metadata

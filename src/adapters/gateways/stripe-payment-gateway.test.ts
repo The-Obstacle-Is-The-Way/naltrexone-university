@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
+import { PORTAL_CONFIGURATION_VERSION } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import { STRIPE_SUBSCRIPTION_METADATA_E2E_OWNER_FIELD } from '@/src/adapters/shared/stripe-subscription-errors';
 import type { StripeClient } from '@/src/adapters/shared/stripe-types';
 import {
@@ -248,6 +250,30 @@ describe('StripePaymentGateway', () => {
 
     expect(stripe.paymentMethods.retrieveCalls).toEqual(['pm_123']);
     expect(stripe.paymentMethods.attachCalls).toEqual([]);
+  });
+
+  // BUG-385: the card-only invoice rules are pinned in their module's suite;
+  // this pins the facade's wiring to them.
+  it("sets a subscription's invoice payment methods to cards", async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const customer = stripe.seedCustomer({});
+    stripe.seedSubscription({
+      id: 'sub_123',
+      customer,
+      status: 'trialing',
+      default_payment_method: null,
+    });
+
+    await createGateway(stripe).restrictSubscriptionInvoicesToCards({
+      externalSubscriptionId: 'sub_123',
+    });
+
+    expect(stripe.subscriptions.updateCalls).toEqual([
+      {
+        subscriptionId: 'sub_123',
+        params: { payment_settings: { payment_method_types: ['card'] } },
+      },
+    ]);
   });
 
   describe('detachTrialPaymentMethod', () => {
@@ -520,8 +546,12 @@ describe('StripePaymentGateway', () => {
     const paid = stripe.portalConfigurations.seed({
       metadata: {
         app_portal_profile: 'paid',
-        app_portal_version: '2026-09-28',
+        app_portal_version: PORTAL_CONFIGURATION_VERSION,
       },
+      paymentMethodConfiguration: stripe.paymentMethodConfigurations.seed({
+        name: CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME,
+        methodsOn: ['card'],
+      }),
     });
     const create = vi.spyOn(stripe.billingPortal.sessions, 'create');
 

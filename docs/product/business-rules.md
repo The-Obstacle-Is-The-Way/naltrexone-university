@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, and R31 with BUG-351.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385.
 
 ## Practice sessions
 
@@ -270,6 +270,24 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `reuses the only open Session after one more open-Session listing and no expire`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-concurrency.test.ts`: `expires superseded concurrent different-plan creates so one completable session survives`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `throws when reconciliation cannot expire a superseded checkout session`
+
+### R33. Every checkout page the app opens offers only cards, card wallets included. A checkout never hands back or reuses a page that offers more, such as one opened before this rule: it ends that page and opens a card-only one.
+
+- `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `offers only cards on the %s Checkout`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-trials.test.ts`: `creates a customer-less setup Checkout Session with signed server-owned consent state`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `expires a same-price open session that offers more than cards and creates a card-only one`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions.test.ts`: `replaces a Session opened under the same key without the allow-list, through the request-fingerprint key`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `expires a racing Session that offers more than cards and keeps the card-only one`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-tail-jump.test.ts`: `continues from an open tail that offers more than cards without handing it back`
+
+### R34. Once the app has set a stored card-paid subscription's invoice payment methods to cards, the invoices it creates offer only cards, on Stripe's hosted invoice page and in payment recovery. A subscription whose default payment method, or its customer's invoice default, is not a card keeps the methods it has, since Stripe says a payment from a default left out of the list fails; so does one whose update Stripe refuses for good, or whose answer the app cannot read, which is logged.
+
+- `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `sets card-only invoice payment methods on %s`
+- `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `leaves a Subscription on the Dashboard configuration when %s is not a card, since its payments would fail`
+- `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `logs a lasting refusal and gives up without failing`
+- `src/adapters/gateways/stripe/stripe-subscription-invoice-methods.test.ts`: `logs an answer it cannot read and gives up without failing`
+- `src/adapters/controllers/stripe-webhook-controller-card-only-invoices.test.ts`: `asks the gateway to set the stored subscription's invoice payment methods to cards, after storing it`
+- `src/adapters/controllers/stripe-webhook-controller-card-only-invoices.test.ts`: `fails the delivery when the step fails, and asks again when Stripe sends the event again`
 
 ### R30. The first observed subscription termination starts the retention clock; a replay changes no consent record. Consent evidence is kept for at least three UTC calendar years after acceptance or one year after that termination, whichever is later. A longer stored floor is preserved. February 29 plus one year is March 1.
 

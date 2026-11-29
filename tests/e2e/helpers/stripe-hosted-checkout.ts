@@ -1,14 +1,23 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type FrameLocator, type Page } from '@playwright/test';
 
 /**
  * Drives Stripe-owned Checkout markup for the observational hosted smoke only.
  * Required PR E2E must stop at the checkout.stripe.com origin boundary.
  */
+
+// BUG-380: since 2026-11-12 Stripe renders Checkout's form inside an iframe,
+// and its card fields may sit in a frame of their own. A frame locator with
+// no selector searches the page and every frame below it, so each control is
+// found wherever Stripe puts it, and a control that matches in more than one
+// frame fails loudly instead of being guessed.
+function checkoutForm(page: Page): FrameLocator {
+  return page.frameLocator();
+}
 export async function completeNoCardTrialCheckout(page: Page): Promise<void> {
   await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 30_000 });
   await acceptHostedCheckoutTerms(page);
 
-  const startTrialButton = page
+  const startTrialButton = checkoutForm(page)
     .getByRole('button', {
       name: /start (free )?trial|subscribe|continue/i,
     })
@@ -30,11 +39,12 @@ export async function completeHostedCardSetup(
   // Stripe shows a prefilled email as text, or else as an editable field. The
   // helper reports the address the page visibly shows, types it only into an
   // empty field, and reports null when neither shows it (#1186 review).
-  const emailField = page.getByRole('textbox', { name: 'Email' });
+  const form = checkoutForm(page);
+  const emailField = form.getByRole('textbox', { name: 'Email' });
   let emailShown: string | null = null;
   if (await emailField.isVisible()) {
     emailShown = await emailField.inputValue();
-  } else if (await page.getByText(email, { exact: true }).first().isVisible()) {
+  } else if (await form.getByText(email, { exact: true }).first().isVisible()) {
     emailShown = email;
   }
   const emailTyped = emailShown === '';
@@ -43,7 +53,7 @@ export async function completeHostedCardSetup(
   }
   await acceptHostedCheckoutTerms(page);
 
-  const saveButton = page
+  const saveButton = form
     .getByRole('button', { name: /^(save|set up|confirm|continue)\b/i })
     .first();
   await expect(saveButton).toBeVisible({ timeout: 30_000 });
@@ -51,22 +61,33 @@ export async function completeHostedCardSetup(
   return { emailTyped, emailShown };
 }
 
+// Pays the paid Checkout form once its card and terms are filled.
+export async function subscribeOnHostedCheckout(page: Page): Promise<void> {
+  await checkoutForm(page)
+    .getByRole('button', { name: 'Subscribe', exact: true })
+    .click();
+}
+
 export async function fillHostedCheckoutTestCard(page: Page): Promise<void> {
-  const cardPaymentMethod = page.getByRole('radio', {
+  const form = checkoutForm(page);
+  const cardPaymentMethod = form.getByRole('radio', {
     name: 'Card',
     exact: true,
   });
+  // BUG-380: the 2026-11 form lists Card as a button.
+  const cardButton = form.getByRole('button', { name: 'Card', exact: true });
   // Checkout markup from 2026-09-29 lists methods with a "Pay with card"
   // button that is not itself visible.
-  const payWithCard = page.getByRole('button', {
+  const payWithCard = form.getByRole('button', {
     name: 'Pay with card',
     exact: true,
   });
-  const cardNumber = page.getByLabel(/card number/i);
+  const cardNumber = form.getByLabel(/card number/i);
   await expect
     .poll(
       async () =>
         (await cardPaymentMethod.isVisible()) ||
+        (await cardButton.isVisible()) ||
         (await payWithCard.count()) > 0 ||
         (await cardNumber.isVisible()),
       { timeout: 30_000 },
@@ -76,26 +97,37 @@ export async function fillHostedCheckoutTestCard(page: Page): Promise<void> {
     // Older Checkout markup requires expanding Card; its cover intercepts clicks.
     await cardPaymentMethod.check({ force: true });
     await expect(cardPaymentMethod).toBeChecked();
-  } else if (
-    !(await cardNumber.isVisible()) &&
-    (await payWithCard.count()) > 0
-  ) {
-    // The button sits outside the viewport, like a screen-reader control, so
-    // dispatch its click rather than pointing at it.
-    await payWithCard.first().dispatchEvent('click');
+  } else if (!(await cardNumber.isVisible())) {
+    if (await cardButton.isVisible()) {
+      await cardButton.click();
+    } else if ((await payWithCard.count()) > 0) {
+      // The button sits outside the viewport, like a screen-reader control,
+      // so dispatch its click rather than pointing at it.
+      await payWithCard.first().dispatchEvent('click');
+    }
   }
   await expect(cardNumber).toBeVisible({ timeout: 30_000 });
   await declineSavingInformation(page);
   await cardNumber.fill('4242424242424242');
-  await page.getByLabel(/expiration/i).fill('12/30');
-  await page.getByRole('textbox', { name: /\bCVC(?:\/CVV)?$/i }).fill('123');
+  // BUG-380: the 2026-11 form formats the expiry as it is typed, and empties
+  // it when the whole value is set at once, so both are typed as digits. It
+  // also names the CVC field "Security code".
+  // Each is cleared first, since typing adds to what a field holds.
+  const expiry = form.getByLabel(/expiration/i);
+  await expiry.clear();
+  await expiry.pressSequentially('1230');
+  const cvc = form.getByRole('textbox', {
+    name: /\bCVC(?:\/CVV)?$|^security code$/i,
+  });
+  await cvc.clear();
+  await cvc.pressSequentially('123');
 
-  const cardholderName = page.getByLabel(/cardholder name|name on card/i);
+  const cardholderName = form.getByLabel(/cardholder name|name on card/i);
   if (await cardholderName.isVisible()) {
     await cardholderName.fill('E2E Test User');
   }
 
-  const postalCode = page.getByLabel(/zip|postal code/i);
+  const postalCode = form.getByLabel(/zip|postal code/i);
   if (await postalCode.isVisible()) {
     await postalCode.fill('10001');
   }
@@ -108,23 +140,28 @@ export async function fillHostedCheckoutTestCard(page: Page): Promise<void> {
 // renamed it from "Save my information for faster checkout" to "Save my
 // information with Link for faster checkout" on 2026-10-12.
 async function declineSavingInformation(page: Page): Promise<void> {
-  const saveInformation = page.getByRole('checkbox', {
+  const saveInformation = checkoutForm(page).getByRole('checkbox', {
     name: /^save my information (?:with link )?for faster checkout$/i,
   });
   if (
     (await saveInformation.isVisible()) &&
     (await saveInformation.isChecked())
   ) {
-    await saveInformation.uncheck();
+    // Stripe changes a box's state a moment after the click (BUG-380).
+    await saveInformation.click();
     await expect(saveInformation).not.toBeChecked();
   }
 }
 
 export async function acceptHostedCheckoutTerms(page: Page): Promise<void> {
-  const termsCheckbox = page.getByRole('checkbox', {
+  const termsCheckbox = checkoutForm(page).getByRole('checkbox', {
     name: /I agree to .*Terms of Service and Privacy Policy/i,
   });
   await expect(termsCheckbox).toBeVisible({ timeout: 30_000 });
-  await termsCheckbox.check();
+  // BUG-380: Stripe ticks the box a moment after the click, so check(),
+  // which reads the state at once, reports no change; click, then wait.
+  if (!(await termsCheckbox.isChecked())) {
+    await termsCheckbox.click();
+  }
   await expect(termsCheckbox).toBeChecked();
 }
