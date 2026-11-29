@@ -1,6 +1,6 @@
 # BUG-383: The Content Repository's Schema Guide Shows Commands the App Refuses
 
-**Status:** Blocked — the owner has the content repository's building agent correct the Commands block and two dry-run lines of its `questions/SCHEMA.md`; due 2026-11-29
+**Status:** Blocked — the owner has the content repository's building agent correct the Commands block and two dry-run lines of its `questions/SCHEMA.md`; due 2026-12-06
 **Priority:** P4
 **Date:** 2026-11-22
 
@@ -36,3 +36,5 @@ Through that repository's own pull-request process, replace its Commands block (
 ## Related
 
 - BUG-353: the closed record whose Waiting row this was.
+
+Corrected 2026-11-29: on its due date the weekly queue review found the content repository's `questions/SCHEMA.md` unchanged since 2026-10-07, and re-dated this record to 2026-12-06.
