@@ -1,6 +1,6 @@
 # BUG-337: A Session's First Question Can Fail to Load With "Failed to Fetch"
 
-**Status:** Open — closes as Resolved: 187 consecutive clean required CI E2E runs by 2026-11-28, with E2E's `__client_uat` keeper in place; the cause was never found
+**Status:** Open — closes as Resolved: 188 consecutive clean required CI E2E runs by 2026-11-28, with E2E's `__client_uat` keeper in place; the cause was never found
 **Priority:** P3
 **Date:** 2026-10-11
 
@@ -86,7 +86,7 @@ and which stays until a numeric write replaces it; a numeric value with
 request's cookie fields can be unavailable, which proves nothing; only its
 redirect's response line shows what was sent.
 
-Reporting this behavior to Clerk is the owner's call; for BUG-333 the owner chose on 2026-11-15 to add evidence to clerk/javascript#10411.
+No separate report goes to Clerk (decided 2026-11-29 at the owner's delegation): the "0" was never reproduced, so there is nothing to hand them. For BUG-333 the owner chose on 2026-11-15 to add evidence to clerk/javascript#10411.
 
 ## Verification
 
@@ -95,15 +95,17 @@ Reporting this behavior to Clerk is the owner's call; for BUG-333 the owner chos
 - [x] The keeper lands with a failing test first (2026-11-08, #1655).
 - [x] **No page error in 178 consecutive required CI E2E runs over at least
       seven days after the keeper** (`N ≥ 3/p`, `p = 10/593`). Met by
-      2026-11-28: of the `CI` executions created from 2026-11-14 00:05Z to
-      2026-11-28 23:07Z, 189 started E2E. 187 passed in a row, the first
-      starting E2E at 2026-11-14 02:32Z and the last ending at 2026-11-28
-      23:24Z, with no "Failed to fetch" page error and no
-      `[E2E_CLERK_AUTH_TRACE]` in any log, and each tested a revision that
-      contains the keeper. The other two were canceled before an E2E result.
-      One passing log holds four "Failed to fetch" lines, all apt-get mirror
-      warnings from the Playwright install. The earlier count, 58 from
-      2026-11-08 23:22Z to 2026-11-15, overlaps this one by a day.
+      2026-11-28: the `CI` runs created from 2026-11-14 00:05Z to 2026-11-28
+      23:07Z made 301 executions, re-run attempts included, and 190 of them
+      started E2E. 188 passed in a row, the first starting E2E at 2026-11-14
+      02:32Z and the last ending at 2026-11-28 23:24Z, with no "Failed to
+      fetch" page error and no `[E2E_CLERK_AUTH_TRACE]` in any log, and each
+      tested a revision that contains the keeper. The other two were canceled
+      before an E2E result. One passing log holds four "Failed to fetch"
+      lines, all apt-get mirror warnings from the Playwright install. Six
+      passing logs hold one aborted read each (`net::ERR_ABORTED`), which
+      does not reset the count. The earlier count, 58 from 2026-11-08 23:22Z
+      to 2026-11-15, overlaps this one by a day.
   - Count only `CI` workflow executions whose E2E step ran, whose tested
     revision contains the keeper (a5795c0f), and in which every spec that
     calls `startSession` (`tests/e2e/helpers/session.ts:302`) got past it.
@@ -127,3 +129,5 @@ Reporting this behavior to Clerk is the owner's call; for BUG-333 the owner chos
 - DEBT-521: Clerk JS stays floating (decided 2026-11-15).
 
 Corrected 2026-11-15: counted the clean runs after the keeper (58 by 2026-11-15); Clerk JS had moved past 6.41.0; DEBT-521 decided to keep Clerk JS floating; restored two caveats from the old text: Clerk's server behavior was not checked and the production claim rests on a read of 6.41.0, and other runs neither advance the count nor reset it. Finished investigation history, the censuses, the Playwright 1.64 redirect study and the 2026-10-18 audit are in git at 34d9aea0.
+
+Corrected 2026-11-29: the count now includes re-run attempts. Four runs had a second attempt, and one first attempt ran E2E and passed, so 190 executions started E2E and 188 passed, not 189 and 187.
