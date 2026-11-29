@@ -167,6 +167,7 @@ export async function runScheduledRunReport(
   }
 }
 
+/* v8 ignore start */
 // No top-level await: tsx runs this repository's scripts as CommonJS.
 if (isMain(import.meta.url)) {
   void runScheduledRunReport(async () =>
@@ -178,3 +179,4 @@ if (isMain(import.meta.url)) {
     process.exitCode = code;
   });
 }
+/* v8 ignore stop */
