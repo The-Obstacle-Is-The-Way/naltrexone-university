@@ -14,7 +14,6 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
-|[BUG-321](./bug-321-already-subscribed-answer-discarded.md)|Stripe's "already subscribed" answer is discarded for signed-in users|P2|Open — closes as Resolved: the scheduled Stripe provider contracts run on `main` logged `executed=16 passed=16 skipped=0` on 2026-11-29|
 |[BUG-343](./bug-343-a-second-checkout-can-leave-a-hidden-second-subscription.md)|A second checkout can leave a hidden second subscription|P2|Verifying — an agent re-runs the TEST-mode reproduction on released code, once BUG-380's fix lets the helpers complete Stripe's page; due 2026-12-09|
 |[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)|
 |[BUG-377](./bug-377-operational-alerts-can-miss-the-owner-unnoticed.md)|Operational alerts can miss the owner, and nothing notices|P2|Verifying — the next drill arrives by both routes; due 2026-12-04|
