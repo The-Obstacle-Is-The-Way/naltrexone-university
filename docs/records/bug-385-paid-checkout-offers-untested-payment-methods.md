@@ -1,6 +1,6 @@
 # BUG-385: Paid Checkout Offers Payment Methods Nothing Has Tested
 
-**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; Checkout and paid portal cards-only on merge, then billing QA on the dev preview, then card-paid subscriptions' invoices
+**Status:** Open — the owner turns off three live payment methods, due 2026-12-01; card-only invoices join Checkout and the paid portal on merge, then billing QA on the dev preview before promotion
 **Priority:** P2
 **Date:** 2026-11-28
 
@@ -79,11 +79,11 @@ All three still hold, but none covers what this record found. No test exercises 
 - **Then the code (option 1), red first.**
   - A unit test asserts `allowed_payment_method_types: ['card']` on the paid and trial-start Session parameters, replacing the test that pins dynamic methods.
   - Another asserts that the paid portal profile names the card-only configuration, with `PORTAL_CONFIGURATION_VERSION` bumped. A payment-method configuration carries no metadata, so the adapter finds its own by name, `app_portal_cards_only:2026-11-28`, and uses it only after checking that only cards, Apple Pay and Google Pay are on. If it offers more, or Stripe refuses it, the paid portal goes without payment-method updates, keeping cancellation, and no second one is created beside it.
-  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method, or its customer's invoice default, is not a card is left alone, since its payments would then fail; its invoices stay on the Dashboard configuration. This step ships after the other two, in its own change.
+  - A third asserts that each subscription the app stores gets `payment_settings.payment_method_types: ['card']`. Stripe uses that list for the subscription's invoices ahead of the invoice default configuration, recovery flows included (Stripe, "Set payment method types per subscription"). A subscription whose default payment method, or its customer's invoice default, is not a card is left alone, since its payments would then fail; its invoices stay on the Dashboard configuration. This step ships after the other two, in its own change: the webhook runs it once it stores a subscription (`restrictSubscriptionInvoicesToCards`). A lasting refusal is logged and leaves the Dashboard's methods; any other failure fails the delivery, so Stripe sends it again. A subscription stored before the release gets the list with its next subscription event.
   - Widen the port type in `src/adapters/shared/stripe-types.ts`.
   - Carry the field through `FakeStripeCheckoutClient` and its contract scenario.
   - Update the register row in `docs/guides/testing/fake-contracts.md`.
-- **Provider proof.** The provider contract, which already retrieves the app's Session (`tests/e2e/helpers/checkout-success-provider-contract.ts`), asserts `payment_method_types` is `['card']`, as `tests/e2e/helpers/checkout-consent.ts` does for the add-card Session. Apple Pay rests on Stripe's docs, since a test browser cannot show it.
+- **Provider proof.** The provider contract, which already retrieves the app's Session (`tests/e2e/helpers/checkout-success-provider-contract.ts`), asserts `payment_method_types` is `['card']`, as `tests/e2e/helpers/checkout-consent.ts` does for the add-card Session. Apple Pay rests on Stripe's docs, since a test browser cannot show it. A seventeenth contract case reads a Subscription with both defaults expanded through the adapter's parser, and sets and reads back its `['card']` list, against TEST mode.
 - **Open Sessions.**
   - The reuse match compares price, variant and consent metadata only (`stripe-checkout-sessions.ts:1294-1306`), so an open Session from before the change is handed back for up to 24 hours.
   - Timing the release cannot close this. The old code can open a Session just before the release, however long after the Dashboard change.
