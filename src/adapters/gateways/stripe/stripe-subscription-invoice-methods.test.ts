@@ -261,6 +261,27 @@ describe('readSubscriptionInvoicePaymentMethods', () => {
     });
   });
 
+  // Stripe's reference marks payment_settings nullable; null means no list.
+  it('reads a null payment_settings as no list', () => {
+    expect(
+      readSubscriptionInvoicePaymentMethods({
+        id: 'sub_123',
+        status: 'active',
+        payment_settings: null,
+        default_payment_method: null,
+        customer: {
+          id: 'cus_123',
+          invoice_settings: { default_payment_method: null },
+        },
+      }),
+    ).toEqual({
+      status: 'active',
+      paymentMethodTypes: null,
+      subscriptionDefaultType: null,
+      customerInvoiceDefaultType: null,
+    });
+  });
+
   it('reads a deleted customer as deleted', () => {
     expect(
       readSubscriptionInvoicePaymentMethods({

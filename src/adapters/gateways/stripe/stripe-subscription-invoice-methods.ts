@@ -46,9 +46,10 @@ const expandedPaymentMethodSchema = z
 
 const subscriptionInvoiceSchema = z.object({
   status: z.string().min(1),
-  payment_settings: z.object({
-    payment_method_types: z.array(z.string()).nullable(),
-  }),
+  // Nullable in Stripe's reference; null, like a null list, means no list.
+  payment_settings: z
+    .object({ payment_method_types: z.array(z.string()).nullable() })
+    .nullable(),
   default_payment_method: expandedPaymentMethodSchema,
   customer: z.union([
     z.object({ deleted: z.literal(true) }),
@@ -76,7 +77,7 @@ function parseSubscriptionInvoicePaymentMethods(
     parsed.data;
   return {
     status,
-    paymentMethodTypes: payment_settings.payment_method_types,
+    paymentMethodTypes: payment_settings?.payment_method_types ?? null,
     subscriptionDefaultType: default_payment_method?.type ?? null,
     customerInvoiceDefaultType:
       'invoice_settings' in customer
