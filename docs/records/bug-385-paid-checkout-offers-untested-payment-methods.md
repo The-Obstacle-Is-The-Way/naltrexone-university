@@ -8,11 +8,11 @@
 
 ## Summary
 
-The app's subscription Checkout Session names no payment methods. So Stripe offers every method that the account's default payment-method configuration enables and that suits a subscription. In live mode that is Cash App Pay, Amazon Pay and Klarna as well as cards.
+As found on 2026-11-28, before the fix: the app's subscription Checkout Session named no payment methods. So Stripe offered every method that the account's default payment-method configuration enabled and that suited a subscription. In live mode that was Cash App Pay, Amazon Pay and Klarna as well as cards.
 
-The paid customer portal profile and Stripe's hosted invoice pages also follow a Dashboard configuration. So a paying customer can add those methods later.
+The paid customer portal profile and Stripe's hosted invoice pages also followed a Dashboard configuration. So a paying customer could add those methods later.
 
-The app's tests, the hosted smoke and the billing QA procedure pay only by card. Three methods, one of them a buy-now-pay-later product, have never been exercised through Checkout, the webhook, the success sync, renewals or refunds. The trial's add-card Session already offers only cards (BUG-310).
+The app's tests, the hosted smoke and the billing QA procedure pay only by card. Three methods, one of them a buy-now-pay-later product, have never been exercised through Checkout, the webhook, the success sync, renewals or refunds. The trial's add-card Session already offered only cards (BUG-310). Since the live Dashboard change and the fix's promotion, both on 2026-11-29, live Checkout, the paid portal and invoices offer only cards and card wallets; Verification records the reads.
 
 ## Evidence
 
@@ -114,9 +114,9 @@ All three still hold, but none covers what this record found. No test exercises 
   - step 15a's portal offered Card and Google Pay, with Link's save box under the card form, which the step now allows;
   - step 12a read `['card']` on the first read, and the trial's subscription read it too.
 - [x] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks. Read for step 12's Session, Stripe reports that the Session names its own payment methods, so the Dashboard settings play no part. The page itself, read at step 11a while test mode had 17 methods on, offered only cards and card wallets.
-- [ ] Production. The fix is promoted, and two live reads are recorded. Promoted 2026-11-29 in #1766:
+- [ ] Production: the fix is promoted, and two live reads pass. Promoted 2026-11-29 in #1766; the first read is recorded, and the second is open:
   - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on. Read 2026-11-29: the owner's paid account opened the live portal after the release, with the owner's yes. The app then created the paid portal configuration, with payment-method updates naming `app_portal_cards_only:2026-11-28`. That configuration has Cards, Apple Pay and Google Pay on, and the portal offered Add payment method;
-  - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`.
+  - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`. Open; due 2026-12-13, as the status says.
 
 ## Related
 
