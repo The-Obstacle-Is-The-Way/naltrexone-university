@@ -1,6 +1,6 @@
 # BUG-337: A Session's First Question Can Fail to Load With "Failed to Fetch"
 
-**Status:** Open — E2E's `__client_uat` keeper is a mitigation; close after 178 consecutive clean required CI E2E runs (58 by 2026-11-15); due 2026-12-01
+**Status:** Open — closes as Resolved: 187 consecutive clean required CI E2E runs by 2026-11-28, with E2E's `__client_uat` keeper in place; the cause was never found
 **Priority:** P3
 **Date:** 2026-10-11
 
@@ -17,7 +17,7 @@ cross-origin handshake redirect that the page's fetch could not complete.
 
 Clerk JS writes that cookie from the page only on development instances, so
 production does not take this path. That rests on a read of Clerk JS 6.41.0,
-while the current `@6` release is 6.43.1, and Clerk's server behavior was not
+while the current `@6` release is 6.48.1, and Clerk's server behavior was not
 checked. What leaves Clerk JS with a client that has no signed-in session while
 the session is live was never reproduced. Since
 2026-11-08, E2E keeps the signed-in value while a session cookie is present, a
@@ -93,11 +93,17 @@ Reporting this behavior to Clerk is the owner's call; for BUG-333 the owner chos
 - [x] The trigger is traced (2026-10-22): a server action and four RSC fetches
       answered 307 with `session-token-but-no-client-uat`.
 - [x] The keeper lands with a failing test first (2026-11-08, #1655).
-- [ ] **No page error in 178 consecutive required CI E2E runs over at least
-      seven days after the keeper** (`N ≥ 3/p`, `p = 10/593`). By 2026-11-15:
-      58 clean executions from 2026-11-08 23:22Z, all passed, with no "Failed
-      to fetch" and no `[E2E_CLERK_AUTH_TRACE]` in their logs. At about eight
-      a day, 178 arrives around 2026-11-30.
+- [x] **No page error in 178 consecutive required CI E2E runs over at least
+      seven days after the keeper** (`N ≥ 3/p`, `p = 10/593`). Met by
+      2026-11-28: of the `CI` executions created from 2026-11-14 00:05Z to
+      2026-11-28 23:07Z, 189 started E2E. 187 passed in a row, the first
+      starting E2E at 2026-11-14 02:32Z and the last ending at 2026-11-28
+      23:24Z, with no "Failed to fetch" page error and no
+      `[E2E_CLERK_AUTH_TRACE]` in any log, and each tested a revision that
+      contains the keeper. The other two were canceled before an E2E result.
+      One passing log holds four "Failed to fetch" lines, all apt-get mirror
+      warnings from the Playwright install. The earlier count, 58 from
+      2026-11-08 23:22Z to 2026-11-15, overlaps this one by a day.
   - Count only `CI` workflow executions whose E2E step ran, whose tested
     revision contains the keeper (a5795c0f), and in which every spec that
     calls `startSession` (`tests/e2e/helpers/session.ts:302`) got past it.
@@ -108,10 +114,11 @@ Reporting this behavior to Clerk is the owner's call; for BUG-333 the owner chos
     it stopped `startSession`: that page error is this record's failure, so it
     takes precedence over the exclusion above, which covers other failures. An
     aborted read without the page error does not reset it.
-  - **Closing:** close as Resolved, and say that **the cause was never found**.
-    The count cannot separate the keeper from Clerk JS's releases since 6.41.0
-    (6.42.0 to 6.43.1 by 2026-11-15), which the app loads from Clerk's CDN as
-    `@6`; the closure cites both.
+  - **Closing:** closed as Resolved on 2026-11-29. **The cause was never
+    found.** The count cannot separate the keeper from Clerk JS's releases
+    since 6.41.0 (6.42.0 to 6.48.1 by 2026-11-28), which the app loads from
+    Clerk's CDN as `@6`. A recurrence files a new bug; the E2E guide's Clerk
+    trace section says how to read its trace.
 
 ## Related
 
