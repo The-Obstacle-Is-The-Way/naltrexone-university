@@ -117,6 +117,24 @@ describe('FakeStripeCheckoutClient Subscription invoice payment methods', () => 
     });
   });
 
+  // Stripe's Delete a customer: it "immediately cancels any active
+  // subscriptions on the customer".
+  it("cancels a deleted customer's Subscriptions and expands the customer as deleted", async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const customer = stripe.seedCustomer({});
+    seededTrial(stripe, customer);
+
+    stripe.deleteCustomer(customer);
+    const expanded = await stripe.subscriptions.retrieve('sub_invoice', {
+      expand: SUBSCRIPTION_EXPAND,
+    });
+
+    expect(expanded).toMatchObject({
+      status: 'canceled',
+      customer: { id: customer, deleted: true },
+    });
+  });
+
   // The fake will not invent a Customer for an expansion.
   it('refuses to expand a customer it does not hold', async () => {
     const stripe = new FakeStripeCheckoutClient();

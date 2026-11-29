@@ -135,8 +135,10 @@ describe('restrictSubscriptionInvoicesToCards', () => {
     expect(stripe.subscriptions.updateCalls).toEqual([]);
   });
 
-  it.each(['canceled', 'incomplete_expired'])(
-    'leaves a %s Subscription, which Stripe will not update',
+  // Stripe will not update an incomplete Checkout subscription either; the
+  // event that follows its first payment sets the list.
+  it.each(['canceled', 'incomplete_expired', 'incomplete'])(
+    'leaves a Subscription in status %s, which Stripe will not update',
     async (status) => {
       const stripe = arrange({ status });
 
@@ -177,7 +179,7 @@ describe('restrictSubscriptionInvoicesToCards', () => {
     },
   );
 
-  it('leaves a Subscription whose customer was deleted', async () => {
+  it('leaves a Subscription whose customer was deleted, which Stripe cancels', async () => {
     const stripe = arrange({});
     const [customer] = stripe.customers.seeded;
     stripe.deleteCustomer(customer?.id ?? '');

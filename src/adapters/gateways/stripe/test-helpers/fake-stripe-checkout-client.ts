@@ -342,8 +342,8 @@ export class FakeStripeCheckoutClient implements StripeClient {
 
   private readonly deletedCustomerIds = new Set<string>();
 
-  // Deletes a seeded Customer as Stripe does: Search no longer finds it, and
-  // a read by id answers it as deleted.
+  // Deletes a seeded Customer as Stripe does: Search no longer finds it, a
+  // read by id answers it as deleted, and its Subscriptions are canceled.
   deleteCustomer(customerId: string): void {
     const index = this.customers.seeded.findIndex(
       (candidate) => candidate.id === customerId,
@@ -355,6 +355,13 @@ export class FakeStripeCheckoutClient implements StripeClient {
     }
     this.customers.seeded.splice(index, 1);
     this.deletedCustomerIds.add(customerId);
+    // Stripe's Delete a customer "immediately cancels any active
+    // subscriptions on the customer".
+    for (const subscription of this.subscriptions.seeded) {
+      if (subscription.customer === customerId) {
+        subscription.status = 'canceled';
+      }
+    }
   }
 
   // Seeds a Customer that Search can find; returns its id.

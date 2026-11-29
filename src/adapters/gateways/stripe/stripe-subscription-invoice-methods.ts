@@ -24,6 +24,13 @@ export const SUBSCRIPTION_INVOICE_EXPAND: readonly string[] = [
 const CARD_ONLY_INVOICE_PAYMENT_METHOD_TYPES: readonly CheckoutPaymentMethodType[] =
   ['card'];
 const CARD_PAYMENT_METHOD_TYPE = 'card';
+// Stripe refuses an update in these statuses. An incomplete Checkout
+// subscription becomes updatable once its first payment settles, and the
+// event that follows sets the list.
+const UNUPDATABLE_STATUSES: ReadonlySet<string> = new Set([
+  ...FINAL_STRIPE_SUBSCRIPTION_STATUSES,
+  'incomplete',
+]);
 const UNREADABLE_MESSAGE =
   'Stripe returned an unreadable Subscription for its invoice payment methods';
 const GAVE_UP_MESSAGE =
@@ -134,9 +141,9 @@ export async function restrictSubscriptionInvoicesToCards({
       );
       return;
     }
+    // A deleted customer's subscriptions are canceled with it.
     if (
-      FINAL_STRIPE_SUBSCRIPTION_STATUSES.has(read.status) ||
-      read.customerDeleted ||
+      UNUPDATABLE_STATUSES.has(read.status) ||
       readsOnlyCards(read.paymentMethodTypes)
     ) {
       return;

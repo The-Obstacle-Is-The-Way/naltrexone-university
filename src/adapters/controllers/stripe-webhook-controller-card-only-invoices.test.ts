@@ -165,4 +165,34 @@ describe('processStripeWebhook card-only invoice payment methods', () => {
     expect(keptOut.cardOnlyInvoiceInputs).toEqual([]);
     expect((await subscriptions.findByUserId(userId))?.status).toBe('active');
   });
+
+  it('asks for nothing when Stripe sends again an event whose subscription the write guard kept out', async () => {
+    const userId = crypto.randomUUID();
+    const subscriptions = new FakeSubscriptionRepository();
+    const harness = createStripeWebhookTestHarness({
+      paymentGateway: gatewayFor(
+        subscriptionEvent('evt_kept', userId, {
+          externalSubscriptionId: 'sub_kept',
+          currentPeriodEnd: new Date('2099-01-01T00:00:00.000Z'),
+        }),
+      ),
+      subscriptions,
+    });
+    await processStripeWebhook(harness.deps, input);
+    const keptOut = gatewayFor(
+      subscriptionEvent('evt_kept_out', userId, {
+        externalSubscriptionId: 'sub_kept_out',
+        status: 'canceled',
+        currentPeriodEnd: new Date('2026-01-01T00:00:00.000Z'),
+      }),
+    );
+    const keptOutDeps = { ...harness.deps, paymentGateway: keptOut };
+
+    // The first delivery is recorded as processed, so the second takes the
+    // already-processed path.
+    await processStripeWebhook(keptOutDeps, input);
+    await processStripeWebhook(keptOutDeps, input);
+
+    expect(keptOut.cardOnlyInvoiceInputs).toEqual([]);
+  });
 });
