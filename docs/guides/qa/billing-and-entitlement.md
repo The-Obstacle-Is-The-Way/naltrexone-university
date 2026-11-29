@@ -45,7 +45,7 @@ On the dev preview, run every step at the `dev` branch alias, the `naltrexone-un
 | 11 | ⚠ As the prior-subscriber who is non-entitled now (Preconditions), start a paid checkout and **cancel** from the Stripe page | Returned to `/pricing?checkout=cancel` with the cancel banner; user remains non-entitled |
 | 11a | ⚠ With that prior-subscriber, start a paid checkout again and, before paying or canceling, read the payment options on the Stripe page | Only card entry is offered, with Apple Pay or Google Pay if the browser supports them, and Link's **Save my information** box may sit under the card form. No Cash App Pay, Amazon Pay, Klarna or other method appears, although test mode keeps them enabled (BUG-385). Cancel from the Stripe page |
 | 12 | ⚠ human: With that prior-subscriber, start a paid checkout and pay with test card `4242 4242 4242 4242`, any future expiry, and any three-digit CVC | `/checkout/success` syncs entitlement; `/app/dashboard` loads without the trial banner |
-| 12a | Read that new subscription in Stripe's test-mode Dashboard or with a read-only test-mode retrieve (BUG-385) | `payment_settings.payment_method_types` reads `['card']`, set by the webhook once it stored the subscription |
+| 12a | Read that new subscription in Stripe's test-mode Dashboard or with a read-only test-mode retrieve, re-reading for up to two minutes while its webhook arrives (BUG-385) | `payment_settings.payment_method_types` reads `['card']`, set by the webhook once it stored the subscription |
 
 ## Section D — Subscribed states and portal round-trip
 
