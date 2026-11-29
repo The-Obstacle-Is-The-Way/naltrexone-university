@@ -33,7 +33,7 @@ const STRIPE_HOSTED_SELECTOR_MARKERS = [
   "name: 'Save my information for faster checkout'",
   '/card number/i',
   '/expiration/i',
-  'name: /\\bCVC(?:\\/CVV)?$/i',
+  'name: /\\bCVC(?:\\/CVV)?$|^security code$/i',
   '/cardholder name|name on card/i',
   '/zip|postal code/i',
   '/I agree to .*Terms of Service and Privacy Policy/i',
@@ -324,13 +324,14 @@ describe('Playwright E2E lane policy', () => {
     );
   });
 
+  // BUG-380: the 2026-11 form names the field "Security code".
   it('uses a resilient CVC accessible-name fallback in hosted card entry', () => {
     const source = readFileSync(
       'tests/e2e/helpers/stripe-hosted-checkout.ts',
       'utf8',
     );
 
-    expect(source).toContain('name: /\\bCVC(?:\\/CVV)?$/i');
+    expect(source).toContain('name: /\\bCVC(?:\\/CVV)?$|^security code$/i');
     expect(source).not.toContain("name: 'CVC'");
   });
 

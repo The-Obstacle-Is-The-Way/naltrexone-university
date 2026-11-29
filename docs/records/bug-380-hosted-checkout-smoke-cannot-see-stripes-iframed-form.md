@@ -1,6 +1,6 @@
 # BUG-380: The Hosted Checkout Smoke Cannot See Stripe's Iframed Form
 
-**Status:** Open — find the hosted Checkout controls in any frame with `page.frameLocator()`, and open an owner-assigned issue on a failed scheduled run; due 2026-12-02
+**Status:** Verifying — the first scheduled hosted run on `main` after the fix's promotion passes; due 2026-12-06
 **Priority:** P3
 **Date:** 2026-11-15
 
@@ -40,11 +40,20 @@ Options 1 and 3, in one code pull request (option 3 chosen by the owner on 2026-
 
 Then dispatch a hosted run on the fix branch.
 
+**As built.**
+- **Every control.** Every Stripe Checkout control the helpers touch is found through `checkoutForm`, `page.frameLocator()` with no selector, in `tests/e2e/helpers/stripe-hosted-checkout.ts`. The paid journey's Subscribe press moves into the helpers as `subscribeOnHostedCheckout`.
+- **Three more changes.** The first local run on the fix found three more 2026-11 changes:
+  - Stripe ticks its terms and save-information boxes a moment after the click, so `check()`, which reads the state at once, reported no change; the helpers click, then wait for the state;
+  - the CVC field is named "Security code";
+  - setting the expiry's whole value at once leaves it empty, so the expiry and CVC are typed as digits.
+- **The fixture spec.** `tests/e2e/hosted-checkout-frames.spec.ts` runs the helpers in the required lane against routed pages, with no network: the 2026-11 form in an iframe with the card in a nested frame and boxes that tick late, the email shown as text or as an empty field, the frameless page before 2026-11-12, and a control in two frames, which must fail.
+- **The report job.** `scripts/watchers/scheduled-run-report.ts` runs in a `report` job in both scheduled Stripe workflows, holding `issues: write` and `actions: read`. It compares run ids, since a re-run keeps its run's id. A test job that ran out of time reads `cancelled`, and counts as a failure, since the report job does not run when the workflow itself is canceled. Each failing run links itself, so every red day emails the owner again until a scheduled run passes. Its tests are `scripts/watchers/scheduled-run-report.test.ts` and `tests/scheduled-run-report-workflows.test.ts`.
+
 ## Verification
 
-- [ ] The helpers find every control they touch inside Checkout's iframe, and on a page without one: the card choice (`Card` button, radio or "Pay with card"); the card number, expiry, CVC, name and postal code fields, even in a nested frame; the save-information and terms boxes; the Email field; `getByText(email)`; and the Subscribe (or start-trial) and Save buttons.
+- [x] The helpers find every control they touch inside Checkout's iframe, and on a page without one: the card choice (`Card` button, radio or "Pay with card"); the card number, expiry, CVC, name and postal code fields, even in a nested frame; the save-information and terms boxes; the Email field; `getByText(email)`; and the Subscribe (or start-trial) and Save buttons. Proven by `hosted-checkout-frames.spec.ts` (seven cases), and by a local `pnpm test:e2e:stripe-hosted` run against Stripe TEST on 2026-11-29 that passed all five journeys (06:49:27Z–06:51:45Z).
 - [ ] A dispatched `Stripe hosted Checkout compatibility` run on the fix branch passes all five journeys.
-- [ ] A failed scheduled run opens an issue assigned to the owner, and the next green scheduled run closes it, while a passing re-run of an older run leaves it open, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts, red first in the tests above.
+- [x] A failed scheduled run opens an issue assigned to the owner, and the next green scheduled run closes it, while a passing re-run of an older run leaves it open, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts, red first in the tests above.
 - [ ] The first scheduled run on `main` after the fix's promotion passes.
 
 ## Related
