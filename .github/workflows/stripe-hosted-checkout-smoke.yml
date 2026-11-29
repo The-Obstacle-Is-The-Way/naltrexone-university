@@ -133,3 +133,45 @@ jobs:
       - name: Postgres log
         if: ${{ !cancelled() }}
         run: docker compose logs --no-color db || true
+
+  # BUG-380: a failed scheduled run opens an issue assigned to the owner, and
+  # a later passing scheduled run closes it. Only this job may write issues;
+  # the test job keeps the workflow's read-only token.
+  report:
+    needs: hosted-checkout
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.3.0
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          check-latest: true
+          cache: pnpm
+
+      - name: Install deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Report the scheduled run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW_FILE: stripe-hosted-checkout-smoke.yml
+          TEST_RESULT: ${{ needs.hosted-checkout.result }}
+        run: pnpm exec tsx scripts/watchers/scheduled-run-report.ts
