@@ -45,9 +45,9 @@ Not decided; it is the owner's. Option 3 is recommended. A price change and a ha
 
 The owner's answers for the 2026-11-29 review, each recorded here:
 
-- [ ] Is a price change planned?
-- [ ] Since 2026-11-22, has support had a request that means creating a subscription outside the app's Checkout?
-- [ ] Since 2026-11-22, has support had a report of a sign-in problem?
+- [ ] Is a change of either price ID planned, in any environment?
+- [ ] Since 2026-11-22, has support had a request that means creating a subscription outside the app's Checkout, or does the owner plan to create one?
+- [ ] Since 2026-11-15, has support had a report of a sign-in problem? DEBT-521's row was set that day, and no review since has read this limb.
 - [ ] What storage does Neon's page show for `naltrexone-db`, and does it show any storage, backup or latency warning?
 - [ ] The owner picks an option, and the four rows and the weekly-review rule say what the review reads. Then this record closes.
 
