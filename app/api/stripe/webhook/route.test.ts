@@ -278,6 +278,7 @@ describe('POST /api/stripe/webhook', () => {
       paymentGateway: createPaymentGateway(),
       subscriptionVersions: {
         findObservationVersionByUserId: async () => null,
+        findExternalSubscriptionIdByUserId: async () => null,
       },
       logger: new FakeLogger(),
       now: () => new Date('2026-02-01T00:00:00.000Z'),

@@ -7,6 +7,11 @@ import {
   paymentMethodsOn,
 } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { portalConfigurationParams } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
+import {
+  readSubscriptionInvoicePaymentMethods,
+  restrictSubscriptionInvoicesToCards,
+  SUBSCRIPTION_INVOICE_EXPAND,
+} from '@/src/adapters/gateways/stripe/stripe-subscription-invoice-methods';
 import type {
   CheckoutSessionCreateParams,
   CustomerSearchParams,
@@ -982,6 +987,53 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
           first.id,
       ).toBe(true);
       expect(foundAfterDeactivation).toEqual([]);
+    },
+  },
+  {
+    // BUG-385's invoice step runs against each half, and the reads go
+    // through the adapter's own parser.
+    name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[16],
+    async run(harness) {
+      const seeded = await harness.seedSubscription();
+      const expand = [...SUBSCRIPTION_INVOICE_EXPAND];
+      const before = readSubscriptionInvoicePaymentMethods(
+        await harness.subscriptions.retrieve(seeded.id, { expand }),
+      );
+      const paymentMethod = await harness.seedPaymentMethod();
+      await harness.paymentMethods.attach(paymentMethod.id, {
+        customer: seeded.customer,
+      });
+      await harness.subscriptions.update.call(
+        harness.subscriptions,
+        seeded.id,
+        { default_payment_method: paymentMethod.id },
+      );
+      const logger = new FakeLogger();
+      await restrictSubscriptionInvoicesToCards({
+        stripe: { subscriptions: harness.subscriptions },
+        externalSubscriptionId: seeded.id,
+        logger,
+      });
+      const after = readSubscriptionInvoicePaymentMethods(
+        await harness.subscriptions.retrieve(seeded.id, { expand }),
+      );
+
+      // Made without a list, a Subscription reads null, and Stripe takes its
+      // invoices' methods from the Dashboard; the customer's invoice default
+      // is the card the harness attached.
+      expect(before).toEqual({
+        status: 'active',
+        paymentMethodTypes: null,
+        subscriptionDefaultType: null,
+        customerInvoiceDefaultType: 'card',
+      });
+      expect(logger.errorCalls).toEqual([]);
+      expect(after).toEqual({
+        status: 'active',
+        paymentMethodTypes: ['card'],
+        subscriptionDefaultType: 'card',
+        customerInvoiceDefaultType: 'card',
+      });
     },
   },
 ];

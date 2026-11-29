@@ -1,9 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import {
-  HTTP_BAD_REQUEST,
-  HTTP_INTERNAL_SERVER_ERROR,
-  HTTP_TOO_MANY_REQUESTS,
-} from '@/src/adapters/shared/http-status';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type {
   BillingPortalConfigurationCreateParams,
@@ -13,6 +8,7 @@ import type {
 import type { PortalProfile } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { StripeCallBudget } from './stripe-call-budget';
+import { isLastingStripeRefusal } from './stripe-errors';
 import { resolveCardOnlyPaymentMethodConfigurationId } from './stripe-payment-method-configurations';
 import { callStripeWithRetry } from './stripe-retry';
 
@@ -90,21 +86,6 @@ function isTargetConfiguration(
           configuration.features.payment_method_update
             .payment_method_configuration ===
             target.paymentMethodConfigurationId))
-  );
-}
-
-// A 4xx other than a rate limit is the account's lasting refusal, such as a
-// key that may not read payment-method configurations. Anything else, a
-// dropped connection, a rate limit, a Stripe outage or an open circuit,
-// would fail the portal's own calls too.
-function isLastingStripeRefusal(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const status: unknown = Reflect.get(error, 'statusCode');
-  return (
-    typeof status === 'number' &&
-    status >= HTTP_BAD_REQUEST &&
-    status < HTTP_INTERNAL_SERVER_ERROR &&
-    status !== HTTP_TOO_MANY_REQUESTS
   );
 }
 
