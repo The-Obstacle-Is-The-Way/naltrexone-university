@@ -283,6 +283,126 @@ describe('Stripe webhook renewal acknowledgment and the completion sweep', () =>
   });
 });
 
+// BUG-385: the card-only invoice step runs after the acknowledgment is sent,
+// so a slow Stripe does not hold it, and a failed step, or a failed sweep,
+// still lets it go before the delivery fails.
+class InvoiceStepObservingPaymentGateway extends FakePaymentGateway {
+  sentBeforeInvoiceStep: number | null = null;
+
+  constructor(
+    webhookResult: WebhookEventResult,
+    private readonly sentSoFar: () => number,
+    errors: {
+      otherCheckoutSessionsError?: Error;
+      cardOnlyInvoicesError?: Error;
+    },
+  ) {
+    super({
+      externalCustomerId: 'cus_123',
+      checkoutUrl: 'https://stripe/checkout',
+      portalUrl: 'https://stripe/portal',
+      webhookResult,
+      ...errors,
+    });
+  }
+
+  override async restrictSubscriptionInvoicesToCards(
+    input: Parameters<
+      FakePaymentGateway['restrictSubscriptionInvoicesToCards']
+    >[0],
+  ): Promise<void> {
+    this.sentBeforeInvoiceStep = this.sentSoFar();
+    return super.restrictSubscriptionInvoicesToCards(input);
+  }
+}
+
+describe('Stripe webhook renewal acknowledgment and the card-only invoice step', () => {
+  function harnessWith(errors: {
+    otherCheckoutSessionsError?: Error;
+    cardOnlyInvoicesError?: Error;
+  }) {
+    const observed: { gateway?: InvoiceStepObservingPaymentGateway } = {};
+    const userId = crypto.randomUUID();
+    const harness = createHarness({
+      userId,
+      webhookResult: completedCheckoutEvent(userId),
+      paymentGateway: (webhookResult) => {
+        observed.gateway = new InvoiceStepObservingPaymentGateway(
+          webhookResult,
+          () => harness.emailGateway.sendInputs.length,
+          errors,
+        );
+        return observed.gateway;
+      },
+    });
+    return { harness, observed };
+  }
+
+  it('sends the acknowledgment before setting card-only invoice payment methods', async () => {
+    const { harness, observed } = harnessWith({});
+
+    await processStripeWebhook(harness.deps, {
+      rawBody: 'raw',
+      signature: 'sig',
+    });
+
+    expect(observed.gateway?.sentBeforeInvoiceStep).toBe(1);
+  });
+
+  it('still sends the acknowledgment when the card-only invoice step fails, then fails the delivery', async () => {
+    const { harness } = harnessWith({
+      cardOnlyInvoicesError: new Error('update failed'),
+    });
+
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('update failed');
+
+    expect(harness.emailGateway.sendInputs).toHaveLength(1);
+  });
+
+  it("runs the card-only invoice step when the sweep fails, fails the delivery with the sweep's error and logs the step's", async () => {
+    const { harness, observed } = harnessWith({
+      otherCheckoutSessionsError: new Error('expire failed'),
+      cardOnlyInvoicesError: new Error('update failed'),
+    });
+
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('expire failed');
+
+    expect(observed.gateway?.cardOnlyInvoiceInputs).toHaveLength(1);
+    expect(harness.logger.errorCalls.map(({ msg }) => msg)).toContain(
+      "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
+    );
+  });
+
+  it("runs the card-only invoice step on a redelivery whose sweep fails again, and fails it with the sweep's error", async () => {
+    const { harness, observed } = harnessWith({
+      otherCheckoutSessionsError: new Error('expire failed'),
+      cardOnlyInvoicesError: new Error('update failed'),
+    });
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('expire failed');
+
+    // Stripe sends it again: the event is already processed, the sweep
+    // still fails, and the step still runs.
+    await expect(
+      processStripeWebhook(harness.deps, { rawBody: 'raw', signature: 'sig' }),
+    ).rejects.toThrow('expire failed');
+
+    expect(observed.gateway?.cardOnlyInvoiceInputs).toHaveLength(2);
+    expect(
+      harness.logger.errorCalls.filter(
+        ({ msg }) =>
+          msg ===
+          "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
+      ),
+    ).toHaveLength(2);
+  });
+});
+
 describe('Stripe webhook renewal acknowledgment', () => {
   it('commits the consent and acknowledgment together before provider dispatch', async () => {
     const harness = createHarness();

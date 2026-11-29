@@ -109,6 +109,16 @@ export type StripeSetupIntent = {
   payment_method?: string | { id: string; type?: string } | null;
 };
 
+// The two Subscription updates the app makes: the trial's default card
+// (BUG-364), and card-only invoice payment methods (BUG-385).
+export type SubscriptionUpdateParams =
+  | { default_payment_method: string }
+  | {
+      payment_settings: {
+        payment_method_types: CheckoutPaymentMethodType[];
+      };
+    };
+
 export type StripePaymentMethod = {
   id: string;
   customer?: string | { id: string } | null;
@@ -304,7 +314,7 @@ export type StripeClient = {
   subscriptions: {
     retrieve(
       subscriptionId: string,
-      params?: undefined,
+      params?: { expand?: string[] },
       options?: StripeRequestOptions,
     ): Promise<StripeSubscription>;
     list(
@@ -318,7 +328,7 @@ export type StripeClient = {
     ): Promise<StripeSubscription>;
     update(
       subscriptionId: string,
-      params: { default_payment_method: string },
+      params: SubscriptionUpdateParams,
       options?: StripeRequestOptions,
     ): Promise<StripeSubscription>;
   };

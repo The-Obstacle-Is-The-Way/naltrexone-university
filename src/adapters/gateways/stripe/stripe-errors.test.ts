@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isAlreadyCanceledError, isStripeOutage } from './stripe-errors';
+import {
+  isAlreadyCanceledError,
+  isLastingStripeRefusal,
+  isStripeOutage,
+} from './stripe-errors';
 
 describe('isAlreadyCanceledError', () => {
   it('returns true for resource_missing with invalid_request_error', () => {
@@ -104,5 +108,41 @@ describe('isStripeOutage', () => {
     ],
   ])('does not count %s, which is Stripe answering', (_case, error) => {
     expect(isStripeOutage(error)).toBe(false);
+  });
+});
+
+describe('isLastingStripeRefusal', () => {
+  it.each([400, 403, 404])(
+    'treats a %i answer as a lasting refusal',
+    (statusCode) => {
+      expect(isLastingStripeRefusal({ statusCode })).toBe(true);
+    },
+  );
+
+  // Stripe's SDK retries a 409, a conflicting concurrent request, as it
+  // does a 429.
+  it.each([409, 429, 500, 503])(
+    'treats a %i answer as one a later try may pass',
+    (statusCode) => {
+      expect(isLastingStripeRefusal({ statusCode })).toBe(false);
+    },
+  );
+
+  // stripe-node raises StripeRateLimitError for a 400 whose code is
+  // rate_limit, as for a 429.
+  it('treats a rate limit sent as a 400 as one a later try may pass', () => {
+    expect(
+      isLastingStripeRefusal({
+        type: 'StripeRateLimitError',
+        statusCode: 400,
+        code: 'rate_limit',
+      }),
+    ).toBe(false);
+  });
+
+  it('treats an error without a numeric status as one a later try may pass', () => {
+    expect(isLastingStripeRefusal(new Error('socket hang up'))).toBe(false);
+    expect(isLastingStripeRefusal({ statusCode: '400' })).toBe(false);
+    expect(isLastingStripeRefusal(null)).toBe(false);
   });
 });

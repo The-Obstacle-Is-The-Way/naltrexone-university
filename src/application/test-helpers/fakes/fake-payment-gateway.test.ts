@@ -231,6 +231,38 @@ describe('FakePaymentGateway', () => {
     });
   });
 
+  // BUG-385: the webhook's card-only invoice step.
+  describe('restrictSubscriptionInvoicesToCards', () => {
+    const input = { externalSubscriptionId: 'sub_123' };
+
+    it('records each request and resolves', async () => {
+      const gateway = createGateway();
+
+      await expect(
+        gateway.restrictSubscriptionInvoicesToCards(input),
+      ).resolves.toBeUndefined();
+
+      expect(gateway.cardOnlyInvoiceInputs).toEqual([input]);
+    });
+
+    it('throws a configured error and still records the request', async () => {
+      const failure = new Error('stripe down');
+      const failing = new FakePaymentGateway({
+        externalCustomerId: 'cus_test',
+        checkoutUrl: 'https://fake/checkout',
+        portalUrl: 'https://fake/portal',
+        webhookResult: { eventId: 'evt_1', type: 'checkout.session.completed' },
+        cardOnlyInvoicesError: failure,
+      });
+
+      await expect(
+        failing.restrictSubscriptionInvoicesToCards(input),
+      ).rejects.toBe(failure);
+
+      expect(failing.cardOnlyInvoiceInputs).toEqual([input]);
+    });
+  });
+
   describe('createPortalSession', () => {
     it('returns configured portal URL and records input', async () => {
       const gateway = createGateway();

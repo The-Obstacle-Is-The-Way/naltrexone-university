@@ -61,7 +61,7 @@ export type StripeWebhookDeps = {
   operationalAlerts: Pick<OperationalAlerts, 'raise'>;
   subscriptionVersions: Pick<
     SubscriptionRepository,
-    'findObservationVersionByUserId'
+    'findObservationVersionByUserId' | 'findExternalSubscriptionIdByUserId'
   >;
   transaction: <T>(
     fn: (tx: StripeWebhookTransaction) => Promise<T>,
@@ -593,8 +593,12 @@ async function processSubscriptionWebhook(
   let hasProcessingError = false;
   let acknowledgmentDeliveryId: string | null = null;
   // Set inside the write transaction; read once it commits.
-  const kept: { overEntitledCompetitor: StripeSubscriptionUpdate | null } = {
+  const kept: {
+    overEntitledCompetitor: StripeSubscriptionUpdate | null;
+    storedSubscriptionId: string | null;
+  } = {
     overEntitledCompetitor: null,
+    storedSubscriptionId: null,
   };
   const discoveredUserId = subscriptionUpdate.userId;
   const initialConsent = event.initialSubscriptionConsent;
@@ -661,6 +665,9 @@ async function processSubscriptionWebhook(
               billingCycleAnchor: nextSubscriptionUpdate.billingCycleAnchor,
               expectedVersion,
             });
+            kept.storedSubscriptionId = write.persisted
+              ? nextSubscriptionUpdate.externalSubscriptionId
+              : null;
             if (!write.persisted && write.reason === 'version_conflict') {
               return write;
             }
@@ -726,14 +733,36 @@ async function processSubscriptionWebhook(
       // but only if this environment holds the user's subscription: a
       // missing-user completion is recorded as processed too, and sweeps
       // nothing.
-      if (
+      const sweep =
         event.completedSubscriptionCheckout &&
         (await deps.subscriptionVersions.findObservationVersionByUserId(
           discoveredUserId,
         )) !== null
-      ) {
-        await expireOtherOpenCheckoutSessions(deps, event);
-      }
+          ? await attemptStep(() =>
+              expireOtherOpenCheckoutSessions(deps, event),
+            )
+          : STEP_SUCCEEDED;
+      // So does the card-only invoice step, for the subscription this event
+      // stored, even when the sweep fails again; one the write guard kept
+      // out, or a missing user's, asks for nothing. Both are safe to repeat.
+      const redeliveredSubscriptionId =
+        (await deps.subscriptionVersions.findExternalSubscriptionIdByUserId(
+          discoveredUserId,
+        )) === subscriptionUpdate.externalSubscriptionId
+          ? subscriptionUpdate.externalSubscriptionId
+          : null;
+      const invoiceStep = await attemptCardOnlyInvoices(
+        deps,
+        redeliveredSubscriptionId,
+      );
+      const failure = deliveryFailure(
+        deps,
+        event,
+        sweep,
+        invoiceStep,
+        redeliveredSubscriptionId,
+      );
+      if (failure.failed) throw failure.error;
       return;
     }
 
@@ -779,14 +808,9 @@ async function processSubscriptionWebhook(
   // The sweep goes first, so a slow acknowledgment send does not hold the
   // customer's other Sessions open; a failed sweep still lets the
   // acknowledgment go before it fails the delivery.
-  let sweepFailed = false;
-  let sweepError: unknown;
-  try {
-    await expireOtherOpenCheckoutSessions(deps, event);
-  } catch (error) {
-    sweepFailed = true;
-    sweepError = error;
-  }
+  const sweep = await attemptStep(() =>
+    expireOtherOpenCheckoutSessions(deps, event),
+  );
   if (acknowledgmentDeliveryId) {
     await dispatchRenewalAcknowledgment(
       deps,
@@ -794,7 +818,70 @@ async function processSubscriptionWebhook(
       acknowledgmentDeliveryId,
     );
   }
-  if (sweepFailed) throw sweepError;
+  // BUG-385: the stored subscription's invoices offer only cards. It runs
+  // after the acknowledgment, so a slow Stripe does not hold that, and even
+  // when the sweep failed; a failure fails the delivery, as the sweep's does.
+  const invoiceStep = await attemptCardOnlyInvoices(
+    deps,
+    kept.storedSubscriptionId,
+  );
+  const failure = deliveryFailure(
+    deps,
+    event,
+    sweep,
+    invoiceStep,
+    kept.storedSubscriptionId,
+  );
+  if (failure.failed) throw failure.error;
+}
+
+type StepOutcome = { failed: false } | { failed: true; error: unknown };
+
+const STEP_SUCCEEDED: StepOutcome = { failed: false };
+
+async function attemptStep(step: () => Promise<void>): Promise<StepOutcome> {
+  try {
+    await step();
+    return STEP_SUCCEEDED;
+  } catch (error) {
+    return { failed: true, error };
+  }
+}
+
+function attemptCardOnlyInvoices(
+  deps: StripeWebhookDeps,
+  externalSubscriptionId: string | null,
+): Promise<StepOutcome> {
+  if (!externalSubscriptionId) return Promise.resolve(STEP_SUCCEEDED);
+  return attemptStep(() =>
+    deps.paymentGateway.restrictSubscriptionInvoicesToCards({
+      externalSubscriptionId,
+    }),
+  );
+}
+
+// A failed sweep or card-only invoice step fails the delivery, so Stripe
+// sends it again. The sweep's failure is the one the caller throws; a step
+// error beside it would otherwise be lost, so it is logged.
+function deliveryFailure(
+  deps: StripeWebhookDeps,
+  event: StripeWebhookEvent,
+  sweep: StepOutcome,
+  invoiceStep: StepOutcome,
+  externalSubscriptionId: string | null,
+): StepOutcome {
+  if (!sweep.failed) return invoiceStep;
+  if (invoiceStep.failed) {
+    deps.logger.error(
+      {
+        eventId: event.eventId,
+        externalSubscriptionId,
+        error: projectSafeErrorDiagnostics(invoiceStep.error),
+      },
+      "Could not set a stored subscription's invoice payment methods to cards; the delivery fails for the completion sweep",
+    );
+  }
+  return sweep;
 }
 
 // BUG-343 option 3: once this environment has stored a completed
