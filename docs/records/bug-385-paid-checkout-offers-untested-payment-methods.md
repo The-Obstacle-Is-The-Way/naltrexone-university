@@ -83,7 +83,7 @@ All three still hold, but none covers what this record found. No test exercises 
   - Widen the port type in `src/adapters/shared/stripe-types.ts`.
   - Carry the field through `FakeStripeCheckoutClient` and its contract scenario.
   - Update the register row in `docs/guides/testing/fake-contracts.md`.
-- **Provider proof.** The provider contract, which already retrieves the app's Session (`tests/e2e/helpers/checkout-success-provider-contract.ts`), asserts `payment_method_types` is `['card']`, as `tests/e2e/helpers/checkout-consent.ts` does for the add-card Session. Apple Pay rests on Stripe's docs, since a test browser cannot show it. A seventeenth contract case reads a Subscription with both defaults expanded through the adapter's parser, and sets and reads back its `['card']` list, against TEST mode.
+- **Provider proof.** The provider contract, which already retrieves the app's Session (`tests/e2e/helpers/checkout-success-provider-contract.ts`), asserts `payment_method_types` is `['card']`, as `tests/e2e/helpers/checkout-consent.ts` does for the add-card Session. Apple Pay rests on Stripe's docs, since a test browser cannot show it. A seventeenth contract case runs the invoice step on a Subscription and reads back its `['card']` list, with both defaults expanded through the adapter's parser, against TEST mode.
 - **Open Sessions.**
   - The reuse match compares price, variant and consent metadata only (`stripe-checkout-sessions.ts:1294-1306`), so an open Session from before the change is handed back for up to 24 hours.
   - Timing the release cannot close this. The old code can open a Session just before the release, however long after the Dashboard change.

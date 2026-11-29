@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type {
   CheckoutPaymentMethodType,
-  StripeClient,
+  StripeSubscriptionsClient,
 } from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
@@ -118,7 +118,7 @@ export async function restrictSubscriptionInvoicesToCards({
   logger,
   budget,
 }: {
-  stripe: Pick<StripeClient, 'subscriptions'>;
+  stripe: StripeSubscriptionsClient;
   externalSubscriptionId: string;
   logger: Logger;
   budget?: StripeCallBudget | undefined;

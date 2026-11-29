@@ -9,6 +9,7 @@ import {
 import { portalConfigurationParams } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import {
   readSubscriptionInvoicePaymentMethods,
+  restrictSubscriptionInvoicesToCards,
   SUBSCRIPTION_INVOICE_EXPAND,
 } from '@/src/adapters/gateways/stripe/stripe-subscription-invoice-methods';
 import type {
@@ -989,7 +990,8 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
     },
   },
   {
-    // BUG-385's invoice step reads these through the adapter's own parser.
+    // BUG-385's invoice step runs against each half, and the reads go
+    // through the adapter's own parser.
     name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[16],
     async run(harness) {
       const seeded = await harness.seedSubscription();
@@ -1006,11 +1008,12 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         seeded.id,
         { default_payment_method: paymentMethod.id },
       );
-      const updated = (await harness.subscriptions.update.call(
-        harness.subscriptions,
-        seeded.id,
-        { payment_settings: { payment_method_types: ['card'] } },
-      )) as { payment_settings?: { payment_method_types?: unknown } };
+      const logger = new FakeLogger();
+      await restrictSubscriptionInvoicesToCards({
+        stripe: { subscriptions: harness.subscriptions },
+        externalSubscriptionId: seeded.id,
+        logger,
+      });
       const after = readSubscriptionInvoicePaymentMethods(
         await harness.subscriptions.retrieve(seeded.id, { expand }),
       );
@@ -1024,7 +1027,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         subscriptionDefaultType: null,
         customerInvoiceDefaultType: 'card',
       });
-      expect(updated.payment_settings?.payment_method_types).toEqual(['card']);
+      expect(logger.errorCalls).toEqual([]);
       expect(after).toEqual({
         status: 'active',
         paymentMethodTypes: ['card'],
