@@ -113,17 +113,30 @@ describe('reportScheduledRun', () => {
     ).resolves.toBe('created');
   });
 
-  it('still acts on a re-run of the newest run, or while a newer one is running', async () => {
+  it('still acts on a re-run of the newest run', async () => {
     const issues = new MemoryIssues();
     openIssue(issues);
 
     await expect(
       report(
         issues,
-        [run(22, 'in_progress', null), run(21, 'in_progress', null)],
+        [run(21, 'in_progress', null), run(20, 'completed', 'failure')],
         { runId: 21, testResult: 'success' },
       ),
     ).resolves.toBe('closed');
+  });
+
+  it("leaves the issue open while a newer failure's re-run waits, since that run reports for itself", async () => {
+    const issues = new MemoryIssues();
+    openIssue(issues);
+
+    await expect(
+      report(issues, [run(21, 'pending', null), run(20, 'in_progress', null)], {
+        runId: 20,
+        testResult: 'success',
+      }),
+    ).resolves.toBe('superseded');
+    expect(issues.issues[0]?.state).toBe('OPEN');
   });
 
   // The report job does not run when the workflow is canceled, so a

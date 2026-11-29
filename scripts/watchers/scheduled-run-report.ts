@@ -35,16 +35,16 @@ const MESSAGES = {
 };
 
 // GitHub numbers runs in the order they start, and a re-run keeps its run's
-// number. So a run is superseded once a newer scheduled run has completed
-// without being canceled: a re-run of an older run then cannot close a newer
-// failure's issue, and a canceled newer run cannot silence an older failure.
-// The workflow's concurrency group runs scheduled runs in order.
+// number. So a run is superseded by any newer scheduled run that was not
+// canceled, finished or not, since that run reports for itself: a re-run of an
+// older run cannot close a newer failure's issue, even while the newer run is
+// itself re-run, and a newer run canceled before this check cannot silence an
+// older failure. A newer run canceled after this check, by a person or by a
+// later run taking its pending place in the concurrency group, leaves this run
+// unreported until the next scheduled run, an accepted limit.
 function isSuperseded(runs: readonly ScheduledRun[], runId: number): boolean {
   return runs.some(
-    (other) =>
-      other.id > runId &&
-      other.status === 'completed' &&
-      other.conclusion !== 'cancelled',
+    (other) => other.id > runId && other.conclusion !== 'cancelled',
   );
 }
 
