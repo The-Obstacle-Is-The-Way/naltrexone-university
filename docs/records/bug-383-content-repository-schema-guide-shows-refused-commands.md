@@ -1,6 +1,6 @@
 # BUG-383: The Content Repository's Schema Guide Shows Commands the App Refuses
 
-**Status:** Blocked — the owner has the content repository's building agent correct the Commands block and two dry-run lines of its `questions/SCHEMA.md`; due 2026-12-06
+**Status:** Open — closes as Resolved: the content repository corrected its guide on 2026-11-29
 **Priority:** P4
 **Date:** 2026-11-22
 
@@ -31,7 +31,7 @@ Through that repository's own pull-request process, replace its Commands block (
 
 ## Verification
 
-- [ ] The content repository's `questions/SCHEMA.md` on `main` shows `--include-placeholders`, no `--` separator, an explicit `DATABASE_URL`, a fresh `--out` directory and a content-pipeline link that resolves. Then close this record, with that commit in the closing pull request's description.
+- [x] The content repository's `questions/SCHEMA.md` on `main` shows `--include-placeholders`, no `--` separator, an explicit `DATABASE_URL`, a fresh `--out` directory and a content-pipeline link that resolves. Then close this record, with that commit in the closing pull request's description. *Checked 2026-11-29, after that repository's pull request 256 merged. Its lines 563–581 match this repository's guide (`content/drafts/questions/SCHEMA.md:479-497` on `main`), except that the link is this repository's URL. No command in the file passes `--`, and the retired variable is gone.*
 
 ## Related
 
