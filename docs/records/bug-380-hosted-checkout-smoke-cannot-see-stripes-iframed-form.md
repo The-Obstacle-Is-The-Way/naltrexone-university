@@ -52,7 +52,7 @@ Then dispatch a hosted run on the fix branch.
 ## Verification
 
 - [x] The helpers find every control they touch inside Checkout's iframe, and on a page without one: the card choice (`Card` button, radio or "Pay with card"); the card number, expiry, CVC, name and postal code fields, even in a nested frame; the save-information and terms boxes; the Email field; `getByText(email)`; and the Subscribe (or start-trial) and Save buttons. Proven by `hosted-checkout-frames.spec.ts` (seven cases), and by a local `pnpm test:e2e:stripe-hosted` run against Stripe TEST on 2026-11-29 that passed all five journeys (06:49:27Z–06:51:45Z).
-- [ ] A dispatched `Stripe hosted Checkout compatibility` run on the fix branch passes all five journeys.
+- [x] A dispatched `Stripe hosted Checkout compatibility` run on the fix branch passes all five journeys: run 46239446657, 2026-11-29 07:45:34Z–07:49:35Z, with its report job skipped, as a dispatched run's is.
 - [x] A failed scheduled run opens an issue assigned to the owner, and the next green scheduled run closes it, while a passing re-run of an older run leaves it open, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts, red first in the tests above.
 - [ ] The first scheduled run on `main` after the fix's promotion passes.
 
