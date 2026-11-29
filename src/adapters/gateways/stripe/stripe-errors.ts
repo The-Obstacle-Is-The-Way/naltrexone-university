@@ -1,3 +1,8 @@
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_INTERNAL_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+} from '@/src/adapters/shared/http-status';
 import { isTransientExternalError } from '@/src/adapters/shared/retry';
 
 function getStringProp(value: unknown, key: string): string | null {
@@ -58,5 +63,20 @@ export function isAlreadyCanceledError(error: unknown): boolean {
   return (
     message?.includes('already canceled') === true ||
     message?.includes('no such subscription') === true
+  );
+}
+
+// A 4xx other than a rate limit is Stripe's lasting refusal, such as a key
+// that may not read payment-method configurations. Anything else, a dropped
+// connection, a rate limit, a Stripe outage or an open circuit, may pass on
+// a later try.
+export function isLastingStripeRefusal(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const status: unknown = Reflect.get(error, 'statusCode');
+  return (
+    typeof status === 'number' &&
+    status >= HTTP_BAD_REQUEST &&
+    status < HTTP_INTERNAL_SERVER_ERROR &&
+    status !== HTTP_TOO_MANY_REQUESTS
   );
 }

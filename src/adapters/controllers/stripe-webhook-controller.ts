@@ -593,8 +593,12 @@ async function processSubscriptionWebhook(
   let hasProcessingError = false;
   let acknowledgmentDeliveryId: string | null = null;
   // Set inside the write transaction; read once it commits.
-  const kept: { overEntitledCompetitor: StripeSubscriptionUpdate | null } = {
+  const kept: {
+    overEntitledCompetitor: StripeSubscriptionUpdate | null;
+    storedSubscriptionId: string | null;
+  } = {
     overEntitledCompetitor: null,
+    storedSubscriptionId: null,
   };
   const discoveredUserId = subscriptionUpdate.userId;
   const initialConsent = event.initialSubscriptionConsent;
@@ -661,6 +665,9 @@ async function processSubscriptionWebhook(
               billingCycleAnchor: nextSubscriptionUpdate.billingCycleAnchor,
               expectedVersion,
             });
+            kept.storedSubscriptionId = write.persisted
+              ? nextSubscriptionUpdate.externalSubscriptionId
+              : null;
             if (!write.persisted && write.reason === 'version_conflict') {
               return write;
             }
@@ -722,17 +729,19 @@ async function processSubscriptionWebhook(
   } catch (transactionError) {
     if (transactionError instanceof StripeWebhookAlreadyProcessed) {
       // Another delivery committed this event first. A completion's sweep
-      // runs again, since a failed sweep is what makes Stripe send it again,
-      // but only if this environment holds the user's subscription: a
-      // missing-user completion is recorded as processed too, and sweeps
-      // nothing.
+      // and the card-only invoice step run again, since a failure of either
+      // is what makes Stripe send it again, but only if this environment
+      // holds the user's subscription: a missing-user event is recorded as
+      // processed too, and asks for nothing. Both are safe to repeat.
       if (
-        event.completedSubscriptionCheckout &&
         (await deps.subscriptionVersions.findObservationVersionByUserId(
           discoveredUserId,
         )) !== null
       ) {
         await expireOtherOpenCheckoutSessions(deps, event);
+        await deps.paymentGateway.restrictSubscriptionInvoicesToCards({
+          externalSubscriptionId: subscriptionUpdate.externalSubscriptionId,
+        });
       }
       return;
     }
@@ -787,6 +796,20 @@ async function processSubscriptionWebhook(
     sweepFailed = true;
     sweepError = error;
   }
+  // BUG-385: the stored subscription's invoices offer only cards. A failure
+  // fails the delivery after the acknowledgment goes, as the sweep's does.
+  let cardOnlyInvoicesFailed = false;
+  let cardOnlyInvoicesError: unknown;
+  if (kept.storedSubscriptionId) {
+    try {
+      await deps.paymentGateway.restrictSubscriptionInvoicesToCards({
+        externalSubscriptionId: kept.storedSubscriptionId,
+      });
+    } catch (error) {
+      cardOnlyInvoicesFailed = true;
+      cardOnlyInvoicesError = error;
+    }
+  }
   if (acknowledgmentDeliveryId) {
     await dispatchRenewalAcknowledgment(
       deps,
@@ -795,6 +818,7 @@ async function processSubscriptionWebhook(
     );
   }
   if (sweepFailed) throw sweepError;
+  if (cardOnlyInvoicesFailed) throw cardOnlyInvoicesError;
 }
 
 // BUG-343 option 3: once this environment has stored a completed

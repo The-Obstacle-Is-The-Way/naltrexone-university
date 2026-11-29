@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isAlreadyCanceledError, isStripeOutage } from './stripe-errors';
+import {
+  isAlreadyCanceledError,
+  isLastingStripeRefusal,
+  isStripeOutage,
+} from './stripe-errors';
 
 describe('isAlreadyCanceledError', () => {
   it('returns true for resource_missing with invalid_request_error', () => {
@@ -104,5 +108,27 @@ describe('isStripeOutage', () => {
     ],
   ])('does not count %s, which is Stripe answering', (_case, error) => {
     expect(isStripeOutage(error)).toBe(false);
+  });
+});
+
+describe('isLastingStripeRefusal', () => {
+  it.each([400, 403, 404])(
+    'treats a %i answer as a lasting refusal',
+    (statusCode) => {
+      expect(isLastingStripeRefusal({ statusCode })).toBe(true);
+    },
+  );
+
+  it.each([429, 500, 503])(
+    'treats a %i answer as one a later try may pass',
+    (statusCode) => {
+      expect(isLastingStripeRefusal({ statusCode })).toBe(false);
+    },
+  );
+
+  it('treats an error without a numeric status as one a later try may pass', () => {
+    expect(isLastingStripeRefusal(new Error('socket hang up'))).toBe(false);
+    expect(isLastingStripeRefusal({ statusCode: '400' })).toBe(false);
+    expect(isLastingStripeRefusal(null)).toBe(false);
   });
 });

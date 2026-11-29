@@ -252,6 +252,30 @@ describe('StripePaymentGateway', () => {
     expect(stripe.paymentMethods.attachCalls).toEqual([]);
   });
 
+  // BUG-385: the card-only invoice rules are pinned in their module's suite;
+  // this pins the facade's wiring to them.
+  it("sets a subscription's invoice payment methods to cards", async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const customer = stripe.seedCustomer({});
+    stripe.seedSubscription({
+      id: 'sub_123',
+      customer,
+      status: 'trialing',
+      default_payment_method: null,
+    });
+
+    await createGateway(stripe).restrictSubscriptionInvoicesToCards({
+      externalSubscriptionId: 'sub_123',
+    });
+
+    expect(stripe.subscriptions.updateCalls).toEqual([
+      {
+        subscriptionId: 'sub_123',
+        params: { payment_settings: { payment_method_types: ['card'] } },
+      },
+    ]);
+  });
+
   describe('detachTrialPaymentMethod', () => {
     // The trial the Session added its card to, with the given default.
     function fakeTrial(input: {

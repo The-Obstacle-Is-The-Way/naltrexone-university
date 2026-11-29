@@ -134,6 +134,8 @@ export class FakePaymentGateway implements PaymentGateway {
     keepSessionId: string;
     createdBefore?: Date;
   }> = [];
+  readonly cardOnlyInvoiceInputs: Array<{ externalSubscriptionId: string }> =
+    [];
 
   private readonly externalCustomerId: string;
   private readonly checkoutUrl: string;
@@ -145,6 +147,7 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly blockingCustomerSubscriptions: SubscriptionObservation[];
   private readonly blockingCustomerSubscriptionsError: Error | undefined;
   private readonly otherCheckoutSessionsError: Error | undefined;
+  private readonly cardOnlyInvoicesError: Error | undefined;
 
   constructor(input: {
     externalCustomerId: string;
@@ -159,6 +162,8 @@ export class FakePaymentGateway implements PaymentGateway {
     blockingCustomerSubscriptionsError?: Error;
     // BUG-343: a completion sweep that fails.
     otherCheckoutSessionsError?: Error;
+    // BUG-385: a card-only invoice step that fails.
+    cardOnlyInvoicesError?: Error;
   }) {
     this.externalCustomerId = input.externalCustomerId;
     this.checkoutUrl = input.checkoutUrl;
@@ -172,6 +177,7 @@ export class FakePaymentGateway implements PaymentGateway {
     this.blockingCustomerSubscriptionsError =
       input.blockingCustomerSubscriptionsError;
     this.otherCheckoutSessionsError = input.otherCheckoutSessionsError;
+    this.cardOnlyInvoicesError = input.cardOnlyInvoicesError;
   }
 
   async createCustomer(
@@ -210,6 +216,13 @@ export class FakePaymentGateway implements PaymentGateway {
   }): Promise<void> {
     this.otherCheckoutSessionInputs.push(input);
     if (this.otherCheckoutSessionsError) throw this.otherCheckoutSessionsError;
+  }
+
+  async restrictSubscriptionInvoicesToCards(input: {
+    externalSubscriptionId: string;
+  }): Promise<void> {
+    this.cardOnlyInvoiceInputs.push(input);
+    if (this.cardOnlyInvoicesError) throw this.cardOnlyInvoicesError;
   }
 
   async createTrialPaymentMethodSetupSession(

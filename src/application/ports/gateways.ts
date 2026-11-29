@@ -245,6 +245,16 @@ export interface PaymentGateway {
   }): Promise<void>;
 
   /**
+   * BUG-385: sets the subscription's invoice payment methods to cards,
+   * unless a default payment method that would pay them is not a card. A
+   * repeat changes nothing, and a lasting refusal is logged, not thrown; it
+   * rejects only when a later try could pass, so the caller can retry.
+   */
+  restrictSubscriptionInvoicesToCards(input: {
+    externalSubscriptionId: string;
+  }): Promise<void>;
+
+  /**
    * Verifies signature and normalizes the Stripe event for the use case/controller.
    */
   processWebhookEvent(

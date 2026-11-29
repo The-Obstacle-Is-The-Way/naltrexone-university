@@ -9,6 +9,7 @@ import type {
   StripeRequestOptions,
   StripeSetupIntent,
   StripeSubscriptionListParams,
+  SubscriptionUpdateParams,
 } from '@/src/adapters/shared/stripe-types';
 import { FakeStripePaymentMethodConfigurations } from './fake-stripe-payment-method-configurations';
 import { FakeStripePortalConfigurations } from './fake-stripe-portal-configurations';
@@ -37,13 +38,20 @@ export type SeededSubscription = {
   start_date?: number;
   billing_cycle_anchor?: number;
   default_payment_method?: string | null;
+  // Stripe answers null until a list is set (BUG-385's invoice step).
+  payment_settings?: { payment_method_types: string[] | null };
   metadata?: Record<string, string>;
   items?: {
     data: Array<{ current_period_end?: number; price: { id: string } }>;
   };
 };
 
-type SeededCustomer = { id: string; metadata: Record<string, string> };
+type SeededCustomer = {
+  id: string;
+  metadata: Record<string, string>;
+  // The customer's invoice_settings.default_payment_method, by id.
+  invoiceDefaultPaymentMethod?: string | null;
+};
 
 type TrackedCheckoutSession = StripeCheckoutSessionRetrieved & {
   customer?: string | undefined;
@@ -86,11 +94,17 @@ type SubscriptionListHook = (
 
 type SubscriptionUpdateCall = {
   subscriptionId: string;
-  params: { default_payment_method: string };
+  params: SubscriptionUpdateParams;
   options?: StripeRequestOptions | undefined;
 };
 
-type SeededPaymentMethod = { id: string; customer: string | null };
+// `type` is read only when a Subscription read expands the PaymentMethod;
+// unset, it is a card, as every PaymentMethod the contract seeds is.
+type SeededPaymentMethod = {
+  id: string;
+  customer: string | null;
+  type?: string;
+};
 
 // Stripe retires a detached PaymentMethod: it can never be attached again.
 type StoredPaymentMethod = SeededPaymentMethod & { detached: boolean };
@@ -344,11 +358,77 @@ export class FakeStripeCheckoutClient implements StripeClient {
   }
 
   // Seeds a Customer that Search can find; returns its id.
-  seedCustomer(metadata: Record<string, string>): string {
+  seedCustomer(
+    metadata: Record<string, string>,
+    options?: { invoiceDefaultPaymentMethod?: string },
+  ): string {
     this.customerSequence += 1;
     const id = `cus_fake_${this.customerSequence}`;
-    this.customers.seeded.push({ id, metadata: { ...metadata } });
+    this.customers.seeded.push({
+      id,
+      metadata: { ...metadata },
+      ...(options?.invoiceDefaultPaymentMethod
+        ? { invoiceDefaultPaymentMethod: options.invoiceDefaultPaymentMethod }
+        : {}),
+    });
     return id;
+  }
+
+  // A Subscription read with `expand` answers each named path as Stripe does:
+  // the default PaymentMethod as an object with its type, and the customer as
+  // an object whose invoice default is expanded too. It refuses a path it
+  // does not model, and will not invent a Customer it does not hold.
+  private expandSubscription(
+    subscription: SeededSubscription,
+    expand: readonly string[],
+  ): unknown {
+    const expanded: Record<string, unknown> = { ...subscription };
+    for (const path of expand) {
+      if (path === 'default_payment_method') {
+        expanded.default_payment_method = subscription.default_payment_method
+          ? this.expandedPaymentMethod(subscription.default_payment_method)
+          : null;
+      } else if (path === 'customer.invoice_settings.default_payment_method') {
+        expanded.customer = this.expandedCustomer(subscription.customer);
+      } else {
+        throw new Error(
+          `FakeStripeCheckoutClient does not model expanding ${path} on a Subscription`,
+        );
+      }
+    }
+    return expanded;
+  }
+
+  private expandedPaymentMethod(paymentMethodId: string) {
+    const { id, customer, type } = requirePaymentMethod(
+      this.paymentMethods.seeded,
+      paymentMethodId,
+    );
+    return { id, customer, type: type ?? 'card' };
+  }
+
+  private expandedCustomer(customerId: string) {
+    if (this.deletedCustomerIds.has(customerId)) {
+      return { id: customerId, deleted: true };
+    }
+    const customer = this.customers.seeded.find(
+      (candidate) => candidate.id === customerId,
+    );
+    if (!customer) {
+      throw new Error(
+        `FakeStripeCheckoutClient holds no Customer ${customerId} to expand`,
+      );
+    }
+    const invoiceDefault = customer.invoiceDefaultPaymentMethod ?? null;
+    return {
+      id: customer.id,
+      metadata: { ...customer.metadata },
+      invoice_settings: {
+        default_payment_method: invoiceDefault
+          ? this.expandedPaymentMethod(invoiceDefault)
+          : null,
+      },
+    };
   }
 
   readonly checkout: StripeClient['checkout'] = {
@@ -556,6 +636,10 @@ export class FakeStripeCheckoutClient implements StripeClient {
       readonly paymentMethodCustomer: (
         paymentMethodId: string,
       ) => string | null;
+      readonly expand: (
+        subscription: SeededSubscription,
+        expand: readonly string[],
+      ) => unknown;
       retrieveOverride: SubscriptionRetrieveOverride | null;
       cancelHook: SubscriptionCancelHook | null;
       listHook: SubscriptionListHook | null;
@@ -569,6 +653,8 @@ export class FakeStripeCheckoutClient implements StripeClient {
       this.paymentMethods.seeded.find(
         (candidate) => candidate.id === paymentMethodId,
       )?.customer ?? null,
+    expand: (subscription, expand) =>
+      this.expandSubscription(subscription, expand),
     retrieveOverride: null,
     cancelHook: null,
     listHook: null,
@@ -601,7 +687,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
     async update(subscriptionId, params, options) {
       this.updateCalls.push({
         subscriptionId,
-        params: { ...params },
+        params: structuredClone(params),
         ...(options ? { options: { ...options } } : {}),
       });
       const subscription = this.seeded.find(
@@ -609,6 +695,14 @@ export class FakeStripeCheckoutClient implements StripeClient {
       );
       if (!subscription) {
         throw new Error(`Missing fake Subscription: ${subscriptionId}`);
+      }
+      if ('payment_settings' in params) {
+        subscription.payment_settings = {
+          payment_method_types: [
+            ...params.payment_settings.payment_method_types,
+          ],
+        };
+        return structuredClone(subscription);
       }
       // An empty value clears the default, as on Stripe.
       if (params.default_payment_method === '') {
@@ -645,7 +739,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
         .map((subscription) => structuredClone(subscription));
       return { data };
     },
-    async retrieve(subscriptionId) {
+    async retrieve(subscriptionId, params) {
       this.retrieveCalls.push(subscriptionId);
       const subscription = this.seeded.find(
         (candidate) => candidate.id === subscriptionId,
@@ -654,9 +748,10 @@ export class FakeStripeCheckoutClient implements StripeClient {
         throw new Error(`Missing fake Subscription: ${subscriptionId}`);
       }
       const retrieved = structuredClone(subscription);
-      return this.retrieveOverride
-        ? this.retrieveOverride(retrieved)
+      const answered = this.retrieveOverride
+        ? await this.retrieveOverride(retrieved)
         : retrieved;
+      return params?.expand ? this.expand(answered, params.expand) : answered;
     },
   };
 
@@ -741,7 +836,12 @@ export class FakeStripeCheckoutClient implements StripeClient {
   }
 
   seedSubscription(subscription: SeededSubscription): void {
-    this.subscriptions.seeded.push(structuredClone(subscription));
+    this.subscriptions.seeded.push({
+      ...structuredClone(subscription),
+      payment_settings: subscription.payment_settings
+        ? structuredClone(subscription.payment_settings)
+        : { payment_method_types: null },
+    });
   }
 
   // Cancels a seeded Subscription outside the API, as another actor would.

@@ -7,6 +7,10 @@ import {
   paymentMethodsOn,
 } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { portalConfigurationParams } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
+import {
+  readSubscriptionInvoicePaymentMethods,
+  SUBSCRIPTION_INVOICE_EXPAND,
+} from '@/src/adapters/gateways/stripe/stripe-subscription-invoice-methods';
 import type {
   CheckoutSessionCreateParams,
   CustomerSearchParams,
@@ -982,6 +986,53 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
           first.id,
       ).toBe(true);
       expect(foundAfterDeactivation).toEqual([]);
+    },
+  },
+  {
+    // BUG-385's invoice step reads these through the adapter's own parser.
+    name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[16],
+    async run(harness) {
+      const seeded = await harness.seedSubscription();
+      const expand = [...SUBSCRIPTION_INVOICE_EXPAND];
+      const before = readSubscriptionInvoicePaymentMethods(
+        await harness.subscriptions.retrieve(seeded.id, { expand }),
+      );
+      const paymentMethod = await harness.seedPaymentMethod();
+      await harness.paymentMethods.attach(paymentMethod.id, {
+        customer: seeded.customer,
+      });
+      await harness.subscriptions.update.call(
+        harness.subscriptions,
+        seeded.id,
+        { default_payment_method: paymentMethod.id },
+      );
+      const updated = (await harness.subscriptions.update.call(
+        harness.subscriptions,
+        seeded.id,
+        { payment_settings: { payment_method_types: ['card'] } },
+      )) as { payment_settings?: { payment_method_types?: unknown } };
+      const after = readSubscriptionInvoicePaymentMethods(
+        await harness.subscriptions.retrieve(seeded.id, { expand }),
+      );
+
+      // Made without a list, a Subscription reads null, and Stripe takes its
+      // invoices' methods from the Dashboard; the customer's invoice default
+      // is the card the harness attached.
+      expect(before).toEqual({
+        status: 'active',
+        paymentMethodTypes: null,
+        subscriptionDefaultType: null,
+        customerDeleted: false,
+        customerInvoiceDefaultType: 'card',
+      });
+      expect(updated.payment_settings?.payment_method_types).toEqual(['card']);
+      expect(after).toEqual({
+        status: 'active',
+        paymentMethodTypes: ['card'],
+        subscriptionDefaultType: 'card',
+        customerDeleted: false,
+        customerInvoiceDefaultType: 'card',
+      });
     },
   },
 ];

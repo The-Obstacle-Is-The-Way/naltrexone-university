@@ -34,3 +34,9 @@ export function subscriptionStatusToStripeSubscriptionStatus(
 ): StripeSubscriptionStatus {
   return domainToStripe[status];
 }
+
+// Stripe refuses any update to a Subscription in these statuses.
+export const FINAL_STRIPE_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set([
+  'canceled',
+  'incomplete_expired',
+]);
