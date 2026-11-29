@@ -63,7 +63,7 @@ A major release can also remove a request field, and the SDK release that pins i
 | `cancel_at_period_end` | `subscription.cancel_at_period_end` | Billing page | Boolean |
 | `items.data[].price.id` | `subscription.items.data[0].price.id` | Webhook handler | Price ID for plan |
 | `metadata.user_id` | `subscription.metadata.user_id` | Webhook handler | Our internal user ID |
-| `payment_settings.payment_method_types` | `subscription.payment_settings.payment_method_types` | Card-only invoice step | Set to `['card']`; null means the Dashboard's invoice default configuration (BUG-385) |
+| `payment_settings.payment_method_types` | `subscription.payment_settings.payment_method_types` | Card-only invoice step | Set to `['card']` (BUG-385); while it is null, Stripe chooses the methods itself |
 | `default_payment_method.type` | `subscription.default_payment_method` with `expand` | Card-only invoice step | A non-card type: the step changes nothing |
 | `customer.invoice_settings.default_payment_method.type` | `subscription.customer` with `expand` | Card-only invoice step | A non-card type: the step changes nothing |
 
