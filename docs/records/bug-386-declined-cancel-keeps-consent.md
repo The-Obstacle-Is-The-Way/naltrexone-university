@@ -36,7 +36,7 @@ Each option is a change to build. None exists today.
 1. **The webhook marks termination for a canceled subscription even when the write guard declines the write,** as its missing-user path already does. One condition changes. It covers every way the subscription is canceled: by the reconcile, by the owner in the Dashboard, and by Stripe at a trial's end.
 2. **The reconcile marks each duplicate it cancels.** This covers only the reconcile's own cancels. A failed mark is not retried, since the next run no longer lists a canceled subscription as a duplicate.
 3. **Both.**
-4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription under another ID is dropped before anything marks it. With this change it retries daily, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row, and their 100 newest subscriptions.
+4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription other than the stored row's is dropped before anything marks it. With this change it retries daily, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row and does not fail on it, and their 100 newest subscriptions.
 
 ## Resolution (decided)
 
