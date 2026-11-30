@@ -10,7 +10,7 @@
 
 The retention cleanup deletes a renewal-consent record only after its subscription is marked terminated. When a canceled subscription's event is processed while the user's stored row names another subscription that is current and entitled, the write is declined and nothing marks it. That is a canceled duplicate, whoever cancels it, or an earlier subscription whose cancel event is first processed after a later one is stored. Its consent records are then not deleted, where the privacy policy says they become eligible for deletion.
 
-The review of BUG-343's closure found this on 2026-11-29. That record said only that the consent record "stays unterminated".
+The review of BUG-343's closure found this on 2026-11-29. That record said that the consent record "stays unterminated".
 
 ## Evidence
 
