@@ -1,7 +1,7 @@
 # BUG-386: A Declined Cancel Write Leaves Its Consent Record Unpruned
 
 **Status:** Open — fix with the next billing code change
-**Priority:** P4
+**Priority:** P3
 **Date:** 2026-11-29
 
 ---
@@ -40,13 +40,13 @@ Each option is a change to build. None exists today.
 
 ## Resolution (decided)
 
-Option 1, chosen by the filing session on 2026-11-29. It is an engineering choice, not an owner decision. ADR-027 already has the webhook start the termination clock (decision 5), and it reserves the owner's instruction for a change to consent text or its version (decision 4), which this is not. Option 1 is the smallest change that covers a cancel the reconcile did not make. It does not repair a record already left unmarked. The production read below says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
+Option 1, chosen by the filing session on 2026-11-29. It is an engineering choice, not an owner decision. ADR-027 already has the webhook start the termination clock (decision 5), and it reserves the owner's instruction for a change to consent text or its version (decision 4), which this is not. Option 1 is the smallest change that covers a cancel the reconcile did not make. One detail is not to be copied without a decision: the webhook's two existing marks stamp the event's creation time (`event.occurredAt`), which is earlier than the cancellation when an older event is processed after it. The builder picks the new mark's time source, and changes the existing two with it or records why not. It does not repair a record already left unmarked. The production read below says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
 
 It is not built with this record. This session treats a change to the webhook's handling of a subscription event as changing the billing flows, so its promotion needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). That is not worth spending on this alone, so the fix rides with the next change to billing code.
 
 ## Verification
 
-- [ ] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated, at the event's time.
+- [ ] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated.
 - [ ] R30's proof list names that test.
 - [ ] A read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. BUG-343's record names no duplicate in production; the second case is unchecked.
 - [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
