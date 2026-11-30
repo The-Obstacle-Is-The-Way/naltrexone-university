@@ -1,6 +1,6 @@
 # BUG-380: The Hosted Checkout Smoke Cannot See Stripe's Iframed Form
 
-**Status:** Verifying — the first scheduled hosted run on `main` after the fix's promotion passes; due 2026-12-06
+**Status:** Verifying — closes as Resolved: the first scheduled hosted run on `main` after the fix's promotion passed on 2026-11-30
 **Priority:** P3
 **Date:** 2026-11-15
 
@@ -54,7 +54,7 @@ Then dispatch a hosted run on the fix branch.
 - [x] The helpers find every control they touch inside Checkout's iframe, and on a page without one: the card choice (`Card` button, radio or "Pay with card"); the card number, expiry, CVC, name and postal code fields, even in a nested frame; the save-information and terms boxes; the Email field; `getByText(email)`; and the Subscribe (or start-trial) and Save buttons. Proven by `hosted-checkout-frames.spec.ts` (seven cases), and by a local `pnpm test:e2e:stripe-hosted` run against Stripe TEST on 2026-11-29 that passed all five journeys (06:49:27Z–06:51:45Z).
 - [x] A dispatched `Stripe hosted Checkout compatibility` run on the fix branch passes all five journeys: run 46239446657, 2026-11-29 07:45:34Z–07:49:35Z, with its report job skipped, as a dispatched run's is.
 - [x] The report's decisions, red first in the tests above, against `MemoryIssues`: a failed scheduled run opens or updates the owner's issue, and the next green one closes it, while a passing re-run of an older run leaves it open, even while the newer run is itself re-run, a failing re-run whose only newer run was canceled still opens it, and a re-run of the newest run's job still acts. No hosted run has executed the report job yet.
-- [ ] The first scheduled run on `main` after the fix's promotion passes, and its report job succeeds and prints `Scheduled run report: none` or `closed`, not `superseded`, which shows its token can list the workflow's runs and search the repository's issues. A superseded report searches no issues, so that run does not count; the next one that is not superseded does.
+- [x] The first scheduled run on `main` after the fix's promotion passes, and its report job succeeds and prints `Scheduled run report: none` or `closed`, not `superseded`, which shows its token can list the workflow's runs and search the repository's issues. A superseded report searches no issues, so that run does not count; the next one that is not superseded does. Passed 2026-11-30 by scheduled run 46529954387, on `main` at 39a578ab, which carries the fix (#1764, promoted in #1766). GitHub created it at 22:43:52Z for the 09:23Z schedule. All five journeys passed, from 22:46:19Z to 22:48:08Z, and the report job succeeded and printed `Scheduled run report: none`. A pull request's E2E held the shared Clerk user until 22:46:26Z, an overlap of 18 seconds, during global setup, which passed.
 
 Opening, assigning and closing an issue from this job first run on a hosted run when the lane next fails and then recovers, an accepted limit: the job cannot be run hosted except on a schedule. The same path, `syncAlertIssue` with `createGithubAlertIssues(repositoryOwner())` under a job's `issues: write` token, opened #1761 from the upstream-fix watch on 2026-11-28, and `github-actions[bot]` assigned it to the owner at 23:45:57Z.
 
