@@ -8,7 +8,7 @@
 
 ## Summary
 
-The retention cleanup deletes a renewal-consent record only after its subscription is marked terminated. When a canceled subscription's event is processed while the user's stored row names another subscription that is current and entitled, the write is declined and nothing marks it. That is a canceled duplicate, whoever cancels it, or an earlier subscription whose cancel event is first processed after a later one is stored. Its consent records are then not deleted, where the privacy policy says they become eligible for deletion.
+The retention cleanup deletes a renewal-consent record only after its subscription is marked terminated. When a canceled subscription's event is processed while the user's stored row names another subscription that is current and entitled, the write is declined and that event marks nothing. That is a canceled duplicate, whoever cancels it, or an earlier subscription whose cancel event is first processed after a later one is stored. Its consent records are then not deleted unless the later path under Impact marks them, where the privacy policy says they become eligible for deletion.
 
 The review of BUG-343's closure found this on 2026-11-29. That record said that the consent record "stays unterminated".
 
@@ -25,7 +25,7 @@ The review of BUG-343's closure found this on 2026-11-29. That record said that 
 
 - **Users:** nothing visible. Nothing is deleted early or exposed, and nothing else reads the column.
 - **Retention:** a consent record of such a subscription is not deleted, where the policy says it becomes eligible for deletion and may remain longer. Its acknowledgment delivery rows, which hold the recipient address and the message, are deleted only with it. A record's floor is three years after its consent, so that is the earliest this can matter.
-- **Likelihood:** low. The first case takes a second subscription for one user, which is BUG-343's residual. The second takes a cancel event that is first processed after a later subscription is stored. Stripe sends the cancel event at cancellation. While the stored row still names a canceled subscription, a reconcile run that reaches that row and does not fail on it marks it.
+- **Likelihood:** low. The first case takes a second subscription for one user, which is BUG-343's residual. The second takes a cancel event that is first processed after a later subscription is stored. Stripe sends the cancel event at cancellation, so the second case takes a delivery that fails or lags. While the stored row still names a canceled subscription and the customer holds no blocking one, a reconcile run that reaches that row and does not fail on it marks it.
 
 One later path can still mark such a record: a later event for that subscription, processed after the stored one stops being current and entitled, is persisted and marks it.
 
@@ -36,7 +36,7 @@ Each option is a change to build. None exists today.
 1. **The webhook marks termination for a canceled subscription even when the write guard declines the write,** as its missing-user path already does. One condition changes. It covers a cancel from any source, once the webhook processes its event: the reconcile, the owner in the Dashboard, and Stripe at a trial's end.
 2. **The reconcile marks each duplicate it cancels.** This covers only the reconcile's own cancels. A failed mark is not retried, since the next run no longer lists a canceled subscription as a duplicate.
 3. **Both.**
-4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription other than the stored row's is dropped before anything marks it. With this change it retries daily, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row and does not fail on it, and their 100 newest subscriptions.
+4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription other than the stored row's is dropped before anything marks it. With this change it retries on each run, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row and does not fail on it, and their 100 newest subscriptions.
 
 ## Resolution (decided)
 
@@ -48,7 +48,7 @@ It is not built with this record. This session treats a change to the webhook's 
 
 - [ ] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated, at the event's time.
 - [ ] R30's proof list names that test.
-- [ ] A read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. One the user's stored row names is marked by the next reconcile run that reaches that row and does not fail on it, so count it only if such a run left it unmarked. BUG-343's record names no duplicate in production; the second case is unchecked.
+- [ ] A read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. BUG-343's record names no duplicate in production; the second case is unchecked.
 - [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
 
 ## Related
