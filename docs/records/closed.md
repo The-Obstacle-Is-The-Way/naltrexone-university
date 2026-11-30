@@ -330,6 +330,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-340 · Stripe Renamed Checkout's Save-Information Checkbox, So the Hosted Smoke Cannot Submit · Resolved · 2026-10-21 · docs/records/bug-340-stripe-renamed-checkout-save-information-checkbox.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e
 - BUG-341 · A Documentation Test Run From a Worktree's Pre-Push Hook Marks the Clone Bare · Resolved · 2026-10-21 · docs/records/bug-341-documentation-test-can-mark-the-clone-bare.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e
 - BUG-342 · A User-Repository Conflict Test Fails When Its Two Writes Share a Millisecond · Resolved · 2026-10-21 · docs/records/bug-342-user-repository-conflict-test-depends-on-the-clock.md · #1592 · a8cb95d0fffba34f1977103933d666cff768456e
+- BUG-343 · A Second Checkout Can Leave a Hidden Second Subscription · Resolved · 2026-11-29 · docs/records/bug-343-a-second-checkout-can-leave-a-hidden-second-subscription.md · #1768 · 434feb1195566c8f3723729f9f325f89ba194587
 - BUG-344 · The Advisory Watcher Fails Every Run While a New Advisory's Issue Is Open · Resolved · 2026-10-16 · docs/records/bug-344-advisory-watcher-fails-while-a-new-advisory-is-open.md · #1540 · d4681072b174b50db088f7dd102d6e2e12920a81
 - BUG-345 · The Database Timeouts Do Not Apply Through Neon's Pooler · Resolved · 2026-10-18 · docs/records/bug-345-database-timeouts-do-not-apply-through-the-pooler.md · #1555 · 93bdef517d55662802ea4c2b2a46d5ac257df29a
 - BUG-346 · One Session Shows 0% in History and a Dash on Its Summary and the Dashboard · Resolved · 2026-11-01 · docs/records/bug-346-session-score-display-rules-disagree-across-screens.md · #1614 · 2ac20f8c580769b487654143d7f805e6a85d66c5
@@ -366,6 +367,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-379 · Native CSP Reports Bypass Checkout URL Redaction · Resolved · 2026-11-15 · docs/records/bug-379-native-csp-reports-bypass-checkout-url-redaction.md · #1700 · f376b524e6107c177d6510708f5ff6da8e5a0ec4
 - BUG-381 · Advisory-Watch Unit Tests Call GitHub's API Through `gh` · Resolved · 2026-11-25 · docs/records/bug-381-advisory-watch-unit-tests-call-githubs-api.md · #1747 · 1f8a20d0a55961b99d6985d63f8650634432b5dd
 - BUG-382 · Preview Checkout Cannot Persist Renewal Consent on the Draft 0033 Schema · Resolved · 2026-11-21 · docs/records/bug-382-preview-renewal-consent-schema-drift.md · #1720 · a413e3e02a458de20b1270db88de95ae8f21151b
+- BUG-383 · The Content Repository's Schema Guide Shows Commands the App Refuses · Resolved · 2026-11-29 · docs/records/bug-383-content-repository-schema-guide-shows-refused-commands.md · #1768 · 4f2e450e8a843893cd41f47cd36b5b8392c10480
 - BUG-384 · Stripe's Customer Emails Let a Trial Gain a Card Without the App's Consent · Resolved · 2026-11-28 · docs/records/bug-384-stripe-emails-skip-the-add-card-consent.md · #1755 · e231de8f4497354af173edb3fa778e4f3401c42e
 
 ## Debt
