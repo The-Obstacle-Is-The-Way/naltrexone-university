@@ -55,7 +55,7 @@ The app's tests, the hosted smoke and the billing QA procedure pay only by card.
 1. **Cards only, in the app's code, for everything the app opens.**
    - Set `allowed_payment_method_types: ['card']` on the subscription Sessions, as the add-card Session does. Card wallets stay, per Stripe's wallet docs.
    - Have the paid portal profile name a card-only payment-method configuration that the adapter creates and versions, as it does its portal configurations.
-   - A method outside the allow-list never appears, even if someone turns it on later in the Dashboard (Stripe's integration-options page). Stripe's pages differ on whether the Dashboard also bounds the list: the API reference calls it a filter on the eligible set, and a support article calls it an opt-out from Dashboard-managed methods. The add-card Session keeps cards enabled in the Dashboard either way (BUG-310).
+   - A method outside the allow-list never appears, even if someone turns it on later in the Dashboard (Stripe's integration-options page). Link is the exception, found after the fix: it pays inside card payments, so a card-only list does not keep it out (Resolution, Link). Stripe's pages differ on whether the Dashboard also bounds the list: the API reference calls it a filter on the eligible set, and a support article calls it an opt-out from Dashboard-managed methods. The add-card Session keeps cards enabled in the Dashboard either way (BUG-310).
    - Checkout cannot narrow hosted invoice pages; a subscription update can (`payment_settings`).
 2. **Turn the three methods off in the live Dashboard.** It is quick and needs no release. But it is the owner's setting, a later toggle undoes it silently, and nothing tests it.
 3. **Exclude the three by name** (`excluded_payment_method_types`). A method enabled later would still appear.
@@ -90,7 +90,7 @@ All three still hold, but none covers what this record found. No test exercises 
   - So every path that reuses or hands back a Session requires its `payment_method_types` to read exactly `['card']`, and expires and replaces one that does not. This is red first.
   - What stays open: a pre-fix Session that reads only cards, because the Dashboard was already card-only when it was opened, can still be reused for those 24 hours. Its methods follow the Dashboard. Turning a method back on in the Dashboard within 24 hours of the release is the one case the check may not catch.
 - **Release.**
-  - The fix adds two steps, 11a and 15a, to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets (Link's save box aside):
+  - The fix adds two steps, 11a and 15a, to the billing QA procedure (`docs/guides/qa/billing-and-entitlement.md`). Both run in test mode, where the other methods stay enabled, and expect only cards and card wallets (Link's save box aside; see Link below):
     - one reads the methods the paid Checkout page offers;
     - one reads the methods the paid portal offers when adding a payment method.
 
@@ -99,6 +99,10 @@ All three still hold, but none covers what this record found. No test exercises 
     The portal's opening and cancellation steps (15-17) pass whatever methods it offers, so they cannot show this.
   - The procedure's paid checkout (step 12), those three steps and the portal steps run on the dev preview before promotion.
   - `stripe.md`'s Checkout Rules say that every app-opened Session and the paid portal offer only cards, and why.
+- **Link.** A card-only list does not keep Link out, because Link pays inside card payments, though it can draw on a US bank account (`stripe.md`'s Link rule).
+  - In test mode, where the default configuration has Link on, Link's save box showed in the paid Session's Review preview and on the paid portal's Add payment method page. That was so although the Session's list reads `['card']` and the portal names the app's configuration, which has Link off.
+  - So what keeps Link out of the paid Checkout and the paid portal is the default configuration's Link switch, off in live mode since DEBT-501 item 7. The live portal shows no Link box (Verification, production).
+  - Checkout alone could also refuse Link in code (`wallet_options.link.display: 'never'`). The portal's payment-method updates take only a configuration, so that would leave the portal on the Dashboard switch, and it is not built. Decided 2026-11-30 at the owner's delegation. Turning Link back on already needs counsel's answer and a hosted journey that pays through Link (`stripe.md`).
 
 ## Verification
 
@@ -113,9 +117,10 @@ All three still hold, but none covers what this record found. No test exercises 
   - step 11a's Checkout offered the saved test card, Card and Google Pay;
   - step 15a's portal offered Card and Google Pay, with Link's save box under the card form, which the step now allows;
   - step 12a read `['card']` on the first read, and the trial's subscription read it too.
-- [x] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which test mode still pre-ticks. Read for step 12's Session, Stripe reports that the Session names its own payment methods, so the Dashboard settings play no part. The page itself, read at step 11a while test mode had 17 methods on, offered only cards and card wallets.
-- [ ] Production: the fix is promoted, and two live reads pass. Promoted 2026-11-29 in #1766; the first read is recorded, and the second is open:
+- [x] The code holds on its own. Read the Review preview of a subscription Session that the fixed code created, by its Session ID, in test mode, where the methods stay enabled. It shows only cards, allowing for Link's save box, which shows pre-ticked because test mode's default configuration has Link on (Resolution, Link). Read for step 12's Session, Stripe reports that the Session names its own payment methods, so the Dashboard settings play no part, except for Link. The page itself, read at step 11a while test mode had 17 methods on, offered only cards and card wallets.
+- [ ] Production: the fix is promoted, and three live reads pass. Promoted 2026-11-29 in #1766; the first two reads are recorded, and the third is open:
   - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on. Read 2026-11-29: the owner's paid account opened the live portal after the release, with the owner's yes. The app then created the paid portal configuration, with payment-method updates naming `app_portal_cards_only:2026-11-28`. That configuration has Cards, Apple Pay and Google Pay on, and the portal offered Add payment method;
+  - the paid portal's live Add payment method page shows no Link save box. Read 2026-11-30 at about 15:30Z, with the owner's yes: the owner's paid account opened the live portal from the app's Billing page and pressed Add payment method. The page offered Card and Google Pay tabs and the card form, with no "Save my information for faster checkout" box. The agent went back without saving, and the portal still listed one card;
   - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`. Open; due 2026-12-13, as the status says.
 
 ## Related
@@ -126,3 +131,5 @@ All three still hold, but none covers what this record found. No test exercises 
 - DEBT-414: the renewal-law review, for any method kept later.
 - BUG-343: hand refunds.
 - ADR-027: the consent design.
+
+Corrected 2026-11-30: a card-only list does not keep Link out. Option 1 names Link as the exception to "never appears", the Resolution says what keeps Link out and why Checkout's code switch is not built, and the production box adds the live portal read that shows no Link box. A reviewing session noted that step 15a's test read showed the box and that no live read had opened Add payment method.
