@@ -31,14 +31,16 @@ One later path can still mark such a record: a later event for that subscription
 
 ## Options
 
+Each option is a change to build. None exists today.
+
 1. **The webhook marks termination for a canceled subscription even when the write guard declines the write,** as its missing-user path already does. One condition changes. It covers every way the subscription is canceled: by the reconcile, by the owner in the Dashboard, and by Stripe at a trial's end.
 2. **The reconcile marks each duplicate it cancels.** This covers only the reconcile's own cancels. A failed mark is not retried, since the next run no longer lists a canceled subscription as a duplicate.
 3. **Both.**
-4. **The reconcile marks every canceled subscription it lists.** It already lists canceled ones. This retries daily, covers a cancel by anyone, and repairs records already left unmarked. It reaches only customers with a stored row, on a run that gets to that row, and their 100 newest subscriptions.
+4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription under another ID is dropped before anything marks it. With this change it retries daily, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row, and their 100 newest subscriptions.
 
 ## Resolution (decided)
 
-Option 1, chosen by the filing session on 2026-11-29. It is an engineering choice, not an owner decision. ADR-027 already has the webhook start the termination clock (decision 5), and it reserves the owner's instruction for a change to consent text or its version (decision 4), which this is not. Option 1 is the smallest change that covers a cancel the reconcile did not make. It does not repair a record already left unmarked. The production read below says whether any exists. If one does, option 4 repairs it where the user still has a stored row, and a record whose user was deleted needs a one-time update.
+Option 1, chosen by the filing session on 2026-11-29. It is an engineering choice, not an owner decision. ADR-027 already has the webhook start the termination clock (decision 5), and it reserves the owner's instruction for a change to consent text or its version (decision 4), which this is not. Option 1 is the smallest change that covers a cancel the reconcile did not make. It does not repair a record already left unmarked. The production read below says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
 
 It is not built with this record. This session treats a change to the webhook's handling of a subscription event as changing the billing flows, so its promotion needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). That is not worth spending on this alone, so the fix rides with the next change to billing code.
 
