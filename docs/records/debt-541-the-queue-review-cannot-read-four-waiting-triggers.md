@@ -1,6 +1,6 @@
 # DEBT-541: The Weekly Queue Review Cannot Read Four Waiting Triggers
 
-**Status:** Blocked — the owner answers four review questions and picks how later reviews read them; due 2026-12-06
+**Status:** Open — close it: the four questions are answered and the owner chose option 3 on 2026-12-01; due 2026-12-06
 **Priority:** P4
 **Date:** 2026-11-29
 
@@ -8,9 +8,9 @@
 
 ## Summary
 
-The weekly queue review reads every Waiting trigger against its named evidence. Four limbs name evidence only the owner can read: the owner's own plans, the support mailbox and Neon's console. The index turns a trigger that cannot be checked into a Blocked record with a dated follow-up, and this is that record for all four.
+The weekly queue review reads every Waiting trigger against its named evidence. Four limbs name evidence the review cannot read: the owner's own plans, the support mailbox and Neon's console. The index turns a trigger that cannot be checked into a Blocked record with a dated follow-up, and this is that record for all four.
 
-The 2026-11-15 and 2026-11-22 reviews left DEBT-521's limb unread, on the ground that a support report reaches the owner directly (#1722). The 2026-11-29 review asked the owner, and had no answer when it was written.
+The 2026-11-15 and 2026-11-22 reviews left DEBT-521's limb unread, on the ground that a support report reaches the owner directly (#1722). The 2026-11-29 review asked the owner, and had no answer when it was written. Its questions were answered on 2026-12-01, and the owner chose option 3.
 
 The four rows keep their own priorities. This record is only the gap in reading them.
 
@@ -39,19 +39,25 @@ The four rows keep their own priorities. This record is only the gap in reading 
 
 ## Resolution (decided)
 
-Not decided; it is the owner's. Option 3 is recommended. A price-ID change and a hand-made subscription are the owner's own acts, and support mail lands in the owner's own inbox. The 2026-11-15 and 2026-11-22 reviews already treated DEBT-521's limb this way. Option 3 changes how triggers the owner set are checked: the owner moved DEBT-501's price-ID item to Waiting on 2026-11-15.
+**Option 3, chosen by the owner on 2026-12-01.** The four limbs are owner-initiated: the owner tells a session when one happens, and the weekly review reads only what the repository, Sentry and Vercel show. A price-ID change and a hand-made subscription are the owner's own acts, and support mail lands in the owner's own inbox. The 2026-11-15 and 2026-11-22 reviews already treated DEBT-521's limb this way.
+
+The owner was told what option 3 weakens before choosing it: the outside-Checkout row has no limb the review reads, and Neon's storage page goes unread until DEBT-534 sets its spend alert.
+
+So that the four are not forgotten, the pull request that closes this record names them in the index's Now, under the owner's actions, where every session starts, and its change to the weekly-review rule has each review name them there.
 
 ## Verification
 
-The owner's answers for the 2026-11-29 review, each recorded here:
+The answers for the 2026-11-29 review, each recorded here:
 
-- [ ] Is a change of either price ID planned, in any environment?
-- [ ] Has support had a request that means creating a subscription outside the app's Checkout, or does the owner plan to create one?
-- [ ] Since 2026-11-15, has support had a report of a sign-in problem? DEBT-521's row was set that day, and no review since has read this limb.
-- [ ] What storage does Neon's page show for `naltrexone-db`, and does it show any storage, backup or latency warning?
-- [ ] The owner picks an option, and the four rows and the weekly-review rule say what the review reads. Then this record closes.
+- [x] Is a change of either price ID planned, in any environment? *2026-12-01, the owner: no. The owner has thought about a later price change while there are no users, and has decided nothing.*
+- [x] Has support had a request that means creating a subscription outside the app's Checkout, or does the owner plan to create one? *2026-12-01, the owner: support has had no request of any kind. The owner named no plan to create one.*
+- [x] Since 2026-11-15, has support had a report of a sign-in problem? DEBT-521's row was set that day, and no review since has read this limb. *2026-12-01, the owner: no; none has ever been reported.*
+- [x] What storage does Neon's page show for `naltrexone-db`, and does it show any storage, backup or latency warning? *2026-12-01, about 15:20Z, read by a session in the owner's browser at the owner's request: the console's usage since 2026-11-30 reads 45.4 MB of storage, 0.09 CU-hours of compute, 154.31 kB of history and 145.52 kB of network transfer, on the Free plan. Its Overview and Monitoring pages show no storage, backup or latency warning.*
+- [x] The owner picks an option, and the four rows and the weekly-review rule say what the review reads. Then this record closes. *2026-12-01: option 3. The pull request that closes this record marks the four triggers owner-initiated, and its rule says what the review reads for them.*
 
 ## Related
 
 - DEBT-501, DEBT-521 and DEBT-538: the Waiting rows.
 - DEBT-534: Vercel's storage API does not report usage, and its spend alert is not yet set.
+
+Corrected 2026-12-01: the answers and the owner's choice are recorded. A session read Neon's console in the owner's browser at the owner's request, opened from Vercel's Storage page, so the Summary no longer says only the owner can read it; the weekly review still has no login of its own.

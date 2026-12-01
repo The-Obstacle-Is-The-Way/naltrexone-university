@@ -29,7 +29,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-534](./debt-534-neon-free-plan-can-suspend-production.md)|Neon's Free plan can suspend production's database until the month ends|P2|Blocked — the owner moves `naltrexone-db` to Neon Launch before the first live sale (decided 2026-10-21)|
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the practice QA guide passes on the dev preview, then the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
-|[DEBT-541](./debt-541-the-queue-review-cannot-read-four-waiting-triggers.md)|The weekly queue review cannot read four Waiting triggers|P4|Blocked — the owner answers four review questions and picks how later reviews read them; due 2026-12-06|
+|[DEBT-541](./debt-541-the-queue-review-cannot-read-four-waiting-triggers.md)|The weekly queue review cannot read four Waiting triggers|P4|Open — close it: the four questions are answered and the owner chose option 3 on 2026-12-01; due 2026-12-06|
 
 ## Waiting
 
