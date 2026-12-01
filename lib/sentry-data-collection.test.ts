@@ -49,6 +49,7 @@ describe('SENTRY_DATA_COLLECTION', () => {
           'referer',
           'prerender',
           'proxied',
+          'bypass',
         ]),
       });
     },
@@ -87,6 +88,12 @@ describe('redactCredentialParams', () => {
     [
       'https://api.clerk.com/v1/clients/handshake_payload?nonce=n1',
       'https://api.clerk.com/v1/clients/handshake_payload?nonce=[Filtered]',
+    ],
+    // BUG-387: a preview's webhook addresses carry Vercel's protection-bypass
+    // value, which opens every protected deployment address.
+    [
+      '/api/stripe/webhook?x-vercel-protection-bypass=abc123',
+      '/api/stripe/webhook?x-vercel-protection-bypass=[Filtered]',
     ],
     ['/app/history?tab=questions', '/app/history?tab=questions'],
     // A browser event's URL keeps its fragment, where an OAuth redirect can
@@ -416,6 +423,34 @@ describe('scrubSpan', () => {
         'http.status_code': 200,
       },
       links: [{ attributes: { 'link.url': '/cb?code=[Filtered]' } }],
+    });
+  });
+
+  // BUG-387: a preview webhook's middleware span held Vercel's
+  // protection-bypass value in these URL attributes.
+  it("redacts the protection-bypass value in a span's URL attributes", () => {
+    const span: Span = {
+      trace_id: 't',
+      span_id: 's',
+      name: 'middleware POST',
+      start_timestamp: 1,
+      status: 'ok',
+      is_segment: true,
+      attributes: {
+        'url.query': 'x-vercel-protection-bypass=v1',
+        'url.full':
+          'https://preview.example/api/stripe/webhook?x-vercel-protection-bypass=v1',
+        'http.url':
+          'https://preview.example/api/stripe/webhook?x-vercel-protection-bypass=v1',
+      },
+    };
+
+    expect(scrubSpan(span).attributes).toEqual({
+      'url.query': 'x-vercel-protection-bypass=[Filtered]',
+      'url.full':
+        'https://preview.example/api/stripe/webhook?x-vercel-protection-bypass=[Filtered]',
+      'http.url':
+        'https://preview.example/api/stripe/webhook?x-vercel-protection-bypass=[Filtered]',
     });
   });
 });

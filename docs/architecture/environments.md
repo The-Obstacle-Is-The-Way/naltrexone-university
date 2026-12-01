@@ -11,7 +11,7 @@ It intentionally avoids hard-coding private dashboard values that the repo canno
 | Environment | URL shape | Branch / deploy source | Auth + billing mode | Database target | Notes |
 |-------------|-----------|------------------------|---------------------|-----------------|-------|
 | Production | `https://addictionboards.com` | `main` | Clerk live + Stripe live | Isolated production database | Vercel Production deployment |
-| Preview | `https://*.vercel.app` on non-`main` branches | Non-`main` branches except `dependabot/**` | Clerk test/dev + Stripe test | Isolated non-production database | Public URL required for webhook testing |
+| Preview | `https://*.vercel.app` on non-`main` branches | Non-`main` branches except `dependabot/**` | Clerk test/dev + Stripe test | Isolated non-production database | Behind Vercel's login; provider webhooks carry a bypass value ([below](#previews-need-a-vercel-login)) |
 | Local app runtime | `http://localhost:3000` or `http://127.0.0.1:3000` | Local checkout | Clerk test/dev + Stripe test | Effective `DATABASE_URL`; an inherited shell value takes precedence over `.env.local` | Should mirror Preview semantics, not Production |
 | Local E2E | Resolver-scoped `http://127.0.0.1:<port>` | Local checkout | Clerk test/dev + Stripe test from `.env.local` | Resolver-scoped Docker Postgres via `scripts/test-lanes/resolve-local-test-target.ts` | `pnpm test:e2e` migrates/seeds Docker; An existing target requires an explicit `DATABASE_URL` and the existing-target opt-in; non-loopback targets also require the non-local opt-in |
 | Local integration tests | n/a | Local checkout | Clerk skipped (`NEXT_PUBLIC_SKIP_CLERK=true`) | Resolver-scoped Docker Postgres via `scripts/test-lanes/resolve-local-test-target.ts` | Uses `pnpm db:test:*` scripts |
@@ -138,13 +138,52 @@ A new price for new customers waits for DEBT-501 item 2's recorded-plan design. 
 
 ## Known Gotchas
 
-### Vercel Deployment Protection Blocks Webhooks
+### Previews Need a Vercel Login
 
-If Vercel Standard Protection is enabled for Preview deployments, Clerk and Stripe webhooks will be intercepted by Vercel auth before they reach your route handlers.
+Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387). A signed-out request to a deployment or branch address under `*.vercel.app` gets Vercel's login. Checked that day: the `dev` alias answered a GET with 302 and a POST with 401, and the production deployment's own address and its `git-main` alias answered 302. `addictionboards.com` stays public, and `www.addictionboards.com` and `naltrexone-university.vercel.app` redirect to it.
 
-Preview webhook targets must therefore be publicly reachable without Vercel login gates, or webhook testing must use another public endpoint.
+**Provider webhooks.** Clerk and Stripe cannot log in, so Vercel would answer their preview webhooks with that 401 before the route ran, which was BUG-080. Each preview webhook address therefore ends in the project's Protection Bypass for Automation value, as `?x-vercel-protection-bypass=<value>`: Stripe's test endpoint and Clerk's development endpoint. A new preview webhook needs the same parameter.
 
-See BUG-080.
+**The value opens every protected address, so treat it as a secret.**
+
+- Never print it, and never paste a preview webhook address into a pull request, an issue or a log.
+- Vercel's project record is keyed by the value. Never print that record unfiltered, and never read it or change a value through a tool whose reply you cannot filter, such as the Vercel MCP's `get_project` and `update_project_protection_bypass`. This reads the protection state without it:
+
+  ```bash
+  vercel api "/v9/projects/<projectId>?teamId=<orgId>" --raw \
+    | jq '{ssoProtection, bypasses: ((.protectionBypass // {}) | length)}'
+  ```
+
+- The value reaches the app in each webhook's URL. The app filters it, by the name term `bypass`, out of the headers and query parameters it sends to Sentry (`lib/sentry-data-collection.ts`).
+- Vercel also makes it available to builds and functions as the system variable `VERCEL_AUTOMATION_BYPASS_SECRET`. The app does not read it.
+
+**Reaching a preview.**
+
+- **A browser** must hold a Vercel session for a member of the owner's team. The browser Claude in Chrome drives usually does.
+- **A shell** uses `vercel curl <path> --deployment <address>`, which passes the protection itself. Don't add curl's `-v`: it prints the request headers, the value among them. A plain `curl` shows only what a stranger sees.
+- **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. Neither has been run here yet.
+
+**Changing the value.** A project can hold several values, so replace one without a gap: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, then delete the old one.
+
+This puts one webhook address, carrying the newest value, on the clipboard. It prints nothing of the value and passes it to no program as an argument, where the process list would show it:
+
+```bash
+(
+  # Never enable shell tracing around a secret operation.
+  set +x
+  trap 'unset value' EXIT
+  # The value lives only in this subshell. `printf` is a shell builtin, so the value leaves through a pipe and never an argument list.
+  value="$(vercel api "/v9/projects/<projectId>?teamId=<orgId>" --raw \
+    | jq -er '[.protectionBypass | to_entries[] | select(.value.scope == "automation-bypass")] | max_by(.value.createdAt) | .key')" &&
+    printf '%s' "https://<dev alias><route>?x-vercel-protection-bypass=$value" | pbcopy &&
+    echo "The address for <route> is on the clipboard"
+)
+```
+
+Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`. Then confirm a delivery from each:
+
+- **Clerk:** send the endpoint's Testing-tab `user.created` example, which the app ignores, and read its status under Message Attempts.
+- **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers.
 
 ### Header-Safe `CRON_SECRET` Across Vercel Scopes
 
@@ -271,7 +310,7 @@ When changing environment configuration, verify all of the following:
 2. Preview/local use non-production auth and billing keys only.
 3. Production and non-production databases are isolated.
 4. `NEXT_PUBLIC_APP_URL` matches the environment actually serving the app.
-5. Preview webhook targets are publicly reachable.
+5. A signed-out request to a preview gets Vercel's login, and each provider's preview webhook address carries the current bypass value ([Previews Need a Vercel Login](#previews-need-a-vercel-login)).
 6. Any schema change is applied by the Vercel Build Command migration on deploy; verify the build ran the migration for the target deployment before it serves (the build fails closed otherwise).
 7. Publish reviewed content through the [content procedure](./content-pipeline.md#releases-bootstrap-stage-activate-roll-back-and-hold): direct seed only before an active release; stage, preview and activate afterward. Every human command needs the explicit target and any required acknowledgment.
 8. Auth and payment flows have been smoke-tested on the target environment after changes.
@@ -285,6 +324,7 @@ When changing environment configuration, verify all of the following:
 - [Supply-chain policy: licences](../policies/supply-chain.md#licences)
 - BUG-079
 - BUG-080
+- BUG-387
 - [proxy.ts](../../proxy.ts)
 - [lib/env.ts](../../lib/env.ts)
 - [app/api/webhooks/clerk/route.ts](../../app/api/webhooks/clerk/route.ts)

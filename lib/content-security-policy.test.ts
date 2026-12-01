@@ -77,6 +77,8 @@ describe('contentSecurityPolicyHeaders', () => {
     'https://example.com/checkout/success?session_id=synthetic',
     'https://example.com/sign-in?redirect_url=%2Fcheckout%2Fsuccess%3Fsession_id%3Dsynthetic',
     'https://example.com/pricing?return_url=%E0%A4%A',
+    // BUG-387: Vercel's protection-bypass value on a preview address.
+    'https://example.com/pricing?x-vercel-protection-bypass=synthetic',
     `https://example.com/sign-in?redirect_url=${Array.from({ length: 10 }).reduce<string>((value) => encodeURIComponent(value), '/checkout/success?session_id=synthetic')}`,
   ])(
     'keeps source directives but withholds delivery for sensitive or uncertain URL encoding (%#)',
