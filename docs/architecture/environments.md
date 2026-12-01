@@ -155,33 +155,32 @@ Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387
   ```
 
 - The value reaches the app in each webhook's URL. The app filters it, by the name term `bypass`, out of the headers and query parameters it sends to Sentry (`lib/sentry-data-collection.ts`).
+- Vercel also makes it available to builds and functions as the system variable `VERCEL_AUTOMATION_BYPASS_SECRET`. The app does not read it.
 
 **Reaching a preview.**
 
 - **A browser** must hold a Vercel session for a member of the owner's team. The browser Claude in Chrome drives usually does.
 - **A shell** uses `vercel curl <path> --deployment <address>`, which passes the protection itself. Don't add curl's `-v`: it prints the request headers, the value among them. A plain `curl` shows only what a stranger sees.
-- **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header. Neither has been run here yet.
+- **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. Neither has been run here yet.
 
 **Changing the value.** A project can hold several values, so replace one without a gap: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, then delete the old one.
 
-This reads the newest value into a shell variable, updates Stripe's endpoint with the reply discarded, and puts Clerk's address on the clipboard, without printing the value:
+This puts one webhook address, carrying the newest value, on the clipboard. It prints nothing of the value and passes it to no program as an argument, where the process list would show it:
 
 ```bash
 (
   # Never enable shell tracing around a secret operation.
   set +x
   trap 'unset value' EXIT
-  # The value lives only in this subshell, and each step runs only if the one before it succeeded.
+  # The value lives only in this subshell. `printf` is a shell builtin, so the value leaves through a pipe and never an argument list.
   value="$(vercel api "/v9/projects/<projectId>?teamId=<orgId>" --raw \
     | jq -er '[.protectionBypass | to_entries[] | select(.value.scope == "automation-bypass")] | max_by(.value.createdAt) | .key')" &&
-    stripe webhook_endpoints update <endpoint> \
-      --url "https://<dev alias>/api/stripe/webhook?x-vercel-protection-bypass=$value" >/dev/null 2>&1 &&
-    printf '%s' "https://<dev alias>/api/webhooks/clerk?x-vercel-protection-bypass=$value" | pbcopy &&
-    echo "Stripe updated; Clerk's address is on the clipboard"
+    printf '%s' "https://<dev alias><route>?x-vercel-protection-bypass=$value" | pbcopy &&
+    echo "The address for <route> is on the clipboard"
 )
 ```
 
-Clerk's address is pasted on the endpoint's page in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Then confirm a delivery from each:
+Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`. Then confirm a delivery from each:
 
 - **Clerk:** send the endpoint's Testing-tab `user.created` example, which the app ignores, and read its status under Message Attempts.
 - **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers.
