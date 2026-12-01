@@ -148,6 +148,7 @@ const recorded = {
   requestNonce: randomUUID(),
   oauthCode: randomUUID(),
   handshake: randomUUID(),
+  protectionBypass: randomUUID(),
 };
 
 describe('a server error raised after outgoing calls and recorded steps', () => {
@@ -196,7 +197,7 @@ describe('a sampled request', () => {
         kind: SpanKind.SERVER,
         attributes: {
           'http.method': 'GET',
-          'http.target': `/pricing?__clerk_handshake=${recorded.handshake}&nonce=${recorded.requestNonce}&code=${recorded.oauthCode}&plan=annual`,
+          'http.target': `/pricing?__clerk_handshake=${recorded.handshake}&nonce=${recorded.requestNonce}&code=${recorded.oauthCode}&x-vercel-protection-bypass=${recorded.protectionBypass}&plan=annual`,
         },
       },
       async () => {
@@ -222,6 +223,7 @@ describe('a sampled request', () => {
       recorded.requestNonce,
       recorded.oauthCode,
       recorded.outgoingNonce,
+      recorded.protectionBypass,
     ]) {
       expect(spans).not.toContain(value);
     }

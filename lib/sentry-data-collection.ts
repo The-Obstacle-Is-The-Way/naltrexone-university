@@ -21,8 +21,10 @@ const FORWARDING_AND_IP_TERMS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
 // Carriers Sentry's built-in sensitive-key list does not match: Clerk's
 // handshake and development-session parameters and its `x-clerk-*` headers
 // (one holds the full request URL), webhook signature headers (Stripe, Svix),
-// the referring URL, Next.js's prerender bypass header, and Vercel's
-// proxied-for address.
+// the referring URL, Next.js's prerender bypass header, Vercel's
+// proxied-for address, and Vercel's protection-bypass value, which opens
+// every protected deployment address: a tool sends it as a header, and a
+// preview's webhook addresses carry it as a query parameter (BUG-387).
 const CREDENTIAL_TERMS = [
   '__clerk',
   'x-clerk',
@@ -30,6 +32,7 @@ const CREDENTIAL_TERMS = [
   'referer',
   'prerender',
   'proxied',
+  'bypass',
 ];
 
 const DENIED = { deny: [...FORWARDING_AND_IP_TERMS, ...CREDENTIAL_TERMS] };
@@ -78,11 +81,13 @@ export const EVERY_CATEGORY_IS_SET: [UnsetCategory] extends [never]
 
 // Query parameters that carry credentials, matched as case-insensitive
 // substrings of the name: Clerk's handshake and development-session
-// parameters, Clerk's handshake nonce (BUG-331), and the names Sentry treats
-// as sensitive keys.
+// parameters, Clerk's handshake nonce (BUG-331), Vercel's protection-bypass
+// value on a preview's webhook addresses (BUG-387), and the names Sentry
+// treats as sensitive keys.
 const CREDENTIAL_PARAM_TERMS = [
   '__clerk',
   '__dev_session',
+  'bypass',
   'token',
   'jwt',
   'session',
