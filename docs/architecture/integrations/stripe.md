@@ -170,7 +170,7 @@ Stripe renders each event payload at the receiving endpoint's API version. An en
 | Code client pin | `2026-08-26.dahlia`; `2026-09-30.endive` from #1483; `2026-10-28.endive` from #1711 | `lib/stripe-api-version.ts`; `stripe@22.6.2` resolved in `pnpm-lock.yaml` (range `^22.6.1`), then `stripe@23.0.0`, then `stripe@23.1.0` (range `^23.1.0`) |
 | Live endpoint `we_1Tejqg…` (`https://addictionboards.com/api/stripe/webhook`) | `2026-05-27.dahlia`, explicit | Disabled, not deleted, so a compatible rollback target below the [rollback floor](../../guides/release/promote-to-production.md#keyed-action-output-compatibility) can use it again. Delete it at the next major-release migration |
 | Live endpoint `we_1UQ8O6…` (same URL) | `2026-09-30.endive`, explicit | The only enabled live endpoint, subscribed to all 13 handled events; see [Endive migration](#endive-migration-2026-10) |
-| Test endpoint (the `dev` branch preview alias) | Found `null`, so the account default; `2026-05-27.dahlia`, explicit, from 2026-10-11; now `2026-09-30.endive`, explicit | `we_1T19r…` (created 2026-02-15) had no version. It was replaced on 2026-10-11 by `we_1UPPK…`, see [Test endpoint rotation](#test-endpoint-rotation-2026-10-11), and on 2026-10-13 by `we_1UQ2wp…` at `2026-09-30.endive`, see [Endive migration](#endive-migration-2026-10). The only test endpoint |
+| Test endpoint (the `dev` branch preview alias) | Found `null`, so the account default; `2026-05-27.dahlia`, explicit, from 2026-10-11; now `2026-09-30.endive`, explicit | `we_1T19r…` (created 2026-02-15) had no version. It was replaced on 2026-10-11 by `we_1UPPK…`, see [Test endpoint rotation](#test-endpoint-rotation-2026-10-11), and on 2026-10-13 by `we_1UQ2wp…` at `2026-09-30.endive`, see [Endive migration](#endive-migration-2026-10). The only test endpoint. Since 2026-12-01 its URL ends in the preview's protection-bypass value ([environments](../environments.md#previews-need-a-vercel-login)) |
 | Account default, live and test | `2026-01-28.clover` | `api_version` on the latest events in both modes |
 
 At the census, both endpoints subscribed to the same seven events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.payment_succeeded` and `invoice.payment_failed`.
@@ -211,7 +211,7 @@ Fix status (endpoint configuration only; the version and signing secret are unch
 A pin that moves to a new major release (Dahlia to Endive) crosses a major-release boundary, not a monthly advance. Steps 1 and 2 come before the pin merges, step 3 rides the promotion that ships it, and step 4 follows:
 
 1. Read the new release's breaking changes against [Fields We Depend On](#fields-we-depend-on) and the schemas in `stripe-webhook-schemas.ts`. During the overlap, payloads from both versions must parse.
-2. Recreate the test endpoint at the new version, as in [Test endpoint rotation](#test-endpoint-rotation-2026-10-11), and exercise the handled events against Preview.
+2. Recreate the test endpoint at the new version, as in [Test endpoint rotation](#test-endpoint-rotation-2026-10-11), and exercise the handled events against Preview. Its URL must end in the preview's protection-bypass value: read the value into a shell variable, as [environments](../environments.md#previews-need-a-vercel-login) shows, and print none of the create reply, which holds that URL beside the signing secret.
 3. For live, **overlap the two endpoints, then retire the old one** (decided 2026-10-13, PR #1483):
    - **Expand.** Create the live endpoint at the new version, with the same URL and events, and disable it at once. Put its signing secret in production's `STRIPE_WEBHOOK_SECRET_NEXT`, which the route verifies alongside `STRIPE_WEBHOOK_SECRET` (`stripe-webhook-signature.ts`). The promotion that ships the pin deploys both. Then enable the new endpoint. Every event now reaches both endpoints, both deliveries verify, and the `stripe_events` claim (insert on conflict, then a row lock) processes the event once.
    - **Overlap: the rollback window.** Both endpoints stay enabled for at least a week. Vercel's Instant Rollback serves a deployment with the environment variables it was built with ([Vercel: Instant Rollback](https://vercel.com/docs/deployments/instant-rollback)), so a deployment from before the promotion knows only the old secret. With the old endpoint still enabled, it keeps receiving deliveries it can verify, and Stripe retries the new endpoint's until production rolls forward. A rollback needs no extra step.
@@ -279,12 +279,15 @@ The same probe confirmed Endive's Checkout change against the API itself. A setu
 
 ```bash
 # Test mode (read-only). List responses never include the signing secret.
+# The test endpoint's URL ends in the preview's protection-bypass value, which
+# must not be printed, so the filter cuts every URL at its query string.
 stripe webhook_endpoints list --limit 20 \
-  | jq '.data[] | {url, status, api_version, enabled_events}'
+  | jq '.data[] | {url: (.url | sub("\\?.*$"; "?…")), status, api_version, enabled_events}'
 stripe events list --limit 10 \
   | jq -r '.data[] | "\(.created | todate) \(.type) api_version=\(.api_version) pending=\(.pending_webhooks)"'
 # Live mode: add --live once `stripe login` has a current live key, or use the
 # Stripe MCP read tools (GetWebhookEndpoints, GetEvents) in livemode.
+# Never GetWebhookEndpoints in test mode: it prints the test endpoint's URL whole.
 
 # Owed-events query: every event still owed a delivery to some endpoint,
 # including one since deleted. Page with starting_after until has_more is
