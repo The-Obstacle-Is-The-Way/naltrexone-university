@@ -21,7 +21,7 @@ Read on 2026-12-01, before the fix:
 - **No protection.** Vercel's project record had Vercel Authentication off and no password protection.
 - **The content.** The `dev` preview's database held 950 published questions, and 948 of them are not the repository's tracked placeholders.
 - **The address was findable.** The repository is public, GitHub lists its Preview deployments, and the alias follows Vercel's naming pattern.
-- **The accounts.** The database held 11 users and no deleted-account tombstone, which a deletion leaves only when Clerk's webhook delivers it. Ten are the owner's, the E2E account's or QA's. One is not recognized: created 2026-02-11, with one session and two answers in its first four minutes and nothing since.
+- **The accounts.** The database held 11 users and no deleted-account tombstone, which a deletion leaves only when Clerk's webhook delivers it. Ten are the owner's, the E2E account's or QA's. The eleventh is a friend of the owner's, shown the site on 2026-02-11: one session and two answers in its first four minutes and nothing since. The owner identified it on 2026-12-01.
 
 So nothing shows the bank was copied. The database cannot prove it was not: it records sessions and answers, not page reads.
 
