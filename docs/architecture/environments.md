@@ -169,7 +169,7 @@ Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387
 - **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. Neither has been run here yet.
 - **A session never makes a Shareable Link** to pass the login, by any route: the dashboard's Share button, the aliases API, or the Vercel MCP's `get_access_to_vercel_url` and `patch_url_protection_bypass`. A link opens its address to anyone who holds it, with no login, and one made through the API without a `ttl` "will never expire" ([Vercel's API reference](https://vercel.com/docs/rest-api/aliases/update-the-protection-bypass-for-a-url)). The ways above need none.
 
-**Changing the value.** A project can hold several values, so both work while the webhook addresses move: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, delete the old one, then confirm a delivery from each. A new value works, and a deleted one stops, on deployments already built.
+**Changing the value.** A project can hold several values, so both work while the webhook addresses move: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, delete the old one, then confirm a delivery from each again. A new value works, and a deleted one stops, on deployments already built.
 
 This puts one webhook address, carrying the newest value, on the clipboard. It prints nothing of the value and passes it to no program as an argument, where the process list would show it:
 
@@ -186,21 +186,12 @@ This puts one webhook address, carrying the newest value, on the clipboard. It p
 )
 ```
 
-Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`.
+Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`, and note the time.
 
-Then delete the old value, as on 2026-12-02. Work in one subshell like the one above, so that neither value is printed or passed as an argument:
-
-1. Read both values: the newest with the filter above, and the old one with `min_by` in place of `max_by`. Stop unless the project holds exactly two and they differ.
-2. Stop unless Stripe's saved address holds the newest. Inside the subshell, capture the value its `url` ends in with `stripe webhook_endpoints list | jq -er '.data[] | select(.id == "<endpoint>") | .url | sub("^.*x-vercel-protection-bypass="; "")'`, and stop unless it equals the newest: `[ "$saved" = "$newest" ]`. Never run that list unfiltered: it prints the address ([Stripe](./integrations/stripe.md#census-commands)). No command reads Clerk's.
-3. Move the system-variable mark to the newest, with a `PATCH` of `/v1/projects/<projectId>/protection-bypass?teamId=<orgId>` whose body is `{"update":{"secret":"<newest>","isEnvVar":true}}`. Otherwise Vercel refuses the deletion: "One bypass must be the VERCEL_AUTOMATION_BYPASS_SECRET Environment Variable set on deployments".
-4. Delete the old one, with the same `PATCH` and the body `{"revoke":{"secret":"<old>","regenerate":false}}`. Note the time.
-
-Build each body with `printf` and send it on stdin (`vercel api … -X PATCH --input -`). Each reply holds the values, so discard it. The state read above then prints `bypasses` as 1.
-
-Then send a delivery from each provider:
+Then check each address before deleting anything. Send a delivery from each provider:
 
 - **Clerk:** send the endpoint's Testing-tab `user.created` example, or replay an earlier one. The app ignores that type.
-- **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers.
+- **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers. `stripe webhook_endpoints list | jq -r '.data[].id'` prints the endpoint's ID without its address. Never run that list unfiltered: it prints the address ([Stripe](./integrations/stripe.md#census-commands)).
 
 Read the results in the preview's request log. Keep the filter, which prints only each request's time, status and sender:
 
@@ -209,7 +200,18 @@ vercel logs requests --environment preview --since 30m --query 'requestPath:<rou
   | jq -r 'select(.data != null) | .data | [.timestamp, .httpStatus, .clientUserAgent] | @tsv'
 ```
 
-A 200 timed after the deletion shows that endpoint holds the new value; before it, a delivery passes with either. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
+A 200 timed after the paste shows the address is well formed. While both values work it does not show which one the endpoint holds, so the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
+
+Then delete the old value, as on 2026-12-02. Work in one subshell like the one above, so that neither value is printed or passed as an argument:
+
+1. Read both values: the newest with the clipboard recipe's filter, and the old one with `min_by` in place of `max_by`. Stop unless the project holds exactly two and they differ.
+2. Stop unless Stripe's saved address holds the newest. Inside the subshell, capture the value its `url` ends in with `stripe webhook_endpoints list | jq -er '.data[] | select(.id == "<endpoint>") | .url | sub("^.*x-vercel-protection-bypass="; "")'`, and stop unless it equals the newest: `[ "$saved" = "$newest" ]`. No command reads Clerk's.
+3. Move the system-variable mark to the newest, with a `PATCH` of `/v1/projects/<projectId>/protection-bypass?teamId=<orgId>` whose body is `{"update":{"secret":"<newest>","isEnvVar":true}}`. Otherwise Vercel refuses the deletion: "One bypass must be the VERCEL_AUTOMATION_BYPASS_SECRET Environment Variable set on deployments".
+4. Delete the old one, with the same `PATCH` and the body `{"revoke":{"secret":"<old>","regenerate":false}}`. Note the time.
+
+Build each body with `printf` and send it on stdin (`vercel api … -X PATCH --input -`). Each reply holds the values, so discard it, or mask both values in it before printing a refusal. The state read above then prints `bypasses` as 1; if it prints 2, the deletion did not happen, so start again at step 1.
+
+Then send both deliveries again and read the log again, as before. A 200 timed after the deletion shows that endpoint holds the new value.
 
 ### Header-Safe `CRON_SECRET` Across Vercel Scopes
 
