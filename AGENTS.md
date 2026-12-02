@@ -139,3 +139,4 @@ pnpm quality:crap | test:mutation                      # observational quality r
 - [`scripts/README.md`](scripts/README.md): the script directory and entry-point conventions. Use the package command for operator tasks; guarded entry points share `scripts/lib/entry-point.mts`, enforced by `tests/script-entry-points.test.ts`.
 - [`.agents/skills/`](.agents/skills/README.md): vendored agent skills and their refresh procedure.
 - CI secrets: step-scoped credentials, SHA-pinned actions, and no credentials for Dependabot ([the CI Secret Standard](./docs/architecture/environments.md#ci-secret-standard)).
+- Preview deployments need a Vercel login, and one bypass value opens them all. Never print Vercel's project record or a preview webhook address: both hold it ([Previews Need a Vercel Login](./docs/architecture/environments.md#previews-need-a-vercel-login)).
