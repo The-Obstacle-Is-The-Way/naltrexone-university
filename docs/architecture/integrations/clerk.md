@@ -165,7 +165,7 @@ const [user] = await res.json();
 
 **Webhook endpoint:** `/api/webhooks/clerk`
 
-The development instance's endpoint points at the `dev` preview alias, and its address ends in the preview's protection-bypass value ([environments](../environments.md#previews-need-a-vercel-login)). An endpoint is edited in a browser, on the Dashboard's Webhooks page: neither Clerk's CLI (checked at 4.4.0) nor its Backend API has a call that edits one.
+The development instance's endpoint points at the `dev` preview alias, and its address ends in the preview's protection-bypass value ([environments](../environments.md#previews-need-a-vercel-login)). An endpoint is edited in a browser, on the Dashboard's Webhooks page: neither Clerk's CLI (checked at 4.4.0) nor its Backend API has a call that reads or edits one.
 
 **Webhook secret:** `CLERK_WEBHOOK_SIGNING_SECRET` env var
 
