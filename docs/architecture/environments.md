@@ -149,7 +149,7 @@ Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387
 **The value opens every protected address, so treat it as a secret.**
 
 - Never print it, and never paste a preview webhook address into a pull request, an issue or a log.
-- Stripe's webhook list displays the end of each address, and the preview endpoint's address ends in the value. Never screenshot or copy that page, or Clerk's endpoint page, into a session, a pull request or an issue.
+- Stripe's webhook list displays the end of each address, and the preview endpoint's address ends in the value. Never screenshot or copy that page, or Clerk's endpoint page, into a chat, a pull request or an issue.
 - Vercel's project record is keyed by the value. Never print that record unfiltered, and never read it or change a value through a tool whose reply you cannot filter, such as the Vercel MCP's `get_project` and `update_project_protection_bypass`. This reads the protection state without it:
 
   ```bash
@@ -200,16 +200,17 @@ vercel logs requests --environment preview --since 30m --query 'requestPath:<rou
   | jq -r 'select(.data != null) | .data | [.timestamp, .httpStatus, .clientUserAgent] | @tsv'
 ```
 
-A 200 timed after the paste shows the address is well formed. While both values work it does not show which one the endpoint holds, so the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
+A 200 timed after the paste shows the address is well formed; go on only when each route shows one. While both values work it does not show which one the endpoint holds: the comparisons below do, and the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
 
-Then delete the old value, as on 2026-12-02. Work in one subshell like the one above, so that neither value is printed or passed as an argument:
+Then delete the old value, as on 2026-12-02. No command reads Clerk's saved address, so it comes through the clipboard: clear the clipboard again, so that only a fresh copy can match, and have the owner reload the endpoint's page in Clerk's Dashboard and copy its whole Endpoint URL, to the clipboard and never into the chat. Then work in one subshell like the one above, with `pbcopy </dev/null` added to its exit trap, so that neither value is printed or passed as an argument:
 
 1. Read both values: the newest with the clipboard recipe's filter, and the old one with `min_by` in place of `max_by`. Stop unless the project holds exactly two and they differ.
-2. Stop unless Stripe's saved address holds the newest. Inside the subshell, capture the value its `url` ends in with `stripe webhook_endpoints list | jq -er '.data[] | select(.id == "<endpoint>") | .url | sub("^.*x-vercel-protection-bypass="; "")'`, and stop unless it equals the newest: `[ "$saved" = "$newest" ]`. No command reads Clerk's.
-3. Move the system-variable mark to the newest, with a `PATCH` of `/v1/projects/<projectId>/protection-bypass?teamId=<orgId>` whose body is `{"update":{"secret":"<newest>","isEnvVar":true}}`. Otherwise Vercel refuses the deletion: "One bypass must be the VERCEL_AUTOMATION_BYPASS_SECRET Environment Variable set on deployments".
-4. Delete the old one, with the same `PATCH` and the body `{"revoke":{"secret":"<old>","regenerate":false}}`. Note the time.
+2. Stop unless Stripe's saved address holds the newest. Inside the subshell, capture the value its `url` ends in with `stripe webhook_endpoints list | jq -er '.data[] | select(.id == "<endpoint>") | .url | sub("^.*x-vercel-protection-bypass="; "")'`, and stop unless it equals the newest: `[ "$saved" = "$newest" ]`.
+3. Stop unless Clerk's does too. Capture the value the copied address ends in with `saved="$(pbpaste)"; saved="${saved##*x-vercel-protection-bypass=}"`, and stop unless it equals the newest, as in step 2. This step has not been run yet: on 2026-12-02 Clerk's delivery was confirmed only after the deletion.
+4. Move the system-variable mark to the newest, with a `PATCH` of `/v1/projects/<projectId>/protection-bypass?teamId=<orgId>` whose body is `{"update":{"secret":"<newest>","isEnvVar":true}}`. Otherwise Vercel refuses the deletion: "One bypass must be the VERCEL_AUTOMATION_BYPASS_SECRET Environment Variable set on deployments".
+5. Delete the old one, with the same `PATCH` and the body `{"revoke":{"secret":"<old>","regenerate":false}}`. Note the time.
 
-Build each body with `printf` and send it on stdin (`vercel api … -X PATCH --input -`). Each reply holds the values, so discard it, or mask both values in it before printing a refusal. The state read above then prints `bypasses` as 1; if it prints 2, the deletion did not happen, so start again at step 1.
+Build each body with `printf` and send it on stdin (`vercel api … -X PATCH --input -`). Each reply holds the values, so discard it, or mask both values in it before printing a refusal. The state read above then prints `bypasses` as 1; if it prints 2, the deletion did not happen, so start again from the owner's copy.
 
 Then send both deliveries again and read the log again, as before. A 200 timed after the deletion shows that endpoint holds the new value.
 
