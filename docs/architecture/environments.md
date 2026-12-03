@@ -193,14 +193,14 @@ Then check each address before deleting anything. Send a delivery from each prov
 - **Clerk:** send the endpoint's Testing-tab `user.created` example, or replay an earlier one. The app ignores that type.
 - **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers. `stripe webhook_endpoints list | jq -r '.data[].id'` prints the endpoint's ID without its address. Never run that list unfiltered: it prints the address ([Stripe](./integrations/stripe.md#census-commands)).
 
-Read the results in the preview's request log. Keep the filter, which prints only each request's time, status and sender:
+Read the results in the preview's request log. Keep the filter, which prints only each request's time, status, sender and host:
 
 ```bash
 vercel logs requests --environment preview --since 30m --query 'requestPath:<route>' --json \
-  | jq -r 'select(.data != null) | .data | [.timestamp, .httpStatus, .clientUserAgent] | @tsv'
+  | jq -r 'select(.data != null) | .data | [.timestamp, .httpStatus, .clientUserAgent, .requestHostname] | @tsv'
 ```
 
-A 200 timed after the paste shows the address is well formed; go on only when each route shows one. While both values work it does not show which one the endpoint holds: the comparisons below do, and the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
+A 200 on the `dev` alias from the provider's own sender, timed after the paste, shows the address is well formed; go on only when each route shows one. While both values work it does not show which one the endpoint holds: the comparisons below do, and the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
 
 Then delete the old value, as on 2026-12-02. No command reads Clerk's saved address, so it comes through the clipboard: clear the clipboard again, so that only a fresh copy can match, and have the owner reload the endpoint's page in Clerk's Dashboard and copy its whole Endpoint URL, to the clipboard and never into the chat. Then work in one subshell like the one above, with `pbcopy </dev/null` added to its exit trap, so that neither value is printed or passed as an argument:
 
