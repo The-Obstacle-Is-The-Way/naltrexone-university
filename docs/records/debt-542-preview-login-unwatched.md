@@ -42,7 +42,7 @@ Option 1, chosen by this session on 2026-12-03 after a second agent's challenge 
 - **The documents.** A row for the new kind in `observability.md`'s table of alerts, saying to turn the setting back on, and a sentence naming the check in "Previews Need a Vercel Login".
 - **What it does not see.** Another way past the login, such as a Shareable Link or a leaked bypass value. The rules in "Previews Need a Vercel Login" cover those.
 
-**Until the check's first production run,** each weekly queue review requests the `dev` alias's `/api/health` signed out, records a 302 in its pull request and advances this status's date. `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n'` prints 302 and an address on `vercel.com`. Any other answer may be BUG-387 again: tell the owner at once, and not in the pull request.
+**Until the check's first production run,** each weekly queue review requests the `dev` alias's `/api/health` signed out, records a 302 in its pull request and advances this status's date. `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://<dev alias>/api/health` prints 302 and an address on `vercel.com`. Any other answer may be BUG-387 again: tell the owner at once, and not in the pull request.
 
 ## Verification
 
