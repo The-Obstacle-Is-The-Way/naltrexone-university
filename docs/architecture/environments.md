@@ -11,7 +11,7 @@ It intentionally avoids hard-coding private dashboard values that the repo canno
 | Environment | URL shape | Branch / deploy source | Auth + billing mode | Database target | Notes |
 |-------------|-----------|------------------------|---------------------|-----------------|-------|
 | Production | `https://addictionboards.com` | `main` | Clerk live + Stripe live | Isolated production database | Vercel Production deployment |
-| Preview | `https://*.vercel.app` on non-`main` branches | Non-`main` branches except `dependabot/**` | Clerk test/dev + Stripe test | Isolated non-production database | Behind Vercel's login; provider webhooks carry a bypass value ([below](#previews-need-a-vercel-login)) |
+| Preview | `https://*.vercel.app` on non-`main` branches | Non-`main` branches except `dependabot/**` | Clerk test/dev + Stripe test | Isolated non-production database, shared by every preview; it holds the real question bank | Behind Vercel's login; provider webhooks carry a bypass value ([below](#previews-need-a-vercel-login)) |
 | Local app runtime | `http://localhost:3000` or `http://127.0.0.1:3000` | Local checkout | Clerk test/dev + Stripe test | Effective `DATABASE_URL`; an inherited shell value takes precedence over `.env.local` | Should mirror Preview semantics, not Production |
 | Local E2E | Resolver-scoped `http://127.0.0.1:<port>` | Local checkout | Clerk test/dev + Stripe test from `.env.local` | Resolver-scoped Docker Postgres via `scripts/test-lanes/resolve-local-test-target.ts` | `pnpm test:e2e` migrates/seeds Docker; An existing target requires an explicit `DATABASE_URL` and the existing-target opt-in; non-loopback targets also require the non-local opt-in |
 | Local integration tests | n/a | Local checkout | Clerk skipped (`NEXT_PUBLIC_SKIP_CLERK=true`) | Resolver-scoped Docker Postgres via `scripts/test-lanes/resolve-local-test-target.ts` | Uses `pnpm db:test:*` scripts |
@@ -140,19 +140,24 @@ A new price for new customers waits for DEBT-501 item 2's recorded-plan design. 
 
 ### Previews Need a Vercel Login
 
-Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387). A signed-out request to a deployment or branch address under `*.vercel.app` gets Vercel's login. Checked that day: the `dev` alias answered a GET with 302 and a POST with 401, and the production deployment's own address and its `git-main` alias answered 302. `addictionboards.com` stays public, and `www.addictionboards.com` and `naltrexone-university.vercel.app` redirect to it.
+Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387). A signed-out request to a deployment or branch address under `*.vercel.app` gets Vercel's login. Checked that day: the `dev` alias answered a GET with 302 and a POST with 401, and the production deployment's own address and its `git-main` alias answered 302. `addictionboards.com` stays public, and `www.addictionboards.com` and `naltrexone-university.vercel.app` redirect to it. Vercel's cron jobs pass the protection: on 2026-12-02 both ran against the production deployment's own address and were answered 200.
+
+**Why, and never turn it off.** Every preview shares one database, which holds the real question bank, and a preview runs Clerk's development instance and Stripe's test mode, where published test values make a subscribed account. So an open preview gives anyone the bank. BUG-080 turned the protection off to let webhooks through; when a preview webhook fails, fix its address instead.
 
 **Provider webhooks.** Clerk and Stripe cannot log in, so Vercel would answer their preview webhooks with that 401 before the route ran, which was BUG-080. Each preview webhook address therefore ends in the project's Protection Bypass for Automation value, as `?x-vercel-protection-bypass=<value>`: Stripe's test endpoint and Clerk's development endpoint. A new preview webhook needs the same parameter.
 
 **The value opens every protected address, so treat it as a secret.**
 
 - Never print it, and never paste a preview webhook address into a pull request, an issue or a log.
+- Stripe's webhook list displays the end of each address, and the preview endpoint's address ends in the value. Never screenshot or copy that page, or Clerk's endpoint page, into a chat, a pull request or an issue.
 - Vercel's project record is keyed by the value. Never print that record unfiltered, and never read it or change a value through a tool whose reply you cannot filter, such as the Vercel MCP's `get_project` and `update_project_protection_bypass`. This reads the protection state without it:
 
   ```bash
   vercel api "/v9/projects/<projectId>?teamId=<orgId>" --raw \
     | jq '{ssoProtection, bypasses: ((.protectionBypass // {}) | length)}'
   ```
+
+  On 2026-12-02 it printed `ssoProtection.deploymentType` as `all_except_custom_domains`, and `bypasses` as 1.
 
 - The value reaches the app in each webhook's URL. The app filters it, by the name term `bypass`, out of the headers and query parameters it sends to Sentry (`lib/sentry-data-collection.ts`).
 - Vercel also makes it available to builds and functions as the system variable `VERCEL_AUTOMATION_BYPASS_SECRET`. The app does not read it.
@@ -162,8 +167,9 @@ Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387
 - **A browser** must hold a Vercel session for a member of the owner's team. The browser Claude in Chrome drives usually does.
 - **A shell** uses `vercel curl <path> --deployment <address>`, which passes the protection itself. Don't add curl's `-v`: it prints the request headers, the value among them. A plain `curl` shows only what a stranger sees.
 - **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. Neither has been run here yet.
+- **A session never makes a Shareable Link** to pass the login, by any route: the dashboard's Share button, the aliases API, or the Vercel MCP's `get_access_to_vercel_url` and `patch_url_protection_bypass`. A link opens its address to anyone who holds it, with no login, and one made through the API without a `ttl` "will never expire" ([Vercel's API reference](https://vercel.com/docs/rest-api/aliases/update-the-protection-bypass-for-a-url)). The ways above need none.
 
-**Changing the value.** A project can hold several values, so replace one without a gap: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, then delete the old one.
+**Changing the value.** A project can hold several values, so both work while the webhook addresses move: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, delete the old one, then confirm a delivery from each again. A new value works, and a deleted one stops, on deployments already built.
 
 This puts one webhook address, carrying the newest value, on the clipboard. It prints nothing of the value and passes it to no program as an argument, where the process list would show it:
 
@@ -180,10 +186,33 @@ This puts one webhook address, carrying the newest value, on the clipboard. It p
 )
 ```
 
-Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`. Then confirm a delivery from each:
+Run it with `<route>` as `/api/stripe/webhook` and paste into the test endpoint in Stripe's Dashboard, then with `/api/webhooks/clerk` and paste into the development endpoint in Clerk's Dashboard ([Clerk](./integrations/clerk.md#webhooks-we-handle)). Clear the clipboard after the last paste with `pbcopy </dev/null`, and note the time.
 
-- **Clerk:** send the endpoint's Testing-tab `user.created` example, which the app ignores, and read its status under Message Attempts.
-- **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers.
+Then check each address before deleting anything. Send a delivery from each provider:
+
+- **Clerk:** send the endpoint's Testing-tab `user.created` example, or replay an earlier one. The app ignores that type.
+- **Stripe:** resend an already-processed event that names no subscription, such as a `checkout.session.expired`, with `stripe events resend <event> --webhook-endpoint <endpoint>`. Its `pending_webhooks` returns to 0 once the preview answers. `stripe webhook_endpoints list | jq -r '.data[].id'` prints the endpoint's ID without its address. Never run that list unfiltered: it prints the address ([Stripe](./integrations/stripe.md#census-commands)).
+
+Read the results in the preview's request log. Keep the filter, which prints only each request's time, status, sender and host:
+
+```bash
+vercel logs requests --environment preview --since 30m --query 'requestPath:<route>' --json \
+  | jq -r 'select(.data != null) | .data | [.timestamp, .httpStatus, .clientUserAgent, .requestHostname] | @tsv'
+```
+
+A 200 on the `dev` alias from `Stripe/1.0` or `Svix-Webhooks`, timed after the paste, shows the address is well formed; go on only when each route shows one. While both values work it does not show which one the endpoint holds: the comparisons below do, and the deliveries are sent again after the deletion. An empty result proves nothing. If a provider reports that its delivery failed, paste that address again and resend.
+
+Then delete the old value. No command reads Clerk's saved address, so it comes through the clipboard: clear the clipboard again, so that only a fresh copy can match, and have the owner reload the endpoint's page in Clerk's Dashboard and copy its whole Endpoint URL, to the clipboard and never into the chat. Then work in one subshell like the one above, with `pbcopy </dev/null` added to its exit trap, so that neither value is printed or passed as an argument:
+
+1. Read both values: the newest with the clipboard recipe's filter, and the old one with `min_by` in place of `max_by`. Stop unless the state read above prints `bypasses` as 2 and the two values differ.
+2. Stop unless Stripe's saved address holds the newest. Inside the subshell, capture the value its `url` ends in with `saved="$(stripe webhook_endpoints list | jq -er '.data[] | select(.id == "<endpoint>") | .url | sub("^.*x-vercel-protection-bypass="; "")')"`, and stop unless it equals the newest: `[ "$saved" = "$newest" ]`.
+3. Stop unless Clerk's does too. Capture the value the copied address ends in with `saved="$(pbpaste)"; saved="${saved##*x-vercel-protection-bypass=}"`, and stop unless it equals the newest, as in step 2. This step has not been run yet: on 2026-12-02 Clerk's delivery was confirmed only after the deletion.
+4. Move the system-variable mark to the newest, with a `PATCH` of `/v1/projects/<projectId>/protection-bypass?teamId=<orgId>` whose body is `{"update":{"secret":"<newest>","isEnvVar":true}}`. Otherwise Vercel refuses the deletion: "One bypass must be the VERCEL_AUTOMATION_BYPASS_SECRET Environment Variable set on deployments".
+5. Delete the old one, with the same `PATCH` and the body `{"revoke":{"secret":"<old>","regenerate":false}}`. Note the time.
+
+Build each body with `printf` and send it on stdin (`vercel api … -X PATCH --input -`). Each reply holds the values, so discard it. The state read above then prints `bypasses` as 1; if it prints 2, the deletion did not happen, so start again from the owner's copy.
+
+Then send both deliveries again and read the log again, as before. The same 200, timed after the deletion, shows that endpoint holds the new value.
 
 ### Header-Safe `CRON_SECRET` Across Vercel Scopes
 
