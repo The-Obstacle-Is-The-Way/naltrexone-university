@@ -370,6 +370,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-382 · Preview Checkout Cannot Persist Renewal Consent on the Draft 0033 Schema · Resolved · 2026-11-21 · docs/records/bug-382-preview-renewal-consent-schema-drift.md · #1720 · a413e3e02a458de20b1270db88de95ae8f21151b
 - BUG-383 · The Content Repository's Schema Guide Shows Commands the App Refuses · Resolved · 2026-11-29 · docs/records/bug-383-content-repository-schema-guide-shows-refused-commands.md · #1768 · 4f2e450e8a843893cd41f47cd36b5b8392c10480
 - BUG-384 · Stripe's Customer Emails Let a Trial Gain a Card Without the App's Consent · Resolved · 2026-11-28 · docs/records/bug-384-stripe-emails-skip-the-add-card-consent.md · #1755 · e231de8f4497354af173edb3fa778e4f3401c42e
+- BUG-387 · The Dev Preview Was Public · Resolved · 2026-12-02 · docs/records/bug-387-dev-preview-was-public.md · #1789 · 84823361a69f6aab4e3a9f8dc7478a61c2f16f9b
 
 ## Debt
 
