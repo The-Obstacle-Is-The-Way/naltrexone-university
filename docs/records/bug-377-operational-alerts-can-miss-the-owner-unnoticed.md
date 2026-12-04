@@ -1,6 +1,6 @@
 # BUG-377: Operational Alerts Can Miss the Owner, and Nothing Notices
 
-**Status:** Verifying — the next drill arrives by both routes; due 2026-12-04
+**Status:** Verifying — closes as Resolved: the 2026-12-03 drill arrived by both routes
 **Priority:** P2
 **Date:** 2026-11-14
 
@@ -62,7 +62,9 @@ Option 2 is held for evidence: if the alerts' workflow's email for the next dril
 - [x] Owner: the Gmail filter uses the query in `docs/architecture/observability.md`, "Being noticed", so the copies stand out like Sentry's emails.
 
   *Done 2026-11-14:* with the owner's approval, the existing filter was edited in Gmail. Its query is the runbook's, and it keeps its star, label, important and never-spam actions. It now also files alerts under Primary, because the Sentry alert emails had been landing in the Updates tab among unread GitHub mail. It was read back from Gmail's filter list after saving, and old mail was left as it was. It was then the only alert filter; a lighter one for the web project's emails followed on 2026-11-15 ("Being noticed").
-- [ ] After promotion, the next drill, in the cycle from 2026-12-03 while the earlier drills' issues, SERVER-1 and SERVER-4, are still open (leave them unresolved until then), opens a new issue and reaches the owner by both routes: the alerts' workflow's email, whose link carries `alert_rule_id=6133179`, and its copy from `notifications@github.com`. A Sentry email from the default workflow alone does not pass; due 2026-12-04.
+- [x] After promotion, the next drill, in the cycle from 2026-12-03 while the earlier drills' issues, SERVER-1 and SERVER-4, are still open (leave them unresolved until then), opens a new issue and reaches the owner by both routes: the alerts' workflow's email, whose link carries `alert_rule_id=6133179`, and its copy from `notifications@github.com`. A Sentry email from the default workflow alone does not pass; due 2026-12-04.
+
+  *Done 2026-12-04:* the drill of 2026-12-03 opened ADDICTION-BOARDS-SERVER-8 in production at 09:54:07Z, and the alerts' workflow fired for it at 09:54:30Z. SERVER-1 and SERVER-4 were still unresolved when read on 2026-12-04. Both routes reached the owner's inbox, which this session read with the owner's approval. The workflow's email arrived at 09:56:04Z, and its link carries `alert_rule_id=6133179`. The watcher opened the copy, issue #1791, assigned to the owner, at 13:47:49Z, and GitHub's email about it arrived from `notifications@github.com` at 13:48:11Z. Gmail's filter starred both and filed them under Primary. The email arrived, so option 2 is not taken.
 
 ## Related
 
