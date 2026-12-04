@@ -53,4 +53,4 @@ Option 1, chosen by this session on 2026-12-03 after a second agent's challenge 
 ## Related
 
 - BUG-387, the exposure, and BUG-080, which turned the setting off. This record takes over BUG-387's Waiting row. That row asked for a hosted run that fails on a signed-out 200. No run meets one while the preview stays locked, so the production proof here is of the login only.
-- BUG-377, whose open check (due 2026-12-04) tests the two routes an operational alert takes to the owner.
+- BUG-377 (closed): the drill of 2026-12-03 reached the owner by both routes an operational alert takes.

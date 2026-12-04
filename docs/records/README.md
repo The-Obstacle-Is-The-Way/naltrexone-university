@@ -2,10 +2,10 @@
 
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md). [How records work](#how-records-work) is at the end.
 
-**Now** — 2026-12-03.
-- **Verifying, by due date.** BUG-377 12-04; BUG-385 12-13.
+**Now** — 2026-12-04.
+- **Verifying, by due date.** BUG-385 12-13.
 - **Next.** BUG-360's remote-target removal. DEBT-514's read-only Biome hook. DEBT-528's five deletions and DEBT-526's four fixes. DEBT-503 item 3. DEBT-540's first mutation wave, the checkout adapter. DEBT-542's preview check.
-- **Before the first live sale.** BUG-377's drill, which BUG-343's hand refunds rely on. DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
+- **Before the first live sale.** DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** Clerk's verify-at-sign-up check (DEBT-502). DEBT-414's F08 specimens and F14 entity facts, before counsel's review. Tell a session when an owner-initiated Waiting trigger happens: a price-ID change or a subscription outside the app's Checkout is planned, someone reports a sign-in problem, or Neon or its spend alert warns.
 
 **Queue review due:** 2026-12-06
@@ -15,7 +15,6 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
 |[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)|
-|[BUG-377](./bug-377-operational-alerts-can-miss-the-owner-unnoticed.md)|Operational alerts can miss the owner, and nothing notices|P2|Verifying — the next drill arrives by both routes; due 2026-12-04|
 |[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; due 2026-12-13|
 |[BUG-386](./bug-386-declined-cancel-keeps-consent.md)|A declined cancel write leaves its consent record unpruned|P3|Open — fix with the next billing code change|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Renewal-law gaps and legal review before paid launch|P1|Open — F21's notice tagging, F19b's trial dates, F19a's annual reminder; F07 waits on Resend's first real report; owner, counsel and tax items remain|
