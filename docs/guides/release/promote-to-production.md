@@ -143,14 +143,15 @@ Either way, production keeps serving the previous release. That is harmless when
 
 The release watch must therefore find a deployment for the exact merge SHA, not merely a ready one.
 
-The hourly **production release watch** (`.github/workflows/production-release-watch.yml`, DEBT-523) checks the same thing without anyone watching.
+The **production release watch** (`.github/workflows/production-release-watch.yml`, DEBT-523), due hourly, checks the same thing without anyone watching.
 - After `main`'s head is more than 45 minutes old, and no matching CI run remains pending, it evaluates one owner-assigned issue titled "Production is not serving main's head". During the grace period or while any matching CI run is unfinished, it leaves the issue state unchanged.
 - The issue stays open while the head has no passing CI run on `main`, a push run or a manual one, or no successful GitHub deployment to Vercel's `Production` environment.
 - It closes once the evaluated head has passing CI and a successful GitHub Production deployment record. That record is not an independent observation of the bytes currently served.
 - **Hourly is the schedule, not the guarantee.** GitHub starts scheduled runs late under load, and drops some.
   - On 2026-10-16 the watch reached `main` at 11:20Z, and its first scheduled run came at 15:24Z. No run came for the three slots before that.
   - From 2026-10-12 to 2026-10-16, this repository's daily jobs started 4 to 10 hours late, and the three-hourly advisory watch ran about half its slots.
-  - Expect the issue within hours of a missed release. Within minutes, the first-minute check below is what catches it.
+  - From 2026-11-29 to 2026-12-05, GitHub started the watch one to three times a day, with gaps of up to 26.7 hours (DEBT-543).
+  - Expect the issue within a day of a missed release. Within minutes, the first-minute check below is what catches it.
 
 When you promote, confirm in the first minute that CI's push run exists for the merge SHA. Use the full SHA: a short one matches no run. A count of check suites would not do, since a scheduled workflow later adds one:
 
