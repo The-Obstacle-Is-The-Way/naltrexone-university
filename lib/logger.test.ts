@@ -9,6 +9,10 @@ import { createSerializedLogger } from '@/tests/shared/serialized-logger';
 
 vi.mock('server-only', () => ({}));
 
+// Names the secret pattern matches that hold no secret. CLERK_JWT_KEY is the
+// public half of Clerk's signing key, which Clerk publishes (proxy.ts).
+const PUBLIC_ENV_NAMES = ['CLERK_JWT_KEY'];
+
 async function importLogger() {
   vi.resetModules();
   return import('@/lib/logger');
@@ -91,15 +95,20 @@ describe('logger', () => {
   });
 
   // Some credentials are read outside the schema, such as the E2E sign-in
-  // password, so every process.env read in the source is checked too.
+  // password, so every process.env read in the source is checked too, the
+  // root files included: the server's Sentry DSN is read only in
+  // instrumentation.ts (DEBT-526).
   it('names every secret the source reads from process.env', async () => {
     const { SECRET_ENV_NAMES } = await importLogger();
     const read = new Set(
-      ['app', 'lib', 'src', 'tests', 'scripts']
-        .flatMap((root) => [
+      [
+        ...globSync('*.ts'),
+        ...globSync('*.mts'),
+        ...['app', 'lib', 'src', 'tests', 'scripts'].flatMap((root) => [
           ...globSync(`${root}/**/*.ts`),
           ...globSync(`${root}/**/*.tsx`),
-        ])
+        ]),
+      ]
         .filter((file) => statSync(file).isFile())
         .flatMap((file) => [
           ...readFileSync(file, 'utf8').matchAll(
@@ -112,7 +121,8 @@ describe('logger', () => {
       (name) =>
         !name.startsWith('NEXT_PUBLIC_') &&
         !name.startsWith('ALLOW_') &&
-        /SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL/.test(name),
+        !PUBLIC_ENV_NAMES.includes(name) &&
+        /SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL|DSN/.test(name),
     );
 
     expect(secrets.filter((name) => !SECRET_ENV_NAMES.includes(name))).toEqual(
