@@ -18,7 +18,7 @@ fi
 # Biome directly, from node_modules/.bin, which husky puts on PATH:
 # `pnpm exec` can first run an install that rewrites the lockfile.
 if ! biome check --staged --no-errors-on-unmatched; then
-  echo "pre-commit: fix your own files with 'pnpm exec biome check --write <path>...', naming them, then stage them." >&2
+  echo "pre-commit: fix your own files with './node_modules/.bin/biome check --write <path>...', naming them, then stage them." >&2
   echo "Not '--staged', '.' or 'pnpm lint:fix', which would also rewrite other sessions' files." >&2
   exit 1
 fi
