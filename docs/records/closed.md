@@ -372,6 +372,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-383 · The Content Repository's Schema Guide Shows Commands the App Refuses · Resolved · 2026-11-29 · docs/records/bug-383-content-repository-schema-guide-shows-refused-commands.md · #1768 · 4f2e450e8a843893cd41f47cd36b5b8392c10480
 - BUG-384 · Stripe's Customer Emails Let a Trial Gain a Card Without the App's Consent · Resolved · 2026-11-28 · docs/records/bug-384-stripe-emails-skip-the-add-card-consent.md · #1755 · e231de8f4497354af173edb3fa778e4f3401c42e
 - BUG-387 · The Dev Preview Was Public · Resolved · 2026-12-02 · docs/records/bug-387-dev-preview-was-public.md · #1789 · 84823361a69f6aab4e3a9f8dc7478a61c2f16f9b
+- BUG-388 · A Question's Load Went Unchecked in E2E and Unshown in Review Mode · Resolved · 2026-12-06 · docs/records/bug-388-question-load-unchecked-and-unshown.md · #1818 · e3cd2eb23a7f90065eda07996af0b0de12eb4c27
 
 ## Debt
 
