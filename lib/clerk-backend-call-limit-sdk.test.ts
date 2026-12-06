@@ -145,7 +145,12 @@ async function clerkAndLimiterOn(
 // refresh exactly when Clerk's middleware, given the same key, calls its
 // Backend API to make it.
 describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
-  afterEach(() => {
+  // The table test's latest call. After a timeout it may still be running,
+  // and would record into the next test's `fetch` stub (BUG-389).
+  let tableCallInFlight: Promise<unknown> | undefined;
+
+  afterEach(async () => {
+    await tableCallInFlight;
     restoreProcessEnv(ORIGINAL_ENV);
     vi.restoreAllMocks();
     vi.resetModules();
@@ -358,7 +363,9 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
     // Against a Clerk upgrade that changes which cookie it reads: across the
     // shapes each condition turns on, wherever Clerk calls its Backend API,
     // the limiter counts.
-    it('leaves no Backend API call uncounted, across session and client cookies', async () => {
+    it('leaves no Backend API call uncounted, across session and client cookies', async ({
+      signal,
+    }) => {
       const plains = {
         none: undefined,
         expired: expiredSessionToken(clerkKey.privateKey),
@@ -393,6 +400,10 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
           for (const plainUat of clientUats)
             for (const suffixedUat of clientUats)
               for (const suffix of [SUFFIX, 'decoy123']) {
+                // After a timeout Vitest moves on but cannot stop this loop,
+                // which would keep resetting the `fetch` stub the next tests
+                // share (BUG-389). Stop once Vitest abandons the test.
+                signal.throwIfAborted();
                 const cookie = [
                   plain && `__session=${plain}`,
                   plainUat !== undefined && `__client_uat=${plainUat}`,
@@ -403,7 +414,9 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
                 ]
                   .filter(Boolean)
                   .join('; ');
-                const { paths, counted } = await clerkAndLimiterOn(cookie);
+                const call = clerkAndLimiterOn(cookie);
+                tableCallInFlight = call;
+                const { paths, counted } = await call;
                 if (paths.length > 0 && counted.length === 0)
                   uncounted.push(
                     `plain ${plainKind} (${plainUat}), suffixed ${suffixedKind} (${suffixedUat}) under ${suffix}`,
