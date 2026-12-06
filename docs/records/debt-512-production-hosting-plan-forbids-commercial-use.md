@@ -30,9 +30,10 @@ The plan's other limits (one-hour runtime logs, a daily cron that can start up t
 
 After the move, engineering re-checks each Hobby workaround and corrects its record or code comment:
 - the requeue guide's one-hour log read (step 4 of `docs/guides/operations/requeue-renewal-notice.md`), and two windows sized for Hobby: the renewal job's 90-minute Sentry monitor margin (`SEND_RENEWAL_NOTICES_MONITOR`, `src/adapters/jobs/send-due-renewal-notices.ts:51-59`) and the watcher's 25-hour staleness window (`CHECK_IN_STALE_MS`, `scripts/watchers/operational-alert-watcher.ts:32-33`);
-- DEBT-511's cron timing, ADR-027's statements that the renewal cron's start window is 09:00–10:00 UTC (`:49`, `:89`), the supply-chain policy's once-a-day cron note (`docs/policies/supply-chain.md:171`) and the observability guide's one-hour log note (`docs/architecture/observability.md:54-55`);
+- DEBT-511's cron timing, ADR-027's statements that the renewal cron's start window is 09:00–10:00 UTC (`:49`, `:89`), the supply-chain policy's once-a-day cron note (`docs/policies/supply-chain.md:176-177`) and the observability guide's one-hour log note (`docs/architecture/observability.md:54-55`);
 - the BUG-319 Waiting row: the owner decides whether to turn on Skew Protection;
 - the DEBT-464 Waiting row: re-plan Web Analytics and its privacy notice, as that row says;
+- the DEBT-543 Waiting row: the owner decides whether a Vercel cron starts the release and advisory watches hourly;
 - the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits.
 
 The owner revisits the security program's adoption exception (2), access and audit logs on Hobby, which the owner-adopted program reopens when the plan changes (`docs/policies/security/information-security-program.md:162`).
@@ -43,7 +44,7 @@ The owner revisits the security program's adoption exception (2), access and aud
 
 - [ ] Owner: the team's plan reads Pro.
 - [ ] Owner: the security program's exception (2) is revisited.
-- [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the BUG-319 and DEBT-464 rows are revived or kept with their decisions recorded. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
+- [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the BUG-319, DEBT-464 and DEBT-543 rows are revived or kept with their decisions recorded. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
 
 ## Related
 
