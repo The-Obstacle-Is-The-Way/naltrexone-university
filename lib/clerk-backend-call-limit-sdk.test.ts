@@ -150,7 +150,11 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
   let tableCallInFlight: Promise<unknown> | undefined;
 
   afterEach(async () => {
-    await tableCallInFlight;
+    const inFlight = tableCallInFlight;
+    tableCallInFlight = undefined;
+    // Wait for it to settle either way: the table test has already reported
+    // its failure, and a rethrow here would skip the restores below.
+    await Promise.allSettled([inFlight]);
     restoreProcessEnv(ORIGINAL_ENV);
     vi.restoreAllMocks();
     vi.resetModules();
