@@ -167,8 +167,8 @@ advisories.
 - GitHub has since started the watcher less often: 30 times in the week
   from 2026-10-18, and 12 in the week from 2026-11-29, one to three a day,
   with gaps of up to 25.9 hours, so an advisory can wait about a day to be seen. The owner
-  accepted that on 2026-12-06 until production moves to Vercel Pro, when an
-  hourly start from a Vercel cron is reconsidered (DEBT-543).
+  accepted that on 2026-12-06 until production moves to Vercel Pro, or until a `scheduled_checks_stopped`
+  alert comes from a late schedule; either reopens an hourly start from outside GitHub (DEBT-543).
 - To see an announced fix at once, such as the two pending Next.js fixes, run
   the watcher by hand on release day: `gh workflow run
   upstream-advisory-watch.yml --ref main`, or Run workflow under Actions. A
