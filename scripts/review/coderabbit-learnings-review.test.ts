@@ -194,7 +194,7 @@ describe('weekly learnings issue (DEBT-515)', () => {
     expect(issue?.title).toBe(LEARNINGS_REVIEW_ISSUE_TITLE);
     expect(body).toContain('app.coderabbit.ai/learnings');
     expect(body).toContain(
-      `[#1438](${leniency.html_url}), recorded 2026-10-13; if still pending, applies by itself 2026-11-12\n  > Removing notes from an archived record is fine. Do not request their restoration.`,
+      `[#1438](${leniency.html_url}), recorded 2026-10-13; if still pending and the opt-out is removed, applies by itself 2026-11-12\n  > Removing notes from an archived record is fine. Do not request their restoration.`,
     );
     expect(body).toContain(
       `[#1444](${fact.html_url}), recorded 2026-10-19: Workflow discovery is shared by two tests`,
@@ -207,7 +207,10 @@ describe('weekly learnings issue (DEBT-515)', () => {
     await reportLearnings(learningReplies([[fact]], [], SINCE), issues);
 
     expect(issues.issues[0]?.body).toContain(
-      "`.coderabbit.yaml` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning from a pull request whose head predates the opt-out is expected; one from a later head means the opt-out is not holding.",
+      "`.coderabbit.yaml` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning recorded on a pull-request head that predates the opt-out is expected; one recorded on a head that carries it means the opt-out is not holding.",
+    );
+    expect(issues.issues[0]?.body).toContain(
+      'While the opt-out holds, CodeRabbit uses no learning. If it is removed, a pending one applies by itself after 30 days unless the owner rejects it.',
     );
   });
 

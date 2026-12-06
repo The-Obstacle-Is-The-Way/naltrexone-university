@@ -57,7 +57,7 @@ describe('CodeRabbit learnings recorded on the PR (DEBT-515)', () => {
     const pr = pullRequest();
     pr.comments = commentPage(learningReply(CHAT_REPLY));
     expect(() => linkedLearningReplies(pr)).toThrow(
-      'the opt-out is not holding unless the pull request head predates it; tell the owner',
+      'the opt-out is not holding unless the learning was recorded on a head that predates it; tell the owner',
     );
   });
 

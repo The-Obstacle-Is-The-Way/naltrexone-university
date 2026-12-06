@@ -116,7 +116,7 @@ function describeLearnings(replies: LearningReply[]): string {
     reply.learnings.some((learning) => learning.suppresses);
   const entry = (reply: LearningReply) =>
     flagged(reply)
-      ? `- ${link(reply)}; if still pending, applies by itself ${reply.appliesOn}\n` +
+      ? `- ${link(reply)}; if still pending and the opt-out is removed, applies by itself ${reply.appliesOn}\n` +
         reply.learnings
           .map((learning) => `  > ${learning.text.slice(0, 600)}\n`)
           .join('')
@@ -125,7 +125,7 @@ function describeLearnings(replies: LearningReply[]): string {
           .join(' ')
           .slice(0, 240)}\n`;
   const intro =
-    `CodeRabbit recorded these learnings from pull-request chat since the last report. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning from a pull request whose head predates the opt-out is expected; one from a later head means the opt-out is not holding. A pending one applies by itself after ${HOLD_DAYS} days unless the owner rejects it.\n\n` +
+    `CodeRabbit recorded these learnings from pull-request chat since the last report. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning recorded on a pull-request head that predates the opt-out is expected; one recorded on a head that carries it means the opt-out is not holding. While the opt-out holds, CodeRabbit uses no learning. If it is removed, a pending one applies by itself after ${HOLD_DAYS} days unless the owner rejects it.\n\n` +
     'At https://app.coderabbit.ai/learnings, reject every listed learning under **Pending approvals**, or delete it if it has applied. A rule worth keeping goes into the repository through a pull request.\n\n';
   const firstHeading =
     '**Review first.** These tell CodeRabbit to stop raising something:\n\n';

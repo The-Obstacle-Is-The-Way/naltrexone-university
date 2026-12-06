@@ -525,7 +525,7 @@ export function linkedLearningReplies(input: unknown): string[] {
   );
   if (unlinked.length > 0) {
     throw new Error(
-      `CodeRabbit recorded a learning the PR description does not link: ${unlinked.join(', ')}. Link each reply from the description so the owner can see it. The repository opts out of CodeRabbit's knowledge base (DEBT-544), so the opt-out is not holding unless the pull request head predates it; tell the owner (docs/guides/release/review-and-merge.md, Reading Findings)`,
+      `CodeRabbit recorded a learning the PR description does not link: ${unlinked.join(', ')}. Link each reply from the description so the owner can see it. The repository opts out of CodeRabbit's knowledge base (DEBT-544), so the opt-out is not holding unless the learning was recorded on a head that predates it; tell the owner (docs/guides/release/review-and-merge.md, Reading Findings)`,
     );
   }
   return replies;
