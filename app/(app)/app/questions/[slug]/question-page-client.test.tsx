@@ -516,6 +516,39 @@ describe('QuestionView', () => {
     expect(html).toContain('Correct Answer');
     expect(html).not.toContain('Your answer');
   });
+
+  // BUG-388: E2E's waitForQuestionLoadingToFinish waits for this exact text to
+  // go. If the page stopped showing it, that wait would pass at once again.
+  it('shows "Loading question…" as a polite status while the question loads', () => {
+    const html = renderToStaticMarkup(
+      <QuestionView {...createBaseProps()} loadState={{ status: 'loading' }} />,
+    );
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const status = doc.querySelector('output');
+
+    expect(status?.textContent).toBe('Loading question…');
+    expect(status?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  // BUG-388: review mode waits for the previous attempt too, and the status
+  // was hidden for all of it, so the page showed only its header while the
+  // question loaded.
+  it('shows "Loading question…" while a review page\'s question loads', () => {
+    const html = renderToStaticMarkup(
+      <QuestionView
+        {...createBaseProps()}
+        loadState={{ status: 'loading' }}
+        mode="review"
+        origin="dashboard"
+        isLoadingPreviousAttempt={true}
+      />,
+    );
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    expect(doc.querySelector('output')?.textContent).toBe('Loading question…');
+    expect(doc.body.textContent).not.toContain('Loading review…');
+    expect(doc.body.textContent).not.toContain('Submit');
+  });
 });
 
 describe('parseHistorySequence', () => {
