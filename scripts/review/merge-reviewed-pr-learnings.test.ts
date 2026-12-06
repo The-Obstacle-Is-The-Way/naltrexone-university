@@ -53,6 +53,14 @@ describe('CodeRabbit learnings recorded on the PR (DEBT-515)', () => {
     expect(() => linkedLearningReplies(pr)).toThrow(CHAT_REPLY);
   });
 
+  it('tells the agent that a recorded learning means the knowledge-base opt-out is not holding (DEBT-544)', () => {
+    const pr = pullRequest();
+    pr.comments = commentPage(learningReply(CHAT_REPLY));
+    expect(() => linkedLearningReplies(pr)).toThrow(
+      'the opt-out is not holding unless the learning was recorded on a head that predates it; tell the owner',
+    );
+  });
+
   it('refuses a link the rendered description hides in an HTML comment', () => {
     const pr = pullRequest();
     pr.comments = commentPage(learningReply(CHAT_REPLY));

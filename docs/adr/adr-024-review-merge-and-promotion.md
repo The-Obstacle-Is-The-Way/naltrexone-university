@@ -1,6 +1,6 @@
 # ADR-024: Review, Merge and Promotion
 
-**Status:** Accepted (amended 2026-10-16)
+**Status:** Accepted (amended 2026-10-16 and 2026-12-06)
 **Date:** 2026-10-11, recording the owner's decisions of 2026-09-19 to 2026-10-09
 **Decision Makers:** The owner. These rulings were written into `AGENTS.md` as dated paragraphs; ADR-023 moved decisions out of agent instructions, so they are recorded here with their dates, and `AGENTS.md` keeps only the rules.
 
@@ -65,3 +65,10 @@ The repository is public, the owner is its only human, and AI agents write and r
 **Agents keep commenting through the owner's GitHub account.** Because they do, CodeRabbit cannot tell an agent's reply from the owner's ruling. DEBT-515 left the owner one question: whether agents should get a GitHub account of their own. On 2026-10-16 the owner declined. Decision 6's controls are therefore the lasting answer, not a stopgap until such an account exists:
 - agents never ask CodeRabbit to record a learning, and one it records anyway is linked from the PR description;
 - each new learning waits 30 days for the owner, and the weekly issue lists them.
+
+## Amendment — 2026-12-06
+
+**The repository opts out of CodeRabbit's knowledge base (DEBT-544).** The opt-out replaces the 30-day hold as decision 6's control over learnings. The hold was cleared only when a session raised it, and after a month with none, 98 learnings waited, the oldest a week from applying by itself. The weekly issue listed most of them, but no clearing followed from it, and the merge guard and the issue see only learnings that leave a reply: 57 of the 98. The hold also does not cover learnings that CodeRabbit's review pipeline infers itself. The owner delegated the call, and `.coderabbit.yaml` sets `knowledge_base.opt_out: true`:
+- CodeRabbit stops recording and using learnings, issue context and past pull-request context for this repository. CodeRabbit says code guidelines and web search keep working; path instructions are review settings, outside the knowledge base. Reviewer rules therefore stay in the repository, changed through reviewed pull requests.
+- CodeRabbit documents that, set from the file, the opt-out erases this repository's stored learnings and pull-request history the next time a pull request merges into `main`.
+- Agents still never ask for a learning. `approval_delay: 30` stays only as a fallback, should the opt-out ever be removed. The merge guard's learning check and the weekly issue stay as partial monitors: a learning recorded on a pull-request head that carries the opt-out means it is not holding. DEBT-544's verification reads CodeRabbit's app as well.
