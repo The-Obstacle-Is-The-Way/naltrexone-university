@@ -57,11 +57,6 @@
     "deps:verify-union": "tsx scripts/dependencies/verify-lockfile-union.ts",
     "deps:verify-drift": "tsx scripts/dependencies/verify-lockfile-drift.ts"
   },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx,mjs,mts,cjs,json}": [
-      "biome check --write --no-errors-on-unmatched"
-    ]
-  },
   "dependencies": {
     "@11ty/gray-matter": "^3.0.0",
     "@clerk/nextjs": "^7.9.10",
@@ -113,7 +108,6 @@
     "husky": "^9.1.7",
     "istanbul-lib-coverage": "3.2.2",
     "jsdom": "^31.0.1",
-    "lint-staged": "~17.5.1",
     "tsx": "^4.20.5",
     "vite": "8.3.8",
     "vitest": "^5.0.3",
