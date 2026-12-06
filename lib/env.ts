@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { isVercelProduction } from './vercel-environment';
 
 type ClerkKeyEnvironment = 'test' | 'live';
 
@@ -134,7 +135,7 @@ function validateEnv(): Env {
   // point of use, not here. One exception, by decision: CONSENT_STATE_SECRET
   // is required on Vercel builds, because without it a payment flow fails for
   // every visitor (DEBT-502 item 6).
-  const isProductionRuntime = process.env.VERCEL_ENV === 'production';
+  const isProductionRuntime = isVercelProduction();
   if (!skipClerk) {
     const missingClerkKeys: Record<string, string[]> = {};
     if (!parsed.data.CLERK_SECRET_KEY) {

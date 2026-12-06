@@ -33,6 +33,7 @@ import {
 } from '@/lib/public-routes';
 import { CLERK_AUTH_ROUTES, ROUTES } from '@/lib/routes';
 import { sentryEnvironmentFor } from '@/lib/sentry-data-collection';
+import { isVercelProduction } from '@/lib/vercel-environment';
 import { HTTP_UNAUTHORIZED } from '@/src/adapters/shared/http-status';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { RateLimiter } from '@/src/application/ports/gateways';
@@ -165,11 +166,7 @@ function shouldBypassClerkAuth(): boolean {
     return false;
   }
 
-  const isProduction =
-    process.env.VERCEL_ENV === 'production' ||
-    (!process.env.VERCEL_ENV && process.env.NODE_ENV === 'production');
-
-  if (isProduction) {
+  if (isVercelProduction()) {
     if (!hasLoggedSkipClerkProductionWarning) {
       hasLoggedSkipClerkProductionWarning = true;
       console.error(
