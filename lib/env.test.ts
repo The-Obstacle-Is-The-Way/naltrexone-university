@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PUBLIC_SITE_ORIGIN } from '@/lib/public-routes';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -185,7 +186,7 @@ describe('env', () => {
   it('rejects NEXT_PUBLIC_SKIP_CLERK=true on Vercel production deploys', async () => {
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
 
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
@@ -285,7 +286,7 @@ describe('env', () => {
 
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
 
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
@@ -310,7 +311,7 @@ describe('env', () => {
 
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
 
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
@@ -398,7 +399,8 @@ describe('env', () => {
   function setValidVercelEnv(vercelEnv: 'production' | 'preview') {
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL =
+      vercelEnv === 'production' ? PUBLIC_SITE_ORIGIN : 'http://localhost:3000';
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
     process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
@@ -412,6 +414,43 @@ describe('env', () => {
     process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = ACTION_KEY;
     process.env.CONSENT_STATE_SECRET = CONSENT_SECRET;
   }
+
+  // DEBT-526: Stripe's return URLs and renewal-notice links are built on
+  // NEXT_PUBLIC_APP_URL, and metadata and the sitemap on PUBLIC_SITE_ORIGIN.
+  // In production nothing else ties the two, and a wrong app URL would send
+  // buyers and notice readers to another host (BUG-080 sent a return to
+  // localhost).
+  it('refuses a Vercel production app URL off the public site origin', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setValidVercelEnv('production');
+    process.env.NEXT_PUBLIC_APP_URL =
+      'https://naltrexone-university.vercel.app';
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).rejects.toThrow(
+      'Invalid environment variables',
+    );
+    expect(errorSpy.mock.calls[0]?.[1]).toEqual({
+      NEXT_PUBLIC_APP_URL: [`Must have the origin ${PUBLIC_SITE_ORIGIN}`],
+    });
+  });
+
+  it('accepts a Vercel production app URL on the public site origin, with a trailing slash too', async () => {
+    setValidVercelEnv('production');
+    process.env.NEXT_PUBLIC_APP_URL = `${PUBLIC_SITE_ORIGIN}/`;
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).resolves.toHaveProperty('env');
+  });
+
+  it('leaves a Vercel preview app URL to the preview', async () => {
+    setValidVercelEnv('preview');
+    process.env.NEXT_PUBLIC_APP_URL =
+      'https://naltrexone-university.vercel.app';
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).resolves.toHaveProperty('env');
+  });
 
   it.each(['production', 'preview'] as const)(
     'requires NEXT_SERVER_ACTIONS_ENCRYPTION_KEY on a Vercel %s build',

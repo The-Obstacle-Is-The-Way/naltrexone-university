@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { PUBLIC_SITE_ORIGIN } from './public-routes';
 import { isVercelProduction } from './vercel-environment';
 
 type ClerkKeyEnvironment = 'test' | 'live';
@@ -189,6 +190,19 @@ function validateEnv(): Env {
   // webhook checks that signature (DEBT-502 item 6).
   if (isVercelDeploy && !parsed.data.CONSENT_STATE_SECRET) {
     logInvalidEnv({ CONSENT_STATE_SECRET: ['Required'] });
+    throw new Error('Invalid environment variables');
+  }
+
+  // DEBT-526: Stripe's return URLs and renewal-notice links use the app URL,
+  // and metadata and the sitemap the public origin; in production they are
+  // one site.
+  if (
+    isProductionRuntime &&
+    new URL(parsed.data.NEXT_PUBLIC_APP_URL).origin !== PUBLIC_SITE_ORIGIN
+  ) {
+    logInvalidEnv({
+      NEXT_PUBLIC_APP_URL: [`Must have the origin ${PUBLIC_SITE_ORIGIN}`],
+    });
     throw new Error('Invalid environment variables');
   }
 
