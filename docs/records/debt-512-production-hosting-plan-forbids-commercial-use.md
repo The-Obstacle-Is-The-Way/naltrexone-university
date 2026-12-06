@@ -33,7 +33,7 @@ After the move, engineering re-checks each Hobby workaround and corrects its rec
 - DEBT-511's cron timing, ADR-027's statements that the renewal cron's start window is 09:00–10:00 UTC (`:49`, `:89`), the supply-chain policy's once-a-day cron note (`docs/policies/supply-chain.md:176-177`) and the observability guide's one-hour log note (`docs/architecture/observability.md:54-55`);
 - the BUG-319 Waiting row: the owner decides whether to turn on Skew Protection;
 - the DEBT-464 Waiting row: re-plan Web Analytics and its privacy notice, as that row says;
-- the DEBT-543 Waiting row: the owner decides whether a Vercel cron starts the release and advisory watches hourly;
+- the DEBT-543 Waiting row: the owner picks an hourly start of the release and advisory watches or a wider check window, and `scheduled-checks.ts`'s stale comment is corrected;
 - the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits.
 
 The owner revisits the security program's adoption exception (2), access and audit logs on Hobby, which the owner-adopted program reopens when the plan changes (`docs/policies/security/information-security-program.md:162`).

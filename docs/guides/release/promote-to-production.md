@@ -147,7 +147,7 @@ The **production release watch** (`.github/workflows/production-release-watch.ym
 - After `main`'s head is more than 45 minutes old, and no matching CI run remains pending, it evaluates one owner-assigned issue titled "Production is not serving main's head". During the grace period or while any matching CI run is unfinished, it leaves the issue state unchanged.
 - The issue stays open while the head has no passing CI run on `main`, a push run or a manual one, or no successful GitHub deployment to Vercel's `Production` environment.
 - It closes once the evaluated head has passing CI and a successful GitHub Production deployment record. That record is not an independent observation of the bytes currently served.
-- **Hourly is the schedule, not the guarantee.** GitHub starts scheduled runs late under load, and drops some.
+- **Hourly is the schedule, not the guarantee.** GitHub starts scheduled runs late under load, and drops many: in the week from 2026-11-29 the watch ran in 14 of its 168 hourly slots.
   - On 2026-10-16 the watch reached `main` at 11:20Z, and its first scheduled run came at 15:24Z. No run came for the three slots before that.
   - From 2026-10-12 to 2026-10-16, this repository's daily jobs started 4 to 10 hours late, and the three-hourly advisory watch ran about half its slots.
   - From 2026-11-29 to 2026-12-05, GitHub started the watch one to three times a day, with gaps of up to 26.7 hours (DEBT-543).
