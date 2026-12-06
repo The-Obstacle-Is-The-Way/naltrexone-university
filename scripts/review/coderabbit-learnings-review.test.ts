@@ -202,6 +202,15 @@ describe('weekly learnings issue (DEBT-515)', () => {
     expect(body.indexOf('#1438')).toBeLessThan(body.indexOf('#1444'));
   });
 
+  it('says a listed learning means the knowledge-base opt-out is not holding (DEBT-544)', async () => {
+    const issues = new MemoryIssues();
+    await reportLearnings(learningReplies([[fact]], [], SINCE), issues);
+
+    expect(issues.issues[0]?.body).toContain(
+      "`.coderabbit.yaml` opts this repository out of CodeRabbit's knowledge base (DEBT-544), so CodeRabbit should record no learning. Each one listed here means the opt-out is not holding.",
+    );
+  });
+
   it('closes the issue in a week with no new learning', async () => {
     const issues = new MemoryIssues();
     await reportLearnings(learningReplies([[fact]], [], SINCE), issues);

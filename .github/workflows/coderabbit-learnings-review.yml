@@ -2,10 +2,10 @@ name: CodeRabbit learnings review
 
 # CodeRabbit turns pull-request chat into learnings, rules it applies to every
 # later review. Agents comment as the owner, so an agent's argument can become
-# a rule nobody reviewed. `.coderabbit.yaml` holds each new learning for 30
-# days, then applies it unless the owner rejects it, and CodeRabbit sends no
-# notice. This weekly job keeps one issue listing the week's learnings, those
-# that tell CodeRabbit to stop raising something first. See
+# a rule nobody reviewed. `.coderabbit.yaml` opts out of CodeRabbit's knowledge
+# base (DEBT-544), so it should record none; this weekly job is the monitor
+# that the opt-out holds. It keeps one issue listing the week's learnings,
+# those that tell CodeRabbit to stop raising something first. See
 # docs/guides/release/review-and-merge.md (Reading Findings) and DEBT-515.
 on:
   schedule:

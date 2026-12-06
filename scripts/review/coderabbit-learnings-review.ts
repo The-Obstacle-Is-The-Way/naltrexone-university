@@ -10,14 +10,16 @@ import {
 } from '../watchers/github-alert-issues';
 import { LEARNING_RECORDED, recordedLearnings } from './coderabbit-learnings';
 
-// DEBT-515: CodeRabbit records about eight learnings a day from replies that
-// agents post as the owner, and applies each to every later review.
-// `.coderabbit.yaml` holds a new one for HOLD_DAYS, but one nobody rejects
-// applies when the hold ends, and CodeRabbit sends no notice. This weekly job
+// DEBT-515: CodeRabbit turns replies that agents post as the owner into
+// learnings, and applies each to every later review. Since DEBT-544,
+// `.coderabbit.yaml` opts out of CodeRabbit's knowledge base, so it should
+// record none, and this weekly job is the monitor that the opt-out holds. It
 // keeps one GitHub issue, assigned to the owner so GitHub notifies them,
-// listing every learning since the last report. Learnings that tell CodeRabbit
-// to stop raising something come first, because those are the ones that can
-// let a defect through.
+// listing every learning since the last report. If the opt-out is removed,
+// the config's hold keeps a new learning pending for HOLD_DAYS, and one nobody
+// rejects applies when the hold ends, with no notice. Learnings that tell
+// CodeRabbit to stop raising something come first, because those are the
+// ones that can let a defect through.
 const HOLD_DAYS = 30;
 // Where a first run starts: a week, plus a day for a delayed scheduled run.
 const LOOKBACK_DAYS = 8;
@@ -123,7 +125,7 @@ function describeLearnings(replies: LearningReply[]): string {
           .join(' ')
           .slice(0, 240)}\n`;
   const intro =
-    `CodeRabbit recorded these learnings from pull-request chat since the last report. Each one applies to every later review. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` holds a new learning for ${HOLD_DAYS} days, then applies it unless the owner rejects it (DEBT-515).\n\n` +
+    `CodeRabbit recorded these learnings from pull-request chat since the last report. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` opts this repository out of CodeRabbit's knowledge base (DEBT-544), so CodeRabbit should record no learning. Each one listed here means the opt-out is not holding. A pending one applies by itself after ${HOLD_DAYS} days unless the owner rejects it.\n\n` +
     'At https://app.coderabbit.ai/learnings, reject a pending learning under **Pending approvals**, or delete an applied one, if it would let a defect through or states a decision the owner did not make.\n\n';
   const firstHeading =
     '**Review first.** These tell CodeRabbit to stop raising something:\n\n';
