@@ -158,7 +158,7 @@ advisories.
   30 days to 2026-10-08, 5.0 at the median. A steady delay does not slow
   detection, since an advisory waits only for the next run; the gap between
   runs does. Due every six hours, the watcher's first runs came about seven
-  hours apart, so the job is due every three hours, which in October halved the usual
+  hours apart, so the job is due every three hours, which was meant to halve the usual
   wait and the cost of a dropped run. Two delayed runs fit in one hour, about
   960 requests of the token's 1,000. Three would need delays falling by five
   hours across three slots, near the largest spread seen; at a two-hour

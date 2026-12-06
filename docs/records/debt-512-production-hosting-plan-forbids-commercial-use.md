@@ -52,3 +52,5 @@ The owner revisits the security program's adoption exception (2), access and aud
 - DEBT-534: Neon Launch, due at the same time.
 
 Corrected 2026-11-15: BUG-319 closed on 2026-10-23, so its Skew Protection decision is now a Waiting row. DEBT-464's Web Analytics row joins the Pro re-check. The re-check list names the monitor and watcher constants, ADR-027's cron note and the security program's audit-log exception. Since 2026-11-02 one custom firewall rule is in use, the handshake rate limit, which takes Hobby's one rate-limit slot. Web Analytics is available on Hobby; it is off by ruling, not by plan. The plan was re-read as `hobby` on 2026-11-15. The empty Resolved and receipt header lines are removed.
+
+Corrected 2026-12-06: DEBT-543's Waiting row joins the Pro re-check, and the supply-chain policy's cron note moved to `:176-177`.
