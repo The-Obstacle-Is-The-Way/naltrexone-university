@@ -28,6 +28,7 @@ import {
   type QuestionPageBookmarkStatus,
   useQuestionPageModel,
 } from './hooks/use-question-page-model';
+import { QUESTION_LOADING_STATUS } from './question-loading-status';
 import type {
   LoadState,
   QuestionPageSubmitResult,
@@ -342,10 +343,11 @@ export function QuestionView(props: QuestionViewProps) {
         </ErrorCard>
       ) : null}
 
-      {props.loadState.status === 'loading' &&
-      !props.isLoadingPreviousAttempt ? (
+      {/* Shown in review mode too: the review waits for this load first, and
+          hiding the status there left only the page's header (BUG-388). */}
+      {props.loadState.status === 'loading' ? (
         <Card className="gap-0 rounded-2xl p-6 text-sm text-muted-foreground shadow-sm">
-          <output aria-live="polite">Loading question…</output>
+          <output aria-live="polite">{QUESTION_LOADING_STATUS}</output>
         </Card>
       ) : null}
 
