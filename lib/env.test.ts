@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   restoreProcessEnv,
@@ -381,28 +382,13 @@ describe('env', () => {
     );
   });
 
-  it('rejects Clerk keys that appear to reference different instances', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    process.env.DATABASE_URL =
-      'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
-
-    process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
-    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY = 'price_dummy_monthly';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL = 'price_dummy_annual';
-
-    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_b25l';
-    process.env.CLERK_SECRET_KEY = 'sk_test_dHdv_secret';
-    delete process.env.VERCEL_ENV;
-
-    vi.resetModules();
-
-    await expect(import('@/lib/env')).rejects.toThrow(
-      'Invalid environment variables',
+  // DEBT-526: a real key decodes to a host ending in `$`, which the instance
+  // decoder refused, so its comparison never ran and only suggested a
+  // protection. Pairing is checked in Clerk's Dashboard
+  // (docs/architecture/environments.md, "Clerk key pairing rule").
+  it('carries no Clerk instance decoder, which no real key could pass', () => {
+    expect(readFileSync('lib/env.ts', 'utf8')).not.toMatch(
+      /\b(decodeBase64Utf8|getClerkInstanceSlug)\b/,
     );
   });
 

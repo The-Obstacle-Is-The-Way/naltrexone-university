@@ -9,32 +9,6 @@ function getClerkKeyEnvironment(key: string): ClerkKeyEnvironment | null {
   return null;
 }
 
-function decodeBase64Utf8(raw: string): string | null {
-  if (!raw) return null;
-  try {
-    const padded =
-      raw.length % 4 === 0 ? raw : `${raw}${'='.repeat(4 - (raw.length % 4))}`;
-    return Buffer.from(padded, 'base64').toString('utf8');
-  } catch {
-    return null;
-  }
-}
-
-function getClerkInstanceSlug(key: string): string | null {
-  const prefixes = ['pk_test_', 'pk_live_', 'sk_test_', 'sk_live_'] as const;
-  const prefix = prefixes.find((p) => key.startsWith(p));
-  if (!prefix) return null;
-
-  const remainder = key.slice(prefix.length);
-  const maybeBase64 = remainder.split('_')[0] ?? '';
-  const decoded = decodeBase64Utf8(maybeBase64);
-  if (!decoded) return null;
-
-  const normalized = decoded.toLowerCase();
-  if (!/^[a-z0-9-]+$/.test(normalized)) return null;
-  return normalized;
-}
-
 function isAesKeyBase64(raw: string): boolean {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(raw) || raw.length % 4 !== 0) {
     return false;
@@ -192,19 +166,6 @@ function validateEnv(): Env {
         ];
         clerkKeyErrors.CLERK_SECRET_KEY = [
           `Must match NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY environment (${publishableEnv})`,
-        ];
-      }
-
-      const publishableSlug = getClerkInstanceSlug(clerkPublishableKey);
-      const secretSlug = getClerkInstanceSlug(clerkSecretKey);
-      if (publishableSlug && secretSlug && publishableSlug !== secretSlug) {
-        clerkKeyErrors.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = [
-          ...(clerkKeyErrors.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? []),
-          `Appears to be for a different Clerk instance than CLERK_SECRET_KEY (${publishableSlug} != ${secretSlug})`,
-        ];
-        clerkKeyErrors.CLERK_SECRET_KEY = [
-          ...(clerkKeyErrors.CLERK_SECRET_KEY ?? []),
-          `Appears to be for a different Clerk instance than NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY (${secretSlug} != ${publishableSlug})`,
         ];
       }
 
