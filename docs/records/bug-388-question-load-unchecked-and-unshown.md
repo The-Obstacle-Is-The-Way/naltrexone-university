@@ -1,6 +1,6 @@
 # BUG-388: A Question's Load Went Unchecked in E2E and Unshown in Review Mode
 
-**Status:** Verifying — promotion; due 2026-12-13
+**Status:** Verifying — closes as Resolved: promoted to production on 2026-12-06
 **Priority:** P3
 **Date:** 2026-12-06
 
@@ -65,7 +65,7 @@ The stall stays recorded here and is not investigated further. The app recovers 
   - the page's review-mode test failed against the gated status.
 - [x] Changing the constant fails both the helper's test and the page's test.
 - [x] The full gate, `pnpm test:e2e` included, passes with the fixed helper and page.
-- [ ] Promoted to production.
+- [x] Promoted to production on 2026-12-06. Practice Core Flows passed first against the `dev` preview built from `cd40809d3`, which showed review mode's "Loading question…" and then "Loading review…"; the written result is on #1815. #1817 merged the promotion into `main` at 20:55:52Z as `80c6fbaa3`. `main`'s `test` passed at 21:11:09Z, production took that deployment at 21:11:11Z, and the site's health check answered 200.
 
 ## Related
 
