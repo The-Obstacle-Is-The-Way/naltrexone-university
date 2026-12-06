@@ -373,6 +373,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-384 · Stripe's Customer Emails Let a Trial Gain a Card Without the App's Consent · Resolved · 2026-11-28 · docs/records/bug-384-stripe-emails-skip-the-add-card-consent.md · #1755 · e231de8f4497354af173edb3fa778e4f3401c42e
 - BUG-387 · The Dev Preview Was Public · Resolved · 2026-12-02 · docs/records/bug-387-dev-preview-was-public.md · #1789 · 84823361a69f6aab4e3a9f8dc7478a61c2f16f9b
 - BUG-388 · A Question's Load Went Unchecked in E2E and Unshown in Review Mode · Resolved · 2026-12-06 · docs/records/bug-388-question-load-unchecked-and-unshown.md · #1818 · e3cd2eb23a7f90065eda07996af0b0de12eb4c27
+- BUG-389 · One Timeout in the Clerk Middleware Table Test Fails the Tests After It · Resolved · 2026-12-06 · docs/records/bug-389-clerk-table-test-timeout-fails-later-tests.md · #1816 · 232c3139d7cfbdb330a7c2a45a5bf6a7567b29c2
 
 ## Debt
 
