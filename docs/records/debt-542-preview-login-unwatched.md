@@ -1,6 +1,6 @@
 # DEBT-542: Nothing Watches the Preview's Login
 
-**Status:** Verifying — set `PREVIEW_LOGIN_CHECK_ORIGIN` in Production before the promotion; a production run then logs the login; weekly `curl` until then; due 2026-12-13
+**Status:** Verifying — a production run logs the login; weekly `curl` until then; due 2026-12-13
 **Priority:** P2
 **Date:** 2026-12-03
 
