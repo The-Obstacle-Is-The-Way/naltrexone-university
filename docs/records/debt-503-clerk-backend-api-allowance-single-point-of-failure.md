@@ -31,10 +31,10 @@ Clerk limits each production instance's Backend API calls, documented as 1,000 p
 
 ### 3. A failed nonce lookup is counted only from the query (P3)
 
-- **Evidence.** `clerkCallFailure` names a `handshake` failure only when `__clerk_handshake_nonce` is in the query (`lib/clerk-call-failures.ts:109-115`). Clerk reads the nonce from the query, or else from a cookie of that name (`@clerk/backend` 3.27.0, `dist/internal.js:1218`: `getQueryParam(HandshakeNonce) || getCookie(HandshakeNonce)`). On 2026-11-02, thirty failed lookups of a `%` cookie in one minute, each Clerk's 404, raised nothing. The limiter already counts the cookie (`lib/clerk-backend-call-limit.ts:26-29`, `:323-330`).
+- **Evidence.** `clerkCallFailure` names a `handshake` failure only when `__clerk_handshake_nonce` is in the query (`lib/clerk-call-failures.ts:109-115`). Clerk reads the nonce from the query, or else from a cookie of that name (`@clerk/backend` 3.31.4, `dist/internal.js:1235`: `getQueryParam(HandshakeNonce) || getCookie(HandshakeNonce)`). On 2026-11-02, thirty failed lookups of a `%` cookie in one minute, each Clerk's 404, raised nothing. The limiter already counts the cookie (`lib/clerk-backend-call-limit.ts:26-29`, `:327-334`).
 - **Decided 2026-11-15 by the reviewing session, at the owner's delegation:** count a nonce from either place, as Clerk reads it. That is right wherever production carries the nonce, so the owner's production check of where it travels (decided 2026-11-02, due 2026-11-06, never done) is dropped.
 - **Build, test-first.**
-  1. Red in `lib/clerk-call-failures.test.ts`: a request with a `__clerk_handshake_nonce` cookie and no query nonce, answered `session-token-missing` with no cookies set, names `handshake`; with cookies set, it names nothing. In `lib/clerk-call-failures-sdk.test.ts`, beside the query case (`:211`), a nonce cookie whose lookup Clerk refuses names `handshake`.
+  1. Red in `lib/clerk-call-failures.test.ts`: a request with a `__clerk_handshake_nonce` cookie and no query nonce, answered `session-token-missing` with no cookies set, names `handshake`; with cookies set, it names nothing. In `lib/clerk-call-failures-sdk.test.ts`, beside the query case (`:216`), a nonce cookie whose lookup Clerk refuses names `handshake`.
   2. Green: `clerkCallFailure` also reads the Cookie header as Clerk does, through `cookieHeaderAsClerkReadsIt` (`lib/clerk-backend-call-limit.ts:85`), so a `%` value reads the same for both. Its request type gains the headers.
 - **Done when** both tests pass.
 
@@ -74,3 +74,5 @@ Criteria to meet before closing: each item shipped with red-first tests, or left
 Corrected 2026-11-15: finished build history of items 1, 3, 4 (steps 1 to 4) and 5 stripped (it is in git at 34d9aea0), keeping item 1's accepted deletion race and why a refresh logs its `code` (BUG-374); item 5's signed-in production visit was the 2026-11-04 check; item 3 counts a cookie nonce and item 4 keeps 30 a minute, both decided by the reviewing session at the owner's delegation; item 4 regains the retune of the signed-in limit and failure threshold, with a trigger that shows real people; the usage-row read lapsed 11-08 and is re-dated 2026-11-22 with its reason; priority P3, since every open item is P3.
 
 Corrected 2026-11-24: the usage-row read passed and is recorded. An agent ran it at the owner's request, so "an agent cannot" no longer holds.
+
+Corrected 2026-12-06: citations rechecked against `dev` (`37f235c7`); `@clerk/backend` is 3.31.4, whose nonce read is at `dist/internal.js:1235`; the limiter's cookie count is at `:327-334` and the SDK test's query case at `:216`.
