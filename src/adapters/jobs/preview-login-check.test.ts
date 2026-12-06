@@ -188,12 +188,23 @@ describe('checkPreviewLogin', () => {
     });
   });
 
-  it('never rejects, so the renewal job it runs in finishes', async () => {
-    const { deps, alerts } = setup(async () => {
-      throw new Error('unexpected');
+  // Only a timeout or a network failure is silent. A reader that fails any
+  // other way is a broken check, which would otherwise pass unseen forever.
+  it('raises the alert when the read fails for another reason, and never rejects', async () => {
+    const { deps, alerts, logger } = setup(async () => {
+      throw new TypeError('unexpected');
     });
 
-    await expect(checkPreviewLogin(deps)).resolves.toBe('unanswered');
-    expect(alerts.raised).toEqual([]);
+    await expect(checkPreviewLogin(deps)).resolves.toBe('failed');
+
+    expect(alerts.raised).toEqual([
+      { kind: 'preview_login_unconfirmed', count: 1 },
+    ]);
+    expect(logger.warnCalls).toEqual([]);
+    expect(logger.errorCalls).toHaveLength(1);
+    expect(logger.errorCalls[0]).toMatchObject({
+      context: { outcome: 'failed', error: { name: 'TypeError' } },
+      msg: 'Preview login check',
+    });
   });
 });

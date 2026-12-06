@@ -25,7 +25,8 @@ export type PreviewLoginOutcome =
   | 'login'
   | 'not_login'
   | 'misconfigured'
-  | 'unanswered';
+  | 'unanswered'
+  | 'failed';
 
 // The `dev` branch alias, `naltrexone-university-git-dev-<scope>.vercel.app`.
 // The tree does not hold the scope, so the address comes from Production's
@@ -45,6 +46,7 @@ function healthUrl(origin: string | undefined): URL | 'unset' | 'malformed' {
   try {
     url = new URL(origin);
   } catch {
+    // A parse fallback: an address that does not parse is malformed.
     return 'malformed';
   }
   if (
@@ -77,6 +79,7 @@ function redirectTarget(location: string | null): string | null {
     const url = new URL(location);
     return `${url.origin}${url.pathname}`;
   } catch {
+    // A parse fallback: the log says the address did not parse.
     return 'unparseable';
   }
 }
@@ -90,8 +93,9 @@ const LOG_MESSAGE = 'Preview login check';
  * alias for its health route signed out each day. Only Vercel's login passes:
  * any other answer, and an unset or malformed address, raises
  * `preview_login_unconfirmed`, which only the owner learns the kind of. A
- * request that gets no answer is logged and raises nothing: a preview
- * unreachable for days is the one silent case. The outcome is logged on every
+ * request that gets no answer (a timeout or a network failure) is logged and
+ * raises nothing: a preview unreachable for days is the one silent case. A
+ * read that fails any other way alerts too. The outcome is logged on every
  * run, since a cron run's response cannot be read in production. It never
  * throws: the renewal job it runs in must not fail because of it.
  */
@@ -111,16 +115,18 @@ export async function checkPreviewLogin(deps: {
   try {
     answer = await deps.reader.read(url);
   } catch (error) {
-    deps.logger.warn(
-      {
-        outcome: 'unanswered',
-        ...(error instanceof SignedOutReadUnanswered
-          ? {}
-          : { error: projectSafeErrorDiagnostics(error) }),
-      },
+    if (error instanceof SignedOutReadUnanswered) {
+      deps.logger.warn({ outcome: 'unanswered' }, LOG_MESSAGE);
+      return 'unanswered';
+    }
+    // Any other failure is the check's own: left silent, it would stop
+    // watching the login without anyone knowing.
+    deps.logger.error(
+      { outcome: 'failed', error: projectSafeErrorDiagnostics(error) },
       LOG_MESSAGE,
     );
-    return 'unanswered';
+    await deps.alerts.raise({ kind: 'preview_login_unconfirmed', count: 1 });
+    return 'failed';
   }
   if (isVercelLogin(answer)) {
     deps.logger.info({ outcome: 'login' }, LOG_MESSAGE);

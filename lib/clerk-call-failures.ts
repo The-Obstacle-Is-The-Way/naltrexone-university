@@ -12,7 +12,7 @@ import {
 } from './clerk-backend-call-limit';
 
 // DEBT-503 item 3: calls Clerk's middleware makes to Clerk's Backend API and
-// whose failure it swallows (`@clerk/backend` 3.18.1), saying why only in the
+// whose failure it swallows (`@clerk/backend` 3.31.4), saying why only in the
 // auth reason of its answer. `keys`: the signing keys, without which every
 // signed-in visitor on this server instance is signed out. `refresh`: an
 // expired session token's refresh, which then redirects through a handshake.

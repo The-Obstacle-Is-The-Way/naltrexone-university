@@ -617,6 +617,9 @@ describe('send renewal notices cron route', () => {
       // gives its cycle back for the next run.
       alertDrill: 'not_sent',
       scheduledChecks: 'running',
+      // DEBT-542: the route reads the alias from the environment and the
+      // reader from the container.
+      previewLogin: 'login',
       stripeReconcile: { reconcile: 'running', failingRows: 0 },
       clerkBackendCallUsage: ROLLED_UP_OR_CURRENT,
     });

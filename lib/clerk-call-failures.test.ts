@@ -148,6 +148,20 @@ describe('clerkCallFailure', () => {
     ).toBeNull();
   });
 
+  // Clerk takes the query nonce only when it is not empty, and otherwise
+  // the cookie's.
+  it('names handshake for a cookie nonce behind an empty query nonce', () => {
+    expect(
+      clerkCallFailure(
+        request(
+          'https://example.com/app/dashboard?__clerk_handshake_nonce=',
+          '__clerk_handshake_nonce=nonce_cookie',
+        ),
+        answer('session-token-missing'),
+      ),
+    ).toBe('handshake');
+  });
+
   it('ignores a missing session token without a handshake nonce', () => {
     expect(
       clerkCallFailure(request(), answer('session-token-missing')),
