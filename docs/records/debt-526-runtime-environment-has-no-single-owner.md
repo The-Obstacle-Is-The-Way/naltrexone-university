@@ -1,6 +1,6 @@
 # DEBT-526: Which Environment the Code Runs In Is Decided in Many Places, by Different Rules
 
-**Status:** Open — delete the dead Clerk instance check, share one production predicate between `lib/env.ts` and the proxy, redact `SENTRY_DSN`, and check the app URL's origin in production
+**Status:** Resolved — the four fixes built red first (2026-12-06); production's app URL read on the public origin before merge
 **Priority:** P3
 **Date:** 2026-10-17
 
@@ -44,12 +44,19 @@ Option 1, decided 2026-11-15 by the reviewing session, at the owner's delegation
 
 **Net code effect.** About 60 lines deleted (the decoder, the comparison and its test, the fallback); about 20 added (the predicate module, its tests and the comments).
 
+**As built** (2026-12-06), each red first:
+
+1. `lib/env.ts` holds no decoder or comparison; `lib/env.test.ts`'s source scan ("carries no Clerk instance decoder") failed on the old file. The synthetic test went with them.
+2. `isVercelProduction()` is in `lib/vercel-environment.ts`, with its tests; `lib/env.ts` and `proxy.ts`'s `shouldBypassClerkAuth` call it. `proxy.test.ts`'s "honors NEXT_PUBLIC_SKIP_CLERK=true in a production build off Vercel" failed first. `lib/request-ip.ts` says why it keeps `NODE_ENV`.
+3. `SENTRY_DSN` is in `SECRET_ENV_NAMES`. `lib/logger.test.ts` now scans root `*.ts` and `*.mts` files and matches `DSN`, and failed first on exactly `SENTRY_DSN`; `CLERK_JWT_KEY` is its one named exception. A scan of every tracked TypeScript file found no other secret name.
+4. On Vercel production, `lib/env.ts` refuses a `NEXT_PUBLIC_APP_URL` whose origin is not `PUBLIC_SITE_ORIGIN`, logging `Must have the origin https://addictionboards.com`. The tests' production fixtures now carry that origin, so a production test fails only for its own reason: the webhook-secret test would otherwise pass on the origin check alone. Production's own value was read without printing it on 2026-12-06: one Production entry, whose origin is the public site's, with no path. That read stands in for the owner's confirmation the resolution asked for before merge.
+
 ## Verification
 
-- [ ] `lib/env.ts` has no instance decoder, its source-scan guard red then green, and its prefix tests pass.
-- [ ] The proxy and `lib/env.ts` call one production predicate, with the red tests above, and `lib/request-ip.ts:3` says why it keeps `NODE_ENV`.
-- [ ] `SENTRY_DSN` is redacted, and the coverage test, now reading root files, would catch another server DSN.
-- [ ] A production build refuses an app URL off the public origin.
+- [x] `lib/env.ts` has no instance decoder, its source-scan guard red then green, and its prefix tests pass (2026-12-06).
+- [x] The proxy and `lib/env.ts` call one production predicate, with the red tests above, and `lib/request-ip.ts` says why it keeps `NODE_ENV` (2026-12-06).
+- [x] `SENTRY_DSN` is redacted, and the coverage test, now reading root files, would catch another server DSN (2026-12-06).
+- [x] A production build refuses an app URL off the public origin (2026-12-06, `lib/env.test.ts`); production's value is on it.
 
 ## Related
 

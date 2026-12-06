@@ -1,6 +1,6 @@
 # DEBT-542: Nothing Watches the Preview's Login
 
-**Status:** Open — the weekly signed-out `curl`, due 2026-12-13, until the daily check passes
+**Status:** Verifying — set `PREVIEW_LOGIN_CHECK_ORIGIN` in Production before the promotion; a production run then logs the login; weekly `curl` until then; due 2026-12-13
 **Priority:** P2
 **Date:** 2026-12-03
 
@@ -42,12 +42,21 @@ Option 1, chosen by this session on 2026-12-03 after a second agent's challenge 
 - **The documents.** A row for the new kind in `observability.md`'s table of alerts. Its first step is the signed-out request by hand: any answer but the login means turn the setting back on, and the login means the address or the rule needs fixing. Also a sentence naming the check in "Previews Need a Vercel Login".
 - **What it does not see.** An opening that starts and ends between two daily runs, or another way past the login, such as a Shareable Link or a leaked bypass value. The rules in "Previews Need a Vercel Login" cover the last two.
 
+**As built** (2026-12-06), test-first:
+
+- `checkPreviewLogin` (`src/adapters/jobs/preview-login-check.ts`) runs in the renewal job after `checkScheduledChecksRunning`, and the job reports its outcome as `previewLogin`: `login`, `not_login`, `misconfigured` or `unanswered`. Each run logs "Preview login check" with the outcome; a redirect's address is logged without its query, and the configured address never.
+- The address is Production's `PREVIEW_LOGIN_CHECK_ORIGIN`: `https://`, the alias's host (`naltrexone-university-git-dev-<scope>.vercel.app`), no port, credentials, path, query or fragment. Anything else, unset included, raises the alert without a request.
+- The login is a 302 whose `Location` starts `https://vercel.com/sso-api?` and goes on. The new kind is `preview_login_unconfirmed`.
+- The gateway, `createSignedOutReader` (`src/adapters/gateways/signed-out-reader.ts`), sends a GET with `redirect: 'manual'` and no cookies, and waits 15 seconds, longer than the health route's 10; `app/api/health/route.test.ts` ties the two. Its test reads a real redirect through Node's `fetch` from a local server.
+- The documents: the kind's row and a "Watching the preview's login" paragraph in `observability.md`, the check in "Previews Need a Vercel Login" and the variable's row in `environments.md`, and `.env.example`.
+
 **Until a production run's log shows the login (Verification),** each weekly queue review requests the `dev` alias's `/api/health` signed out, records a 302 in its pull request and advances this status's date. `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://<dev alias>/api/health` prints 302 and the login's address. Any other answer may be BUG-387 again: tell the owner at once, and not in the pull request.
 
 ## Verification
 
-- [ ] Red first: the login raises nothing. Each of these raises the alert: a 200, a 500, a 307 to the login's address, a 302 to another host, a 302 to another `vercel.com` page (one whose path only starts `/sso-api` among them), and an unset address or one of another form. A request that gets no answer is logged and raises nothing. In each case the job finishes.
-- [ ] The open path is read live once, by hand, without unlocking the preview: the gateway's read, called on `https://addictionboards.com/api/health`, which is public by design, returns an answer that is not the login. The address rule guards the configured value, not that read.
+- [x] Red first (2026-12-06, `src/adapters/jobs/preview-login-check.test.ts`, and the job's own tests): the login raises nothing. Each of these raises the alert: a 200, a 500, a 307 to the login's address, a 302 to another host, a 302 to another `vercel.com` page (one whose path only starts `/sso-api` among them), and an unset address or one of another form. A request that gets no answer is logged and raises nothing. In each case the job finishes.
+- [x] 2026-12-06: the gateway's read of `https://addictionboards.com/api/health` answered 200, not the login. The same day, the real check, with the real gateway and the `dev` alias's address from Vercel's alias list, never printed, logged `login` and raised nothing, so the alias's address has the form the rule expects. The open path is read live once, by hand, without unlocking the preview: the gateway's read, called on `https://addictionboards.com/api/health`, which is public by design, returns an answer that is not the login. The address rule guards the configured value, not that read.
+- [ ] Before the promotion that carries the check, `PREVIEW_LOGIN_CHECK_ORIGIN` is set in Vercel Production to the `dev` alias's address; unset, the first run alerts `misconfigured`.
 - [ ] After promotion, a production run's log shows the login, and no alert arrives. That also shows a production function is answered as a stranger is; if it is not, this record returns to its options. The weekly request by hand then ends.
 
 ## Related
