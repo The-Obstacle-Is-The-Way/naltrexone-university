@@ -44,7 +44,7 @@ The owner revisits the security program's adoption exception (2), access and aud
 
 - [ ] Owner: the team's plan reads Pro.
 - [ ] Owner: the security program's exception (2) is revisited.
-- [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the BUG-319, DEBT-464 and DEBT-543 rows are revived or kept with their decisions recorded. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
+- [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the BUG-319, DEBT-464 and DEBT-543 rows, which the move fires, join this record as Active work before their decisions are recorded. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
 
 ## Related
 
