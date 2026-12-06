@@ -882,7 +882,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-509 · Pending Next.js Security Fixes Have No Watcher · Resolved · 2026-10-23 · docs/records/debt-509-pending-nextjs-security-fixes-have-no-watcher.md · #1599 · 250349ced5293e3c486769e72cabc0c9a8c1e9e3
 - DEBT-510 · Codecov Sometimes Drops the Patch Notification After a Successful Upload · Resolved · 2026-10-23 · docs/records/debt-510-codecov-drops-patch-notifications.md · #1599 · 65ce09a1d40166a562037dcc0762ca1e6ca79cd1
 - DEBT-513 · Error Text Reaches Sentry as Written · Resolved · 2026-10-10 · docs/_archive/debt/debt-513-error-text-reaches-sentry-as-written.md
-- DEBT-514 · lint-staged Can Stage Another Session's Work · Resolved · 2026-12-06 · docs/records/debt-514-lint-staged-shared-clone-staging-race.md · #1806 · 99eeaa6628b410ae847761179e524150430ed4ea
+- DEBT-514 · lint-staged Can Stage Another Session's Work · Resolved · 2026-12-06 · docs/records/debt-514-lint-staged-shared-clone-staging-race.md · #1806 · e2789e7197bc6c5dac0edb3ae0f8052fb75b61d2
 - DEBT-515 · CodeRabbit Learns Lasting Rules From Agents Speaking as the Owner · Resolved · 2026-10-15 · docs/records/debt-515-coderabbit-learns-rules-from-agents.md · #1529 · 18902d03bc354bb16e1ac32db54adc5ed3207175
 - DEBT-516 · CI's Database Image Depends on One Registry · Resolved · 2026-10-17 · docs/records/debt-516-ci-database-image-depends-on-one-registry.md · #1552 · 82dd0948911668ba4ffd969ca93d489a69cc4e3e
 - DEBT-517 · Alerts #77 and #81 Wait on Fixes That Are Not Coming · Resolved · 2026-10-12 · docs/records/debt-517-alerts-77-and-81-wait-on-fixes-that-are-not-coming.md · #1470 · a6c330ef26cd619520a1f156675d390492ea097a
