@@ -151,7 +151,7 @@ The **production release watch** (`.github/workflows/production-release-watch.ym
   - On 2026-10-16 the watch reached `main` at 11:20Z, and its first scheduled run came at 15:24Z. No run came for the three slots before that.
   - From 2026-10-12 to 2026-10-16, this repository's daily jobs started 4 to 10 hours late, and the three-hourly advisory watch ran about half its slots.
   - From 2026-11-29 to 2026-12-05, GitHub started the watch one to three times a day, with gaps of up to 26.7 hours (DEBT-543).
-  - Expect the issue within about a day of a missed release, and later when GitHub's gaps are longer. Within minutes, the two checks below catch it: the first-minute check finds a push that CI never ran, and the ten-minute `Vercel` status check finds a deployment that never started.
+  - Expect the issue within about a day of a missed release, and later when GitHub's gaps are longer. Within minutes, other checks catch it: the first-minute check below finds a push that CI never ran, the ten-minute `Vercel` status check below finds a deployment that never started, and the five-minute domain read above finds a deployment held after `test` passed (#1715).
 
 When you promote, confirm in the first minute that CI's push run exists for the merge SHA. Use the full SHA: a short one matches no run. A count of check suites would not do, since a scheduled workflow later adds one:
 
