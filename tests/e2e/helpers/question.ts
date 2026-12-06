@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-
-const QUESTION_LOADING_LABEL = 'Loading question';
+import { QUESTION_LOADING_STATUS } from '../../../app/(app)/app/questions/[slug]/question-loading-status';
 
 export class SeededQuestionMissingError extends Error {
   constructor(slug: string) {
@@ -74,10 +73,16 @@ export async function readVerdict(
 }
 
 function getQuestionLoadingIndicator(page: Page) {
-  return page.getByText(QUESTION_LOADING_LABEL, { exact: true });
+  return page.getByText(QUESTION_LOADING_STATUS, { exact: true });
 }
 
+// The heading and the loading status render together from the page's first
+// render, and the route's fallback shows neither. Waiting for the heading
+// first keeps a page still on its fallback from passing the status wait.
 export async function waitForQuestionLoadingToFinish(page: Page) {
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Question', exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
   await expect(getQuestionLoadingIndicator(page)).toBeHidden({
     timeout: 15_000,
   });
