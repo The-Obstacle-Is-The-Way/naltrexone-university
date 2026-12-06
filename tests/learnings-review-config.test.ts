@@ -3,6 +3,13 @@ import { expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { learningReplies } from '../scripts/review/coderabbit-learnings-review';
 
+// DEBT-544: agents comment through the owner's account, so a learning drawn
+// from their chat would bind every later review as if the owner had ruled.
+it("opts this repository out of CodeRabbit's knowledge base", () => {
+  const config = parse(readFileSync('.coderabbit.yaml', 'utf8'));
+  expect(config.knowledge_base.opt_out).toBe(true);
+});
+
 it('reports the same learning hold period that CodeRabbit configures', () => {
   const config = parse(readFileSync('.coderabbit.yaml', 'utf8'));
   const recordedAt = '2026-10-01T00:00:00Z';
