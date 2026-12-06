@@ -230,15 +230,23 @@ knowledge_base:
         applyTo: "{app/**,components/**}"
       # The records rules govern docs/records/**, the folder this file is in.
       - "docs/records/README.md"
-  # DEBT-515: agents comment as the owner, so a learning drawn from their chat
-  # would apply to every later review as if the owner had ruled. Each new
-  # learning waits up to 30 days (the maximum) for the owner to approve or
-  # reject it in CodeRabbit's app; one left alone applies when the 30 days end,
-  # with no notice, so the weekly coderabbit-learnings-review workflow lists
-  # them in a GitHub issue. Reviewer rules belong in AGENTS.md, through a PR.
-  # Not opt_out: it deletes accurate learnings too, turns off the other
-  # knowledge-base features, and CodeRabbit does not document its reach. A
-  # stale learning is deleted in CodeRabbit's app instead.
+  # Agents comment through the owner's account, so a learning drawn from their
+  # chat would bind every later review as if the owner had ruled (DEBT-515).
+  # Holding each new learning 30 days for the owner did not work: it was
+  # cleared only when a session raised it, 98 built up in a month without one,
+  # and the hold does not cover learnings the review pipeline infers itself
+  # (DEBT-544). The opt-out stops CodeRabbit recording or using learnings,
+  # issue context and past-PR context. CodeRabbit says code guidelines and web
+  # search keep working; path instructions are review settings, outside the
+  # knowledge base. CodeRabbit also documents that, set here, the opt-out
+  # erases this repository's stored learnings and PR history the next time a
+  # PR merges into main. Reviewer rules live in AGENTS.md, .claude/rules/ and
+  # the path instructions above, changed through reviewed PRs.
+  opt_out: true
+  # The hold stays, so learnings wait for the owner again if the opt-out is
+  # ever removed. The weekly coderabbit-learnings-review issue and the merge
+  # guard still list any learning that a CodeRabbit comment or thread reply
+  # records; not every learning leaves one.
   learnings:
     scope: auto
     approval_delay: 30
