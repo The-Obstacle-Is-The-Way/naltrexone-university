@@ -64,7 +64,7 @@ The stall stays recorded here and is not investigated further. The app recovers 
   - the helper's error-card test failed against the helper without the check, and again until the check counted only visible cards;
   - the page's review-mode test failed against the gated status.
 - [x] Changing the constant fails both the helper's test and the page's test.
-- [ ] The full gate, `pnpm test:e2e` included, passes with the fixed helper and page.
+- [x] The full gate, `pnpm test:e2e` included, passes with the fixed helper and page.
 - [ ] Promoted to production.
 
 ## Related
