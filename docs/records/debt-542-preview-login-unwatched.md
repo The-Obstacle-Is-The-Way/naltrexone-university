@@ -1,6 +1,6 @@
 # DEBT-542: Nothing Watches the Preview's Login
 
-**Status:** Open — the weekly signed-out `curl`, due 2026-12-06, until the daily check passes
+**Status:** Open — the weekly signed-out `curl`, due 2026-12-13, until the daily check passes
 **Priority:** P2
 **Date:** 2026-12-03
 

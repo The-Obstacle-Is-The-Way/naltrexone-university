@@ -143,14 +143,15 @@ Either way, production keeps serving the previous release. That is harmless when
 
 The release watch must therefore find a deployment for the exact merge SHA, not merely a ready one.
 
-The hourly **production release watch** (`.github/workflows/production-release-watch.yml`, DEBT-523) checks the same thing without anyone watching.
+The **production release watch** (`.github/workflows/production-release-watch.yml`, DEBT-523), due hourly, checks the same thing without anyone watching.
 - After `main`'s head is more than 45 minutes old, and no matching CI run remains pending, it evaluates one owner-assigned issue titled "Production is not serving main's head". During the grace period or while any matching CI run is unfinished, it leaves the issue state unchanged.
 - The issue stays open while the head has no passing CI run on `main`, a push run or a manual one, or no successful GitHub deployment to Vercel's `Production` environment.
 - It closes once the evaluated head has passing CI and a successful GitHub Production deployment record. That record is not an independent observation of the bytes currently served.
-- **Hourly is the schedule, not the guarantee.** GitHub starts scheduled runs late under load, and drops some.
+- **Hourly is the schedule, not the guarantee.** GitHub starts scheduled runs late under load, and drops many: in the week from 2026-11-29 the watch ran in 14 of its 168 hourly slots.
   - On 2026-10-16 the watch reached `main` at 11:20Z, and its first scheduled run came at 15:24Z. No run came for the three slots before that.
   - From 2026-10-12 to 2026-10-16, this repository's daily jobs started 4 to 10 hours late, and the three-hourly advisory watch ran about half its slots.
-  - Expect the issue within hours of a missed release. Within minutes, the first-minute check below is what catches it.
+  - From 2026-11-29 to 2026-12-05, GitHub started the watch one to three times a day, with gaps of up to 26.7 hours (DEBT-543).
+  - Expect the issue within about a day of a missed release, and later when GitHub's gaps are longer. Within minutes, other checks catch it: the first-minute check below finds a push that CI never ran, the ten-minute `Vercel` status check below finds a deployment that never started, and the five-minute domain read above finds a deployment held after `test` passed (#1715).
 
 When you promote, confirm in the first minute that CI's push run exists for the merge SHA. Use the full SHA: a short one matches no run. A count of check suites would not do, since a scheduled workflow later adds one:
 
@@ -201,7 +202,7 @@ If the commit has no `Vercel` commit status within about ten minutes, Vercel has
    - **A normal promotion.** This releases a checked commit; it is not **Force Promote**.
    - **A `test` that passed before the deployment existed never releases it.** On 2026-10-15 the deployment was still staged 29 minutes after it was created, and the promote step released it at once.
    - #509 used `vercel deploy --prod`, which assigns the domains at once.
-5. Record the release on GitHub, and only after step 4's promote succeeds and the production domain points to that deployment: `vercel api "/v4/aliases/addictionboards.com?teamId=<orgId>" --raw | jq -r .deploymentId` prints its `dpl_…` ID. The deployment's own `aliasAssigned` is not enough, since its alias list holds only `vercel.app` addresses. The promote request can return before the domain moves, and the record clears the release watch's issue, so until the domain names the deployment, record nothing and investigate. Neither route creates a GitHub `Production` deployment: the promoted API deployment of 2026-10-15 left none. Without one, the watch keeps its issue open, and reopens it every hour if it is closed by hand:
+5. Record the release on GitHub, and only after step 4's promote succeeds and the production domain points to that deployment: `vercel api "/v4/aliases/addictionboards.com?teamId=<orgId>" --raw | jq -r .deploymentId` prints its `dpl_…` ID. The deployment's own `aliasAssigned` is not enough, since its alias list holds only `vercel.app` addresses. The promote request can return before the domain moves, and the record clears the release watch's issue, so until the domain names the deployment, record nothing and investigate. Neither route creates a GitHub `Production` deployment: the promoted API deployment of 2026-10-15 left none. Without one, the watch keeps its issue open, and reopens it at its next run if it is closed by hand:
 
    ```sh
    id=$(echo '{"ref":"<sha>","environment":"Production","auto_merge":false,"required_contexts":[],"description":"Released with vercel promote"}' \
