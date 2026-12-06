@@ -49,7 +49,6 @@ export const DEPENDENCY_REPOSITORIES: Readonly<Record<string, string | null>> =
     husky: 'typicode/husky',
     'istanbul-lib-coverage': 'istanbuljs/istanbuljs',
     jsdom: 'jsdom/jsdom',
-    'lint-staged': 'lint-staged/lint-staged',
     'lucide-react': 'lucide-icons/lucide',
     next: 'vercel/next.js',
     'next-themes': 'pacocoursey/next-themes',
