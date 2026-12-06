@@ -34,7 +34,7 @@ const DEV_ALIAS_HOST =
   /^naltrexone-university-git-dev-[a-z0-9-]+\.vercel\.app$/;
 const HEALTH_PATH = '/api/health';
 // Vercel's login: a 302 to its SSO page, followed by a query. Checked
-// 2026-12-03 (`docs/architecture/environments.md`, "Previews Need a Vercel
+// 2026-12-03 (docs/architecture/environments.md, "Previews Need a Vercel
 // Login"). A login Vercel changes alerts until this is updated.
 const LOGIN_STATUS = 302;
 const LOGIN_PREFIX = 'https://vercel.com/sso-api?';
