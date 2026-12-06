@@ -904,7 +904,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-537 · Four Advisory Fixes Wait on the 7-Day Gate: vite, brace-expansion, ws and Clerk · Resolved · 2026-11-23 · docs/records/debt-537-three-advisory-fixes-wait-on-the-release-age-gate.md · #1728 · 710293f7469a735f04a79e5517dc809904bc5c0c
 - DEBT-538 · Handled Clerk Events Grow Without Pruning, and Only the Owner Can Count Them · Accepted · 2026-11-24 · docs/records/debt-538-handled-clerk-events-grow-unpruned.md · #1737 · 6cbf7e2bf75ff60038839ee906d664517b82cd00
 - DEBT-541 · The Weekly Queue Review Cannot Read Four Waiting Triggers · Resolved · 2026-12-01 · docs/records/debt-541-the-queue-review-cannot-read-four-waiting-triggers.md · #1785 · c7fb77af7974123a29bb247f5dfb04ded8c80fd8
-- DEBT-543 · GitHub Now Starts the Watches Only One to Three Times a Day · Accepted · 2026-12-06 · docs/records/debt-543-github-starts-the-watches-one-to-three-times-a-day.md · #1804 · a7bc0df3d9e929d971eb04a543dd0d416d3c4da5
+- DEBT-543 · GitHub Now Starts the Watches Only One to Three Times a Day · Accepted · 2026-12-06 · docs/records/debt-543-github-starts-the-watches-one-to-three-times-a-day.md · #1804 · fae475c71116c086c78b42a7a332233004bcb256
 
 ## Frontend (FE prefix, retired)
 
