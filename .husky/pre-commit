@@ -9,7 +9,7 @@ mixed="$(git --no-optional-locks status --porcelain=v1 --untracked-files=no | gr
 if [ -n "$mixed" ]; then
   echo "pre-commit: these staged paths also have unstaged changes, so Biome would check the wrong copy:" >&2
   printf '%s\n' "$mixed" | cut -c4- | sed 's/^/  /' >&2
-  echo "If the unstaged edits are yours, stage or stash them. If another session made them, wait for it." >&2
+  echo "If the unstaged edits are yours, stage them. If another session made them, wait for it." >&2
   exit 1
 fi
 
