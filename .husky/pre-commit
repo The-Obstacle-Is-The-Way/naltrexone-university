@@ -5,15 +5,19 @@ hook_name=pre-commit
 # or staged files could put another session's edit into this commit.
 # `biome check --staged` reads each staged path's working-tree copy, so first
 # refuse any staged path whose working copy differs from what is staged.
-mixed="$(git --no-optional-locks status --porcelain=v1 --untracked-files=no | grep -E '^[^ ][^ ] ' || true)"
+# `--no-optional-locks` keeps `git status` from rewriting the index.
+state="$(git --no-optional-locks status --porcelain=v1 --untracked-files=no)"
+mixed="$(printf '%s\n' "$state" | grep -E '^[^ ][^ ] ' || true)"
 if [ -n "$mixed" ]; then
-  echo "pre-commit: these staged paths also have unstaged changes, so Biome would check the wrong copy:" >&2
+  echo "pre-commit: these staged paths also have unstaged changes, so what is checked would not be what is committed:" >&2
   printf '%s\n' "$mixed" | cut -c4- | sed 's/^/  /' >&2
   echo "If the unstaged edits are yours, stage them. If another session made them, wait for it." >&2
   exit 1
 fi
 
-if ! pnpm exec biome check --staged --no-errors-on-unmatched; then
+# Biome directly, from node_modules/.bin, which husky puts on PATH:
+# `pnpm exec` can first run an install that rewrites the lockfile.
+if ! biome check --staged --no-errors-on-unmatched; then
   echo "pre-commit: fix your own files with 'pnpm exec biome check --write <path>...', naming them, then stage them." >&2
   echo "Not '--staged', '.' or 'pnpm lint:fix', which would also rewrite other sessions' files." >&2
   exit 1
