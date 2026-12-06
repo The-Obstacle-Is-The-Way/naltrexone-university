@@ -149,7 +149,7 @@ advisories took a median of 1.8 days. `pnpm audit` and OSV read the same
 database; on 2026-10-08 neither had GHSA-h694-7cp9-m8p3 or the three Vite
 advisories.
 
-- `.github/workflows/upstream-advisory-watch.yml` runs
+- `.github/workflows/upstream-advisory-watch.yml` is due to run
   `scripts/watchers/upstream-advisory-watch.mts` every three hours. It reads the published
   advisories of every repository behind `pnpm-lock.yaml`, 393 on 2026-10-09,
   and opens one issue per advisory published since 2026-10-01.
@@ -158,19 +158,24 @@ advisories.
   30 days to 2026-10-08, 5.0 at the median. A steady delay does not slow
   detection, since an advisory waits only for the next run; the gap between
   runs does. Due every six hours, the watcher's first runs came about seven
-  hours apart, so the job is due every three hours, which halves the usual
+  hours apart, so the job is due every three hours, which was meant to halve the usual
   wait and the cost of a dropped run. Two delayed runs fit in one hour, about
   960 requests of the token's 1,000. Three would need delays falling by five
   hours across three slots, near the largest spread seen; at a two-hour
   schedule a three-hour fall would do. A run that reaches the limit stops
   and says so, and the runs before it have already read everything.
+- GitHub has since started the watcher less often: 30 times in the week
+  from 2026-10-18, and 12 in the week from 2026-11-29, one to three a day,
+  with gaps of up to 25.9 hours, so an advisory can wait about a day to be seen. The owner
+  accepted that on 2026-12-06 until production moves to Vercel Pro, when an hourly start
+  from a Vercel cron is reconsidered (DEBT-543).
 - To see an announced fix at once, such as the two pending Next.js fixes, run
   the watcher by hand on release day: `gh workflow run
   upstream-advisory-watch.yml --ref main`, or Run workflow under Actions. A
   dispatched run starts immediately. A trigger from outside GitHub's
   scheduler would remove the delay, but Vercel's Hobby plan runs a cron job at
-  most once a day, and another scheduler would need a token that can start
-  this repository's workflows.
+  most once a day, and any outside scheduler, a Vercel cron included, would
+  need a token that can start this repository's workflows.
 - Direct dependencies use the `DEPENDENCY_REPOSITORIES` map, which gives every
   dependency and devDependency in `package.json` the repository named in its
   npm `repository` field, or `null` when it names none (today only
