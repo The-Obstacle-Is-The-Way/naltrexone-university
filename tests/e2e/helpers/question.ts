@@ -72,13 +72,19 @@ export async function readVerdict(
   return verdict;
 }
 
+// Next keeps recently visited pages in the DOM, hidden, so only a visible
+// status or error card counts.
 function getQuestionLoadingIndicator(page: Page) {
-  return page.getByText(QUESTION_LOADING_STATUS, { exact: true });
+  return page
+    .getByText(QUESTION_LOADING_STATUS, { exact: true })
+    .filter({ visible: true });
 }
 
-// The heading and the loading status render together from the page's first
-// render, and the route's fallback shows neither. Waiting for the heading
-// first keeps a page still on its fallback from passing the status wait.
+// The route's fallback shows neither the page's "Question" heading nor its
+// loading status, and a fresh page renders both together. Waiting for the
+// heading first keeps a page still on its fallback from passing the status
+// wait. A failed load also removes the status, so the error card must be
+// absent too; otherwise a test fails later, on a missing answer choice.
 export async function waitForQuestionLoadingToFinish(page: Page) {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Question', exact: true }),
@@ -86,6 +92,10 @@ export async function waitForQuestionLoadingToFinish(page: Page) {
   await expect(getQuestionLoadingIndicator(page)).toBeHidden({
     timeout: 15_000,
   });
+  await expect(
+    page.locator('[data-error-card="true"]').filter({ visible: true }),
+    'the question failed to load',
+  ).toHaveCount(0);
 }
 
 export async function assertQuestionSlugExists(

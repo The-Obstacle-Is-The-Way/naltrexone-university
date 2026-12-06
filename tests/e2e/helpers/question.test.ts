@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const playwrightExpectCalls = vi.hoisted(() => ({
   toBeHidden: vi.fn(),
   toBeVisible: vi.fn(),
+  toHaveCount: vi.fn(),
   toHaveText: vi.fn(),
 }));
 
@@ -12,6 +13,8 @@ vi.mock('@playwright/test', () => ({
       playwrightExpectCalls.toBeHidden(target, options),
     toBeVisible: (options?: unknown) =>
       playwrightExpectCalls.toBeVisible(target, options),
+    toHaveCount: (count: number) =>
+      playwrightExpectCalls.toHaveCount(target, count),
     toHaveText: (expected: unknown) =>
       playwrightExpectCalls.toHaveText(target, expected),
   }),
@@ -28,6 +31,7 @@ import {
 beforeEach(() => {
   playwrightExpectCalls.toBeHidden.mockReset();
   playwrightExpectCalls.toBeVisible.mockReset();
+  playwrightExpectCalls.toHaveCount.mockReset();
   playwrightExpectCalls.toHaveText.mockReset();
 });
 
@@ -114,16 +118,35 @@ describe('readVerdict', () => {
   });
 });
 
+// A stub of the page members the helper reads: the heading, the loading
+// status (narrowed to visible matches) and the error card.
+function createQuestionPageStub() {
+  const heading = { label: 'heading' };
+  const visibleStatus = { label: 'visible loading status' };
+  const status = { filter: vi.fn(() => visibleStatus) };
+  const visibleErrorCard = { label: 'visible error card' };
+  const errorCard = { filter: vi.fn(() => visibleErrorCard) };
+  const page = {
+    getByRole: vi.fn(() => heading),
+    getByText: vi.fn(() => status),
+    locator: vi.fn(() => errorCard),
+  };
+  return {
+    page,
+    heading,
+    status,
+    visibleStatus,
+    errorCard,
+    visibleErrorCard,
+  };
+}
+
 describe('waitForQuestionLoadingToFinish', () => {
   // BUG-388: the helper waited for "Loading question", the route's hidden
   // fallback label, which an exact match never finds while the page itself
   // shows "Loading question…", so it passed at once and checked nothing.
   it("waits for the question page's own loading status to go", async () => {
-    const loadingStatus = { label: 'loading status' };
-    const page = {
-      getByRole: vi.fn(() => ({ label: 'heading' })),
-      getByText: vi.fn(() => loadingStatus),
-    };
+    const { page, status, visibleStatus } = createQuestionPageStub();
 
     await waitForQuestionLoadingToFinish(page as never);
 
@@ -131,21 +154,19 @@ describe('waitForQuestionLoadingToFinish', () => {
       exact: true,
     });
     expect(playwrightExpectCalls.toBeHidden).toHaveBeenCalledWith(
-      loadingStatus,
+      visibleStatus,
       { timeout: 15_000 },
     );
+    // Next keeps recently visited pages in the DOM, hidden. Only a visible
+    // status counts, so a hidden copy cannot make the wait ambiguous.
+    expect(status.filter).toHaveBeenCalledWith({ visible: true });
   });
 
   // Several callers wait only for the URL. Until the page's view mounts, the
   // route's fallback shows no "Loading question…", so a wait for that text to
   // go would pass at once.
   it("waits for the page's Question heading before its loading status", async () => {
-    const heading = { label: 'heading' };
-    const loadingStatus = { label: 'loading status' };
-    const page = {
-      getByRole: vi.fn(() => heading),
-      getByText: vi.fn(() => loadingStatus),
-    };
+    const { page, heading } = createQuestionPageStub();
 
     await waitForQuestionLoadingToFinish(page as never);
 
@@ -162,5 +183,25 @@ describe('waitForQuestionLoadingToFinish', () => {
     const statusWait =
       playwrightExpectCalls.toBeHidden.mock.invocationCallOrder[0];
     expect(headingWait).toBeLessThan(statusWait ?? 0);
+  });
+
+  // When the load fails, the status also goes, replaced by the error card.
+  // The wait must fail there, not let the test fail later on a missing choice.
+  it("fails when the load ends in the page's error card", async () => {
+    const { page, errorCard, visibleErrorCard } = createQuestionPageStub();
+
+    await waitForQuestionLoadingToFinish(page as never);
+
+    expect(page.locator).toHaveBeenCalledWith('[data-error-card="true"]');
+    expect(errorCard.filter).toHaveBeenCalledWith({ visible: true });
+    expect(playwrightExpectCalls.toHaveCount).toHaveBeenCalledWith(
+      visibleErrorCard,
+      0,
+    );
+    const statusWait =
+      playwrightExpectCalls.toBeHidden.mock.invocationCallOrder[0];
+    const errorCheck =
+      playwrightExpectCalls.toHaveCount.mock.invocationCallOrder[0];
+    expect(statusWait).toBeLessThan(errorCheck ?? 0);
   });
 });
