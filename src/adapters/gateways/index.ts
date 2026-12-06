@@ -5,4 +5,5 @@ export * from './github-scheduled-workflows';
 export * from './noble-sha256-hasher';
 export * from './resend-transactional-email-gateway';
 export * from './resend-webhook-verifier';
+export * from './signed-out-reader';
 export * from './stripe-payment-gateway';

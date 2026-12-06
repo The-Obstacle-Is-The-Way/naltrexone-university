@@ -1,0 +1,104 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, describe, expect, it } from 'vitest';
+import { SignedOutReadUnanswered } from '@/src/adapters/jobs/preview-login-check';
+import { createSignedOutReader } from './signed-out-reader';
+
+const servers: http.Server[] = [];
+
+async function listen(handler: http.RequestListener): Promise<URL> {
+  const server = http.createServer(handler);
+  servers.push(server);
+  await new Promise<void>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve()),
+  );
+  const { port } = server.address() as AddressInfo;
+  return new URL(`http://127.0.0.1:${port}/api/health`);
+}
+
+afterAll(() => {
+  for (const server of servers) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+// DEBT-542: the preview login check reads the `dev` alias as a stranger does.
+describe('createSignedOutReader', () => {
+  // Node's fetch, unlike a browser's, hands back a manual redirect's own
+  // status and address, which is how the check tells Vercel's login apart.
+  it("reads a redirect's status and address without following it, through Node's fetch", async () => {
+    const requests: http.IncomingHttpHeaders[] = [];
+    const url = await listen((request, response) => {
+      requests.push(request.headers);
+      response.writeHead(302, {
+        location: 'https://vercel.com/sso-api?url=x',
+      });
+      response.end();
+    });
+
+    await expect(createSignedOutReader().read(url)).resolves.toEqual({
+      status: 302,
+      location: 'https://vercel.com/sso-api?url=x',
+    });
+    expect(requests).toHaveLength(1);
+    // Signed out: nothing that could identify the caller.
+    expect(requests[0]?.cookie).toBeUndefined();
+    expect(requests[0]?.authorization).toBeUndefined();
+  });
+
+  it('reads an answer that is not a redirect, with no address', async () => {
+    const url = await listen((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"ok":true}');
+    });
+
+    await expect(createSignedOutReader().read(url)).resolves.toEqual({
+      status: 200,
+      location: null,
+    });
+  });
+
+  it('sends a GET that follows no redirect, under its time limit', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const reader = createSignedOutReader({
+      fetchImpl: async (input, init) => {
+        calls.push({ url: String(input), init });
+        return new Response(null, { status: 200 });
+      },
+    });
+
+    await reader.read(new URL('https://example.com/api/health'));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://example.com/api/health');
+    expect(calls[0]?.init).toMatchObject({
+      method: 'GET',
+      redirect: 'manual',
+      cache: 'no-store',
+    });
+    expect(calls[0]?.init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('rejects as unanswered when the request gets no answer in time', async () => {
+    const url = await listen(() => {
+      // Never answers.
+    });
+
+    await expect(
+      createSignedOutReader({ timeoutMs: 50 }).read(url),
+    ).rejects.toBeInstanceOf(SignedOutReadUnanswered);
+  });
+
+  it('rejects as unanswered on a network failure', async () => {
+    const reader = createSignedOutReader({
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+
+    await expect(
+      reader.read(new URL('https://example.com/api/health')),
+    ).rejects.toBeInstanceOf(SignedOutReadUnanswered);
+  });
+});

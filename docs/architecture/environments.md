@@ -100,6 +100,7 @@ These rules are enforced by the repo today:
 | `STRIPE_WEBHOOK_SECRET_NEXT` | Only during a major-release migration's overlap; removed when the old endpoint is retired | Unset: the test endpoint moves by a direct swap | Unset |
 | `CRON_SECRET` | Required anywhere cron route is exercised | Required if you hit cron route | Required if you hit cron route |
 | `GITHUB_READ_TOKEN` (fine-grained, read-only Actions on this repository only, sensitive; DEBT-505) | Required: the renewal job's check of GitHub's scheduled workflows. Without it GitHub is read anonymously, and a refusal at GitHub's per-address limit raises `scheduled_checks_unreadable` | Not needed | Not needed |
+| `PREVIEW_LOGIN_CHECK_ORIGIN` (DEBT-542) | Required: the `dev` preview's branch alias (`https://naltrexone-university-git-dev-….vercel.app`, no path), which the renewal job requests signed out each day. Unset, or of another form, it raises `preview_login_unconfirmed` | Not needed | Not needed |
 
 ### Stripe account rule
 
@@ -141,6 +142,8 @@ A new price for new customers waits for DEBT-501 item 2's recorded-plan design. 
 ### Previews Need a Vercel Login
 
 Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387). A signed-out request to a deployment or branch address under `*.vercel.app` gets Vercel's login. Checked that day: the `dev` alias answered a GET with 302 and a POST with 401, and the production deployment's own address and its `git-main` alias answered 302. `addictionboards.com` stays public, and `www.addictionboards.com` and `naltrexone-university.vercel.app` redirect to it. Vercel's cron jobs pass the protection: on 2026-12-02 both ran against the production deployment's own address and were answered 200.
+
+**The daily check.** The renewal job requests the `dev` alias's `/api/health` signed out each day, without following the redirect, at the address in Production's `PREVIEW_LOGIN_CHECK_ORIGIN` (DEBT-542, `src/adapters/jobs/preview-login-check.ts`). Only Vercel's login passes, a 302 to `https://vercel.com/sso-api` followed by a query. Any other answer, or an unset or malformed address, raises `preview_login_unconfirmed` ([Operational alerts](./observability.md#operational-alerts)). A request that gets no answer is only logged. It does not see an opening that starts and ends between two runs, nor another way past the login, such as a Shareable Link or a leaked bypass value, which the rules below cover.
 
 **Why, and never turn it off.** Every preview shares one database, which holds the real question bank, and a preview runs Clerk's development instance and Stripe's test mode, where published test values make a subscribed account. So an open preview gives anyone the bank. BUG-080 turned the protection off to let webhooks through; when a preview webhook fails, fix its address instead.
 

@@ -1,11 +1,29 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createHealthHandler } from '@/app/api/health/handler';
+import { SIGNED_OUT_READ_TIMEOUT_MS } from '@/src/adapters/gateways/signed-out-reader';
 import {
   FakeLogger,
   FakeRateLimiter,
 } from '@/src/application/test-helpers/fakes';
 
 describe('GET /api/health', () => {
+  // DEBT-542: the preview login check reads this route on the `dev` alias.
+  // It waits longer than the route may run, so a slow open preview still
+  // answers within its limit rather than reading as unanswered.
+  it('may run for less time than the preview login check waits for it', () => {
+    const maxDurationSeconds = Number(
+      /export const maxDuration = (\d+);/.exec(
+        readFileSync('app/api/health/route.ts', 'utf8'),
+      )?.[1],
+    );
+
+    expect(maxDurationSeconds).toBeGreaterThan(0);
+    expect(SIGNED_OUT_READ_TIMEOUT_MS).toBeGreaterThan(
+      maxDurationSeconds * 1000,
+    );
+  });
+
   it('returns ok=true when the database is reachable', async () => {
     const execute = vi.fn(async () => undefined);
     const logger = new FakeLogger();

@@ -294,6 +294,8 @@ describe('container factories', () => {
     expect(container.createRateLimiter()).toBeInstanceOf(DrizzleRateLimiter);
     // DEBT-505: built without a request; only `read` calls GitHub.
     expect(typeof container.createScheduledWorkflows().read).toBe('function');
+    // DEBT-542: built without a request; only `read` calls the preview.
+    expect(typeof container.createSignedOutReader().read).toBe('function');
     const emailGateway = container.createTransactionalEmailGateway();
     expect(emailGateway).toBeInstanceOf(ResendTransactionalEmailGateway);
     expect(emailGateway.isConfigured()).toBe(false);

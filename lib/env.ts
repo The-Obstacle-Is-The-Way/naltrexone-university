@@ -79,6 +79,11 @@ const envSchema = z.object({
   // not at startup: without it the check reads GitHub anonymously, and a
   // refusal at GitHub's per-address limit raises `scheduled_checks_unreadable`.
   GITHUB_READ_TOKEN: z.string().min(1).optional(),
+  // DEBT-542: the `dev` preview's branch alias, which the renewal job asks
+  // signed out each day to check that Vercel's login still guards every
+  // preview. Required in production, but not at startup: the check raises
+  // `preview_login_unconfirmed` when it is unset or not the alias's form.
+  PREVIEW_LOGIN_CHECK_ORIGIN: z.string().optional(),
 
   // BUG-319: Next.js derives server-action IDs from this key. Without it Next
   // generates one, which changes when its cached copy expires (14 days) or the

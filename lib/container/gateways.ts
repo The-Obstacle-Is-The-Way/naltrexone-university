@@ -5,6 +5,7 @@ import {
   CooldownOperationalAlerts,
   createGithubScheduledWorkflows,
   createResendWebhookVerifier,
+  createSignedOutReader,
   DrizzleRateLimiter,
   LocalAlertCooldown,
   OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX,
@@ -71,6 +72,7 @@ export function createGatewayFactories(input: {
         repository: GITHUB_REPOSITORY,
         token: primitives.env.GITHUB_READ_TOKEN,
       }),
+    createSignedOutReader: () => createSignedOutReader(),
     createPaymentGateway: () =>
       new StripePaymentGateway({
         stripe: primitives.getStripe(),
