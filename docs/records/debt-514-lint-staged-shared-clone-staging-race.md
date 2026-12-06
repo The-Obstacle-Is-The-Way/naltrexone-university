@@ -1,6 +1,6 @@
 # DEBT-514: lint-staged Can Stage Another Session's Work
 
-**Status:** Open — replace lint-staged with a read-only `biome check --staged` pre-commit hook (option 5, owner 2026-11-15), red first; the 17.5.1 hold stays until it ships
+**Status:** Resolved — the read-only `biome check --staged` hook replaced lint-staged (#1806); every check recorded 2026-12-06
 **Priority:** P2
 **Date:** 2026-10-06
 
@@ -102,15 +102,22 @@ first against today's hook.
 - [x] A two-version reproduction separates the unrelated-path behavior
       (2026-10-06).
 - [x] The owner chose option 5 (2026-11-15).
-- [ ] Option 5: the hook test fails, then passes; a commit is refused when a
-      staged path also has unstaged changes, and when a staged file has a Biome
-      error; an edit made by another process during the hook stays unstaged.
-- [ ] The stated limit: a Biome error in a staged blob whose working copy
-      another process cleaned during the hook fails CI's `pnpm lint:ci` on the
-      pull request.
+- [x] Option 5: `tests/pre-commit-hook.test.ts` failed three of its four
+      cases on the old hook and passes on the new one. Real `git commit` runs
+      in a disposable repository, with the real hook and Biome (2026-12-06):
+      a commit is refused when a staged path also has unstaged changes, and
+      when a staged file has a Biome error; an edit another process made to a
+      staged file and to an unrelated file during the hook stayed unstaged,
+      and the commit held the staged copy.
+- [x] The stated limit: in the same repository, a staged blob with a Biome
+      error was committed when its working copy was cleaned during the hook.
+      `biome ci . --error-on-warnings`, which CI runs as `pnpm lint:ci` on
+      every pull request, failed on a clean clone of that commit.
 
 ## Related
 
 - [Dependency update protocol](../guides/dependencies/updating-dependencies.md#dependabot-config-policy): the Dependabot ignore.
 
 Corrected 2026-11-15: the task glob includes `mts`; 17.6.1 fixes nothing here, and upstream tracks the race as lint-staged#1865; added option 5, a read-only Biome hook; `--staged` checks working-tree copies, so the hook first refuses a staged path with unstaged changes, as Biome's git-hooks recipe does, and the test pins both; the Dependabot comment's dangling "Exit Paths" citation is noted; the retired archive step is gone. The full reproduction tables are in git at 34d9aea0.
+
+Corrected 2026-12-06: built as decided. The hook reads the staged and unstaged state of each path from one `git status --porcelain` call rather than comparing two `git diff --name-only` lists, so no path name is matched, and on a Biome failure it tells the committer to fix only their own named paths.
