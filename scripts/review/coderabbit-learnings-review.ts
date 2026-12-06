@@ -125,8 +125,8 @@ function describeLearnings(replies: LearningReply[]): string {
           .join(' ')
           .slice(0, 240)}\n`;
   const intro =
-    `CodeRabbit recorded these learnings from pull-request chat since the last report. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` opts this repository out of CodeRabbit's knowledge base (DEBT-544), so CodeRabbit should record no learning. Each one listed here means the opt-out is not holding. A pending one applies by itself after ${HOLD_DAYS} days unless the owner rejects it.\n\n` +
-    'At https://app.coderabbit.ai/learnings, reject a pending learning under **Pending approvals**, or delete an applied one, if it would let a defect through or states a decision the owner did not make.\n\n';
+    `CodeRabbit recorded these learnings from pull-request chat since the last report. Agents comment as the owner, so a learning may come from an agent's argument rather than the owner's ruling. \`.coderabbit.yaml\` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning from a pull request whose head predates the opt-out is expected; one from a later head means the opt-out is not holding. A pending one applies by itself after ${HOLD_DAYS} days unless the owner rejects it.\n\n` +
+    'At https://app.coderabbit.ai/learnings, reject every listed learning under **Pending approvals**, or delete it if it has applied. A rule worth keeping goes into the repository through a pull request.\n\n';
   const firstHeading =
     '**Review first.** These tell CodeRabbit to stop raising something:\n\n';
   const restHeading = '**Also recorded:**\n\n';

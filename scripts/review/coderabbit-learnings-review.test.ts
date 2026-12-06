@@ -207,7 +207,16 @@ describe('weekly learnings issue (DEBT-515)', () => {
     await reportLearnings(learningReplies([[fact]], [], SINCE), issues);
 
     expect(issues.issues[0]?.body).toContain(
-      "`.coderabbit.yaml` opts this repository out of CodeRabbit's knowledge base (DEBT-544), so CodeRabbit should record no learning. Each one listed here means the opt-out is not holding.",
+      "`.coderabbit.yaml` opts this repository out of CodeRabbit's knowledge base (DEBT-544). A learning from a pull request whose head predates the opt-out is expected; one from a later head means the opt-out is not holding.",
+    );
+  });
+
+  it('asks the owner to reject every listed learning (DEBT-544)', async () => {
+    const issues = new MemoryIssues();
+    await reportLearnings(learningReplies([[fact]], [], SINCE), issues);
+
+    expect(issues.issues[0]?.body).toContain(
+      'reject every listed learning under **Pending approvals**, or delete it if it has applied.',
     );
   });
 

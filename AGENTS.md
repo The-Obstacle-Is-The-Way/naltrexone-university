@@ -92,7 +92,7 @@ Read the matching rule before editing. Claude Code loads these by path, and Code
 2. Pass the full gate on a branch synced with `dev`, and wait for CI's `test` to pass.
 3. Mark it ready (`gh pr ready`), which starts CodeRabbit's review. A later push starts none: push fixes together, then comment `@coderabbitai full review`.
 4. Read every finding. A finding is a claim, not an order: fix a valid one, or answer it with the receipt that disproves it. A suggestion against a guard or scanner needs a receipt tied to that guard's stated invariant before it widens the guard.
-5. Never ask CodeRabbit to record a learning. If it records one anyway ("Learnings added"), link that reply from the PR description.
+5. Never ask CodeRabbit to record a learning. If it records one anyway ("Learnings added"), link that reply from the PR description and tell the owner.
 6. Merge only with the merge guard, never the button or `gh pr merge`:
 
    ```bash

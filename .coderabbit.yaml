@@ -245,8 +245,8 @@ knowledge_base:
   opt_out: true
   # The hold stays, so learnings wait for the owner again if the opt-out is
   # ever removed. The weekly coderabbit-learnings-review issue and the merge
-  # guard still list any learning that a CodeRabbit reply records; not every
-  # learning leaves one.
+  # guard still list any learning that a CodeRabbit comment or thread reply
+  # records; not every learning leaves one.
   learnings:
     scope: auto
     approval_delay: 30

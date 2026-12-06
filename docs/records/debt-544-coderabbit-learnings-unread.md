@@ -1,6 +1,6 @@
 # DEBT-544: CodeRabbit Learnings Wait Unread
 
-**Status:** Verifying — no learning recorded after promotion; due 2026-12-21
+**Status:** Verifying — no learning recorded under the opt-out; due 2026-12-21
 **Priority:** P2
 **Date:** 2026-12-06
 
@@ -10,7 +10,7 @@
 
 CodeRabbit turns pull-request chat into learnings: rules it applies to every later review. Agents comment through the owner's GitHub account, so an agent's argument for its own change can become a reviewer rule the owner never made (DEBT-515). ADR-024's decision 6 answers this by holding each new learning 30 days for the owner to reject, with a weekly issue listing them, and its 2026-10-16 amendment made that the lasting answer.
 
-The hold was cleared only when a session raised it. After the last clearing, on 2026-11-05, nobody raised it for a month: on 2026-12-06 CodeRabbit's app held 98 pending learnings for this repository, the oldest a week from applying by itself. GitHub shows only 57 of them, so the repository's own monitors cannot drive the hold either.
+The hold was cleared only when a session raised it. After the last clearing, on 2026-11-05, nobody raised it for a month: on 2026-12-06 CodeRabbit's app held 98 pending learnings for this repository, the oldest a week from applying by itself. The weekly issue listed most of them, but no clearing followed from it, and the repository's monitors see only the 57 that left a reply.
 
 ## Evidence
 
@@ -44,7 +44,7 @@ The hold relies on a weekly chore of about 30 learnings that happens only when a
 
 1. **Keep the hold, and reject pending learnings weekly.** Rejected. Clearing happens only when a session raises it, and a month without one left 98 a week from applying. The monitors that should prompt it see 57 of 98. And the hold does not cover learnings the review pipeline infers.
 2. **Opt out** (`knowledge_base.opt_out: true`). DEBT-515 rejected this. It said the opt-out deletes every stored learning, accurate ones included, and turns off the other knowledge-base features that need stored data. It also said CodeRabbit did not document the opt-out's reach, while the same organization holds the owner's other repositories' learnings. Two of those reasons no longer hold: this repository has no active learnings, since DEBT-515 moved the accurate ones into repository files, and CodeRabbit now documents that the deletion covers only this repository. The third is the accepted cost:
-   - reviews lose past pull-request context. "Possibly related PRs" appeared in 28 of 103 walkthroughs from 2026-11-13 to 2026-12-06, and "Possibly related issues" in 23. They are pointers, not findings;
+   - reviews lose past pull-request context. "Possibly related PRs" appeared in 28 of the 56 walkthroughs from 2026-11-13 to 2026-12-06, and "Possibly related issues" in 23. They are pointers, not findings;
    - reviews lose issue context, so CodeRabbit may stop checking a change against a linked issue. This repository tracks work in records, not issues;
    - a dismissed false positive is no longer remembered, so it may come back. The remedy is a path instruction, as Review and Merge already says for a learning that contradicts the rules;
    - CodeRabbit erases its stored pull-request history for this repository, which cannot be undone. The pull requests stay on GitHub.
@@ -58,16 +58,16 @@ The hold relies on a weekly chore of about 30 learnings that happens only when a
 Option 2, decided 2026-12-06 at the owner's delegation, after the owner asked for research and a decision from first principles.
 
 - **The opt-out.** `.coderabbit.yaml` sets `knowledge_base.opt_out: true`, and a test keeps it set.
-- **The hold stays.** `learnings.approval_delay: 30` is kept, so learnings would wait for the owner again if the opt-out were ever removed.
+- **The hold stays only as a fallback.** `learnings.approval_delay: 30` is kept, so learnings would wait for the owner again if the opt-out were ever removed.
 - **Reviewer rules stay in the repository:** `AGENTS.md`, `.claude/rules/` and `.coderabbit.yaml`'s path instructions, all changed through reviewed pull requests. The rule that agents never ask CodeRabbit for a learning stays as well.
-- **The monitors stay, as partial checks.** The merge guard and the weekly learnings issue keep watching for "Learnings added" replies. Under the opt-out, any such reply means the opt-out is not holding, and the weekly issue says so. No reply does not prove the opt-out holds, so the verification reads CodeRabbit's app.
-- **The decision is recorded.** ADR-024 gains an amendment that replaces decision 6's hold with the opt-out, and Review and Merge says the same.
-- **Accepted remaining risk.** Reviewer rules still change through pull requests that agents write and CodeRabbit reviews, reading its configuration from the pull request's head, so a change that adds "do not flag X" is reviewed under that new instruction. Unlike a learning, that change is a diff in the repository's history, where the independent adversarial review that ADR-024 requires and anyone reading the history can see it and revert it.
+- **The monitors stay, as partial checks.** The merge guard and the weekly learnings issue keep watching for "Learnings added" replies. A reply on a pull request whose head carries the opt-out means it is not holding; one from an older head is expected, and the weekly issue says both. It asks the owner to reject every listed learning, and the merge guard's refusal tells the agent to tell the owner. No reply does not prove the opt-out holds, so the verification reads CodeRabbit's app. The first weekly run after the change will list the 11 learnings recorded from 2026-11-30 to 2026-12-06, all from older heads and all already disapproved.
+- **The decision is recorded.** ADR-024 gains an amendment in which the opt-out replaces the hold as decision 6's control, and Review and Merge says the same.
+- **Accepted remaining risk.** Reviewer rules still change through pull requests that agents write and CodeRabbit reviews, reading its configuration from the pull request's head, so a change that adds "do not flag X" is reviewed under that new instruction. Unlike a learning, that change is a diff in the repository's history: the owner and any later session can see it, find when it came in, and revert it.
 
 ## Verification
 
 - [ ] The opt-out and its test merge red first, with the full gate and CI passing.
-- [ ] On or after 2026-12-21, CodeRabbit's app, read in the owner's browser, shows no active or pending learning for this repository, and no CodeRabbit reply since the promotion records one. A learning from a pull request whose head predates the opt-out does not count; it is disapproved and noted here.
+- [ ] On or after 2026-12-21, CodeRabbit's app, read in the owner's browser, shows no active or pending learning for this repository from a pull request whose head carries the opt-out, and no CodeRabbit reply on such a pull request records one. The opt-out reaches a pull request once its head carries it, from the merge into `dev`. A learning from an older head does not count; it is disapproved and noted here.
 
 ## Related
 

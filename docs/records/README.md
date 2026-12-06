@@ -29,7 +29,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the practice QA guide passes on the dev preview, then the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
 |[DEBT-542](./debt-542-preview-login-unwatched.md)|Nothing watches the preview's login|P2|Open — the weekly signed-out `curl`, due 2026-12-13, until the daily check passes|
-|[DEBT-544](./debt-544-coderabbit-learnings-unread.md)|CodeRabbit learnings wait unread|P2|Verifying — no learning recorded after promotion; due 2026-12-21|
+|[DEBT-544](./debt-544-coderabbit-learnings-unread.md)|CodeRabbit learnings wait unread|P2|Verifying — no learning recorded under the opt-out; due 2026-12-21|
 
 ## Waiting
 

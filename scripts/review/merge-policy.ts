@@ -466,7 +466,8 @@ export function checkFeatureMerge(
 // every later review, and agents comment as the owner, so an agent's argument
 // can change the reviewer without review. Each CodeRabbit reply that records
 // one must be linked from the PR description, by URL or anchor, so the owner
-// can see it and keep or delete it.
+// can see it. Since DEBT-544 the repository opts out of CodeRabbit's knowledge
+// base, so such a reply also means the opt-out is not holding.
 const commentPageSchema = z.object({
   pageInfo,
   nodes: z.array(
@@ -524,7 +525,7 @@ export function linkedLearningReplies(input: unknown): string[] {
   );
   if (unlinked.length > 0) {
     throw new Error(
-      `CodeRabbit recorded a learning the PR description does not link: ${unlinked.join(', ')}. Link each reply from the description so the owner can keep or delete it (docs/guides/release/review-and-merge.md, Reading Findings)`,
+      `CodeRabbit recorded a learning the PR description does not link: ${unlinked.join(', ')}. Link each reply from the description so the owner can see it. The repository opts out of CodeRabbit's knowledge base (DEBT-544), so the opt-out is not holding unless the pull request head predates it; tell the owner (docs/guides/release/review-and-merge.md, Reading Findings)`,
     );
   }
   return replies;
