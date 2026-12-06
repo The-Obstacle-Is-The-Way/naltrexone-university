@@ -28,8 +28,8 @@ function answer(reason?: string, init: { setCookie?: string } = {}) {
   return new Response(null, { status: 200, headers });
 }
 
-function request(url = 'https://example.com/app/dashboard') {
-  return new NextRequest(url);
+function request(url = 'https://example.com/app/dashboard', cookie?: string) {
+  return new NextRequest(url, cookie ? { headers: { cookie } } : undefined);
 }
 
 // DEBT-503 item 3: Clerk's middleware swallows Clerk's refusal of its own
@@ -91,6 +91,59 @@ describe('clerkCallFailure', () => {
         answer('session-token-missing', {
           setCookie: '__client_uat=0; Path=/',
         }),
+      ),
+    ).toBeNull();
+  });
+
+  // Clerk reads the nonce from the query, or else from a cookie of that name.
+  it('names a handshake nonce sent as a cookie whose lookup set no cookies', () => {
+    expect(
+      clerkCallFailure(
+        request(
+          'https://example.com/app/dashboard',
+          '__clerk_handshake_nonce=n',
+        ),
+        answer('session-token-missing'),
+      ),
+    ).toBe('handshake');
+  });
+
+  it('ignores a handshake nonce sent as a cookie whose lookup set cookies', () => {
+    expect(
+      clerkCallFailure(
+        request(
+          'https://example.com/app/dashboard',
+          '__clerk_handshake_nonce=n',
+        ),
+        answer('session-token-missing', {
+          setCookie: '__client_uat=0; Path=/',
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  // The 2026-11-02 lookups were of a `%` cookie, which Clerk's parser keeps
+  // as sent.
+  it('reads a nonce cookie that does not percent-decode as Clerk does', () => {
+    expect(
+      clerkCallFailure(
+        request(
+          'https://example.com/app/dashboard',
+          '__clerk_handshake_nonce=%',
+        ),
+        answer('session-token-missing'),
+      ),
+    ).toBe('handshake');
+  });
+
+  it('ignores an empty nonce, which Clerk does not look up', () => {
+    expect(
+      clerkCallFailure(
+        request(
+          'https://example.com/app/dashboard?__clerk_handshake_nonce=',
+          '__clerk_handshake_nonce=',
+        ),
+        answer('session-token-missing'),
       ),
     ).toBeNull();
   });
