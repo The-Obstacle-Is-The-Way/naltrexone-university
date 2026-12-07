@@ -291,6 +291,7 @@ which would copy the scope's user past `scrubEvent`.
   Any other HTTP answer (`not_login`), a missing or malformed setting
   (`misconfigured`), or a failure outside the fetch call (`failed`) raises
   `preview_login_unconfirmed`. The check logs redirects by category only.
+  It suppresses tracing for its fetch so Sentry does not receive the alias.
   A fetch rejection, including the 15-second timeout, gives `unanswered` and
   raises no alert. Repeated rejections can leave the protection unconfirmed
   indefinitely. The alert watcher's public copy omits the alert kind.

@@ -4,6 +4,8 @@ import {
   ApplicationErrorCodes,
 } from '@/src/application/errors';
 
+export const suppressServerTracing = Sentry.suppressTracing;
+
 export const SERVER_SPAN_FAMILIES = {
   finalizeExamAnswers: {
     name: 'action.finalizeExamAnswers',

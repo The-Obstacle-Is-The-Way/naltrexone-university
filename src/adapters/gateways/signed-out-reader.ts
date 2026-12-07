@@ -2,6 +2,7 @@ import {
   type SignedOutReader,
   SignedOutReadUnanswered,
 } from '@/src/adapters/jobs/preview-login-check';
+import { suppressServerTracing } from '@/src/adapters/shared/server-tracing';
 
 /**
  * DEBT-542: how long a signed-out read waits. Longer than the `dev` alias's
@@ -26,13 +27,16 @@ export function createSignedOutReader(
       const signal = AbortSignal.timeout(timeoutMs);
       let response: Response;
       try {
-        response = await fetchImpl(url.href, {
-          method: 'GET',
-          redirect: 'manual',
-          cache: 'no-store',
-          headers: { 'user-agent': 'addiction-boards-preview-login-check' },
-          signal,
-        });
+        // Both Next and the HTTP client can put the private alias in a span.
+        response = await suppressServerTracing(() =>
+          fetchImpl(url.href, {
+            method: 'GET',
+            redirect: 'manual',
+            cache: 'no-store',
+            headers: { 'user-agent': 'addiction-boards-preview-login-check' },
+            signal,
+          }),
+        );
       } catch {
         // No answer at all: a timeout or a network failure.
         throw new SignedOutReadUnanswered();
