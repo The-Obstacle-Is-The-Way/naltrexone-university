@@ -1,6 +1,6 @@
 # DEBT-544: CodeRabbit Learnings Wait Unread
 
-**Status:** Verifying — no learning recorded under the opt-out; due 2026-12-21
+**Status:** Verifying — closes as Resolved: CodeRabbit's app, read 2026-12-07, holds no learning recorded under the opt-out
 **Priority:** P2
 **Date:** 2026-12-06
 
@@ -66,8 +66,12 @@ Option 2, decided 2026-12-06 at the owner's delegation, after the owner asked fo
 
 ## Verification
 
-- [ ] The opt-out and its test merge red first, with the full gate and CI passing.
-- [ ] On or after 2026-12-21, CodeRabbit's app, read in the owner's browser, shows no active or pending learning for this repository recorded on a pull-request head that carries the opt-out, and no CodeRabbit reply records one on such a head. The opt-out reaches a pull request once its head carries it, from the merge into `dev`. A learning recorded on an older head does not count; it is disapproved and noted here. A learning whose source the app does not show counts against the opt-out.
+- [x] The opt-out and its test merge red first, with the full gate and CI passing. #1807 merged into `dev` on 2026-12-06 at 17:32Z; its test first failed with `expected undefined to be true`. Promote #1813 took it to `main` the same day.
+- [x] CodeRabbit's app, read in the owner's browser, shows no active or pending learning for this repository recorded on a pull-request head that carries the opt-out, and no CodeRabbit reply records one on such a head. The opt-out reaches a pull request once its head carries it, from the merge into `dev`. A learning recorded on an older head does not count; it is disapproved and noted here. A learning whose source the app does not show counts against the opt-out. Read 2026-12-07:
+  - **The app** showed no active learning and two pending ones. Both came from #1806, recorded at 14:10Z and 15:07Z on 2026-12-06, on heads that predate the opt-out. Both were disapproved.
+  - **On GitHub,** CodeRabbit's 42 reviews of five pull requests on heads carrying the opt-out drew 67 agent replies and no "Learnings added". The 37 pull requests merged from 2026-11-20 until the opt-out drew 21 from 148 replies. At that rate the 67 would have shown about nine.
+
+  Corrected 2026-12-07: this read was planned for 2026-12-21. The owner asked for it early, and the evidence above is what the wait was meant to gather.
 
 ## Related
 
