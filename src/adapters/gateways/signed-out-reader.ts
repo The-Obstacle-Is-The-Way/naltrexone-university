@@ -6,7 +6,7 @@ import {
 /**
  * DEBT-542: how long a signed-out read waits. Longer than the `dev` alias's
  * health route may run (its maxDuration, 10 seconds), so a slow open preview
- * still answers within it; app/api/health/route.test.ts ties the two.
+ * can still answer in time. The cron route integration test compares both.
  */
 export const SIGNED_OUT_READ_TIMEOUT_MS = 15_000;
 
@@ -23,6 +23,7 @@ export function createSignedOutReader(
   const timeoutMs = deps.timeoutMs ?? SIGNED_OUT_READ_TIMEOUT_MS;
   return {
     read: async (url) => {
+      const signal = AbortSignal.timeout(timeoutMs);
       let response: Response;
       try {
         response = await fetchImpl(url.href, {
@@ -30,18 +31,16 @@ export function createSignedOutReader(
           redirect: 'manual',
           cache: 'no-store',
           headers: { 'user-agent': 'addiction-boards-preview-login-check' },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal,
         });
       } catch {
         // No answer at all: a timeout or a network failure.
         throw new SignedOutReadUnanswered();
       }
-      try {
-        await response.body?.cancel();
-      } catch {
+      void response.body?.cancel().catch(() => {
         // Best-effort cleanup: the answer has arrived, and a failure to
         // release its unread body says nothing about the preview's login.
-      }
+      });
       return {
         status: response.status,
         location: response.headers.get('location'),

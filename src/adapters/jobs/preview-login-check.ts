@@ -31,8 +31,9 @@ export type PreviewLoginOutcome =
 // The `dev` branch alias, `naltrexone-university-git-dev-<scope>.vercel.app`.
 // The tree does not hold the scope, so the address comes from Production's
 // PREVIEW_LOGIN_CHECK_ORIGIN.
-const DEV_ALIAS_HOST =
-  /^naltrexone-university-git-dev-[a-z0-9-]+\.vercel\.app$/;
+const DEV_ALIAS_ORIGIN =
+  /^https:\/\/(naltrexone-university-git-dev-[a-z0-9-]*[a-z0-9])\.vercel\.app\/?$/i;
+const MAX_DNS_LABEL_LENGTH = 63;
 const HEALTH_PATH = '/api/health';
 // Vercel's login: a 302 to its SSO page, followed by a query. Checked
 // 2026-12-03 (docs/architecture/environments.md, "Previews Need a Vercel
@@ -42,25 +43,10 @@ const LOGIN_PREFIX = 'https://vercel.com/sso-api?';
 
 function healthUrl(origin: string | undefined): URL | 'unset' | 'malformed' {
   if (!origin) return 'unset';
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    // A parse fallback: an address that does not parse is malformed.
-    return 'malformed';
-  }
-  if (
-    url.protocol !== 'https:' ||
-    !DEV_ALIAS_HOST.test(url.hostname) ||
-    url.port !== '' ||
-    url.username !== '' ||
-    url.password !== '' ||
-    url.pathname !== '/' ||
-    url.search !== '' ||
-    url.hash !== ''
-  )
-    return 'malformed';
-  return new URL(HEALTH_PATH, url);
+  // Check the supplied text before URL normalizes ports and path segments.
+  const label = DEV_ALIAS_ORIGIN.exec(origin)?.[1];
+  if (!label || label.length > MAX_DNS_LABEL_LENGTH) return 'malformed';
+  return new URL(HEALTH_PATH, origin);
 }
 
 function isVercelLogin(answer: SignedOutAnswer): boolean {
@@ -68,14 +54,12 @@ function isVercelLogin(answer: SignedOutAnswer): boolean {
     answer.status === LOGIN_STATUS &&
     answer.location !== null &&
     answer.location.startsWith(LOGIN_PREFIX) &&
-    answer.location.length > LOGIN_PREFIX.length
+    answer.location.length > LOGIN_PREFIX.length &&
+    answer.location[LOGIN_PREFIX.length] !== '#'
   );
 }
 
-// Where a redirect led, without its query, which can carry a nonce. A
-// redirect to the alias's exact origin (scheme, host and port), absolute or
-// relative, keeps only its path, so the configured address reaches the log
-// only in a redirect to another origin on its host, such as another port.
+// Both hostnames and paths may contain sensitive data.
 function redirectTarget(
   location: string | null,
   requested: URL,
@@ -83,15 +67,27 @@ function redirectTarget(
   if (location === null) return null;
   try {
     const url = new URL(location, requested);
-    if (url.origin === requested.origin) return url.pathname;
-    return `${url.origin}${url.pathname}`;
+    if (url.hostname === requested.hostname) return 'preview';
+    return url.origin === 'https://vercel.com' ? 'vercel' : 'other';
   } catch {
     // A parse fallback: the log says the address did not parse.
     return 'unparseable';
   }
 }
 
-const LOG_MESSAGE = 'Preview login check';
+type CheckLogger = Pick<Logger, 'info' | 'warn' | 'error'>;
+
+function logOutcome(
+  logger: CheckLogger,
+  level: keyof CheckLogger,
+  context: { outcome: PreviewLoginOutcome } & Record<string, unknown>,
+): void {
+  try {
+    logger[level](context, 'Preview login check');
+  } catch {
+    // A failed log write must allow the alert and the renewal job to continue.
+  }
+}
 
 /**
  * DEBT-542: every preview shares one database, which holds the real question
@@ -110,11 +106,11 @@ export async function checkPreviewLogin(deps: {
   origin: string | undefined;
   reader: SignedOutReader;
   alerts: OperationalAlerts;
-  logger: Pick<Logger, 'info' | 'warn' | 'error'>;
+  logger: CheckLogger;
 }): Promise<PreviewLoginOutcome> {
   const url = healthUrl(deps.origin);
   if (!(url instanceof URL)) {
-    deps.logger.error({ outcome: 'misconfigured', reason: url }, LOG_MESSAGE);
+    logOutcome(deps.logger, 'error', { outcome: 'misconfigured', reason: url });
     await deps.alerts.raise({ kind: 'preview_login_unconfirmed', count: 1 });
     return 'misconfigured';
   }
@@ -123,30 +119,27 @@ export async function checkPreviewLogin(deps: {
     answer = await deps.reader.read(url);
   } catch (error) {
     if (error instanceof SignedOutReadUnanswered) {
-      deps.logger.warn({ outcome: 'unanswered' }, LOG_MESSAGE);
+      logOutcome(deps.logger, 'warn', { outcome: 'unanswered' });
       return 'unanswered';
     }
     // Any other failure is the check's own: left silent, it would stop
     // watching the login without anyone knowing.
-    deps.logger.error(
-      { outcome: 'failed', error: projectSafeErrorDiagnostics(error) },
-      LOG_MESSAGE,
-    );
+    logOutcome(deps.logger, 'error', {
+      outcome: 'failed',
+      error: projectSafeErrorDiagnostics(error),
+    });
     await deps.alerts.raise({ kind: 'preview_login_unconfirmed', count: 1 });
     return 'failed';
   }
   if (isVercelLogin(answer)) {
-    deps.logger.info({ outcome: 'login' }, LOG_MESSAGE);
+    logOutcome(deps.logger, 'info', { outcome: 'login' });
     return 'login';
   }
-  deps.logger.error(
-    {
-      outcome: 'not_login',
-      status: answer.status,
-      redirectsTo: redirectTarget(answer.location, url),
-    },
-    LOG_MESSAGE,
-  );
+  logOutcome(deps.logger, 'error', {
+    outcome: 'not_login',
+    status: answer.status,
+    redirectsTo: redirectTarget(answer.location, url),
+  });
   await deps.alerts.raise({ kind: 'preview_login_unconfirmed', count: 1 });
   return 'not_login';
 }

@@ -80,6 +80,10 @@ describe('checkPreviewLogin', () => {
       'a 302 to the login without a query',
       { status: 302, location: 'https://vercel.com/sso-api' },
     ],
+    [
+      'a fragment after an empty query',
+      { status: 302, location: 'https://vercel.com/sso-api?#section' },
+    ],
     ['a 302 with no address', { status: 302, location: null }],
   ])('raises the alert for %s', async (_case, answer) => {
     const { deps, alerts, logger } = setup(async () => answer);
@@ -96,53 +100,29 @@ describe('checkPreviewLogin', () => {
     });
   });
 
-  // The login's address carries a nonce; the log keeps only where it led.
-  it('logs where another answer redirected, without its query', async () => {
-    const { deps, logger } = setup(async () => ({
-      status: 302,
-      location: 'https://vercel.com/login?next=secret-ish',
-    }));
-
-    await checkPreviewLogin(deps);
-
-    expect(logger.errorCalls[0]?.context).toEqual({
-      outcome: 'not_login',
-      status: 302,
-      redirectsTo: 'https://vercel.com/login',
-    });
-  });
-
-  // A redirect to the alias's exact origin, absolute or relative, is logged
-  // by its path alone, so the configured address stays out of the log.
   it.each([
-    ['an absolute address on the alias', `${ORIGIN}/sign-in?next=x`],
-    ['a relative address', '/sign-in?next=x'],
-  ])('logs a redirect to %s by its path alone', async (_shape, location) => {
-    const { deps, logger } = setup(async () => ({ status: 307, location }));
+    ['Vercel', 'https://vercel.com/private-marker?nonce=marker', 'vercel'],
+    ['another host', 'https://marker.example/private-marker', 'other'],
+    ['the alias', `${ORIGIN}/private-marker?next=marker`, 'preview'],
+    ['a relative path', '/private-marker', 'preview'],
+    ['another port', `${ORIGIN}:8443/private-marker`, 'preview'],
+    ['an opaque URL', 'data:text/plain,private-marker', 'other'],
+    ['no redirect', null, null],
+  ])(
+    'logs only the destination category for %s',
+    async (_, location, category) => {
+      const { deps, logger } = setup(async () => ({ status: 307, location }));
 
-    await checkPreviewLogin(deps);
+      await checkPreviewLogin(deps);
 
-    expect(logger.errorCalls[0]?.context).toEqual({
-      outcome: 'not_login',
-      status: 307,
-      redirectsTo: '/sign-in',
-    });
-  });
-
-  // Only the exact origin is shortened: another port on the alias's host is
-  // another origin, and is logged with it.
-  it("logs a redirect to another port on the alias's host with its origin", async () => {
-    const { deps, logger } = setup(async () => ({
-      status: 302,
-      location: `${ORIGIN}:8443/sign-in?next=x`,
-    }));
-
-    await checkPreviewLogin(deps);
-
-    expect(logger.errorCalls[0]?.context).toMatchObject({
-      redirectsTo: `${ORIGIN}:8443/sign-in`,
-    });
-  });
+      expect(logger.errorCalls).toEqual([
+        {
+          context: { outcome: 'not_login', status: 307, redirectsTo: category },
+          msg: 'Preview login check',
+        },
+      ]);
+    },
+  );
 
   it('logs a redirect address that does not parse as unparseable', async () => {
     const { deps, logger } = setup(async () => ({
@@ -172,6 +152,16 @@ describe('checkPreviewLogin', () => {
       'http://naltrexone-university-git-dev-team-slug.vercel.app',
       'malformed',
     ],
+    ['an explicit port', `${ORIGIN}:443`, 'malformed'],
+    ['an empty query', `${ORIGIN}?`, 'malformed'],
+    ['an empty fragment', `${ORIGIN}#`, 'malformed'],
+    ['a normalized path', `${ORIGIN}/child/..`, 'malformed'],
+    [
+      'a label beyond the DNS limit',
+      ORIGIN.replace('team-slug', 'a'.repeat(64)),
+      'malformed',
+    ],
+    ['an invalid DNS label', ORIGIN.replace('team-slug', 'team-'), 'malformed'],
     ['an address with a path', `${ORIGIN}/api/health`, 'malformed'],
     ['an address with a query', `${ORIGIN}/?x=1`, 'malformed'],
     [
@@ -247,9 +237,24 @@ describe('checkPreviewLogin', () => {
     ]);
     expect(logger.warnCalls).toEqual([]);
     expect(logger.errorCalls).toHaveLength(1);
-    expect(logger.errorCalls[0]).toMatchObject({
+    expect(logger.errorCalls[0]).toEqual({
       context: { outcome: 'failed', error: { name: 'TypeError' } },
       msg: 'Preview login check',
     });
+  });
+
+  it('still reports an unexpected answer when logging fails', async () => {
+    const { deps, alerts } = setup(async () => ({
+      status: 200,
+      location: null,
+    }));
+    deps.logger.error = () => {
+      throw new Error('log stream closed');
+    };
+
+    await expect(checkPreviewLogin(deps)).resolves.toBe('not_login');
+    expect(alerts.raised).toEqual([
+      { kind: 'preview_login_unconfirmed', count: 1 },
+    ]);
   });
 });

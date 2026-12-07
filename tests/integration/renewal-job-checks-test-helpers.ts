@@ -1,3 +1,5 @@
+import { and, eq } from 'drizzle-orm';
+import { rateLimits } from '@/db/schema';
 import type { SignedOutReader } from '@/src/adapters/jobs/preview-login-check';
 import {
   OPERATIONAL_ALERT_WATCHER_WORKFLOW,
@@ -6,6 +8,7 @@ import {
   type ScheduledWorkflows,
   UPSTREAM_ADVISORY_WATCH_WORKFLOW,
 } from '@/src/adapters/jobs/scheduled-checks';
+import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 
 // The renewal job's outside checks, answered without leaving the test.
 
@@ -36,3 +39,27 @@ export const previewAnsweringWithLogin: SignedOutReader = {
     location: 'https://vercel.com/sso-api?url=x',
   }),
 };
+
+export function recordOpenPreviewRead(requested: string[]): SignedOutReader {
+  return {
+    read: async (url) => {
+      requested.push(url.href);
+      return { status: 200, location: null };
+    },
+  };
+}
+
+// The test clock is on a six-hour cooldown window boundary.
+export async function previewAlertCount(
+  db: DrizzleDb,
+  key: string,
+  windowStart: Date,
+): Promise<number> {
+  const row = await db.query.rateLimits.findFirst({
+    where: and(
+      eq(rateLimits.key, key),
+      eq(rateLimits.windowStart, windowStart),
+    ),
+  });
+  return row?.count ?? 0;
+}
