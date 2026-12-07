@@ -2,8 +2,8 @@
 
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md). [How records work](#how-records-work) is at the end.
 
-**Now** — 2026-12-06.
-- **Verifying, by due date.** BUG-385 12-13. DEBT-544 12-21.
+**Now** — 2026-12-07.
+- **Verifying, by due date.** BUG-385 12-13.
 - **Next.** BUG-360's remote-target removal. DEBT-528's five deletions and DEBT-526's four fixes. DEBT-503 item 3. DEBT-540's first mutation wave, the checkout adapter. DEBT-542's preview check.
 - **Before the first live sale.** DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** Clerk's verify-at-sign-up check (DEBT-502). DEBT-414's F08 specimens and F14 entity facts, before counsel's review. Tell a session when an owner-initiated Waiting trigger happens: a price-ID change or a subscription outside the app's Checkout is planned, someone reports a sign-in problem, or Neon or its spend alert warns.
@@ -28,7 +28,6 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the practice QA guide passes on the dev preview, then the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
 |[DEBT-542](./debt-542-preview-login-unwatched.md)|Nothing watches the preview's login|P2|Open — the weekly signed-out `curl`, due 2026-12-13, until the daily check passes|
-|[DEBT-544](./debt-544-coderabbit-learnings-unread.md)|CodeRabbit learnings wait unread|P2|Verifying — no learning recorded under the opt-out; due 2026-12-21|
 
 ## Waiting
 
