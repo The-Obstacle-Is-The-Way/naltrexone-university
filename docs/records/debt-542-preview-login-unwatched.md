@@ -1,6 +1,6 @@
 # DEBT-542: Nothing Watches the Preview's Login
 
-**Status:** Verifying — a production run logs the login; weekly `curl` until then; due 2026-12-13
+**Status:** Verifying — a production run and a request by hand at it both get the login; weekly `curl` meanwhile; due 2026-12-13
 **Priority:** P2
 **Date:** 2026-12-03
 
@@ -57,7 +57,7 @@ Option 1, chosen by this session on 2026-12-03 after a second agent's challenge 
 - [x] Red first (2026-12-06, `src/adapters/jobs/preview-login-check.test.ts`, and the job's own tests): the login raises nothing. Each of these raises the alert: a 200, a 500, a 307 to the login's address, a 302 to another host, a 302 to another `vercel.com` page (one whose path only starts `/sso-api` among them), an unset address or one of another form, and a read that fails other than by getting no answer. A request that gets no answer is logged and raises nothing. In each case the job finishes.
 - [x] 2026-12-06: the gateway's read of `https://addictionboards.com/api/health` answered 200, not the login. The same day, the real check, with the real gateway and the `dev` alias's address from Vercel's alias list, never printed, logged `login` and raised nothing, so the alias's address has the form the rule expects. The open path is read live once, by hand, without unlocking the preview: the gateway's read, called on `https://addictionboards.com/api/health`, which is public by design, returns an answer that is not the login. The address rule guards the configured value, not that read.
 - [ ] Before the promotion that carries the check merges into `main`, `PREVIEW_LOGIN_CHECK_ORIGIN` is set in Vercel Production to the `dev` alias's address. Merging builds the production deployment, which keeps the variables it was built with, so a value set later needs a fresh production deployment; unset, the first run alerts `misconfigured`.
-- [ ] After promotion, a production run's log shows the login, and no alert arrives. That also shows a production function is answered as a stranger is; if it is not, this record returns to its options. The weekly request by hand then ends.
+- [ ] After promotion, with `PREVIEW_LOGIN_CHECK_ORIGIN` confirmed in the dashboard as the address Vercel shows for the `dev` branch, a production run's log shows the login, a signed-out request by hand at that run gets the login too, and no alert arrives. Together they show a production function is answered as a stranger is; if it is not, this record returns to its options. The weekly request by hand then ends.
 
 Corrected 2026-12-06: the alert row's first step was a request by hand, read as proof the protection was off; it is now the log line and the setting, since a changed login fails both, and it covers a line the one-hour log retention dropped (CodeRabbit on #1814).
 
