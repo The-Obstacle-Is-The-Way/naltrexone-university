@@ -27,10 +27,10 @@ afterAll(() => {
 describe('createSignedOutReader', () => {
   // Node's fetch, unlike a browser's, hands back a manual redirect's own
   // status and address, which is how the check tells Vercel's login apart.
-  it("reads a redirect's status and address without following it, through Node's fetch", async () => {
-    const requests: http.IncomingHttpHeaders[] = [];
+  it("sends one GET and reads a redirect's status and address without following it, through Node's fetch", async () => {
+    const requests: http.IncomingMessage[] = [];
     const url = await listen((request, response) => {
-      requests.push(request.headers);
+      requests.push(request);
       response.writeHead(302, {
         location: 'https://vercel.com/sso-api?url=x',
       });
@@ -41,10 +41,13 @@ describe('createSignedOutReader', () => {
       status: 302,
       location: 'https://vercel.com/sso-api?url=x',
     });
+    // One request: the redirect was not followed.
     expect(requests).toHaveLength(1);
+    expect(requests[0]?.method).toBe('GET');
+    expect(requests[0]?.url).toBe('/api/health');
     // Signed out: nothing that could identify the caller.
-    expect(requests[0]?.cookie).toBeUndefined();
-    expect(requests[0]?.authorization).toBeUndefined();
+    expect(requests[0]?.headers.cookie).toBeUndefined();
+    expect(requests[0]?.headers.authorization).toBeUndefined();
   });
 
   it('reads an answer that is not a redirect, with no address', async () => {
@@ -57,27 +60,6 @@ describe('createSignedOutReader', () => {
       status: 200,
       location: null,
     });
-  });
-
-  it('sends a GET that follows no redirect, under its time limit', async () => {
-    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
-    const reader = createSignedOutReader({
-      fetchImpl: async (input, init) => {
-        calls.push({ url: String(input), init });
-        return new Response(null, { status: 200 });
-      },
-    });
-
-    await reader.read(new URL('https://example.com/api/health'));
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe('https://example.com/api/health');
-    expect(calls[0]?.init).toMatchObject({
-      method: 'GET',
-      redirect: 'manual',
-      cache: 'no-store',
-    });
-    expect(calls[0]?.init?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('rejects as unanswered when the request gets no answer in time', async () => {

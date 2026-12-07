@@ -112,6 +112,36 @@ describe('checkPreviewLogin', () => {
     });
   });
 
+  // The configured address never reaches the log: a redirect within the
+  // alias, absolute or relative, is logged by its path alone.
+  it.each([
+    ['an absolute address on the alias', `${ORIGIN}/sign-in?next=x`],
+    ['a relative address', '/sign-in?next=x'],
+  ])('logs a redirect to %s by its path alone', async (_shape, location) => {
+    const { deps, logger } = setup(async () => ({ status: 307, location }));
+
+    await checkPreviewLogin(deps);
+
+    expect(logger.errorCalls[0]?.context).toEqual({
+      outcome: 'not_login',
+      status: 307,
+      redirectsTo: '/sign-in',
+    });
+  });
+
+  it('logs a redirect address that does not parse as unparseable', async () => {
+    const { deps, logger } = setup(async () => ({
+      status: 302,
+      location: 'http://[::1',
+    }));
+
+    await expect(checkPreviewLogin(deps)).resolves.toBe('not_login');
+
+    expect(logger.errorCalls[0]?.context).toMatchObject({
+      redirectsTo: 'unparseable',
+    });
+  });
+
   it.each([
     ['unset', undefined, 'unset'],
     ['empty', '', 'unset'],

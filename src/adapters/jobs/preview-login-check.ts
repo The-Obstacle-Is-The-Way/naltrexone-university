@@ -72,11 +72,17 @@ function isVercelLogin(answer: SignedOutAnswer): boolean {
   );
 }
 
-// Where a redirect led, without its query, which can carry a nonce.
-function redirectTarget(location: string | null): string | null {
+// Where a redirect led, without its query, which can carry a nonce. A
+// redirect within the alias, absolute or relative, keeps only its path, so the
+// configured address never reaches the log.
+function redirectTarget(
+  location: string | null,
+  requested: URL,
+): string | null {
   if (location === null) return null;
   try {
-    const url = new URL(location);
+    const url = new URL(location, requested);
+    if (url.origin === requested.origin) return url.pathname;
     return `${url.origin}${url.pathname}`;
   } catch {
     // A parse fallback: the log says the address did not parse.
@@ -136,7 +142,7 @@ export async function checkPreviewLogin(deps: {
     {
       outcome: 'not_login',
       status: answer.status,
-      redirectsTo: redirectTarget(answer.location),
+      redirectsTo: redirectTarget(answer.location, url),
     },
     LOG_MESSAGE,
   );
