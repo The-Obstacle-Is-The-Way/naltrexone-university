@@ -102,12 +102,10 @@ describe('logger', () => {
     const { SECRET_ENV_NAMES } = await importLogger();
     const read = new Set(
       [
-        ...globSync('*.ts'),
-        ...globSync('*.mts'),
-        ...['app', 'lib', 'src', 'tests', 'scripts'].flatMap((root) => [
-          ...globSync(`${root}/**/*.ts`),
-          ...globSync(`${root}/**/*.tsx`),
-        ]),
+        ...globSync('*.{ts,tsx,mts}'),
+        ...['app', 'lib', 'src', 'tests', 'scripts'].flatMap((root) =>
+          globSync(`${root}/**/*.{ts,tsx,mts}`),
+        ),
       ]
         .filter((file) => statSync(file).isFile())
         .flatMap((file) => [
@@ -146,7 +144,8 @@ describe('logger', () => {
     redacting.info(
       {
         CRON_SECRET: 'secret-top',
-        env: { DATABASE_URL: 'secret-env' },
+        SENTRY_DSN: 'private-dsn-top',
+        env: { DATABASE_URL: 'secret-env', SENTRY_DSN: 'private-dsn-nested' },
         config: { STRIPE_SECRET_KEY: 'secret-nested' },
         kept: 'visible',
       },
@@ -154,7 +153,7 @@ describe('logger', () => {
     );
 
     expect(lines.join('')).toContain('visible');
-    expect(lines.join('')).not.toMatch(/secret-(top|env|nested)/);
+    expect(lines.join('')).not.toMatch(/secret-(top|env|nested)|private-dsn/);
   });
 
   it('uses LOG_LEVEL when provided', async () => {
