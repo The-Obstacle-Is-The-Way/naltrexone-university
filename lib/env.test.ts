@@ -307,23 +307,8 @@ describe('env', () => {
   });
 
   it('requires CLERK_WEBHOOK_SIGNING_SECRET on Vercel production deploys when Clerk is enabled', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    process.env.DATABASE_URL =
-      'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
-
-    process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
-    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY = 'price_dummy_monthly';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL = 'price_dummy_annual';
-
-    process.env.VERCEL_ENV = 'production';
-    process.env.CONSENT_STATE_SECRET = CONSENT_SECRET;
-    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
-    process.env.CLERK_SECRET_KEY = 'sk_test_clerk_dummy';
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_clerk_dummy';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setValidVercelEnv('production');
     delete process.env.CLERK_WEBHOOK_SIGNING_SECRET;
 
     vi.resetModules();
@@ -331,6 +316,9 @@ describe('env', () => {
     await expect(import('@/lib/env')).rejects.toThrow(
       'Invalid environment variables',
     );
+    expect(errorSpy.mock.calls[0]?.[1]).toEqual({
+      CLERK_WEBHOOK_SIGNING_SECRET: ['Required'],
+    });
   });
 
   it('requires Clerk keys when NEXT_PUBLIC_SKIP_CLERK is not true', async () => {
