@@ -74,8 +74,8 @@ function isVercelLogin(answer: SignedOutAnswer): boolean {
 
 // Where a redirect led, without its query, which can carry a nonce. A
 // redirect to the alias's exact origin (scheme, host and port), absolute or
-// relative, keeps only its path, so the configured address never reaches the
-// log.
+// relative, keeps only its path, so the configured address reaches the log
+// only in a redirect to another origin on its host, such as another port.
 function redirectTarget(
   location: string | null,
   requested: URL,

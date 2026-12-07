@@ -112,8 +112,8 @@ describe('checkPreviewLogin', () => {
     });
   });
 
-  // The configured address never reaches the log: a redirect within the
-  // alias, absolute or relative, is logged by its path alone.
+  // A redirect to the alias's exact origin, absolute or relative, is logged
+  // by its path alone, so the configured address stays out of the log.
   it.each([
     ['an absolute address on the alias', `${ORIGIN}/sign-in?next=x`],
     ['a relative address', '/sign-in?next=x'],
@@ -126,6 +126,21 @@ describe('checkPreviewLogin', () => {
       outcome: 'not_login',
       status: 307,
       redirectsTo: '/sign-in',
+    });
+  });
+
+  // Only the exact origin is shortened: another port on the alias's host is
+  // another origin, and is logged with it.
+  it("logs a redirect to another port on the alias's host with its origin", async () => {
+    const { deps, logger } = setup(async () => ({
+      status: 302,
+      location: `${ORIGIN}:8443/sign-in?next=x`,
+    }));
+
+    await checkPreviewLogin(deps);
+
+    expect(logger.errorCalls[0]?.context).toMatchObject({
+      redirectsTo: `${ORIGIN}:8443/sign-in`,
     });
   });
 
