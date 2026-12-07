@@ -36,7 +36,12 @@ export function createSignedOutReader(
         // No answer at all: a timeout or a network failure.
         throw new SignedOutReadUnanswered();
       }
-      await response.body?.cancel();
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Best-effort cleanup: the answer has arrived, and a failure to
+        // release its unread body says nothing about the preview's login.
+      }
       return {
         status: response.status,
         location: response.headers.get('location'),

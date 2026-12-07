@@ -393,6 +393,33 @@ describe('env', () => {
     );
   });
 
+  // DEBT-526: a real publishable key encodes its instance's host with a
+  // trailing `$`. Startup must accept a pair encoded as Clerk issues them.
+  it('accepts a Clerk key pair encoded as Clerk issues them', async () => {
+    process.env.DATABASE_URL =
+      'postgresql://postgres:postgres@localhost:5432/db';
+    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+
+    process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY = 'price_dummy_monthly';
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL = 'price_dummy_annual';
+
+    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
+    const publishableKey = `pk_test_${Buffer.from(
+      'example-mole-12.clerk.accounts.dev$',
+    ).toString('base64')}`;
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = publishableKey;
+    process.env.CLERK_SECRET_KEY = 'sk_test_example0secret0value';
+    delete process.env.VERCEL_ENV;
+
+    vi.resetModules();
+
+    const { env } = await import('@/lib/env');
+    expect(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY).toBe(publishableKey);
+  });
+
   // BUG-319: without a stable key, every build changes the server-action
   // IDs, and a page loaded before a deploy can no longer subscribe. A Vercel
   // build without it must fail rather than ship that silently.

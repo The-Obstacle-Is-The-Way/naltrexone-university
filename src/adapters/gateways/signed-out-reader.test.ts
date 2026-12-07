@@ -62,6 +62,32 @@ describe('createSignedOutReader', () => {
     });
   });
 
+  // Releasing the unread body is cleanup: once the answer has arrived, a
+  // failure there must not turn it into the check's own failure.
+  it('keeps the answer when releasing its body fails', async () => {
+    const reader = createSignedOutReader({
+      fetchImpl: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              throw new TypeError('cancel failed');
+            },
+          }),
+          {
+            status: 302,
+            headers: { location: 'https://vercel.com/sso-api?url=x' },
+          },
+        ),
+    });
+
+    await expect(
+      reader.read(new URL('https://example.com/api/health')),
+    ).resolves.toEqual({
+      status: 302,
+      location: 'https://vercel.com/sso-api?url=x',
+    });
+  });
+
   it('rejects as unanswered when the request gets no answer in time', async () => {
     const url = await listen(() => {
       // Never answers.
