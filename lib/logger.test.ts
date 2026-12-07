@@ -1,6 +1,5 @@
 import { globSync, readFileSync, statSync } from 'node:fs';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHealthHandler } from '@/app/api/health/handler';
 import { handleError } from '@/src/adapters/controllers/action-result';
@@ -129,31 +128,36 @@ describe('logger', () => {
   });
 
   it('removes a secret logged at the top level or one level down', async () => {
-    const { LOGGER_REDACT_PATHS } = await importLogger();
-    const lines: string[] = [];
-    const redacting = pino(
-      {
-        level: 'info',
-        base: null,
-        timestamp: false,
-        redact: { paths: [...LOGGER_REDACT_PATHS], remove: true },
-      },
-      { write: (line: string) => lines.push(line) },
-    );
+    vi.stubEnv('LOG_LEVEL', 'info');
+    const output = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    try {
+      const { logger } = await importLogger();
+      logger.info(
+        {
+          CRON_SECRET: 'secret-top',
+          SENTRY_DSN: 'private-dsn-top',
+          env: { DATABASE_URL: 'secret-env', SENTRY_DSN: 'private-dsn-nested' },
+          config: { STRIPE_SECRET_KEY: 'secret-nested' },
+          kept: 'visible',
+        },
+        'attached by mistake',
+      );
 
-    redacting.info(
-      {
-        CRON_SECRET: 'secret-top',
-        SENTRY_DSN: 'private-dsn-top',
-        env: { DATABASE_URL: 'secret-env', SENTRY_DSN: 'private-dsn-nested' },
-        config: { STRIPE_SECRET_KEY: 'secret-nested' },
+      expect(output).toHaveBeenCalledOnce();
+      const record = JSON.parse(String(output.mock.calls[0]?.[0]));
+      expect(record).toMatchObject({
         kept: 'visible',
-      },
-      'attached by mistake',
-    );
-
-    expect(lines.join('')).toContain('visible');
-    expect(lines.join('')).not.toMatch(/secret-(top|env|nested)|private-dsn/);
+        msg: 'attached by mistake',
+      });
+      expect(record).not.toHaveProperty('CRON_SECRET');
+      expect(record).not.toHaveProperty('SENTRY_DSN');
+      expect(record.env).toEqual({});
+      expect(record.config).toEqual({});
+    } finally {
+      output.mockRestore();
+    }
   });
 
   it('uses LOG_LEVEL when provided', async () => {
