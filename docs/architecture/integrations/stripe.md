@@ -296,6 +296,10 @@ stripe events list --limit 10 \
 # Live mode: add --live once `stripe login` has a current live key, or use the
 # Stripe MCP read tools (GetWebhookEndpoints, GetEvents) in livemode.
 # Never GetWebhookEndpoints in test mode: it prints the test endpoint's URL whole.
+# GetEvents prints each event whole, and a live event can hold a billing portal
+# link, a SetupIntent's client secret or a customer's details. Prefer --live
+# with the filter above; with GetEvents, read the fewest events that answer
+# the question, and repeat none of their values.
 
 # Owed-events query: every event still owed a delivery to some endpoint,
 # including one since deleted. Page with starting_after until has_more is
