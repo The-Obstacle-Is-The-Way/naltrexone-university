@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeStripeCheckoutClient } from './fake-stripe-checkout-client';
+import { FAKE_STRIPE_REQUEST_ID } from './stripe-refusal';
 
 // PaymentMethods and Subscription defaults, split from the fake's main suite by
 // concern. The contract's eighth and ninth scenarios prove the same rules
@@ -59,8 +60,8 @@ describe('FakeStripeCheckoutClient PaymentMethods and Subscription defaults', ()
       type: 'StripeInvalidRequestError',
       rawType: 'invalid_request_error',
       statusCode: 400,
-      message:
-        'The payment method you provided has already been attached to a customer.',
+      requestId: FAKE_STRIPE_REQUEST_ID,
+      message: `[${FAKE_STRIPE_REQUEST_ID}] The payment method you provided has already been attached to a customer.`,
     });
     await expect(stripe.paymentMethods.retrieve('pm_fake_1')).resolves.toEqual({
       id: 'pm_fake_1',
@@ -99,8 +100,8 @@ describe('FakeStripeCheckoutClient PaymentMethods and Subscription defaults', ()
       type: 'StripeInvalidRequestError',
       rawType: 'invalid_request_error',
       statusCode: 400,
-      message:
-        'The payment method you provided is not attached to a customer so detachment is impossible.',
+      requestId: FAKE_STRIPE_REQUEST_ID,
+      message: `[${FAKE_STRIPE_REQUEST_ID}] The payment method you provided is not attached to a customer so detachment is impossible.`,
     });
   });
 
@@ -132,8 +133,8 @@ describe('FakeStripeCheckoutClient PaymentMethods and Subscription defaults', ()
       type: 'StripeInvalidRequestError',
       rawType: 'invalid_request_error',
       statusCode: 400,
-      message:
-        'This PaymentMethod was previously used without being attached to a Customer or was detached from a Customer, and may not be used again.',
+      requestId: FAKE_STRIPE_REQUEST_ID,
+      message: `[${FAKE_STRIPE_REQUEST_ID}] This PaymentMethod was previously used without being attached to a Customer or was detached from a Customer, and may not be used again.`,
     });
     await expect(stripe.paymentMethods.retrieve('pm_fake_1')).resolves.toEqual({
       id: 'pm_fake_1',
@@ -204,8 +205,8 @@ describe('FakeStripeCheckoutClient PaymentMethods and Subscription defaults', ()
         rawType: 'invalid_request_error',
         statusCode: 400,
         param: 'payment_method',
-        message:
-          'The customer does not have a payment method with the ID pm_fake_1. The payment method must be attached to the customer.',
+        requestId: FAKE_STRIPE_REQUEST_ID,
+        message: `[${FAKE_STRIPE_REQUEST_ID}] The customer does not have a payment method with the ID pm_fake_1. The payment method must be attached to the customer.`,
       });
       await expect(
         stripe.subscriptions.retrieve('sub_fake_1'),

@@ -14,21 +14,25 @@ describe('isAlreadyCanceledError', () => {
     expect(isAlreadyCanceledError(error)).toBe(true);
   });
 
+  // Since stripe-node 23.2.0 an API error's message starts with its request
+  // ID, so a match anchored at the start would miss every real error.
   it('returns true when message contains "already canceled"', () => {
     const error = Object.assign(
-      new Error('This subscription has already canceled'),
+      new Error('[req_123] This subscription has already canceled'),
       {
         rawType: 'invalid_request_error',
         code: 'some_other_code',
+        requestId: 'req_123',
       },
     );
     expect(isAlreadyCanceledError(error)).toBe(true);
   });
 
   it('returns true when message contains "no such subscription"', () => {
-    const error = Object.assign(new Error('No such subscription'), {
+    const error = Object.assign(new Error('[req_123] No such subscription'), {
       rawType: 'invalid_request_error',
       code: 'some_other_code',
+      requestId: 'req_123',
     });
     expect(isAlreadyCanceledError(error)).toBe(true);
   });

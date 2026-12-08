@@ -13,6 +13,7 @@ import type {
 } from '@/src/adapters/shared/stripe-types';
 import { FakeStripePaymentMethodConfigurations } from './fake-stripe-payment-method-configurations';
 import { FakeStripePortalConfigurations } from './fake-stripe-portal-configurations';
+import { idempotencyKeyReuseRefusal, stripeRefusal } from './stripe-refusal';
 
 const CHECKOUT_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -141,7 +142,7 @@ function isServerErrorResponse(error: unknown): boolean {
 // Stripe's 400 for a PaymentMethod request its state forbids; the fields and
 // messages are verified against TEST mode by the contract's eighth scenario.
 function invalidPaymentMethodRequest(message: string, param?: string): Error {
-  return Object.assign(new Error(message), {
+  return stripeRefusal(message, {
     type: 'StripeInvalidRequestError',
     rawType: 'invalid_request_error',
     statusCode: 400,
@@ -320,7 +321,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
         (candidate) => candidate.id === customerId,
       );
       if (!customer) {
-        throw Object.assign(new Error(`No such customer: '${customerId}'`), {
+        throw stripeRefusal(`No such customer: '${customerId}'`, {
           type: 'StripeInvalidRequestError',
           rawType: 'invalid_request_error',
           code: 'resource_missing',
@@ -458,16 +459,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
             if (!savedParams || !isDeepStrictEqual(savedParams, params)) {
               // The fields and adapter-matched "same parameters" phrase are
               // verified against Stripe TEST mode by the DEBT-472 contract.
-              throw Object.assign(
-                new Error(
-                  'Keys for idempotent requests can only be used with the same parameters they were first used with.',
-                ),
-                {
-                  type: 'StripeIdempotencyError',
-                  rawType: 'idempotency_error',
-                  statusCode: 400,
-                },
-              );
+              throw idempotencyKeyReuseRefusal();
             }
             return this.respondToCreate(cloneSession(saved));
           }
@@ -583,22 +575,17 @@ export class FakeStripeCheckoutClient implements StripeClient {
         if (saved) return cloneSession(saved);
         const session = this.liveSessionsById.get(sessionId);
         if (!session) {
-          throw Object.assign(
-            new Error(`No such checkout session: '${sessionId}'`),
-            {
-              type: 'StripeInvalidRequestError',
-              rawType: 'invalid_request_error',
-              code: 'resource_missing',
-              statusCode: 404,
-              param: 'session',
-            },
-          );
+          throw stripeRefusal(`No such checkout session: '${sessionId}'`, {
+            type: 'StripeInvalidRequestError',
+            rawType: 'invalid_request_error',
+            code: 'resource_missing',
+            statusCode: 404,
+            param: 'session',
+          });
         }
         if (session.status !== 'open') {
-          throw Object.assign(
-            new Error(
-              `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of \`${session.status}\`.`,
-            ),
+          throw stripeRefusal(
+            `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of \`${session.status}\`.`,
             {
               type: 'StripeInvalidRequestError',
               rawType: 'invalid_request_error',
@@ -677,16 +664,13 @@ export class FakeStripeCheckoutClient implements StripeClient {
         (candidate) => candidate.id === subscriptionId,
       );
       if (!subscription || subscription.status === 'canceled') {
-        throw Object.assign(
-          new Error(`No such subscription: '${subscriptionId}'`),
-          {
-            type: 'StripeInvalidRequestError',
-            rawType: 'invalid_request_error',
-            code: 'resource_missing',
-            statusCode: 404,
-            param: 'id',
-          },
-        );
+        throw stripeRefusal(`No such subscription: '${subscriptionId}'`, {
+          type: 'StripeInvalidRequestError',
+          rawType: 'invalid_request_error',
+          code: 'resource_missing',
+          statusCode: 404,
+          param: 'id',
+        });
       }
       subscription.status = 'canceled';
       return structuredClone(subscription);

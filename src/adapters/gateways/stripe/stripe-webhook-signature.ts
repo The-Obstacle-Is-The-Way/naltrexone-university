@@ -58,6 +58,12 @@ const SIGNATURE_FAILURE_PREFIXES: ReadonlyArray<
     'No signatures found matching the expected signature',
     'no_matching_signature',
   ],
+  // Since stripe-node 23.2.0, a mismatch is worded this way when the header's
+  // debug entries disagree with what the app holds: `secret` with the
+  // configured secret, or `payload` with the received body. Any other
+  // mismatch keeps the wording above. The entries are unsigned and anyone
+  // can send them, so the reason stays the mismatch, whatever they claim.
+  ['Webhook signature verification failed', 'no_matching_signature'],
 ];
 
 /**
