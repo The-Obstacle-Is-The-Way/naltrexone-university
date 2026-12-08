@@ -226,6 +226,20 @@ describe('Clerk calls the real middleware fails silently', () => {
     expect(clerkCallFailure(request, response)).toBe('handshake');
   });
 
+  // Clerk falls back to a cookie of the nonce's name when the query has none.
+  it('names a refused handshake nonce lookup whose nonce came in a cookie', async () => {
+    const { request, response, paths } = await clerkAnswerTo(
+      'https://example.com/app/dashboard',
+      '__clerk_handshake_nonce=nonce_sdk',
+      (path) =>
+        path === '/v1/clients/handshake_payload' ? refused() : undefined,
+    );
+
+    expect(paths).toEqual(['/v1/clients/handshake_payload']);
+    expect(response.headers.get('x-clerk-auth-status')).toBe('signed-out');
+    expect(clerkCallFailure(request, response)).toBe('handshake');
+  });
+
   it('names nothing for a nonce lookup that answers a signed-out client', async () => {
     const { request, response } = await clerkAnswerTo(
       'https://example.com/app/dashboard?__clerk_handshake_nonce=nonce_sdk',

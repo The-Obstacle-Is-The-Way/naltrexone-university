@@ -10,6 +10,7 @@ import type { StripeWebhookDeps } from '@/src/adapters/controllers/stripe-webhoo
 import type { TagControllerDeps } from '@/src/adapters/controllers/tag-controller';
 import type { StripeCallBudget } from '@/src/adapters/gateways/stripe/stripe-call-budget';
 import type { StripeRequestClient } from '@/src/adapters/gateways/stripe/stripe-request-client';
+import type { SignedOutReader } from '@/src/adapters/jobs/preview-login-check';
 import type { ScheduledWorkflows } from '@/src/adapters/jobs/scheduled-checks';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import type {
@@ -146,6 +147,7 @@ export type GatewayFactories = {
   createAuthGateway: () => AuthGateway;
   createOperationalAlerts: () => OperationalAlerts;
   createScheduledWorkflows: () => ScheduledWorkflows;
+  createSignedOutReader: () => SignedOutReader;
   createPaymentGateway: () => PaymentGateway;
   createRateLimiter: () => RateLimiter;
   createSha256Hasher: () => Sha256Hasher;

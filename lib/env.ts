@@ -1,5 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
+import { PUBLIC_SITE_ORIGIN } from './public-routes';
+import { isVercelProduction } from './vercel-environment';
 
 type ClerkKeyEnvironment = 'test' | 'live';
 
@@ -7,32 +9,6 @@ function getClerkKeyEnvironment(key: string): ClerkKeyEnvironment | null {
   if (key.startsWith('pk_test_') || key.startsWith('sk_test_')) return 'test';
   if (key.startsWith('pk_live_') || key.startsWith('sk_live_')) return 'live';
   return null;
-}
-
-function decodeBase64Utf8(raw: string): string | null {
-  if (!raw) return null;
-  try {
-    const padded =
-      raw.length % 4 === 0 ? raw : `${raw}${'='.repeat(4 - (raw.length % 4))}`;
-    return Buffer.from(padded, 'base64').toString('utf8');
-  } catch {
-    return null;
-  }
-}
-
-function getClerkInstanceSlug(key: string): string | null {
-  const prefixes = ['pk_test_', 'pk_live_', 'sk_test_', 'sk_live_'] as const;
-  const prefix = prefixes.find((p) => key.startsWith(p));
-  if (!prefix) return null;
-
-  const remainder = key.slice(prefix.length);
-  const maybeBase64 = remainder.split('_')[0] ?? '';
-  const decoded = decodeBase64Utf8(maybeBase64);
-  if (!decoded) return null;
-
-  const normalized = decoded.toLowerCase();
-  if (!/^[a-z0-9-]+$/.test(normalized)) return null;
-  return normalized;
 }
 
 function isAesKeyBase64(raw: string): boolean {
@@ -103,6 +79,11 @@ const envSchema = z.object({
   // not at startup: without it the check reads GitHub anonymously, and a
   // refusal at GitHub's per-address limit raises `scheduled_checks_unreadable`.
   GITHUB_READ_TOKEN: z.string().min(1).optional(),
+  // DEBT-542: the `dev` preview's branch alias, which the renewal job asks
+  // signed out each day to check that Vercel's login still guards every
+  // preview. Required in production, but not at startup: the check raises
+  // `preview_login_unconfirmed` when it is unset or not the alias's form.
+  PREVIEW_LOGIN_CHECK_ORIGIN: z.string().optional(),
 
   // BUG-319: Next.js derives server-action IDs from this key. Without it Next
   // generates one, which changes when its cached copy expires (14 days) or the
@@ -160,7 +141,7 @@ function validateEnv(): Env {
   // point of use, not here. One exception, by decision: CONSENT_STATE_SECRET
   // is required on Vercel builds, because without it a payment flow fails for
   // every visitor (DEBT-502 item 6).
-  const isProductionRuntime = process.env.VERCEL_ENV === 'production';
+  const isProductionRuntime = isVercelProduction();
   if (!skipClerk) {
     const missingClerkKeys: Record<string, string[]> = {};
     if (!parsed.data.CLERK_SECRET_KEY) {
@@ -195,19 +176,6 @@ function validateEnv(): Env {
         ];
       }
 
-      const publishableSlug = getClerkInstanceSlug(clerkPublishableKey);
-      const secretSlug = getClerkInstanceSlug(clerkSecretKey);
-      if (publishableSlug && secretSlug && publishableSlug !== secretSlug) {
-        clerkKeyErrors.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = [
-          ...(clerkKeyErrors.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? []),
-          `Appears to be for a different Clerk instance than CLERK_SECRET_KEY (${publishableSlug} != ${secretSlug})`,
-        ];
-        clerkKeyErrors.CLERK_SECRET_KEY = [
-          ...(clerkKeyErrors.CLERK_SECRET_KEY ?? []),
-          `Appears to be for a different Clerk instance than NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY (${secretSlug} != ${publishableSlug})`,
-        ];
-      }
-
       if (Object.keys(clerkKeyErrors).length > 0) {
         logInvalidEnv(clerkKeyErrors);
         throw new Error('Invalid environment variables');
@@ -227,6 +195,19 @@ function validateEnv(): Env {
   // webhook checks that signature (DEBT-502 item 6).
   if (isVercelDeploy && !parsed.data.CONSENT_STATE_SECRET) {
     logInvalidEnv({ CONSENT_STATE_SECRET: ['Required'] });
+    throw new Error('Invalid environment variables');
+  }
+
+  // DEBT-526: Stripe's return URLs and renewal-notice links use the app URL,
+  // and metadata and the sitemap the public origin; in production they are
+  // one site.
+  if (
+    isProductionRuntime &&
+    new URL(parsed.data.NEXT_PUBLIC_APP_URL).origin !== PUBLIC_SITE_ORIGIN
+  ) {
+    logInvalidEnv({
+      NEXT_PUBLIC_APP_URL: [`Must have the origin ${PUBLIC_SITE_ORIGIN}`],
+    });
     throw new Error('Invalid environment variables');
   }
 

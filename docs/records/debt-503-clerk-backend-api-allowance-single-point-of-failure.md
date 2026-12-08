@@ -1,6 +1,6 @@
 # DEBT-503: Clerk's Shared Backend API Allowance Is a Single Point of Failure
 
-**Status:** Open — build item 3 (count a cookie nonce); items 2 and 4 wait for triggers
+**Status:** Verifying — confirm promotion of the cookie-nonce fix; due 2026-12-13
 **Priority:** P3
 **Date:** 2026-10-05
 
@@ -10,11 +10,12 @@
 
 Clerk limits each production instance's Backend API calls, documented as 1,000 per 10 seconds. Until item 1, every signed-in request spent one, so a spent allowance failed every signed-in page, and BUG-323 showed outsiders can spend it. Our code now spends it only to provision a new user's row, to refresh the email billing sends to Stripe, and to check a stale email owner under BUG-284's rules. Clerk's middleware still spends it to refresh an expired session token and to resolve a handshake nonce. BUG-323's request limits bound that: once the site-wide cap fills, returning visitors whose token has expired wait for a later minute's window.
 
-**Done and released** (built test-first; the build history is in git at 34d9aea0):
+**Implementation and release history** (built test-first; the build history is in git at 34d9aea0):
 
 - **Item 1.** Session identity comes from `auth()`, with our row and the deletion tombstone read together, and no Backend API call for an existing row (`src/adapters/gateways/clerk-auth-gateway.ts:50-66`); promotion #1427. A source guard keeps `currentUser` out (`tests/clerk-backend-api-boundary.test.ts`). **Accepted residual:** between Clerk's deletion and its `user.deleted` webhook, a still-valid session token (about 60 seconds) is served its own row, and a billing refresh gets Clerk's 404 and is refused (`clerk-auth-gateway.ts:125-136`). It is bounded and changes no ownership.
 - **Item 3.** Alert kinds `clerk_site_limit_reached`, `clerk_backend_calls_refused`, `clerk_signing_keys_unavailable` and `clerk_session_tokens_rejected`, through DEBT-505's path (`lib/clerk-call-failures.ts`; runbook in `docs/architecture/observability.md`). A test event reached the owner on 2026-11-03. A failed refresh logs Clerk's error `code`, added after BUG-374's check saw one server refresh fail on 2026-11-03 with no reason; the `clerk_backend_calls_refused` runbook row reads it (`observability.md:314`). A lone failure, below the alert threshold, needs no check of its own.
 - **Item 4, steps 1 to 4.** The daily roll-up into `clerk_backend_call_usage` (`src/adapters/jobs/clerk-backend-call-usage.ts`); refreshes of sessions Clerk signed counted in signed-in buckets of 200 a minute (`CLERK_BACKEND_CALL_SIGNED_IN_RATE_LIMIT`); `clerk_signed_in_limit_reached`; and Clerk refreshing only what the limiter counted (BUG-375). Production checks passed on 2026-11-02 and 2026-11-04, and the malformed-cookie firewall rule came out on 2026-11-02.
+- **Item 3, the cookie nonce** (built 2026-12-06; it reaches production with the promotion that carries it). `clerkCallFailure` reads the nonce as Clerk does: from the query, or else from a cookie of that name read with Clerk's parser (`cookieHeaderAsClerkReadsIt`), and only a non-empty one, since Clerk looks up none for an empty value. An empty query nonce is no longer named `handshake`, which it was while the classifier checked only that the name was present.
 - **Item 5.** `clerkMiddleware` gets `jwtKey` from `CLERK_JWT_KEY` (`lib/clerk-jwt-key.ts`), checked on every deploy (`scripts/deploy/check-clerk-jwt-key.ts`), and set in Vercel Production since 2026-10-11. The signed-in production browsing of 2026-11-04 ran with it.
 
 ## Items
@@ -31,12 +32,12 @@ Clerk limits each production instance's Backend API calls, documented as 1,000 p
 
 ### 3. A failed nonce lookup is counted only from the query (P3)
 
-- **Evidence.** `clerkCallFailure` names a `handshake` failure only when `__clerk_handshake_nonce` is in the query (`lib/clerk-call-failures.ts:109-115`). Clerk reads the nonce from the query, or else from a cookie of that name (`@clerk/backend` 3.27.0, `dist/internal.js:1218`: `getQueryParam(HandshakeNonce) || getCookie(HandshakeNonce)`). On 2026-11-02, thirty failed lookups of a `%` cookie in one minute, each Clerk's 404, raised nothing. The limiter already counts the cookie (`lib/clerk-backend-call-limit.ts:26-29`, `:323-330`).
+- **Evidence.** `clerkCallFailure` names a `handshake` failure only when `__clerk_handshake_nonce` is in the query (`lib/clerk-call-failures.ts:109-115`). Clerk reads the nonce from the query, or else from a cookie of that name (`@clerk/backend` 3.31.4, `dist/internal.js:1235`: `getQueryParam(HandshakeNonce) || getCookie(HandshakeNonce)`). On 2026-11-02, thirty failed lookups of a `%` cookie in one minute, each Clerk's 404, raised nothing. The limiter already counts the cookie (`lib/clerk-backend-call-limit.ts:26-29`, `:327-334`).
 - **Decided 2026-11-15 by the reviewing session, at the owner's delegation:** count a nonce from either place, as Clerk reads it. That is right wherever production carries the nonce, so the owner's production check of where it travels (decided 2026-11-02, due 2026-11-06, never done) is dropped.
-- **Build, test-first.**
-  1. Red in `lib/clerk-call-failures.test.ts`: a request with a `__clerk_handshake_nonce` cookie and no query nonce, answered `session-token-missing` with no cookies set, names `handshake`; with cookies set, it names nothing. In `lib/clerk-call-failures-sdk.test.ts`, beside the query case (`:211`), a nonce cookie whose lookup Clerk refuses names `handshake`.
+- **Built test-first** (2026-12-06), as decided:
+  1. Red in `lib/clerk-call-failures.test.ts`: a request with a `__clerk_handshake_nonce` cookie and no query nonce, answered `session-token-missing` with no cookies set, names `handshake`; with cookies set, it names nothing. In `lib/clerk-call-failures-sdk.test.ts`, beside the query case (`:216`), a nonce cookie whose lookup Clerk refuses names `handshake`.
   2. Green: `clerkCallFailure` also reads the Cookie header as Clerk does, through `cookieHeaderAsClerkReadsIt` (`lib/clerk-backend-call-limit.ts:85`), so a `%` value reads the same for both. Its request type gains the headers.
-- **Done when** both tests pass.
+- **Done.** Both tests failed first and pass, with two more cases: a `%` cookie reads as Clerk reads it, and an empty nonce in either place names nothing.
 
 ### 4. Per-address limits sized without traffic (P3, waits for its trigger)
 
@@ -59,10 +60,11 @@ Clerk limits each production instance's Backend API calls, documented as 1,000 p
 
 Criteria to meet before closing: each item shipped with red-first tests, or left as a Waiting row with its trigger in the records index.
 
-- [ ] Item 3: a failed nonce lookup is named whether the nonce came in the query or the cookie.
+- [x] Item 3: a failed nonce lookup is named whether the nonce came in the query or the cookie (2026-12-06; `lib/clerk-call-failures.test.ts`, `lib/clerk-call-failures-sdk.test.ts`).
 - [x] Item 4: the owner's usage-row read is recorded, showing rows for all seven buckets with no gap. Passed 2026-11-24.
 - [x] Item 4: the handshake limit's choice is recorded (2026-11-15, keep 30).
-- [ ] Items 2 and 4 become Waiting rows with their triggers when the rest closes.
+- [x] Items 2 and 4 are in Waiting with their triggers (2026-12-06).
+- [ ] Confirm that the production promotion includes the cookie-nonce fix. Close this record after recording the promotion.
 
 ## Related
 
@@ -74,3 +76,7 @@ Criteria to meet before closing: each item shipped with red-first tests, or left
 Corrected 2026-11-15: finished build history of items 1, 3, 4 (steps 1 to 4) and 5 stripped (it is in git at 34d9aea0), keeping item 1's accepted deletion race and why a refresh logs its `code` (BUG-374); item 5's signed-in production visit was the 2026-11-04 check; item 3 counts a cookie nonce and item 4 keeps 30 a minute, both decided by the reviewing session at the owner's delegation; item 4 regains the retune of the signed-in limit and failure threshold, with a trigger that shows real people; the usage-row read lapsed 11-08 and is re-dated 2026-11-22 with its reason; priority P3, since every open item is P3.
 
 Corrected 2026-11-24: the usage-row read passed and is recorded. An agent ran it at the owner's request, so "an agent cannot" no longer holds.
+
+Corrected 2026-12-06: citations rechecked against `dev` (`37f235c7`); `@clerk/backend` is 3.31.4, whose nonce read is at `dist/internal.js:1235`; the limiter's cookie count is at `:327-334` and the SDK test's query case at `:216`.
+
+Corrected 2026-12-07: the shipped cookie-nonce failure keeps this record in Verifying through promotion. The decision to drop the live nonce-location check still applies.

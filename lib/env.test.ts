@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PUBLIC_SITE_ORIGIN } from '@/lib/public-routes';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -184,7 +186,7 @@ describe('env', () => {
   it('rejects NEXT_PUBLIC_SKIP_CLERK=true on Vercel production deploys', async () => {
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
 
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
@@ -284,7 +286,7 @@ describe('env', () => {
 
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL = PUBLIC_SITE_ORIGIN;
 
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
@@ -305,23 +307,8 @@ describe('env', () => {
   });
 
   it('requires CLERK_WEBHOOK_SIGNING_SECRET on Vercel production deploys when Clerk is enabled', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    process.env.DATABASE_URL =
-      'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
-
-    process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
-    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY = 'price_dummy_monthly';
-    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL = 'price_dummy_annual';
-
-    process.env.VERCEL_ENV = 'production';
-    process.env.CONSENT_STATE_SECRET = CONSENT_SECRET;
-    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
-    process.env.CLERK_SECRET_KEY = 'sk_test_clerk_dummy';
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_clerk_dummy';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setValidVercelEnv('production');
     delete process.env.CLERK_WEBHOOK_SIGNING_SECRET;
 
     vi.resetModules();
@@ -329,6 +316,9 @@ describe('env', () => {
     await expect(import('@/lib/env')).rejects.toThrow(
       'Invalid environment variables',
     );
+    expect(errorSpy.mock.calls[0]?.[1]).toEqual({
+      CLERK_WEBHOOK_SIGNING_SECRET: ['Required'],
+    });
   });
 
   it('requires Clerk keys when NEXT_PUBLIC_SKIP_CLERK is not true', async () => {
@@ -381,9 +371,19 @@ describe('env', () => {
     );
   });
 
-  it('rejects Clerk keys that appear to reference different instances', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  // DEBT-526: a real key decodes to a host ending in `$`, which the instance
+  // decoder refused, so its comparison never ran and only suggested a
+  // protection. Pairing is checked in Clerk's Dashboard
+  // (docs/architecture/environments.md, "Clerk key pairing rule").
+  it('carries no Clerk instance decoder, which no real key could pass', () => {
+    expect(readFileSync('lib/env.ts', 'utf8')).not.toMatch(
+      /\b(decodeBase64Utf8|getClerkInstanceSlug)\b/,
+    );
+  });
 
+  // DEBT-526: a real publishable key encodes its instance's host with a
+  // trailing `$`. Startup must accept a pair encoded as Clerk issues them.
+  it('accepts a Clerk key pair encoded as Clerk issues them', async () => {
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
     process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
@@ -395,15 +395,17 @@ describe('env', () => {
     process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL = 'price_dummy_annual';
 
     process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_b25l';
-    process.env.CLERK_SECRET_KEY = 'sk_test_dHdv_secret';
+    const publishableKey = `pk_test_${Buffer.from(
+      'example-mole-12.clerk.accounts.dev$',
+    ).toString('base64')}`;
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = publishableKey;
+    process.env.CLERK_SECRET_KEY = 'sk_test_example0secret0value';
     delete process.env.VERCEL_ENV;
 
     vi.resetModules();
 
-    await expect(import('@/lib/env')).rejects.toThrow(
-      'Invalid environment variables',
-    );
+    const { env } = await import('@/lib/env');
+    expect(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY).toBe(publishableKey);
   });
 
   // BUG-319: without a stable key, every build changes the server-action
@@ -412,7 +414,8 @@ describe('env', () => {
   function setValidVercelEnv(vercelEnv: 'production' | 'preview') {
     process.env.DATABASE_URL =
       'postgresql://postgres:postgres@localhost:5432/db';
-    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    process.env.NEXT_PUBLIC_APP_URL =
+      vercelEnv === 'production' ? PUBLIC_SITE_ORIGIN : 'http://localhost:3000';
     process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_dummy';
     process.env.STRIPE_WEBHOOK_SECRET = 'whsec_dummy';
@@ -426,6 +429,43 @@ describe('env', () => {
     process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = ACTION_KEY;
     process.env.CONSENT_STATE_SECRET = CONSENT_SECRET;
   }
+
+  // DEBT-526: Stripe's return URLs and renewal-notice links are built on
+  // NEXT_PUBLIC_APP_URL, and metadata and the sitemap on PUBLIC_SITE_ORIGIN.
+  // In production nothing else ties the two, and a wrong app URL would send
+  // buyers and notice readers to another host (BUG-080 sent a return to
+  // localhost).
+  it('refuses a Vercel production app URL off the public site origin', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setValidVercelEnv('production');
+    process.env.NEXT_PUBLIC_APP_URL =
+      'https://naltrexone-university.vercel.app';
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).rejects.toThrow(
+      'Invalid environment variables',
+    );
+    expect(errorSpy.mock.calls[0]?.[1]).toEqual({
+      NEXT_PUBLIC_APP_URL: [`Must have the origin ${PUBLIC_SITE_ORIGIN}`],
+    });
+  });
+
+  it('accepts a Vercel production app URL on the public site origin, with a trailing slash too', async () => {
+    setValidVercelEnv('production');
+    process.env.NEXT_PUBLIC_APP_URL = `${PUBLIC_SITE_ORIGIN}/`;
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).resolves.toHaveProperty('env');
+  });
+
+  it('leaves a Vercel preview app URL to the preview', async () => {
+    setValidVercelEnv('preview');
+    process.env.NEXT_PUBLIC_APP_URL =
+      'https://naltrexone-university.vercel.app';
+    vi.resetModules();
+
+    await expect(import('@/lib/env')).resolves.toHaveProperty('env');
+  });
 
   it.each(['production', 'preview'] as const)(
     'requires NEXT_SERVER_ACTIONS_ENCRYPTION_KEY on a Vercel %s build',

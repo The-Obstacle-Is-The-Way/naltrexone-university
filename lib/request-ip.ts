@@ -1,5 +1,9 @@
 export function getClientIp(headers: Pick<Headers, 'get'>): string {
   const vercelForwardedFor = headers.get('x-vercel-forwarded-for')?.trim();
+  // NODE_ENV, not isVercelProduction(), on purpose (DEBT-526): Preview is a
+  // production build, so it too ignores these spoofable headers and trusts
+  // only Vercel's own. The Vercel-production rule would make Preview trust
+  // them.
   const allowFallbackForwardedHeaders = process.env.NODE_ENV !== 'production';
   const forwardedFor = allowFallbackForwardedHeaders
     ? headers.get('x-forwarded-for')?.trim()

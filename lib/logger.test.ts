@@ -1,6 +1,5 @@
 import { globSync, readFileSync, statSync } from 'node:fs';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHealthHandler } from '@/app/api/health/handler';
 import { handleError } from '@/src/adapters/controllers/action-result';
@@ -8,6 +7,10 @@ import { FakeRateLimiter } from '@/src/application/test-helpers/fakes';
 import { createSerializedLogger } from '@/tests/shared/serialized-logger';
 
 vi.mock('server-only', () => ({}));
+
+// Names the secret pattern matches that hold no secret. CLERK_JWT_KEY is the
+// public half of Clerk's signing key, which Clerk publishes (proxy.ts).
+const PUBLIC_ENV_NAMES = ['CLERK_JWT_KEY'];
 
 async function importLogger() {
   vi.resetModules();
@@ -91,15 +94,18 @@ describe('logger', () => {
   });
 
   // Some credentials are read outside the schema, such as the E2E sign-in
-  // password, so every process.env read in the source is checked too.
+  // password, so every process.env read in the source is checked too, the
+  // root files included: the server's Sentry DSN is read only in
+  // instrumentation.ts (DEBT-526).
   it('names every secret the source reads from process.env', async () => {
     const { SECRET_ENV_NAMES } = await importLogger();
     const read = new Set(
-      ['app', 'lib', 'src', 'tests', 'scripts']
-        .flatMap((root) => [
-          ...globSync(`${root}/**/*.ts`),
-          ...globSync(`${root}/**/*.tsx`),
-        ])
+      [
+        ...globSync('*.{ts,tsx,mts}'),
+        ...['app', 'lib', 'src', 'tests', 'scripts'].flatMap((root) =>
+          globSync(`${root}/**/*.{ts,tsx,mts}`),
+        ),
+      ]
         .filter((file) => statSync(file).isFile())
         .flatMap((file) => [
           ...readFileSync(file, 'utf8').matchAll(
@@ -112,7 +118,8 @@ describe('logger', () => {
       (name) =>
         !name.startsWith('NEXT_PUBLIC_') &&
         !name.startsWith('ALLOW_') &&
-        /SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL/.test(name),
+        !PUBLIC_ENV_NAMES.includes(name) &&
+        /SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL|DSN/.test(name),
     );
 
     expect(secrets.filter((name) => !SECRET_ENV_NAMES.includes(name))).toEqual(
@@ -121,30 +128,36 @@ describe('logger', () => {
   });
 
   it('removes a secret logged at the top level or one level down', async () => {
-    const { LOGGER_REDACT_PATHS } = await importLogger();
-    const lines: string[] = [];
-    const redacting = pino(
-      {
-        level: 'info',
-        base: null,
-        timestamp: false,
-        redact: { paths: [...LOGGER_REDACT_PATHS], remove: true },
-      },
-      { write: (line: string) => lines.push(line) },
-    );
+    vi.stubEnv('LOG_LEVEL', 'info');
+    const output = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    try {
+      const { logger } = await importLogger();
+      logger.info(
+        {
+          CRON_SECRET: 'secret-top',
+          SENTRY_DSN: 'private-dsn-top',
+          env: { DATABASE_URL: 'secret-env', SENTRY_DSN: 'private-dsn-nested' },
+          config: { STRIPE_SECRET_KEY: 'secret-nested' },
+          kept: 'visible',
+        },
+        'attached by mistake',
+      );
 
-    redacting.info(
-      {
-        CRON_SECRET: 'secret-top',
-        env: { DATABASE_URL: 'secret-env' },
-        config: { STRIPE_SECRET_KEY: 'secret-nested' },
+      expect(output).toHaveBeenCalledOnce();
+      const record = JSON.parse(String(output.mock.calls[0]?.[0]));
+      expect(record).toMatchObject({
         kept: 'visible',
-      },
-      'attached by mistake',
-    );
-
-    expect(lines.join('')).toContain('visible');
-    expect(lines.join('')).not.toMatch(/secret-(top|env|nested)/);
+        msg: 'attached by mistake',
+      });
+      expect(record).not.toHaveProperty('CRON_SECRET');
+      expect(record).not.toHaveProperty('SENTRY_DSN');
+      expect(record.env).toEqual({});
+      expect(record.config).toEqual({});
+    } finally {
+      output.mockRestore();
+    }
   });
 
   it('uses LOG_LEVEL when provided', async () => {

@@ -8,18 +8,13 @@ import {
   POST as reconcilePost,
 } from '@/app/api/cron/reconcile-stripe-subscriptions/route';
 import { createSendRenewalNoticesCronHandler } from '@/app/api/cron/send-renewal-notices/route';
+import { maxDuration as healthMaxDurationSeconds } from '@/app/api/health/route';
 import * as schema from '@/db/schema';
 import { createContainer } from '@/lib/container';
 import { env } from '@/lib/env';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
+import { SIGNED_OUT_READ_TIMEOUT_MS } from '@/src/adapters/gateways/signed-out-reader';
 import { operationalAlertDrillCycle } from '@/src/adapters/jobs/operational-alert-drill';
-import {
-  OPERATIONAL_ALERT_WATCHER_WORKFLOW,
-  PRODUCTION_RELEASE_WATCH_WORKFLOW,
-  SCHEDULED_WATCHES,
-  type ScheduledWorkflows,
-  UPSTREAM_ADVISORY_WATCH_WORKFLOW,
-} from '@/src/adapters/jobs/scheduled-checks';
 import { CLERK_BACKEND_CALL_USAGE_BUCKETS } from '@/src/adapters/shared/clerk-backend-call-keys';
 import { FakeTransactionalEmailGateway } from '@/src/application/test-helpers/fakes';
 import { DAY_MS } from '@/src/domain/services';
@@ -31,6 +26,13 @@ import {
   createIntegrationDb,
   createUser,
 } from './helpers';
+import {
+  PREVIEW_LOGIN_CHECK_ORIGIN,
+  previewAlertCount,
+  previewAnsweringWithLogin,
+  recordOpenPreviewRead,
+  scheduledWorkflowsRunningAt,
+} from './renewal-job-checks-test-helpers';
 import { resetToRecentReconcileRun } from './stripe-reconcile-run-test-helpers';
 
 const { db, sql } = createIntegrationDb();
@@ -46,20 +48,7 @@ const CRON_SECRET = 'debt468-cron-integration-only';
 const MONTHLY_PRICE_ID = 'price_debt468_monthly';
 const ANNUAL_PRICE_ID = 'price_debt468_annual';
 const NOW = new Date('2026-08-16T12:00:00.000Z');
-// DEBT-505, DEBT-523: tests never call GitHub; here its scheduled checks,
-// the watcher and the watches all run.
-const runningScheduledWorkflows: ScheduledWorkflows = {
-  read: async () => ({
-    workflows: [OPERATIONAL_ALERT_WATCHER_WORKFLOW, ...SCHEDULED_WATCHES].map(
-      (path) => ({ path, state: 'active', createdAt: NOW }),
-    ),
-    watcherLastSuccessAt: NOW,
-    watchLastScheduledSuccessAt: {
-      [PRODUCTION_RELEASE_WATCH_WORKFLOW]: NOW,
-      [UPSTREAM_ADVISORY_WATCH_WORKFLOW]: NOW,
-    },
-  }),
-};
+const runningScheduledWorkflows = scheduledWorkflowsRunningAt(NOW);
 
 type StripeSubscriptionFixture = {
   id: string;
@@ -178,6 +167,7 @@ function createTestEnv() {
   return {
     ...env,
     CRON_SECRET,
+    PREVIEW_LOGIN_CHECK_ORIGIN,
     NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: MONTHLY_PRICE_ID,
     NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: ANNUAL_PRICE_ID,
   };
@@ -492,6 +482,13 @@ describe('reconcile Stripe subscriptions cron route drain wiring', () => {
 });
 
 describe('send renewal notices cron route', () => {
+  it('waits longer than the health route may run', () => {
+    expect(healthMaxDurationSeconds).toBeGreaterThan(0);
+    expect(SIGNED_OUT_READ_TIMEOUT_MS).toBeGreaterThan(
+      healthMaxDurationSeconds * 1000,
+    );
+  });
+
   it.each(['annual', 'monthly'] as const)(
     'selects %s reminders from 30 through 39 days and does not resend them',
     {
@@ -541,6 +538,7 @@ describe('send renewal notices cron route', () => {
           gateways: {
             createTransactionalEmailGateway: () => email,
             createScheduledWorkflows: () => runningScheduledWorkflows,
+            createSignedOutReader: () => previewAnsweringWithLogin,
           },
         }),
       );
@@ -550,6 +548,7 @@ describe('send renewal notices cron route', () => {
       expect(response.status).toBe(200);
       const noticesPerRenewal = plan === 'annual' ? 2 : 1;
       await expect(response.json()).resolves.toMatchObject({
+        previewLogin: 'login',
         queued: 2 * noticesPerRenewal,
         dispatchFailures: 0,
       });
@@ -597,8 +596,12 @@ describe('send renewal notices cron route', () => {
       currentPeriodEnd: new Date(NOW.getTime() + 30 * DAY_MS),
       cancelAtPeriodEnd: false,
     });
+    const requested: string[] = [];
+    const alertKey = 'operational-alert:preview_login_unconfirmed';
+    const priorCount = await previewAlertCount(db, alertKey, NOW);
     const email = new FakeTransactionalEmailGateway({ configured: true });
     cleanup.rateLimitKeys.push(
+      alertKey,
       'cron:send-renewal-notices',
       'operational-alert:operational_alert_drill',
     );
@@ -612,6 +615,7 @@ describe('send renewal notices cron route', () => {
         gateways: {
           createTransactionalEmailGateway: () => email,
           createScheduledWorkflows: () => runningScheduledWorkflows,
+          createSignedOutReader: () => recordOpenPreviewRead(requested),
         },
       }),
     );
@@ -620,6 +624,8 @@ describe('send renewal notices cron route', () => {
       authorizedRequest('http://localhost/api/cron/send-renewal-notices'),
     );
 
+    expect(requested).toEqual([`${PREVIEW_LOGIN_CHECK_ORIGIN}/api/health`]);
+    expect(await previewAlertCount(db, alertKey, NOW)).toBe(priorCount + 1);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       subscriptions: 1,
@@ -629,6 +635,7 @@ describe('send renewal notices cron route', () => {
       // gives its cycle back for the next run.
       alertDrill: 'not_sent',
       scheduledChecks: 'running',
+      previewLogin: 'not_login',
       stripeReconcile: { reconcile: 'running', failingRows: 0 },
       clerkBackendCallUsage: ROLLED_UP_OR_CURRENT,
     });
@@ -699,6 +706,7 @@ describe('send renewal notices cron route: monthly anniversary', () => {
         gateways: {
           createTransactionalEmailGateway: () => email,
           createScheduledWorkflows: () => runningScheduledWorkflows,
+          createSignedOutReader: () => previewAnsweringWithLogin,
         },
       }),
     );

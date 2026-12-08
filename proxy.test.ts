@@ -127,6 +127,26 @@ describe('proxy middleware', () => {
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('CRITICAL'));
   });
 
+  // DEBT-526: only VERCEL_ENV marks production, as lib/env.ts reads it, so a
+  // production build off Vercel honors the bypass in both. A bypassed visitor
+  // is treated as signed out (lib/container.ts).
+  it('honors NEXT_PUBLIC_SKIP_CLERK=true in a production build off Vercel', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SKIP_CLERK', 'true');
+    vi.stubEnv('VERCEL_ENV', undefined);
+    vi.stubEnv('NODE_ENV', 'production');
+    const clerkMiddleware = vi.fn();
+    vi.doMock('@clerk/nextjs/server', () => ({
+      clerkMiddleware,
+      createRouteMatcher: vi.fn(),
+    }));
+
+    const { default: middleware } = await import('./proxy');
+    const res = await middleware(...proxyInvocation());
+
+    expect(res?.headers.get('x-middleware-next')).toBe('1');
+    expect(clerkMiddleware).not.toHaveBeenCalled();
+  });
+
   it('initializes and caches clerkMiddleware when NEXT_PUBLIC_SKIP_CLERK is not true', async () => {
     process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
 
