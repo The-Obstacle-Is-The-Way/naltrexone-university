@@ -157,6 +157,21 @@ function readErrorField(error: unknown, field: string): unknown {
   return Reflect.get(error, field);
 }
 
+const STRIPE_REQUEST_ID = /^req_[A-Za-z0-9]+$/;
+
+// Since stripe-node 23.2.0 an API error's message is Stripe's text behind the
+// response's request ID: `[req_…] <text>`. Returns Stripe's text, or null
+// when the message does not carry its own request ID that way, so each
+// refusal pins the prefix and the text on both sides.
+function readRefusalText(error: unknown): string | null {
+  const message = readErrorField(error, 'message');
+  const requestId = readErrorField(error, 'requestId');
+  if (typeof message !== 'string' || typeof requestId !== 'string') return null;
+  if (!STRIPE_REQUEST_ID.test(requestId)) return null;
+  const prefix = `[${requestId}] `;
+  return message.startsWith(prefix) ? message.slice(prefix.length) : null;
+}
+
 const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
   {
     name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[0],
@@ -260,11 +275,8 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(caught, 'type')).toBe('StripeIdempotencyError');
       expect(readErrorField(caught, 'rawType')).toBe('idempotency_error');
       expect(readErrorField(caught, 'statusCode')).toBe(400);
-      const message = readErrorField(caught, 'message');
-      expect(
-        typeof message === 'string' &&
-          message.toLowerCase().includes('same parameters'),
-      ).toBe(true);
+      const text = readRefusalText(caught);
+      expect(text?.toLowerCase().includes('same parameters')).toBe(true);
     },
   },
   {
@@ -368,7 +380,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(caught, 'code')).toBe('resource_missing');
       expect(readErrorField(caught, 'statusCode')).toBe(404);
       expect(readErrorField(caught, 'param')).toBe('id');
-      expect(readErrorField(caught, 'message')).toBe(
+      expect(readRefusalText(caught)).toBe(
         `No such subscription: '${seeded.id}'`,
       );
     },
@@ -455,7 +467,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(moved, 'rawType')).toBe('invalid_request_error');
       expect(readErrorField(moved, 'statusCode')).toBe(400);
       expect(readErrorField(moved, 'code')).toBeUndefined();
-      expect(readErrorField(moved, 'message')).toBe(
+      expect(readRefusalText(moved)).toBe(
         'The payment method you provided has already been attached to a customer.',
       );
 
@@ -486,7 +498,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       );
       expect(readErrorField(detachedTwice, 'statusCode')).toBe(400);
       expect(readErrorField(detachedTwice, 'code')).toBeUndefined();
-      expect(readErrorField(detachedTwice, 'message')).toBe(
+      expect(readRefusalText(detachedTwice)).toBe(
         'The payment method you provided is not attached to a customer so detachment is impossible.',
       );
 
@@ -503,7 +515,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(retired, 'rawType')).toBe('invalid_request_error');
       expect(readErrorField(retired, 'statusCode')).toBe(400);
       expect(readErrorField(retired, 'code')).toBeUndefined();
-      expect(readErrorField(retired, 'message')).toBe(
+      expect(readRefusalText(retired)).toBe(
         'This PaymentMethod was previously used without being attached to a Customer or was detached from a Customer, and may not be used again.',
       );
     },
@@ -536,7 +548,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(refused, 'code')).toBeUndefined();
       // Compared without printing the id in a failure message.
       expect(
-        readErrorField(refused, 'message') ===
+        readRefusalText(refused) ===
           `The customer does not have a payment method with the ID ${unattached.id}. The payment method must be attached to the customer.`,
       ).toBe(true);
 
@@ -613,6 +625,9 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       }
       expect(readErrorField(mismatch, 'rawType')).toBe('idempotency_error');
       expect(readErrorField(mismatch, 'statusCode')).toBe(400);
+      expect(
+        readRefusalText(mismatch)?.toLowerCase().includes('same parameters'),
+      ).toBe(true);
 
       const listed: StripeBillingPortalConfiguration[] = [];
       let startingAfter: string | undefined;
@@ -670,9 +685,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(caught, 'code')).toBe('resource_missing');
       expect(readErrorField(caught, 'statusCode')).toBe(404);
       expect(readErrorField(caught, 'param')).toBe('id');
-      expect(readErrorField(caught, 'message')).toBe(
-        `No such customer: '${missingId}'`,
-      );
+      expect(readRefusalText(caught)).toBe(`No such customer: '${missingId}'`);
     },
   },
   {
@@ -716,7 +729,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(refused, 'rawType')).toBe('invalid_request_error');
       expect(readErrorField(refused, 'statusCode')).toBe(400);
       expect(readErrorField(refused, 'code')).toBeUndefined();
-      expect(readErrorField(refused, 'message')).toBe(
+      expect(readRefusalText(refused)).toBe(
         'Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of `expired`.',
       );
 
@@ -732,7 +745,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(readErrorField(missing, 'code')).toBe('resource_missing');
       expect(readErrorField(missing, 'statusCode')).toBe(404);
       expect(readErrorField(missing, 'param')).toBe('session');
-      expect(readErrorField(missing, 'message')).toBe(
+      expect(readRefusalText(missing)).toBe(
         `No such checkout session: '${missingId}'`,
       );
     },
