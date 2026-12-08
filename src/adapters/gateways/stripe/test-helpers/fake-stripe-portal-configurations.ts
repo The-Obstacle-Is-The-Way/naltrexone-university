@@ -6,6 +6,7 @@ import type {
   StripeClient,
   StripeRequestOptions,
 } from '@/src/adapters/shared/stripe-types';
+import { idempotencyKeyReuseRefusal } from './stripe-refusal';
 
 type PortalConfigurations = StripeClient['billingPortal']['configurations'];
 
@@ -79,16 +80,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
       : undefined;
     if (saved) {
       if (!isDeepStrictEqual(saved.params, params)) {
-        throw Object.assign(
-          new Error(
-            'Keys for idempotent requests can only be used with the same parameters they were first used with.',
-          ),
-          {
-            type: 'StripeIdempotencyError',
-            rawType: 'idempotency_error',
-            statusCode: 400,
-          },
-        );
+        throw idempotencyKeyReuseRefusal();
       }
       return clone(saved.response);
     }

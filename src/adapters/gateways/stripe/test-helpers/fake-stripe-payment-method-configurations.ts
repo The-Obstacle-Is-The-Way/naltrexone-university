@@ -6,6 +6,7 @@ import type {
   StripePaymentMethodConfiguration,
   StripeRequestOptions,
 } from '@/src/adapters/shared/stripe-types';
+import { idempotencyKeyReuseRefusal } from './stripe-refusal';
 
 type PaymentMethodConfigurations = StripeClient['paymentMethodConfigurations'];
 
@@ -102,16 +103,7 @@ export class FakeStripePaymentMethodConfigurations
       : undefined;
     if (saved) {
       if (!isDeepStrictEqual(saved.params, params)) {
-        throw Object.assign(
-          new Error(
-            'Keys for idempotent requests can only be used with the same parameters they were first used with.',
-          ),
-          {
-            type: 'StripeIdempotencyError',
-            rawType: 'idempotency_error',
-            statusCode: 400,
-          },
-        );
+        throw idempotencyKeyReuseRefusal();
       }
       return clone(saved.response);
     }
