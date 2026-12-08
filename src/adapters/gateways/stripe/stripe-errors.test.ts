@@ -22,6 +22,7 @@ describe('isAlreadyCanceledError', () => {
       {
         rawType: 'invalid_request_error',
         code: 'some_other_code',
+        requestId: 'req_123',
       },
     );
     expect(isAlreadyCanceledError(error)).toBe(true);
@@ -31,6 +32,7 @@ describe('isAlreadyCanceledError', () => {
     const error = Object.assign(new Error('[req_123] No such subscription'), {
       rawType: 'invalid_request_error',
       code: 'some_other_code',
+      requestId: 'req_123',
     });
     expect(isAlreadyCanceledError(error)).toBe(true);
   });

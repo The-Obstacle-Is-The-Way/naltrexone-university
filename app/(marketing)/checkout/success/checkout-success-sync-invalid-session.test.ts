@@ -137,7 +137,11 @@ describe('syncCheckoutSuccess with a session ID that is not a real one', () => {
         new Error(
           "[req_123] No such checkout.session: 'cs_live_x'; a similar object exists in live mode, but a test mode key was used to make this request.",
         ),
-        { type: 'StripeInvalidRequestError', code: 'resource_missing' },
+        {
+          type: 'StripeInvalidRequestError',
+          code: 'resource_missing',
+          requestId: 'req_123',
+        },
       );
     });
 

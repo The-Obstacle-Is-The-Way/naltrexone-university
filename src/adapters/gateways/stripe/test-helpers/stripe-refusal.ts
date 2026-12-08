@@ -1,9 +1,13 @@
 // The request ID every refusal from a Stripe fake carries.
 export const FAKE_STRIPE_REQUEST_ID = 'req_fake';
 
-type StripeRefusalFields = {
-  type: 'StripeInvalidRequestError' | 'StripeIdempotencyError';
-  rawType: 'invalid_request_error' | 'idempotency_error';
+// stripe-node names each error class after Stripe's raw type, so the two
+// travel as a pair.
+type StripeRefusalKind =
+  | { type: 'StripeInvalidRequestError'; rawType: 'invalid_request_error' }
+  | { type: 'StripeIdempotencyError'; rawType: 'idempotency_error' };
+
+type StripeRefusalFields = StripeRefusalKind & {
   statusCode: number;
   code?: string;
   param?: string;

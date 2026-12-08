@@ -190,10 +190,11 @@ describe('processStripeWebhookEvent', () => {
     ]);
   });
 
-  // stripe-node 23.2.0 words a mismatch from the header's unsigned debug
-  // entries, and that text names the configured secret's length and last
-  // four characters. Anyone can send such a header, so none of the SDK's
-  // text may ride the error or the log. The real SDK verifies offline.
+  // Since stripe-node 23.2.0, when a mismatched header's unsigned `secret`
+  // entry disagrees with the configured secret, the SDK's text names that
+  // secret's length and last four characters. Anyone can send such a header,
+  // so none of the SDK's text may ride the error or the log. The real SDK
+  // verifies offline.
   it("keeps the SDK's text about the signing secret out of the error and the log", async () => {
     const sdk = new Stripe('sk_test_signature_only', {
       apiVersion: STRIPE_API_VERSION,
@@ -203,13 +204,18 @@ describe('processStripeWebhookEvent', () => {
       payload: '{}',
       secret: 'whsec_forged',
     });
+    const signature = `${forged},secret=whsec_**rged`;
     const logger = new FakeLogger();
+    // The control: on this header, the SDK's own text does name the secret.
+    expect(() =>
+      sdk.webhooks.constructEvent('{}', signature, webhookSecret),
+    ).toThrow(webhookSecret.slice(-4));
 
     const failure: unknown = await processStripeWebhookEvent({
       stripe: sdk,
       webhookSecret,
       rawBody: '{}',
-      signature: `${forged},secret=whsec_**rged`,
+      signature,
       priceIds,
       logger,
       resolveCheckoutDisclosure: () => null,
