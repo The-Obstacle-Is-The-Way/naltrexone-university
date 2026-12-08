@@ -1,6 +1,6 @@
 # DEBT-503: Clerk's Shared Backend API Allowance Is a Single Point of Failure
 
-**Status:** Verifying — confirm promotion of the cookie-nonce fix; due 2026-12-13
+**Status:** Resolved — the cookie-nonce fix reached production in promotion #1823 (2026-12-08); items 2 and 4 wait in Waiting rows with their triggers
 **Priority:** P3
 **Date:** 2026-10-05
 
@@ -64,7 +64,7 @@ Criteria to meet before closing: each item shipped with red-first tests, or left
 - [x] Item 4: the owner's usage-row read is recorded, showing rows for all seven buckets with no gap. Passed 2026-11-24.
 - [x] Item 4: the handshake limit's choice is recorded (2026-11-15, keep 30).
 - [x] Items 2 and 4 are in Waiting with their triggers (2026-12-06).
-- [ ] Confirm that the production promotion includes the cookie-nonce fix. Close this record after recording the promotion.
+- [x] 2026-12-08: promotion #1823 carried #1814's cookie-nonce fix to production. Main's `test` passed, E2E smoke included; Vercel held the production deployment until it did, then served the promoted commit, and `/api/health` answered 200.
 
 ## Related
 
