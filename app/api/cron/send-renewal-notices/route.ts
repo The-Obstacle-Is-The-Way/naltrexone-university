@@ -49,6 +49,10 @@ export function createSendRenewalNoticesCronHandler(
             alerts: container.createOperationalAlerts(),
             alertDrillCycles: operationalAlertDrillCycles({ db: container.db }),
             scheduledWorkflows: container.createScheduledWorkflows(),
+            previewLogin: {
+              origin: container.env.PREVIEW_LOGIN_CHECK_ORIGIN,
+              reader: container.createSignedOutReader(),
+            },
             clerkBackendCallUsage: clerkBackendCallUsageRollUps({
               db: container.db,
               buckets: CLERK_BACKEND_CALL_USAGE_BUCKETS,

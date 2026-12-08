@@ -41,6 +41,11 @@ import {
   raiseOperationalAlertDrillIfDue,
 } from './operational-alert-drill';
 import {
+  checkPreviewLogin,
+  type PreviewLoginOutcome,
+  type SignedOutReader,
+} from './preview-login-check';
+import {
   checkScheduledChecksRunning,
   type ScheduledChecksOutcome,
   type ScheduledWorkflows,
@@ -344,12 +349,17 @@ export type SendDueRenewalNoticesJobDeps = {
     expiredBefore: Date;
     limit: number;
   }) => Promise<number>;
-  logger: Pick<Logger, 'warn' | 'error'>;
+  logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   alerts: OperationalAlerts;
   /** The alert drill's once-per-cycle claims. */
   alertDrillCycles: OperationalAlertDrillCycles;
   /** The repository's GitHub workflows, the alert watcher among them. */
   scheduledWorkflows: ScheduledWorkflows;
+  /**
+   * The `dev` preview's configured address, and how it is read signed out
+   * (DEBT-542).
+   */
+  previewLogin: { origin: string | undefined; reader: SignedOutReader };
   /** The daily roll-up of the Clerk limiter's counters (DEBT-503). */
   clerkBackendCallUsage: ClerkBackendCallUsageRollUps;
   /** The scheduled reconcile's runs, which the watch reads (DEBT-501 item 9). */
@@ -375,6 +385,7 @@ export type SendDueRenewalNoticesJobResult = SendDueRenewalNoticesResult & {
   durationMs: number;
   alertDrill: OperationalAlertDrillOutcome;
   scheduledChecks: ScheduledChecksOutcome;
+  previewLogin: PreviewLoginOutcome;
   stripeReconcile: StripeReconcileWatchOutcome;
   clerkBackendCallUsage: ClerkBackendCallUsageOutcome;
 };
@@ -400,6 +411,13 @@ export async function sendDueRenewalNotices(
   const scheduledChecks = await checkScheduledChecksRunning({
     now: deps.now,
     workflows: deps.scheduledWorkflows,
+    alerts: deps.alerts,
+    logger: deps.logger,
+  });
+  // DEBT-542: nothing else notices the previews opened to strangers.
+  const previewLogin = await checkPreviewLogin({
+    origin: deps.previewLogin.origin,
+    reader: deps.previewLogin.reader,
     alerts: deps.alerts,
     logger: deps.logger,
   });
@@ -503,6 +521,7 @@ export async function sendDueRenewalNotices(
     durationMs: Math.max(0, deps.monotonicNow() - startedAt),
     alertDrill,
     scheduledChecks,
+    previewLogin,
     stripeReconcile,
     clerkBackendCallUsage,
   };

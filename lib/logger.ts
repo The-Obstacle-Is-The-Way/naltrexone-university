@@ -36,6 +36,9 @@ export const SECRET_ENV_NAMES: readonly string[] = [
   'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY',
   'RESEND_API_KEY',
   'RESEND_WEBHOOK_SECRET',
+  // The server project's key, which no browser receives (ADR-026); with it
+  // anyone can send events to the server project.
+  'SENTRY_DSN',
   'SENTRY_WATCHER_TOKEN',
   'STRIPE_SECRET_KEY',
   'STRIPE_WEBHOOK_SECRET',

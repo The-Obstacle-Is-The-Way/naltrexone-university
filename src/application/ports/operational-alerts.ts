@@ -51,6 +51,10 @@ export const OPERATIONAL_ALERT_KINDS = [
   // it (a token expired or was revoked), rate-limited it for want of a token,
   // the token cannot be sent, or GitHub's answer changed shape.
   'scheduled_checks_unreadable',
+  // DEBT-542: the `dev` preview did not answer a signed-out request with
+  // Vercel's login, or its configured address is unset or malformed. Every
+  // preview shares the database that holds the real question bank.
+  'preview_login_unconfirmed',
   // A periodic drill that proves the alert path works; no action needed.
   'operational_alert_drill',
 ] as const;

@@ -6,10 +6,13 @@ import {
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
-import { raiseOperationalAlert } from './clerk-backend-call-limit';
+import {
+  cookieHeaderAsClerkReadsIt,
+  raiseOperationalAlert,
+} from './clerk-backend-call-limit';
 
 // DEBT-503 item 3: calls Clerk's middleware makes to Clerk's Backend API and
-// whose failure it swallows (`@clerk/backend` 3.18.1), saying why only in the
+// whose failure it swallows (`@clerk/backend` 3.31.4), saying why only in the
 // auth reason of its answer. `keys`: the signing keys, without which every
 // signed-in visitor on this server instance is signed out. `refresh`: an
 // expired session token's refresh, which then redirects through a handshake.
@@ -85,8 +88,24 @@ export function clerkRefreshFailureCode(
 }
 
 type AnsweredRequest = {
-  nextUrl: { searchParams: Pick<URLSearchParams, 'has'> };
+  nextUrl: { searchParams: Pick<URLSearchParams, 'get'> };
+  headers: Pick<Headers, 'get'>;
 };
+
+const HANDSHAKE_NONCE = '__clerk_handshake_nonce';
+
+// Clerk looks up a nonce from the query or, failing that, from a cookie of
+// the same name, and only one that is not empty (`@clerk/backend` 3.31.4,
+// `dist/internal.js:1235`). The cookie is read with Clerk's parser, so a
+// value that does not percent-decode reads as it does for Clerk.
+function carriesHandshakeNonce(request: AnsweredRequest): boolean {
+  return Boolean(
+    request.nextUrl.searchParams.get(HANDSHAKE_NONCE) ||
+      cookieHeaderAsClerkReadsIt(request.headers.get('cookie') ?? '').get(
+        HANDSHAKE_NONCE,
+      ),
+  );
+}
 
 /**
  * The Clerk call that failed behind this answer from Clerk's middleware, or
@@ -108,7 +127,7 @@ export function clerkCallFailure(
   }
   if (
     reason === 'session-token-missing' &&
-    request.nextUrl.searchParams.has('__clerk_handshake_nonce') &&
+    carriesHandshakeNonce(request) &&
     response.headers.getSetCookie().length === 0
   ) {
     return 'handshake';

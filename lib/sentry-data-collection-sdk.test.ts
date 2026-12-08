@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as Sentry from '@sentry/nextjs';
+import { workAsyncStorage } from 'next/dist/server/app-render/work-async-storage.external';
+import { workUnitAsyncStorage } from 'next/dist/server/app-render/work-unit-async-storage.external';
+import { createPatchedFetcher } from 'next/dist/server/lib/patch-fetch';
 import { BaseServerSpan } from 'next/dist/server/lib/trace/constants';
 import { getTracer, SpanKind } from 'next/dist/server/lib/trace/tracer';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createSignedOutReader } from '@/src/adapters/gateways/signed-out-reader';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -124,13 +128,16 @@ function sentItems(type: string): Array<Record<string, unknown>> {
 
 const servers: http.Server[] = [];
 
-async function listen(handler: http.RequestListener): Promise<string> {
+async function listen(
+  handler: http.RequestListener,
+  hostname = '127.0.0.1',
+): Promise<string> {
   const server = http.createServer(handler);
   servers.push(server);
   await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', () => resolve()),
+    server.listen(0, hostname, () => resolve()),
   );
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return `http://${hostname}:${(server.address() as AddressInfo).port}`;
 }
 
 afterAll(() => {
@@ -181,6 +188,42 @@ describe('a server error raised after outgoing calls and recorded steps', () => 
 });
 
 describe('a sampled request', () => {
+  it('keeps the preview check address out of telemetry while tracing other fetches', async () => {
+    const preview = new URL(
+      '/api/health',
+      await listen((_, res) => res.end(), 'localhost'),
+    );
+    const control = new URL('/control', await listen((_, res) => res.end()));
+    const fetchImpl = createPatchedFetcher(fetch, {
+      workAsyncStorage,
+      workUnitAsyncStorage,
+    });
+    sent = [];
+    await getTracer().trace(
+      BaseServerSpan.handleRequest,
+      { spanName: 'GET /cron', kind: SpanKind.SERVER },
+      async () => {
+        expect(
+          await createSignedOutReader({ fetchImpl }).read(preview),
+        ).toEqual({
+          status: 200,
+          location: null,
+        });
+        await (await fetchImpl(control)).text();
+      },
+    );
+    await vi.waitFor(
+      async () => {
+        await Sentry.flush(500);
+        expect(JSON.stringify(sentItems('span'))).toContain(control.href);
+      },
+      { timeout: 5_000 },
+    );
+    const envelopes = sent.join('\n');
+    expect(envelopes).not.toContain(preview.origin);
+    expect(envelopes).not.toContain(JSON.stringify(preview.hostname));
+  });
+
   // Next.js opens each request's server span and keeps the raw URL in
   // `http.target`; Sentry's own incoming-request span is off in @sentry/nextjs.
   it('sends its spans, Next.js request span and outgoing call alike, without a credential parameter', async () => {
