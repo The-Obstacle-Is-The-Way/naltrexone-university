@@ -1,4 +1,6 @@
+import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
+import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
 import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
@@ -154,8 +156,7 @@ describe('processStripeWebhookEvent', () => {
 
     await expect(processEvent(stripe, { logger })).rejects.toMatchObject({
       code: 'INVALID_WEBHOOK_SIGNATURE',
-      message:
-        'Invalid webhook signature: FakeStripeCheckoutClient does not process webhooks',
+      message: 'Invalid webhook signature',
     });
 
     // BUG-325: anyone can send a bad signature, so it is a warning.
@@ -181,13 +182,51 @@ describe('processStripeWebhookEvent', () => {
       processEvent(stripe, { nextWebhookSecret: 'whsec_next' }),
     ).rejects.toMatchObject({
       code: 'INVALID_WEBHOOK_SIGNATURE',
-      message:
-        'Invalid webhook signature: FakeStripeCheckoutClient does not process webhooks',
+      message: 'Invalid webhook signature',
     });
     expect(stripe.webhookCalls).toEqual([
       { rawBody: '{}', signature: 'sig_test', secret: 'whsec_test' },
       { rawBody: '{}', signature: 'sig_test', secret: 'whsec_next' },
     ]);
+  });
+
+  // stripe-node 23.2.0 words a mismatch from the header's unsigned debug
+  // entries, and that text names the configured secret's length and last
+  // four characters. Anyone can send such a header, so none of the SDK's
+  // text may ride the error or the log. The real SDK verifies offline.
+  it("keeps the SDK's text about the signing secret out of the error and the log", async () => {
+    const sdk = new Stripe('sk_test_signature_only', {
+      apiVersion: STRIPE_API_VERSION,
+    });
+    const webhookSecret = 'whsec_configured_secret_wxyz';
+    const forged = sdk.webhooks.generateTestHeaderString({
+      payload: '{}',
+      secret: 'whsec_forged',
+    });
+    const logger = new FakeLogger();
+
+    const failure: unknown = await processStripeWebhookEvent({
+      stripe: sdk,
+      webhookSecret,
+      rawBody: '{}',
+      signature: `${forged},secret=whsec_**rged`,
+      priceIds,
+      logger,
+      resolveCheckoutDisclosure: () => null,
+      sha256Hasher: new NobleSha256Hasher(),
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      code: 'INVALID_WEBHOOK_SIGNATURE',
+      message: 'Invalid webhook signature',
+    });
+    expect(logger.warnCalls).toHaveLength(1);
+    expect(logger.warnCalls[0]).toMatchObject({
+      context: { reason: 'no_matching_signature' },
+    });
+    expect(JSON.stringify(logger.warnCalls)).not.toContain(
+      webhookSecret.slice(-4),
+    );
   });
 
   it('returns base result for unsupported event types', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
@@ -22,6 +23,30 @@ const payload = JSON.stringify({
 
 function signedBy(secret: string): string {
   return stripe.webhooks.generateTestHeaderString({ payload, secret });
+}
+
+// Stripe adds unsigned debug entries to some deliveries' headers: a masked
+// signing secret, the endpoint's ID and the end of the body's SHA-256
+// (docs.stripe.com/webhooks/signature). stripe-node 23.2.0 words a mismatch
+// from them.
+function withDebugEntries(
+  header: string,
+  entries: Record<string, string>,
+): string {
+  return [
+    header,
+    ...Object.entries(entries).map(([key, value]) => `${key}=${value}`),
+  ].join(',');
+}
+
+function maskedLikeStripe(secret: string): string {
+  const shown = 4;
+  const prefix = 'whsec_';
+  return `${prefix}${'*'.repeat(secret.length - prefix.length - shown)}${secret.slice(-shown)}`;
+}
+
+function sha256Ending(body: string): string {
+  return createHash('sha256').update(body).digest('hex').slice(-8);
 }
 
 function construct(signature: string, nextSecret?: string) {
@@ -96,6 +121,34 @@ describe('webhookSignatureFailureReason', () => {
     {
       name: 'a forged signature',
       signature: () => signedBy('whsec_forged'),
+      reason: 'no_matching_signature',
+    },
+    {
+      // The SDK's text for this case names the configured secret's length
+      // and last four characters.
+      name: "a delivery whose debug entries name another endpoint's secret",
+      signature: () =>
+        withDebugEntries(signedBy('whsec_forged'), {
+          secret: maskedLikeStripe('whsec_forged'),
+          destination: 'we_other_endpoint',
+        }),
+      reason: 'no_matching_signature',
+    },
+    {
+      name: 'a delivery whose debug entries name another request body',
+      signature: () => {
+        const sentBody = `${payload} `;
+        return withDebugEntries(
+          stripe.webhooks.generateTestHeaderString({
+            payload: sentBody,
+            secret: CURRENT_SECRET,
+          }),
+          {
+            secret: maskedLikeStripe(CURRENT_SECRET),
+            payload: sha256Ending(sentBody),
+          },
+        );
+      },
       reason: 'no_matching_signature',
     },
     {

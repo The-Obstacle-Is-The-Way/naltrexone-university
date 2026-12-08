@@ -494,9 +494,6 @@ export async function processStripeWebhookEvent({
       nextSecret: nextWebhookSecret,
     });
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : 'Unknown error';
-
     // BUG-325: anyone can send a bad signature, so it is a warning. A fixed
     // reason tells a misconfigured secret or a stale delivery from a
     // forgery, without Stripe's raw text.
@@ -508,9 +505,11 @@ export async function processStripeWebhookEvent({
       'Webhook signature verification failed',
     );
 
+    // The SDK's text stays out of the error too: since stripe-node 23.2.0 it
+    // can name the signing secret's length and last four characters.
     throw new ApplicationError(
       'INVALID_WEBHOOK_SIGNATURE',
-      `Invalid webhook signature: ${errorMessage}`,
+      'Invalid webhook signature',
     );
   }
 
