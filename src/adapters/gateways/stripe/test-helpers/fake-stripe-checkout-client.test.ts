@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckoutSessionCreateParams } from '@/src/adapters/shared/stripe-types';
 import { FakeStripeCheckoutClient } from './fake-stripe-checkout-client';
+import { FAKE_STRIPE_REQUEST_ID } from './stripe-refusal';
 
 const setupParams = {
   mode: 'setup',
@@ -246,7 +247,8 @@ describe('FakeStripeCheckoutClient', () => {
       code: 'resource_missing',
       statusCode: 404,
       param: 'id',
-      message: "No such customer: 'cus_missing'",
+      requestId: FAKE_STRIPE_REQUEST_ID,
+      message: `[${FAKE_STRIPE_REQUEST_ID}] No such customer: 'cus_missing'`,
     });
   });
 
@@ -443,7 +445,8 @@ describe('FakeStripeCheckoutClient', () => {
       code: 'resource_missing',
       statusCode: 404,
       param: 'id',
-      message: `No such subscription: '${subscriptionId}'`,
+      requestId: FAKE_STRIPE_REQUEST_ID,
+      message: `[${FAKE_STRIPE_REQUEST_ID}] No such subscription: '${subscriptionId}'`,
     });
   });
 
