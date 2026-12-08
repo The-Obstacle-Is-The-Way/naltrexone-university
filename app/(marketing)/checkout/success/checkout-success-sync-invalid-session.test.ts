@@ -129,12 +129,13 @@ describe('syncCheckoutSuccess with a session ID that is not a real one', () => {
 
   // Stripe answers resource_missing for a session that exists under the other
   // mode's key too. That is a setup error that would fail every buyer, so it
-  // stays an error, with fixed text.
+  // stays an error, with fixed text. The message is shaped as stripe-node
+  // raises it since 23.2.0, behind the request ID.
   it('reports a session that exists only in the other Stripe mode as an error', async () => {
     const { deps, logger } = depsRecordingCalls(async () => {
       throw Object.assign(
         new Error(
-          "No such checkout.session: 'cs_live_x'; a similar object exists in live mode, but a test mode key was used to make this request.",
+          "[req_123] No such checkout.session: 'cs_live_x'; a similar object exists in live mode, but a test mode key was used to make this request.",
         ),
         { type: 'StripeInvalidRequestError', code: 'resource_missing' },
       );
