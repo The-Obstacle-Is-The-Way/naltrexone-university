@@ -877,6 +877,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-499 · Nothing Pins What We Send to Sentry, and a Green Major Would Change It · Resolved · 2026-10-05 · docs/_archive/debt/debt-499-sentry-major-widens-data-collection.md
 - DEBT-500 · Vitest 5 Needs a Coordinated Migration · Resolved · 2026-10-14 · docs/records/debt-500-vitest-5-coordinated-migration.md · #1515 · 83dee3ee4cbcde06ee57e2947cbad7a4ac6c6da7
 - DEBT-501 · Billing Operations Can Leave Payers Without Access as the Service Grows or Changes · Resolved · 2026-11-28 · docs/records/debt-501-billing-operations-resilience.md · #1755 · ecf1a31eeb500ab09ebd954428a82f3f3b5f8539
+- DEBT-503 · Clerk's Shared Backend API Allowance Is a Single Point of Failure · Resolved · 2026-12-08 · docs/records/debt-503-clerk-backend-api-allowance-single-point-of-failure.md · #1824 · 799361a652862a2e89c0e41f068c12fac2f38c51
 - DEBT-504 · Request Correlation Duplicates the Hosting Platform · Superseded · 2026-11-15 · docs/records/debt-504-duplicate-request-correlation.md · #1704 · f677db6cbf73b2b7d5897e55105d4096b111c979
 - DEBT-505 · Failures That Are Only Logged Alert Nobody · Resolved · 2026-11-23 · docs/records/debt-505-logged-only-failures-alert-nobody.md · #1734 · f035299e93dfd9c50a2ccf969db0e20abcbf5730
 - DEBT-506 · Dependabot Alerts of 2026-10-06 — Six Fixed, Two Without Published Fixes · Resolved · 2026-10-09 · docs/_archive/debt/debt-506-dependabot-alert-triage-2026-10.md
@@ -908,6 +909,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-537 · Four Advisory Fixes Wait on the 7-Day Gate: vite, brace-expansion, ws and Clerk · Resolved · 2026-11-23 · docs/records/debt-537-three-advisory-fixes-wait-on-the-release-age-gate.md · #1728 · 710293f7469a735f04a79e5517dc809904bc5c0c
 - DEBT-538 · Handled Clerk Events Grow Without Pruning, and Only the Owner Can Count Them · Accepted · 2026-11-24 · docs/records/debt-538-handled-clerk-events-grow-unpruned.md · #1737 · 6cbf7e2bf75ff60038839ee906d664517b82cd00
 - DEBT-541 · The Weekly Queue Review Cannot Read Four Waiting Triggers · Resolved · 2026-12-01 · docs/records/debt-541-the-queue-review-cannot-read-four-waiting-triggers.md · #1785 · c7fb77af7974123a29bb247f5dfb04ded8c80fd8
+- DEBT-542 · Nothing Watches the Preview's Login · Resolved · 2026-12-08 · docs/records/debt-542-preview-login-unwatched.md · #1824 · 1c51bfbeb27f1c9b4fbed03710445649aa25161d
 - DEBT-543 · GitHub Now Starts the Watches Only One to Three Times a Day · Accepted · 2026-12-06 · docs/records/debt-543-github-starts-the-watches-one-to-three-times-a-day.md · #1804 · 3a20091f2dcd419a716153b1dbd2124ee22470ed
 - DEBT-544 · CodeRabbit Learnings Wait Unread · Resolved · 2026-12-07 · docs/records/debt-544-coderabbit-learnings-unread.md · #1821 · bedd3652a08f1196ead60fe2319e12eaa333f742
 
