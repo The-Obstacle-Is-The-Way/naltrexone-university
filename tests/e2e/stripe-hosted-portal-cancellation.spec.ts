@@ -31,7 +31,13 @@ test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 // its cancel link and its card change; the Wallet holds the add-card link.
 
 function activePlans(page: Page): Locator {
-  return page.getByRole('region', { name: 'Active plans' }).getByRole('link');
+  return page
+    .getByRole('region', { name: 'Active plans', exact: true })
+    .getByRole('link');
+}
+
+function cardChangeLinks(page: Page): Locator {
+  return page.getByRole('main').getByRole('link', { name: /payment method/i });
 }
 
 function portalTab(page: Page, name: 'Overview' | 'Wallet'): Locator {
@@ -61,36 +67,50 @@ async function openPlan(page: Page): Promise<void> {
   await expect(page.getByRole('link', { name: 'Cancel plan' })).toBeVisible();
 }
 
-// DEBT-414 F05: whether this portal page offers a way to add or change a card.
-// Call it once the page shows its loaded content, so a missing link is not a
-// page still loading.
-async function expectCardChange(page: Page, offered: boolean): Promise<void> {
-  const links = page
-    .getByRole('main')
-    .getByRole('link', { name: /payment method/i });
-  if (offered) {
-    await expect(links.first()).toBeVisible();
-  } else {
-    await expect(links).toHaveCount(0);
-  }
-}
-
-// The Wallet, read for F05. Its billing profile's Edit button shows once the
-// Wallet's data has loaded.
+// DEBT-414 F05 in the Wallet. A paid subscriber may add a card there. A
+// no-card trial's Wallet says it cannot, in the section that would hold the
+// add link, so the link's absence is read once that section has rendered.
 async function expectWalletCardChange(
   page: Page,
   offered: boolean,
 ): Promise<void> {
   await portalTab(page, 'Wallet').click();
+  if (offered) {
+    await expect(
+      page.getByRole('link', { name: 'Add payment method' }),
+    ).toBeVisible();
+    return;
+  }
   await expect(
-    page.getByRole('button', { name: 'Edit profile' }),
+    page.getByText(/Payment methods can.t be added in this portal/),
   ).toBeVisible();
-  await expectCardChange(page, offered);
+  await expect(cardChangeLinks(page)).toHaveCount(0);
+}
+
+// DEBT-414 F05 on the plan's page. Its Payment method section shows with a
+// card and without one, so the change link is read once that section has
+// rendered.
+async function expectPlanCardChange(
+  page: Page,
+  offered: boolean,
+): Promise<void> {
+  await expect(
+    page.getByRole('heading', { name: 'Payment method', exact: true }),
+  ).toBeVisible();
+  if (offered) {
+    await expect(
+      page.getByRole('link', { name: 'Change payment method' }),
+    ).toBeVisible();
+  } else {
+    await expect(cardChangeLinks(page)).toHaveCount(0);
+  }
 }
 
 // The cancellation flow as a learner meets it, from the plan's page: the
 // cancel link, a review page whose reason is optional and skipped, and one
-// confirmation.
+// confirmation. Then the undo, which the app's Billing page sends a cancelled
+// trial learner to Stripe for and QA step 17 uses for a paid one: the plan
+// stays listed until it ends, and its page offers to reactivate it.
 async function cancelInPortal(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Cancel plan' }).click();
   await expect(
@@ -103,6 +123,11 @@ async function cancelInPortal(page: Page): Promise<void> {
   await expect(
     page.getByRole('heading', { name: 'Plan canceled' }),
   ).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Return to Overview' }).click();
+  await activePlans(page).click();
+  await expect(
+    page.getByRole('link', { name: 'Reactivate plan' }),
+  ).toBeVisible();
 }
 
 async function syncCancellationToApp(
@@ -166,7 +191,7 @@ test.describe
       // in the Wallet and on the plan's page.
       await expectWalletCardChange(page, true);
       await openPlan(page);
-      await expectCardChange(page, true);
+      await expectPlanCardChange(page, true);
       await cancelInPortal(page);
 
       // Stripe: renewal stops at the end of the current period, which is
@@ -225,7 +250,7 @@ test.describe
       // the plan's page offers one.
       await expectWalletCardChange(page, false);
       await openPlan(page);
-      await expectCardChange(page, false);
+      await expectPlanCardChange(page, false);
       await cancelInPortal(page);
 
       await expect
