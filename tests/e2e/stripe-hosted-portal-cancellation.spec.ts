@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   E2E_CLERK_AUTH_STATE_PATH,
   signInWithClerkPassword,
@@ -25,6 +25,20 @@ test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 // Billing portal without obstruction, that renewal stops, and that access
 // continues to the end of the period. Stripe owns the portal's DOM, so this
 // file belongs only to the scheduled/manual stripe-hosted project.
+//
+// Since 2026-12-08 (#1828) Stripe's portal opens on an overview that lists
+// each plan, with Overview, Wallet and History tabs. A plan's own page holds
+// its cancel link and its card change; the Wallet holds the add-card link.
+
+function activePlans(page: Page): Locator {
+  return page.getByRole('region', { name: 'Active plans' }).getByRole('link');
+}
+
+function portalTab(page: Page, name: 'Overview' | 'Wallet'): Locator {
+  return page
+    .getByRole('navigation', { name: 'Customer portal navigation' })
+    .getByRole('link', { name });
+}
 
 async function openPortal(page: Page): Promise<void> {
   await page.goto('/app/billing');
@@ -35,30 +49,59 @@ async function openPortal(page: Page): Promise<void> {
   // The URL commits before the portal renders: behind a spinner, Stripe first
   // loads the session's data and then one more script. Locally that took about
   // 9.5 seconds on 2026-10-30, past the 5-second default, so wait for the
-  // cancel link both cases show, as the hosted Checkout helpers wait for
-  // Stripe's first control.
-  await expect(
-    page.getByRole('link', { name: 'Cancel subscription' }),
-  ).toBeVisible({ timeout: 30_000 });
+  // overview's plan list, as the hosted Checkout helpers wait for Stripe's
+  // first control. Each case holds exactly one plan.
+  await expect(activePlans(page)).toHaveCount(1, { timeout: 30_000 });
 }
 
-// The cancellation flow as a learner meets it: the cancel link, an optional
-// reason that is skipped, and one confirmation.
-async function cancelInPortal(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Cancel subscription' }).click();
-  const reason = page.getByRole('alertdialog', {
-    name: 'Cancel your subscription',
-  });
-  await expect(reason).toBeVisible();
-  await reason
-    .getByRole('button', { name: 'Continue to cancellation' })
-    .click();
-  await page.getByRole('button', { name: 'Cancel subscription' }).click();
-  // Stripe words the confirmation differently for a trial and a paid period;
-  // both offer to undo it.
-  // Stripe reloads the portal after confirming, which can take a while.
+// The plan's page, where its cancel link and card change are.
+async function openPlan(page: Page): Promise<void> {
+  await portalTab(page, 'Overview').click();
+  await activePlans(page).click();
+  await expect(page.getByRole('link', { name: 'Cancel plan' })).toBeVisible();
+}
+
+// DEBT-414 F05: whether this portal page offers a way to add or change a card.
+// Call it once the page shows its loaded content, so a missing link is not a
+// page still loading.
+async function expectCardChange(page: Page, offered: boolean): Promise<void> {
+  const links = page
+    .getByRole('main')
+    .getByRole('link', { name: /payment method/i });
+  if (offered) {
+    await expect(links.first()).toBeVisible();
+  } else {
+    await expect(links).toHaveCount(0);
+  }
+}
+
+// The Wallet, read for F05. Its billing profile's Edit button shows once the
+// Wallet's data has loaded.
+async function expectWalletCardChange(
+  page: Page,
+  offered: boolean,
+): Promise<void> {
+  await portalTab(page, 'Wallet').click();
   await expect(
-    page.getByRole('link', { name: "Don't cancel subscription" }),
+    page.getByRole('button', { name: 'Edit profile' }),
+  ).toBeVisible();
+  await expectCardChange(page, offered);
+}
+
+// The cancellation flow as a learner meets it, from the plan's page: the
+// cancel link, a review page whose reason is optional and skipped, and one
+// confirmation.
+async function cancelInPortal(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Cancel plan' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Review your changes' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel plan' }).click();
+  // Stripe confirms a trial and a paid period with the same page.
+  // Confirming saves the change before that page shows, which can take a
+  // while.
+  await expect(
+    page.getByRole('heading', { name: 'Plan canceled' }),
   ).toBeVisible({ timeout: 15_000 });
 }
 
@@ -119,10 +162,11 @@ test.describe
       const startedAt = Math.floor(Date.now() / 1000) - 1;
 
       await openPortal(page);
-      // DEBT-414 F05: a paying subscriber may still update the card.
-      await expect(
-        page.getByRole('link', { name: 'Add payment method' }),
-      ).toBeVisible();
+      // DEBT-414 F05: a paying subscriber may still add or change a card,
+      // in the Wallet and on the plan's page.
+      await expectWalletCardChange(page, true);
+      await openPlan(page);
+      await expectCardChange(page, true);
       await cancelInPortal(page);
 
       // Stripe: renewal stops at the end of the current period, which is
@@ -177,11 +221,11 @@ test.describe
 
       await openPortal(page);
       // DEBT-414 F05: a trial's first card comes only through the add-card
-      // flow that records consent, never the portal. openPortal waited for the
-      // rendered portal, so a missing link is not a page still loading.
-      await expect(
-        page.getByRole('link', { name: 'Add payment method' }),
-      ).toHaveCount(0);
+      // flow that records consent, never the portal: neither the Wallet nor
+      // the plan's page offers one.
+      await expectWalletCardChange(page, false);
+      await openPlan(page);
+      await expectCardChange(page, false);
       await cancelInPortal(page);
 
       await expect
