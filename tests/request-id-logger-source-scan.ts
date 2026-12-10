@@ -333,9 +333,11 @@ export function collectRequestIdLoggerChildren(
           : [];
       });
       const methods = members.flatMap((member) => member.names);
-      if (methods.some((method) => BINDING_METHODS.has(method))) {
-        return bindsRequestId(first);
-      }
+      // What is called may be either, so each reading is asked.
+      const callsBindingMethod = methods.some((method) =>
+        BINDING_METHODS.has(method),
+      );
+      if (callsBindingMethod && bindsRequestId(first)) return true;
       const callsPino =
         methods.includes(PINO) ||
         callees.some(isPinoName) ||

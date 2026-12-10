@@ -87,7 +87,7 @@ Never log:
 
 ## Amendment — 2026-12-10
 
-Request IDs come from the platform, not from the app (DEBT-528, step 1). This replaces the `lib/request-context.ts` line, the `requestId` log field, the "Request ID rules" and the checklist's `requestId` item above. The rest of the decision is unchanged.
+Request IDs come from the platform, not from the app (DEBT-528). This replaces the `lib/request-context.ts` line, the `requestId` log field, the "Request ID rules" and the checklist's `requestId` item above. The rest of the decision is unchanged.
 
 - **What changed.** `lib/request-context.ts` is deleted. No entry point makes a `requestId`, and no logger is given one. Route handlers and server actions log through the root logger in `lib/logger.ts`, or through the logger their container injects, which is the same one.
 - **Why.** Vercel puts its own request ID on every runtime log line a request writes, and its log search filters by it (`vercel logs --query 'requestId:"<id>"'`). The app's random UUID was a second, unrelated ID on the same lines. Only the five entry points that built it by hand carried it, none passed an incoming ID or a user ID, and nothing outside Vercel read it. A log drain, if one is added, carries Vercel's ID on each line as well.

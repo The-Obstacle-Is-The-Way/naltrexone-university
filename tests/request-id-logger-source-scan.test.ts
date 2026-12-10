@@ -234,6 +234,20 @@ const P = pino;
 const logger = P.default({ base: { requestId: bootId } });`,
     },
     {
+      shape: 'pino, when what is called may also be a binding method',
+      contents: `import pino from 'pino';
+const make = flag ? pino : logger.child;
+
+const made = make({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'a binding method, when what is called may also be pino',
+      contents: `import pino from 'pino';
+const make = flag ? pino : logger.child;
+
+const made = make({ requestId: randomUUID() });`,
+    },
+    {
       shape: 'pino, though a local elsewhere shares its name',
       contents: `import pino from 'pino';
 function unrelated() { const pino = makeFake(); return pino; }
