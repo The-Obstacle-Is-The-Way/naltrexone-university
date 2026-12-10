@@ -45,8 +45,10 @@ vercel logs --environment production --query 'requestId:"<id>"' --since 30m
 
 Route handlers and server actions log through the root logger in
 `lib/logger.ts`, or the logger their container injects, which is the same one.
-Do not bind a `requestId` to a child logger:
-`tests/request-id-logger-source-scan.test.ts` fails on one
+Do not bind a `requestId` to a logger:
+`tests/request-id-logger-source-scan.test.ts` fails on a `.child()` or
+`.setBindings()` call, or a `pino()` `base` or `mixin` option, that sets one,
+as far as one file shows it
 ([ADR-008](../adr/adr-008-logging-observability.md#amendment--2026-12-10)).
 
 ## Retention and verification

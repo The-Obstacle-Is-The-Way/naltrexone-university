@@ -11,10 +11,78 @@ describe('request-ID logger source scan', () => {
     "const log = logger.child({ ['requestId']: id });",
     'const log = logger.child({ route, ...(id ? { requestId: id } : {}) });',
     'const log = getLogger().child({ requestId: id }, { level: "info" });',
+    "const log = logger['child']({ requestId: id });",
+    'const log = logger?.child({ requestId: id });',
+    'const log = logger.child(({ requestId: id }) as Bindings);',
+    'const log = logger.child({ route, ...(id && { requestId: id }) });',
+    'const log = logger.child(flag ? { route } : { requestId: id });',
+    'const logger = pino({ get base() { return { requestId: id }; } });',
+    'logger.setBindings({ requestId: id });',
+    'const logger = pino({ level, base: { requestId: id } });',
+    'const logger = pino({ mixin: () => ({ requestId: currentId() }) });',
+    'const logger = pino({ mixin() { return { requestId: currentId() }; } });',
   ])('reports a logger child that binds a request ID: %s', (contents) => {
     expect(
       collectRequestIdLoggerChildren([{ filePath: 'sample.ts', contents }]),
     ).toEqual(['sample.ts:1']);
+  });
+
+  // The bindings need not be written in the call: a constant or a function of
+  // the same file is followed to the object it holds or returns.
+  it.each([
+    {
+      shape: 'a constant',
+      contents: `const context = { requestId: randomUUID() };
+
+
+const log = logger.child(context);`,
+    },
+    {
+      shape: 'a constant spread into the bindings',
+      contents: `const context = { requestId: randomUUID() };
+
+
+const log = logger.child({ route, ...context });`,
+    },
+    {
+      shape: 'a function declaration',
+      contents: `function createRequestContext() {
+  return { requestId: randomUUID() };
+}
+const log = logger.child(createRequestContext());`,
+    },
+    {
+      shape: 'an arrow function',
+      contents: `const createRequestContext = () => ({ requestId: randomUUID() });
+
+
+const log = logger.child(createRequestContext());`,
+    },
+    {
+      shape: 'a constant naming another constant',
+      contents: `const ids = { requestId: randomUUID() };
+const context = ids;
+
+const log = logger.child(context);`,
+    },
+    {
+      shape: 'a mixin named elsewhere in the file',
+      contents: `const withRequestId = () => ({ requestId: currentId() });
+
+
+const logger = pino({ level, mixin: withRequestId });`,
+    },
+    {
+      shape: 'a shorthand pino option',
+      contents: `const base = { requestId: bootId };
+const mixin = () => ({});
+
+const logger = pino({ level, base, mixin });`,
+    },
+  ])('follows $shape of the same file to its request ID', ({ contents }) => {
+    expect(
+      collectRequestIdLoggerChildren([{ filePath: 'sample.ts', contents }]),
+    ).toEqual(['sample.ts:4']);
   });
 
   it('accepts other child bindings, and a request ID that is not a logger binding', () => {
@@ -29,6 +97,22 @@ describe('request-ID logger source scan', () => {
       const result = { requestId, data };
       logger.error({ requestId: stripeError.requestId }, 'Stripe refused');
       tree.child(node);
+      logger.child();
+      logger.child({ stripe: { requestId: stripeError.requestId } });
+      logger.child({ [key]: value, 1: 'one', route });
+      const context = { route, job };
+      const self = self;
+      logger.child(context).child(self).child(bindingsFromElsewhere());
+      function scope(bindings: Bindings) { return logger.child(bindings); }
+      const base = pino({ level, base: { service: 'web' }, mixin: () => ({}) });
+      const other = pino({ ...options, level, set base(value) {} });
+      const loop = () => loop();
+      declare function declared(): Bindings;
+      function outer() {
+        const inner = () => ({ requestId: 1 });
+        return { route, inner };
+      }
+      logger.child(loop()).child(declared()).child(outer());
     `,
         },
       ]),
@@ -41,7 +125,10 @@ describe('request-ID logger source scan', () => {
         'app/**/*.{ts,tsx}',
         'lib/**/*.{ts,tsx}',
         'src/**/*.{ts,tsx}',
+        // Root files that run in the app; root tooling and test setup do not.
         'proxy.ts',
+        'instrumentation*.ts',
+        'sentry.*.config.ts',
       ],
       {
         expandDirectories: false,
