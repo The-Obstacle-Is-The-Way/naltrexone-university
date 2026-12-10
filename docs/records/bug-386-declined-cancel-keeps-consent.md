@@ -1,6 +1,6 @@
 # BUG-386: A Declined Cancel Write Leaves Its Consent Record Unpruned
 
-**Status:** Open — fix with the next billing code change
+**Status:** Verifying — released with the gated billing run; then production holds no unmarked consent record of a canceled subscription; due 2026-12-17
 **Priority:** P3
 **Date:** 2026-11-29
 
@@ -13,6 +13,8 @@ The retention cleanup deletes a renewal-consent record only after its subscripti
 The review of BUG-343's closure found this on 2026-11-29. That record said that the consent record "stays unterminated".
 
 ## Evidence
+
+The code as it stood at `d00a3e4a4`, before the fix.
 
 - **The cleanup needs the mark.** `pruneExpired` deletes only records whose `subscription_terminated_at` is set and whose `retain_until` has passed (`src/adapters/repositories/drizzle-renewal-consent-record-repository.ts`).
 - **The webhook marks on two paths** (`src/adapters/controllers/stripe-webhook-controller.ts`). It marks a canceled subscription terminated when its write was persisted (`write.persisted && nextSubscriptionUpdate.status === 'canceled'`). It also marks one whose user is missing (`persistAcknowledgedOutcome`), where no write is made.
@@ -46,19 +48,19 @@ Option 1, chosen by the filing session on 2026-11-29. It is an engineering choic
 
 Option 1 does not repair a record already left unmarked. The production count below, taken after the release, says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update, with the owner's approval, repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
 
-It is not built with this record. This session treats a change to the webhook's handling of a subscription event as changing the billing flows, so its promotion needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). That is not worth spending on this alone, so the fix rides with the next change to billing code.
+Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which change billing code too. A change to the webhook's handling of a subscription event changes the billing flows, so the promotion that carries it needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). One run covers both. The webhook now marks a canceled subscription's consent records whether or not its write was kept (`markCanceledSubscriptionTerminated`, `src/adapters/controllers/stripe-webhook-controller.ts`), and each of its marks stamps the processing time.
 
 ## Verification
 
-- [ ] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated.
-- [ ] The mark's time source is settled as the Resolution asks, with a test for an older event processed after the cancellation.
-- [ ] R30's proof list names those tests.
+- [x] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated. `starts legal retention when the write guard declines a canceled subscription` (`stripe-webhook-controller-subscription-writes.test.ts`) read `subscriptionTerminatedAt: null` before the fix. It also holds that the kept subscription's record stays unmarked, and a second test that a declined subscription that is not canceled marks nothing.
+- [x] The mark's time source is settled as the Resolution asks, with a test for an older event processed after the cancellation: `starts legal retention at the processing time when an older event is first processed after the cancellation`, red before the fix on the event's creation time. The persisted-write and missing-user tests now pin the processing time too.
+- [x] R30's proof list names those tests.
 - [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
-- [ ] After that release, a read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. Each hit is repaired as the Resolution says, and this box is ticked when the count reads zero.
+- [ ] After that release, the session that promotes the fix takes a read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. Each hit is repaired as the Resolution says, and this box is ticked when the count reads zero.
 
 ## Related
 
 - BUG-343: its residual makes the duplicate subscription, and its closure review found this.
 - ADR-027, decision 5: how long consent evidence is kept, and what starts the termination clock.
 
-Corrected 2026-12-10: audited against the code at `d00a3e4a4` before the build; the evidence stands. The mark's time source is decided: the webhook's processing time, for all three webhook marks.
+Corrected 2026-12-10: audited against the code at `d00a3e4a4` before the build; the evidence stands. The mark's time source is decided: the webhook's processing time, for all three webhook marks. Built the same day with DEBT-528's steps; the status is Verifying on merge.

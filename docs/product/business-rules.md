@@ -296,6 +296,8 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/shared/renewal-consent-termination-contract.ts`: `retains a leap-day termination through March 1 of the next year`
 - `tests/shared/renewal-consent-termination-contract.ts`: `preserves an existing retention floor longer than either calendar floor`
 - `tests/shared/renewal-consent-termination-contract.ts`: `records exactly one of two concurrent first observations`
+- `src/adapters/controllers/stripe-webhook-controller-subscription-writes.test.ts`: `starts legal retention when the write guard declines a canceled subscription`
+- `src/adapters/controllers/stripe-webhook-controller-subscription-writes.test.ts`: `starts legal retention at the processing time when an older event is first processed after the cancellation`
 
 ## Account
 

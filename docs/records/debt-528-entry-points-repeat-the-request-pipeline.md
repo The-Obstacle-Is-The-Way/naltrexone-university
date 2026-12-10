@@ -1,6 +1,6 @@
 # DEBT-528: Several Server Entry Points Repeat Policy, and the Copies Have Drifted
 
-**Status:** Open — five small deletions, each red first: the request-ID helper (from DEBT-504), cron bearer auth, rate-limit refusals, the manage-billing request copy, the bare sign-ups
+**Status:** In Progress — built in one pull request; step 1's production log read remains before merge
 **Priority:** P3
 **Date:** 2026-10-17
 
