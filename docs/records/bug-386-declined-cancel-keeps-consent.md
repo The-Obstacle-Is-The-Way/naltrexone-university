@@ -42,7 +42,7 @@ Each option is a change to build. None exists today.
 
 Option 1, chosen by the filing session on 2026-11-29. It is an engineering choice, not an owner decision. ADR-027 already has the webhook start the termination clock (decision 5), and it reserves the owner's instruction for a change to consent text or its version (decision 4), which this is not. Option 1 is the smallest change that covers a cancel the reconcile did not make.
 
-One detail is not to be copied without a decision: the webhook's two existing marks stamp the event's creation time (`event.occurredAt`), which is earlier than the cancellation when an older event is processed after it. The builder picks the new mark's time source, and changes the existing two with it or records why not.
+**The mark's time, decided 2026-12-10 by the building session.** All three webhook marks stamp the time the webhook processes the event (`deps.now()`), as the reconcile's mark does. The two existing marks stamped the event's creation time (`event.occurredAt`). The webhook reads a subscription's current state from Stripe for every event (`retrieveAndNormalizeStripeSubscription`, `src/adapters/gateways/stripe/stripe-webhook-processor.ts`), so an older event first processed after the cancellation reports `canceled` with a creation time before it. That started the one-year clock early, by the gap between that event and the cancellation, and such a record could be deleted that much before the policy's floor. The processing time is never earlier than the termination, so the floor is never short; a late delivery only keeps a record longer, which the policy allows. It is also what R30 says: the first observed termination starts the clock. Not chosen: Stripe's `ended_at`, the exact time. It would add a field to the webhook schema, the normalizer, the port and the fakes, to move a floor counted in years by a delivery's lag.
 
 Option 1 does not repair a record already left unmarked. The production count below, taken after the release, says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update, with the owner's approval, repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
 
@@ -60,3 +60,5 @@ It is not built with this record. This session treats a change to the webhook's 
 
 - BUG-343: its residual makes the duplicate subscription, and its closure review found this.
 - ADR-027, decision 5: how long consent evidence is kept, and what starts the termination clock.
+
+Corrected 2026-12-10: audited against the code at `d00a3e4a4` before the build; the evidence stands. The mark's time source is decided: the webhook's processing time, for all three webhook marks.
