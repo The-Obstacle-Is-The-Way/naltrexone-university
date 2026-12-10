@@ -3,11 +3,14 @@ import ts from '@typescript/typescript6';
 type Source = { filePath: string; contents: string };
 
 const REQUEST_ID_BINDING = 'requestId';
-// Pino's two ways to bind fields to a logger that already exists, and its two
-// options that bind them to every line of a new one.
+// Pino's two ways to bind fields to a logger that already exists.
 const BINDING_METHODS = new Set(['child', 'setBindings']);
-const PINO_BINDING_OPTIONS = new Set(['base', 'mixin']);
+// Its two options that bind them to every line of a new one: `base` is an
+// object, and `mixin` a function whose result joins each line.
+const PINO_BASE = 'base';
+const PINO_MIXIN = 'mixin';
 const PINO = 'pino';
+const DEFAULT_EXPORT = 'default';
 
 // The expression inside syntax that passes its operand's value on unchanged:
 // parentheses, the type-only wrappers and `await`.
@@ -28,7 +31,7 @@ function unwrap(node: ts.Node): ts.Node {
 
 // What a name stands for in its file: each variable's initializer and each
 // function declared under it. Scope is not modeled, so two declarations of a
-// name are both followed, which errs toward reporting.
+// name are both followed.
 function collectDeclarations(file: ts.SourceFile): Map<string, ts.Node[]> {
   const declarations = new Map<string, ts.Node[]>();
   const add = (name: string, node: ts.Node) => {
@@ -51,11 +54,19 @@ function collectDeclarations(file: ts.SourceFile): Map<string, ts.Node[]> {
   return declarations;
 }
 
-// The names a file calls pino by: `pino`, and whatever it imports the
-// module's default or `pino` export as.
+// The names a file knows pino by: `pino`, and whatever it imports the module,
+// its default export or its `pino` export as.
 function collectPinoNames(file: ts.SourceFile): Set<string> {
   const names = new Set([PINO]);
   for (const statement of file.statements) {
+    if (
+      ts.isImportEqualsDeclaration(statement) &&
+      ts.isExternalModuleReference(statement.moduleReference) &&
+      ts.isStringLiteral(statement.moduleReference.expression) &&
+      statement.moduleReference.expression.text === PINO
+    ) {
+      names.add(statement.name.text);
+    }
     if (
       !ts.isImportDeclaration(statement) ||
       !ts.isStringLiteral(statement.moduleSpecifier) ||
@@ -66,10 +77,16 @@ function collectPinoNames(file: ts.SourceFile): Set<string> {
     const clause = statement.importClause;
     if (clause?.name) names.add(clause.name.text);
     const bindings = clause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (bindings === undefined) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      names.add(bindings.name.text);
+      continue;
+    }
     for (const element of bindings.elements) {
       const imported = (element.propertyName ?? element.name).text;
-      if (imported === PINO) names.add(element.name.text);
+      if (imported === PINO || imported === DEFAULT_EXPORT) {
+        names.add(element.name.text);
+      }
     }
   }
   return names;
@@ -93,24 +110,64 @@ function functionResults(fn: ts.SignatureDeclaration): ts.Expression[] {
   return results;
 }
 
-function createBindingReader(declarations: Map<string, ts.Node[]>) {
-  // The object literals already asked each question, so a cycle ends.
-  const seenBindings = new Set<ts.Node>();
-  const seenOptions = new Set<ts.Node>();
+// What a member gives its option: a property's value, what a getter returns,
+// or the method itself. A setter gives nothing.
+function memberValues(
+  member: Exclude<ts.ObjectLiteralElementLike, ts.SpreadAssignment>,
+): ts.Node[] {
+  if (ts.isPropertyAssignment(member)) return [member.initializer];
+  if (ts.isShorthandPropertyAssignment(member)) return [member.name];
+  if (ts.isGetAccessorDeclaration(member)) return functionResults(member);
+  return ts.isMethodDeclaration(member) ? [member] : [];
+}
 
-  // The nodes an expression may evaluate to, as far as one file shows. Every
-  // question below is asked of these, so each follows the same shapes: a
-  // conditional gives either branch, `||` and `??` either operand, `&&` and a
-  // comma the right operand, a name what the file declares under it, and a
-  // call what the function it names or writes returns. Any other operator
-  // gives a new value, never an operand: `context !== null` is a boolean.
-  // What is left is the node itself.
-  function values(wrapped: ts.Node, seen = new Set<ts.Node>()): ts.Node[] {
+// The nodes an expression may evaluate to, as far as one file shows. Every
+// question the guard asks is asked of these, so each follows the same shapes.
+function createValueReader(declarations: Map<string, ts.Node[]>) {
+  // What each node may evaluate to, as found so far. A set only grows.
+  const known = new Map<ts.Node, Set<ts.Node>>();
+  let grew = false;
+
+  // One pass reads each node once, from what is known of the others, so a
+  // cycle ends and a name many branches share costs one read.
+  function read(wrapped: ts.Node, pass: Set<ts.Node>): Set<ts.Node> {
     const node = unwrap(wrapped);
-    if (seen.has(node)) return [];
-    seen.add(node);
+    const found = known.get(node) ?? new Set<ts.Node>();
+    known.set(node, found);
+    if (pass.has(node)) return found;
+    pass.add(node);
     const each = (nodes: readonly ts.Node[]) =>
-      nodes.flatMap((next) => values(next, seen));
+      nodes.flatMap((next) => [...read(next, pass)]);
+    for (const value of follow(node, each)) {
+      if (!found.has(value)) {
+        found.add(value);
+        grew = true;
+      }
+    }
+    return found;
+  }
+
+  // Passes repeat until one adds nothing, so what a cycle gives back only on
+  // a later pass is found too.
+  function values(expression: ts.Node): ts.Node[] {
+    let found: Set<ts.Node>;
+    do {
+      grew = false;
+      found = read(expression, new Set());
+    } while (grew);
+    return [...found];
+  }
+
+  // A conditional gives either branch, `||` and `??` either operand, `&&` and
+  // a comma the right operand, and a call what the function it names or
+  // writes returns. A name gives what the file declares under it, and itself,
+  // since an import and a local can share it. No other operator is followed:
+  // a comparison gives a boolean, never an operand. What is left is the node
+  // itself.
+  function follow(
+    node: ts.Node,
+    each: (nodes: readonly ts.Node[]) => ts.Node[],
+  ): ts.Node[] {
     if (ts.isConditionalExpression(node)) {
       return each([node.whenTrue, node.whenFalse]);
     }
@@ -129,13 +186,23 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
         return each([node.left, node.right]);
       }
     }
-    if (ts.isIdentifier(node)) return each(declarations.get(node.text) ?? []);
+    if (ts.isIdentifier(node)) {
+      return [node, ...each(declarations.get(node.text) ?? [])];
+    }
     if (ts.isCallExpression(node)) {
       const called = each([node.expression]).filter(ts.isFunctionLike);
       return each(called.flatMap(functionResults));
     }
     return [node];
   }
+
+  return values;
+}
+
+function createBindingReader(values: (expression: ts.Node) => ts.Node[]) {
+  // The object literals already asked each question, so a cycle ends.
+  const seenBindings = new Set<ts.Node>();
+  const seenOptions = new Set<ts.Node>();
 
   const functions = (expression: ts.Node) =>
     values(expression).filter(ts.isFunctionLike);
@@ -174,11 +241,6 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
   const returnsRequestId = (expression: ts.Node): boolean =>
     functions(expression).flatMap(functionResults).some(bindsRequestId);
 
-  // Whether an option's value binds a request ID: `base` is an object, and
-  // `mixin` a function whose result is merged into each line.
-  const valueBindsRequestId = (value: ts.Node): boolean =>
-    bindsRequestId(value) || returnsRequestId(value);
-
   // Whether `pino()`'s options bind a request ID to every line.
   function optionsBindRequestId(expression: ts.Node): boolean {
     return objects(expression).some((options) => {
@@ -188,22 +250,11 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
         if (ts.isSpreadAssignment(option)) {
           return optionsBindRequestId(option.expression);
         }
-        if (
-          !names(option.name).some((name) => PINO_BINDING_OPTIONS.has(name))
-        ) {
-          return false;
-        }
-        if (ts.isPropertyAssignment(option)) {
-          return valueBindsRequestId(option.initializer);
-        }
-        if (ts.isShorthandPropertyAssignment(option)) {
-          return valueBindsRequestId(option.name);
-        }
-        // A getter returns the option's value. A method is the value.
-        return functionResults(option).some(
-          ts.isGetAccessorDeclaration(option)
-            ? valueBindsRequestId
-            : bindsRequestId,
+        const optionNames = names(option.name);
+        return memberValues(option).some(
+          (value) =>
+            (optionNames.includes(PINO_BASE) && bindsRequestId(value)) ||
+            (optionNames.includes(PINO_MIXIN) && returnsRequestId(value)),
         );
       });
     });
@@ -217,24 +268,33 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
  * its request ID on every runtime log line, so an app-made one adds a second,
  * unrelated ID to the same lines. This reports each call that binds a
  * top-level `requestId` to a logger: `.child()` and `.setBindings()`, and
- * `pino()` given one in `base` or `mixin`.
+ * `pino()` given one in `base` or in what `mixin` returns.
  *
- * It reads one file at a time, and follows these shapes and no others:
+ * It reads one file at a time, and follows these shapes and no others, in the
+ * call's first argument and in what is called:
  *
- * - a value written in the call, inside parentheses, a type assertion or
- *   `await`;
+ * - a value inside parentheses, a type or non-null assertion, or `await`;
  * - either branch of a conditional, either operand of `||` or `??`, and the
  *   right operand of `&&` or a comma;
  * - the initializer of a variable of the same file, and what a function of the
  *   same file returns, when the call names that function or writes it;
  * - a spread of any of those, and a key or a method name held by a constant
  *   of the same file;
- * - `pino` under the name the file imports it by.
+ * - `pino` under the name the file imports it by, its `default`, and a method
+ *   named `pino`.
  *
  * So it does not see a property of an object (`context.bindings`), a
- * destructured name, a parameter, a reassignment, a value another module made
- * or changed, or pino's other options that rewrite a line (`formatters`,
- * `hooks`, `serializers`).
+ * destructured name, a parameter, an assignment after the declaration, a
+ * value another module made or changed, pino loaded under another name by a
+ * `require()` call that is not an import, or pino's other options that
+ * rewrite a line (`formatters`, `hooks`, `serializers`).
+ *
+ * Where it cannot tell, it reports. Scope is not modeled: a name is read as
+ * itself and as every variable and function the file declares under it, so a
+ * parameter that shares the name of one is read as that one, and whatever
+ * bears a name pino goes by is read as pino. The object a method is called on
+ * is not checked, a `requestId` key counts whatever its value, and a
+ * function's result is what it returns, awaited or not.
  */
 export function collectRequestIdLoggerChildren(
   sources: readonly Source[],
@@ -248,32 +308,52 @@ export function collectRequestIdLoggerChildren(
       true,
       source.filePath.endsWith('tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
-    const declarations = collectDeclarations(file);
+    const values = createValueReader(collectDeclarations(file));
     const pinoNames = collectPinoNames(file);
+    const isPinoName = (node: ts.Node): boolean =>
+      ts.isIdentifier(node) && pinoNames.has(node.text);
 
     const callBindsRequestId = (call: ts.CallExpression): boolean => {
       const [first] = call.arguments;
       if (first === undefined) return false;
       const { bindsRequestId, optionsBindRequestId, texts } =
-        createBindingReader(declarations);
-      const callee = call.expression;
-      if (ts.isIdentifier(callee)) {
-        return pinoNames.has(callee.text) && optionsBindRequestId(first);
-      }
-      const methods = ts.isPropertyAccessExpression(callee)
-        ? [callee.name.text]
-        : ts.isElementAccessExpression(callee)
-          ? texts(callee.argumentExpression)
+        createBindingReader(values);
+      const callees = values(call.expression);
+      const members = callees.flatMap((callee) => {
+        if (ts.isPropertyAccessExpression(callee)) {
+          return [{ names: [callee.name.text], object: callee.expression }];
+        }
+        return ts.isElementAccessExpression(callee)
+          ? [
+              {
+                names: texts(callee.argumentExpression),
+                object: callee.expression,
+              },
+            ]
           : [];
+      });
+      const methods = members.flatMap((member) => member.names);
       if (methods.some((method) => BINDING_METHODS.has(method))) {
         return bindsRequestId(first);
       }
-      return methods.includes(PINO) && optionsBindRequestId(first);
+      const callsPino =
+        methods.includes(PINO) ||
+        callees.some(isPinoName) ||
+        members.some(
+          (member) =>
+            member.names.includes(DEFAULT_EXPORT) &&
+            values(member.object).some(isPinoName),
+        );
+      return callsPino && optionsBindRequestId(first);
     };
 
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && callBindsRequestId(node)) {
-        const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+        // Where the callee ends, so a chained call is reported on its own
+        // line.
+        const { line } = file.getLineAndCharacterOfPosition(
+          node.expression.getEnd(),
+        );
         issues.push(`${source.filePath}:${line + 1}`);
       }
       ts.forEachChild(node, visit);

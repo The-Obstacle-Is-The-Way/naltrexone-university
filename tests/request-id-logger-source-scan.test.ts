@@ -26,6 +26,15 @@ describe('request-ID logger source scan', () => {
     'const log = logger.child((() => ({ requestId: id }))());',
     'const log = logger.child((audit(), { requestId: id }));',
     'const logger = deps.pino({ base: { requestId: id } });',
+    'const log = logger.child({ requestId: id }!);',
+    'const log = (logger.child)({ requestId: id });',
+    'const log = logger.child!({ requestId: id });',
+    'const logger = (pino as Factory)({ base: { requestId: id } });',
+    'const logger = (0, pino)({ base: { requestId: id } });',
+    'const logger = pino.default({ base: { requestId: id } });',
+    'const logger = (pino.default ?? pino)({ base: { requestId: id } });',
+    "const logger = pino['default']({ base: { requestId: id } });",
+    'const logger = (flag ? pino! : pino).default({ base: { requestId: id } });',
   ])('reports a logger child that binds a request ID: %s', (contents) => {
     expect(
       collectRequestIdLoggerChildren([{ filePath: 'sample.ts', contents }]),
@@ -190,6 +199,97 @@ const logger = createLogger({ base: { requestId: bootId } });`,
 const logger = makeLogger({ mixin: () => ({ requestId: currentId() }) });`,
     },
     {
+      shape: 'pino imported as the default by name',
+      contents: `import { default as createLogger } from 'pino';
+
+
+const logger = createLogger({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'pino imported with import-equals',
+      contents: `import createLogger = require('pino');
+
+
+const logger = createLogger({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'the default of the pino namespace',
+      contents: `import * as pinoModule from 'pino';
+
+
+const logger = pinoModule.default({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'pino held by a constant',
+      contents: `import pino from 'pino';
+const createLogger = pino;
+
+const logger = createLogger({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'pino held by a constant, and its default',
+      contents: `import pino from 'pino';
+const P = pino;
+
+const logger = P.default({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'pino, though a local elsewhere shares its name',
+      contents: `import pino from 'pino';
+function unrelated() { const pino = makeFake(); return pino; }
+
+export const logger = pino({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'what a recursive call gives back, called',
+      contents: `const make = () => ({ requestId: currentId() });
+function get() { return again ? get()() : make; }
+
+const log = logger.child(get());`,
+    },
+    {
+      shape: 'a function met first as a value and then called',
+      contents: `const getContext = () => ({ requestId: currentId() });
+
+
+const log = logger.child(getContext || getContext());`,
+    },
+    {
+      shape: 'a function called once and then twice',
+      contents: `const make = () => () => ({ requestId: currentId() });
+
+
+const log = logger.child(flag ? make() : make()());`,
+    },
+    {
+      shape: 'a return inside a branch',
+      contents: `function make() {
+  if (flag) return { route };
+  try { return { requestId: currentId() }; } finally { done(); } }
+const log = logger.child(make());`,
+    },
+    {
+      shape: 'the first of two declarations of a name',
+      contents: `const context = { requestId: randomUUID() };
+function other() { const context = { route }; return respond(context); }
+
+const log = logger.child(context);`,
+    },
+    {
+      shape: 'the second of two declarations of a name',
+      contents: `function other() { const context = { route }; return respond(context); }
+const context = { requestId: randomUUID() };
+
+const log = logger.child(context);`,
+    },
+    {
+      shape: 'a chained call, on the line of its method',
+      contents: `const log = getLogger()
+  .child({ route })
+  .child({ job })
+  .child({ requestId: randomUUID() });`,
+    },
+    {
       shape: 'a shorthand pino option',
       contents: `const base = { requestId: bootId };
 const mixin = () => ({});
@@ -209,6 +309,24 @@ const logger = pino({ level, base, mixin });`,
           filePath: 'sample.ts',
           contents: `
       import createOther, { helper as renamed } from 'other';
+      import required = require('other');
+      import Alias = Namespace.Member;
+      const twelfth = required({ base: { requestId: id } });
+      const thirteenth = pino({ base: () => ({ requestId: id }) });
+      const fourteenth = pino({ base() { return { requestId: id }; } });
+      const fifteenth = pino({ mixin: { requestId: id } });
+      const sixteenth = pino({ get mixin() { return { requestId: id }; } });
+      const seventeenth = pino({ mixin() { return () => ({ requestId: id }); } });
+      const eighteenth = pino({ requestId: id });
+      const nineteenth = other.default({ base: { requestId: id } });
+      logger.child(makeBindings).child({ base: { requestId: id } });
+      const marked = { requestId: id, bindings: {} };
+      logger.child(marked.bindings).child(marked ? { route } : {});
+      function withInner() {
+        const inner = function () { return { requestId: id }; };
+        return { route, inner };
+      }
+      logger.child(withInner());
       import * as everything from 'pino';
       import { levels as pinoLevels } from 'pino';
       import 'pino';
@@ -265,6 +383,69 @@ const logger = pino({ level, base, mixin });`,
     ).toEqual([]);
   });
 
+  // Forty levels of a name used twice are 2^40 paths, so this ends only if
+  // each name is read once, with or without a cycle beneath them.
+  it.each([
+    'const a0 = { requestId: randomUUID() };',
+    'var a0 = flag ? { requestId: randomUUID() } : a0;',
+  ])('reads a name that many branches share once: %s', (base) => {
+    const aliases = Array.from(
+      { length: 40 },
+      (_, index) => `const a${index + 1} = a${index} || a${index};`,
+    );
+    const contents = [base, ...aliases, 'const log = logger.child(a40);'].join(
+      '\n',
+    );
+
+    expect(
+      collectRequestIdLoggerChildren([{ filePath: 'sample.ts', contents }]),
+    ).toEqual(['sample.ts:42']);
+  });
+
+  it('gives each call its own answer when two names refer to each other', () => {
+    expect(
+      collectRequestIdLoggerChildren([
+        {
+          filePath: 'sample.ts',
+          contents: `const first = flag ? second : { requestId: id };
+const second = flag ? first : { route };
+logger.child(first);
+logger.child(second);`,
+        },
+      ]),
+    ).toEqual(['sample.ts:3', 'sample.ts:4']);
+  });
+
+  it('reports a call inside another, each where its callee ends', () => {
+    expect(
+      collectRequestIdLoggerChildren([
+        {
+          filePath: 'sample.ts',
+          contents: `const logger = pino({
+  base: { requestId: bootId },
+  stream: tee(
+    audit.child({
+      requestId: bootId,
+    }),
+  ),
+});`,
+        },
+      ]),
+    ).toEqual(['sample.ts:1', 'sample.ts:4']);
+  });
+
+  it('reads a TSX file as TSX', () => {
+    expect(
+      collectRequestIdLoggerChildren([
+        {
+          filePath: 'sample.tsx',
+          contents: `const note = <pre>logger.child({ requestId: id })</pre>;
+const log = logger.child({ requestId: id });`,
+        },
+      ]),
+    ).toEqual(['sample.tsx:2']);
+  });
+
   it('keeps server code free of app-made request IDs on loggers', () => {
     const files = globSync(
       [
@@ -289,6 +470,7 @@ const logger = pino({ level, base, mixin });`,
       },
     );
 
+    expect(files).toContain('lib/logger.ts');
     expect(
       collectRequestIdLoggerChildren(
         files.map((filePath) => ({
