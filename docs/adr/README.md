@@ -21,7 +21,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-005](./adr-005-payment-boundary.md) | Payment Boundary | Accepted (amended 2026-10-13) | 2026-01-31 |
 | [ADR-006](./adr-006-error-handling-strategy.md) | Error Handling Strategy | Accepted (amended 2026-10-19) | 2026-01-31 |
 | [ADR-007](./adr-007-dependency-injection.md) | Dependency Injection | Accepted | 2026-01-31 |
-| [ADR-008](./adr-008-logging-observability.md) | Logging & Observability | Accepted | 2026-01-31 |
+| [ADR-008](./adr-008-logging-observability.md) | Logging & Observability | Accepted (amended 2026-12-10) | 2026-01-31 |
 | [ADR-009](./adr-009-security-hardening.md) | Security Hardening | Accepted | 2026-01-31 |
 | [ADR-010](./adr-010-caching-strategy.md) | Caching Strategy | Accepted | 2026-01-31 |
 | [ADR-011](./adr-011-api-design-principles.md) | API Design Principles | Accepted | 2026-01-31 |
@@ -119,11 +119,11 @@ under `lib/container/**`, and controllers resolve deps via
 
 ### ADR-008: Logging & Observability
 
-Structured JSON logging via Pino with request ID correlation. Security-aware: no PII in logs.
+Structured JSON logging via Pino. Request IDs are Vercel's own since the 2026-12-10 amendment; the app makes none. Security-aware: no PII in logs.
 
 ```text
-Entry points create request context and child loggers so structured JSON logs
-carry `requestId` and, when available, internal `userId`.
+Entry points log through the root logger or the one their container injects.
+Vercel's request ID, on every runtime log line, ties a request's lines together.
 ```
 
 Domain layer has zero logging imports.
