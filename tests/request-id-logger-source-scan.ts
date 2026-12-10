@@ -68,94 +68,113 @@ function collectDeclarations(file: ts.SourceFile): Map<string, ts.Node[]> {
   return declarations;
 }
 
-function createBindingReader(declarations: Map<string, ts.Node[]>) {
-  // One set for each question, since a name can be asked both.
-  const seenBindings = new Set<ts.Node>();
-  const seenReturns = new Set<ts.Node>();
-  const seenOptions = new Set<ts.Node>();
-  const resolve = (name: ts.Identifier): ts.Node[] =>
-    declarations.get(name.text) ?? [];
+// The expressions a function gives back: its concise body, or each `return`
+// of its own.
+function functionResults(fn: ts.SignatureDeclaration): ts.Expression[] {
+  const body = (fn as ts.FunctionLikeDeclaration).body;
+  if (!body) return [];
+  if (!ts.isBlock(body)) return [body];
+  const results: ts.Expression[] = [];
+  const visit = (child: ts.Node): void => {
+    if (ts.isFunctionLike(child)) return;
+    if (ts.isReturnStatement(child) && child.expression) {
+      results.push(child.expression);
+    }
+    ts.forEachChild(child, visit);
+  };
+  ts.forEachChild(body, visit);
+  return results;
+}
 
-  // Whether a function's result binds a request ID: its concise body, or any
-  // `return` of its own.
-  function returnsRequestId(wrapped: ts.Node): boolean {
+function createBindingReader(declarations: Map<string, ts.Node[]>) {
+  // The object literals already asked each question, so a cycle ends.
+  const seenBindings = new Set<ts.Node>();
+  const seenOptions = new Set<ts.Node>();
+
+  // The nodes an expression may evaluate to, as far as one file shows. Every
+  // question below is asked of these, so each follows the same shapes: a
+  // conditional gives either branch, `||` and `??` either operand, `&&` its
+  // right operand, a name what the file declares under it, and a call of a
+  // named function what that function returns. Any other operator gives a new
+  // value, never an operand: `context !== null` is a boolean. What is left is
+  // the node itself.
+  function values(wrapped: ts.Node, seen = new Set<ts.Node>()): ts.Node[] {
     const node = unwrap(wrapped);
-    if (seenReturns.has(node)) return false;
-    seenReturns.add(node);
-    if (ts.isIdentifier(node)) return resolve(node).some(returnsRequestId);
-    if (!ts.isFunctionLike(node)) return false;
-    const body = (node as ts.FunctionLikeDeclaration).body;
-    if (!body) return false;
-    if (!ts.isBlock(body)) return bindsRequestId(body);
-    let found = false;
-    const visit = (child: ts.Node): void => {
-      if (ts.isFunctionLike(child)) return;
-      if (ts.isReturnStatement(child) && child.expression) {
-        found ||= bindsRequestId(child.expression);
+    if (seen.has(node)) return [];
+    seen.add(node);
+    const each = (nodes: readonly ts.Node[]) =>
+      nodes.flatMap((next) => values(next, seen));
+    if (ts.isConditionalExpression(node)) {
+      return each([node.whenTrue, node.whenFalse]);
+    }
+    if (ts.isBinaryExpression(node)) {
+      const operator = node.operatorToken.kind;
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+        return each([node.right]);
       }
-      ts.forEachChild(child, visit);
-    };
-    ts.forEachChild(body, visit);
-    return found;
+      if (
+        operator === ts.SyntaxKind.BarBarToken ||
+        operator === ts.SyntaxKind.QuestionQuestionToken
+      ) {
+        return each([node.left, node.right]);
+      }
+    }
+    if (ts.isIdentifier(node)) return each(declarations.get(node.text) ?? []);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      return each(functions(node.expression, seen).flatMap(functionResults));
+    }
+    return [node];
   }
+
+  const functions = (node: ts.Node, seen?: Set<ts.Node>) =>
+    values(node, seen).filter(ts.isFunctionLike);
+  const objects = (node: ts.Node) =>
+    values(node).filter(ts.isObjectLiteralExpression);
 
   // Whether an expression is an object with a top-level `requestId` key. A
   // nested key is another object's field, such as a vendor's request ID inside
   // an error, and a function's object is not what the call binds.
-  function bindsRequestId(wrapped: ts.Node): boolean {
-    const node = unwrap(wrapped);
-    if (ts.isObjectLiteralExpression(node)) {
-      return node.properties.some((property) =>
+  function bindsRequestId(expression: ts.Node): boolean {
+    return objects(expression).some((object) => {
+      if (seenBindings.has(object)) return false;
+      seenBindings.add(object);
+      return object.properties.some((property) =>
         ts.isSpreadAssignment(property)
           ? bindsRequestId(property.expression)
           : property.name !== undefined &&
             nameText(property.name) === REQUEST_ID_BINDING,
       );
-    }
-    if (ts.isConditionalExpression(node)) {
-      return bindsRequestId(node.whenTrue) || bindsRequestId(node.whenFalse);
-    }
-    if (ts.isBinaryExpression(node)) {
-      return bindsRequestId(node.left) || bindsRequestId(node.right);
-    }
-    if (ts.isIdentifier(node)) {
-      if (seenBindings.has(node)) return false;
-      seenBindings.add(node);
-      return resolve(node).some(bindsRequestId);
-    }
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      return returnsRequestId(node.expression);
-    }
-    return false;
+    });
   }
+
+  // Whether a function's result binds a request ID.
+  const returnsRequestId = (expression: ts.Node): boolean =>
+    functions(expression).flatMap(functionResults).some(bindsRequestId);
+
+  const valueBindsRequestId = (value: ts.Node): boolean =>
+    bindsRequestId(value) || returnsRequestId(value);
 
   // Whether `pino()`'s options bind a request ID to every line: in `base`, an
   // object, or in `mixin`, a function whose result is merged into each line.
-  // The options may be written in the call, held by a constant, or spread
-  // from one.
-  function optionsBindRequestId(wrapped: ts.Node): boolean {
-    const node = unwrap(wrapped);
-    if (seenOptions.has(node)) return false;
-    seenOptions.add(node);
-    if (ts.isIdentifier(node)) return resolve(node).some(optionsBindRequestId);
-    if (!ts.isObjectLiteralExpression(node)) return false;
-    return node.properties.some((option) => {
-      if (ts.isSpreadAssignment(option)) {
-        return optionsBindRequestId(option.expression);
-      }
-      const name = nameText(option.name);
-      if (name === null || !PINO_BINDING_OPTIONS.has(name)) return false;
-      if (ts.isPropertyAssignment(option)) {
-        return (
-          bindsRequestId(option.initializer) ||
-          returnsRequestId(option.initializer)
-        );
-      }
-      if (ts.isShorthandPropertyAssignment(option)) {
-        return bindsRequestId(option.name) || returnsRequestId(option.name);
-      }
-      // A method or an accessor.
-      return returnsRequestId(option);
+  function optionsBindRequestId(expression: ts.Node): boolean {
+    return objects(expression).some((options) => {
+      if (seenOptions.has(options)) return false;
+      seenOptions.add(options);
+      return options.properties.some((option) => {
+        if (ts.isSpreadAssignment(option)) {
+          return optionsBindRequestId(option.expression);
+        }
+        const name = nameText(option.name);
+        if (name === null || !PINO_BINDING_OPTIONS.has(name)) return false;
+        if (ts.isPropertyAssignment(option)) {
+          return valueBindsRequestId(option.initializer);
+        }
+        if (ts.isShorthandPropertyAssignment(option)) {
+          return valueBindsRequestId(option.name);
+        }
+        // A method or an accessor is itself the function.
+        return functionResults(option).some(bindsRequestId);
+      });
     });
   }
 
@@ -169,11 +188,11 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
  * top-level `requestId` to a logger: `.child()` and `.setBindings()`, and
  * `pino()` given one in `base` or `mixin`.
  *
- * It reads one file at a time. Bindings written in the call are followed, and
- * so is a constant or a function of the same file that the call names
- * directly. Not followed: a property of an object (`context.bindings`), a
- * destructured name, a parameter, a value from another module, and a key
- * computed at run time.
+ * It reads one file at a time. Bindings and options written in the call are
+ * followed, and so is a constant or a function of the same file that the call
+ * names directly, through a conditional or a logical operator. Not followed: a
+ * property of an object (`context.bindings`), a destructured name, a
+ * parameter, a value from another module, and a key computed at run time.
  */
 export function collectRequestIdLoggerChildren(
   sources: readonly Source[],

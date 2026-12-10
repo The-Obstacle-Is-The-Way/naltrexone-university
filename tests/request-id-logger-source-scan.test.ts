@@ -94,6 +94,41 @@ const log = logger.child(make());`,
 const logger = pino(options);`,
     },
     {
+      shape: 'a function returning the pino options',
+      contents: `function options() {
+  return { level, base: { requestId: bootId } };
+}
+const logger = pino(options());`,
+    },
+    {
+      shape: 'a choice between two sets of pino options',
+      contents: `const withId = { base: { requestId: bootId } };
+const plain = { level };
+
+const logger = pino(verbose ? withId : plain);`,
+    },
+    {
+      shape: 'a fallback to pino options',
+      contents: `const defaults = { mixin: () => ({ requestId: currentId() }) };
+
+
+const logger = pino(overrides ?? defaults);`,
+    },
+    {
+      shape: 'a choice between two functions',
+      contents: `const withId = () => ({ requestId: currentId() });
+const make = flag ? withId : () => ({});
+
+const log = logger.child(make());`,
+    },
+    {
+      shape: 'a constant with a fallback',
+      contents: `const context = { requestId: randomUUID() };
+
+
+const log = logger.child(context || {});`,
+    },
+    {
       shape: 'a constant spread into the pino options',
       contents: `const shared = { mixin: () => ({ requestId: currentId() }) };
 
@@ -142,6 +177,15 @@ const logger = pino({ level, base, mixin });`,
       const fourth = pino(optionsFromElsewhere());
       const holder = { bindings: { requestId: id } };
       logger.child(holder.bindings);
+      const flags = { requestId: 'id' };
+      logger.child({ ...(flags !== null && { route: '/api/health' }) });
+      logger.child(flags && { route }).child(flags === other ? {} : { job });
+      const seventh = pino(flags.verbose > 1 && { level });
+      logger.child(flags !== null);
+      const left = { ...right };
+      const right = { ...left };
+      logger.child(left);
+      const eighth = pino(left);
       const loop = () => loop();
       declare function declared(): Bindings;
       function outer() {
