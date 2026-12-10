@@ -14,8 +14,8 @@ import type {
 import { ROUTES, toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import { createPortalSession } from '@/src/adapters/controllers/billing-controller';
 
-// A 'use server' module can export only async functions, so each form's
-// redirects are named here and its action passes its own.
+// Each form's redirects, named here so its action can pass them and the test
+// can read them: a 'use server' module can export only async functions.
 export const PRICING_MANAGE_BILLING_REDIRECTS: ManageBillingRedirects = {
   failure: toPricingRoute({ portal: 'error' }),
   unauthenticated: toSignUpRedirectRoute(
