@@ -25,7 +25,7 @@ export const PRICING_MANAGE_BILLING_REDIRECTS: ManageBillingRedirects = {
 
 export const APP_MANAGE_BILLING_REDIRECTS: ManageBillingRedirects = {
   failure: `${ROUTES.APP_BILLING}?error=portal_failed`,
-  unauthenticated: ROUTES.SIGN_UP,
+  unauthenticated: toSignUpRedirectRoute(ROUTES.APP_BILLING),
 };
 
 export type ManageBillingActionDeps = {

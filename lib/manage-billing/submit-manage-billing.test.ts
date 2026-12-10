@@ -51,7 +51,7 @@ describe.each([
     route: 'app billing',
     redirects: APP_MANAGE_BILLING_REDIRECTS,
     failure: '/app/billing?error=portal_failed',
-    unauthenticated: '/sign-up',
+    unauthenticated: '/sign-up?redirect_url=%2Fapp%2Fbilling',
   },
 ])(
   'submitManageBilling with the $route redirects',
@@ -62,7 +62,7 @@ describe.each([
       ).rejects.toMatchObject({ url: PORTAL_URL });
     });
 
-    it('redirects a signed-out user to sign-up', async () => {
+    it('sends a signed-out user to sign-up, to return to the page they left', async () => {
       await expect(
         submit(redirects, async () => err('UNAUTHENTICATED', 'Not signed in')),
       ).rejects.toMatchObject({ url: unauthenticated });
