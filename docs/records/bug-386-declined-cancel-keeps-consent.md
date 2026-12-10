@@ -35,7 +35,7 @@ One later path can still mark such a record: a later event for that subscription
 
 Each option was a change to build when this was filed. Option 1 is now built.
 
-1. **The webhook marks termination for a canceled subscription even when the write guard declines the write,** as its missing-user path already does. One condition changes. It covers a cancel from any source, once the webhook processes its event: the reconcile, the owner in the Dashboard, and Stripe at a trial's end.
+1. **The webhook marks termination for a canceled subscription even when the write guard declines the write,** as its missing-user path already does. One condition changes. It covers a cancel from any source, once the webhook processes its event: the reconcile, the owner in the Dashboard, and Stripe at a trial's end. It marks the consent records that exist when it runs.
 2. **The reconcile marks each duplicate it cancels.** This covers only the reconcile's own cancels. A failed mark is not retried, since the next run no longer lists a canceled subscription as a duplicate.
 3. **Both.**
 4. **The reconcile marks every canceled subscription in its listing.** Today it requests every status and then keeps only the blocking ones, so a canceled subscription other than the stored row's is dropped before anything marks it. With this change it retries on each run, covers a cancel by anyone, and repairs the unmarked records it reaches. It reaches only customers with a stored row, on a run that gets to that row and does not fail on it, and their 100 newest subscriptions.
@@ -48,7 +48,9 @@ Option 1, chosen by the filing session on 2026-11-29. It is an engineering choic
 
 Option 1 does not repair a record already left unmarked. The production count below, taken after the release, says whether any exists. If one does, building option 4 as well repairs the records it reaches. A one-time update, with the owner's approval, repairs the rest, such as a record whose user was deleted or one for a subscription outside the customer's 100 newest.
 
-Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which change billing code too. A change to the webhook's handling of a subscription event changes the billing flows, so the promotion that carries it needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). One run covers both. The webhook now marks a canceled subscription's consent records whether or not its write was kept (`markCanceledSubscriptionTerminated`, `src/adapters/controllers/stripe-webhook-controller.ts`), and each of its marks stamps the processing time.
+Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which change billing code too. A change to the webhook's handling of a subscription event changes the billing flows, so the promotion that carries it needs the gated run (`docs/guides/qa/method.md`, "When procedures run", item 2). One run covers both. The webhook now marks a canceled subscription's consent records even when its write is declined (`markCanceledSubscriptionTerminated`, `src/adapters/controllers/stripe-webhook-controller.ts`), and each of its marks stamps the processing time.
+
+**What the mark does not cover.** A mark updates the consent records that exist when it runs. A completion that read Stripe before the cancellation can store its consent record after a declined cancel event's mark. That record is unmarked until a later event of its subscription or a reconcile run marks it, and BUG-390 shows that usually neither does. That is a gap in the write fence, there before this fix, and BUG-390 holds it. The production count below is taken once, and counts such a record if it exists then.
 
 ## Verification
 
@@ -61,6 +63,7 @@ Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which cha
 ## Related
 
 - BUG-343: its residual makes the duplicate subscription, and its closure review found this.
+- BUG-390: a consent record stored after the mark, by a completion that read Stripe before the cancellation.
 - ADR-027, decision 5: how long consent evidence is kept, and what starts the termination clock.
 
-Corrected 2026-12-10: audited against the code at `d00a3e4a4` before the build; the evidence stands. The mark's time source is decided: the webhook's processing time, for all three webhook marks. Built the same day with DEBT-528's steps; the status is Verifying on merge.
+Corrected 2026-12-10: audited against the code at `d00a3e4a4` before the build; the evidence stands. The mark's time source is decided: the webhook's processing time, for all three webhook marks. Built the same day with DEBT-528's steps; the status is Verifying on merge. The review of that build found that a mark covers only the records that exist when it runs; the Resolution now says so, and the rest is BUG-390.
