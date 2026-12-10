@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/app/api/cron/authorize-cron-request';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import type { ClerkBackendCallUsageOutcome } from '@/src/adapters/jobs/clerk-backend-call-usage';
 import {
   type DrainPendingStripeCustomerCleanupsOutput,
@@ -21,8 +22,6 @@ import type {
 import {
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
 } from '@/src/adapters/shared/http-status';
 import { CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -180,38 +179,15 @@ async function handleCronRequest(
       ? await recordRunStart(deps)
       : null;
 
-  try {
-    const rate = await deps.createRateLimiter().limit({
-      key: 'cron:reconcile-stripe-subscriptions',
-      ...CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT,
-    });
-
-    if (!rate.success) {
-      return NextResponse.json(
-        { error: 'Too many requests' },
-        {
-          status: HTTP_TOO_MANY_REQUESTS,
-          headers: {
-            'Retry-After': String(rate.retryAfterSeconds),
-            'X-RateLimit-Limit': String(rate.limit),
-            'X-RateLimit-Remaining': String(rate.remaining),
-          },
-        },
-      );
-    }
-  } catch (error) {
-    deps.logger.error(
-      {
-        route: ROUTE,
-        error: projectSafeErrorDiagnostics(error),
-      },
-      'Cron reconciliation rate limiter failed',
-    );
-    return NextResponse.json(
-      { error: 'Rate limiter unavailable' },
-      { status: HTTP_SERVICE_UNAVAILABLE },
-    );
-  }
+  const rateLimitRefusal = await refuseRateLimitedRequest({
+    createRateLimiter: () => deps.createRateLimiter(),
+    key: 'cron:reconcile-stripe-subscriptions',
+    policy: CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT,
+    logger: deps.logger,
+    logMessage: 'Cron reconciliation rate limiter failed',
+    logContext: { route: ROUTE },
+  });
+  if (rateLimitRefusal) return rateLimitRefusal;
 
   const limit = Math.min(
     parseNonNegativeInt(

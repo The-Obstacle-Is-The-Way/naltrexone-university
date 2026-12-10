@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import { getClientIp } from '@/lib/request-ip';
 import type {
   StripeWebhookDeps,
@@ -8,8 +9,6 @@ import {
   HTTP_BAD_REQUEST,
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
 } from '@/src/adapters/shared/http-status';
 import { STRIPE_WEBHOOK_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -46,37 +45,14 @@ export function createWebhookHandler(
 
     const container = createContainer();
 
-    try {
-      const ip = getClientIp(req.headers);
-
-      const rate = await container.createRateLimiter().limit({
-        key: `webhook:stripe:${ip}`,
-        ...STRIPE_WEBHOOK_RATE_LIMIT,
-      });
-
-      if (!rate.success) {
-        return NextResponse.json(
-          { error: 'Too many requests' },
-          {
-            status: HTTP_TOO_MANY_REQUESTS,
-            headers: {
-              'Retry-After': String(rate.retryAfterSeconds),
-              'X-RateLimit-Limit': String(rate.limit),
-              'X-RateLimit-Remaining': String(rate.remaining),
-            },
-          },
-        );
-      }
-    } catch (error) {
-      container.logger.error(
-        { error: projectSafeErrorDiagnostics(error) },
-        'Stripe webhook rate limiter failed',
-      );
-      return NextResponse.json(
-        { error: 'Rate limiter unavailable' },
-        { status: HTTP_SERVICE_UNAVAILABLE },
-      );
-    }
+    const refusal = await refuseRateLimitedRequest({
+      createRateLimiter: () => container.createRateLimiter(),
+      key: `webhook:stripe:${getClientIp(req.headers)}`,
+      policy: STRIPE_WEBHOOK_RATE_LIMIT,
+      logger: container.logger,
+      logMessage: 'Stripe webhook rate limiter failed',
+    });
+    if (refusal) return refusal;
 
     const rawBody = await req.text();
 

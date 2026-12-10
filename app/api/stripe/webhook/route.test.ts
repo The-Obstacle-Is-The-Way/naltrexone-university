@@ -240,6 +240,34 @@ describe('POST /api/stripe/webhook', () => {
     );
   });
 
+  it('returns 503 when the rate limiter cannot be created', async () => {
+    const { POST, processStripeWebhook, createRateLimiter, loggerError } =
+      createTestDeps();
+
+    createRateLimiter.mockImplementation(() => {
+      throw new Error('rate limiter cannot be built');
+    });
+
+    const res = await POST(
+      new Request('http://localhost/api/stripe/webhook', {
+        method: 'POST',
+        headers: { 'stripe-signature': 'sig_1' },
+        body: 'raw',
+      }),
+    );
+
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toEqual({
+      error: 'Rate limiter unavailable',
+    });
+    expect(processStripeWebhook).not.toHaveBeenCalled();
+    expect(loggerError).toHaveBeenCalledTimes(1);
+    expect(loggerError).toHaveBeenCalledWith(
+      { error: { name: 'Error' } },
+      'Stripe webhook rate limiter failed',
+    );
+  });
+
   it('returns 500 when processing fails unexpectedly', async () => {
     const { POST, loggerError, processStripeWebhook } = createTestDeps();
     processStripeWebhook.mockRejectedValue(new Error('boom'));

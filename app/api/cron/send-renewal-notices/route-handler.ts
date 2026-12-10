@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/app/api/cron/authorize-cron-request';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import type { SendDueRenewalNoticesJobResult } from '@/src/adapters/jobs/send-due-renewal-notices';
 import {
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
 } from '@/src/adapters/shared/http-status';
 import { CRON_SEND_RENEWAL_NOTICES_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -37,34 +36,15 @@ export function createRenewalNoticeCronHandler(
     });
     if (refusal) return refusal;
 
-    try {
-      const rate = await dependencies.createRateLimiter().limit({
-        key: 'cron:send-renewal-notices',
-        ...CRON_SEND_RENEWAL_NOTICES_RATE_LIMIT,
-      });
-      if (!rate.success) {
-        return NextResponse.json(
-          { error: 'Too many requests' },
-          {
-            status: HTTP_TOO_MANY_REQUESTS,
-            headers: {
-              'Retry-After': String(rate.retryAfterSeconds),
-              'X-RateLimit-Limit': String(rate.limit),
-              'X-RateLimit-Remaining': String(rate.remaining),
-            },
-          },
-        );
-      }
-    } catch (error) {
-      dependencies.logger.error(
-        { route: ROUTE, error: projectSafeErrorDiagnostics(error) },
-        'Renewal notice cron rate limiter failed',
-      );
-      return NextResponse.json(
-        { error: 'Rate limiter unavailable' },
-        { status: HTTP_SERVICE_UNAVAILABLE },
-      );
-    }
+    const rateLimitRefusal = await refuseRateLimitedRequest({
+      createRateLimiter: () => dependencies.createRateLimiter(),
+      key: 'cron:send-renewal-notices',
+      policy: CRON_SEND_RENEWAL_NOTICES_RATE_LIMIT,
+      logger: dependencies.logger,
+      logMessage: 'Renewal notice cron rate limiter failed',
+      logContext: { route: ROUTE },
+    });
+    if (rateLimitRefusal) return rateLimitRefusal;
 
     try {
       // Only an authorized, admitted request is a run of the job.
