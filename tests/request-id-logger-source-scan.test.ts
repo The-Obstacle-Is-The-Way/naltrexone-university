@@ -73,6 +73,34 @@ const log = logger.child(context);`,
 const logger = pino({ level, mixin: withRequestId });`,
     },
     {
+      shape: 'a parenthesized arrow function',
+      contents: `const mixin = (() => ({ requestId: currentId() }));
+
+
+const logger = pino({ level, mixin });`,
+    },
+    {
+      shape: 'a function typed with satisfies',
+      contents: `const make = (() => ({ requestId: currentId() })) satisfies Mixin;
+
+
+const log = logger.child(make());`,
+    },
+    {
+      shape: 'a constant holding the pino options',
+      contents: `const options = { level, base: { requestId: bootId } };
+
+
+const logger = pino(options);`,
+    },
+    {
+      shape: 'a constant spread into the pino options',
+      contents: `const shared = { mixin: () => ({ requestId: currentId() }) };
+
+
+const logger = pino({ level, ...shared });`,
+    },
+    {
       shape: 'a shorthand pino option',
       contents: `const base = { requestId: bootId };
 const mixin = () => ({});
@@ -106,6 +134,14 @@ const logger = pino({ level, base, mixin });`,
       function scope(bindings: Bindings) { return logger.child(bindings); }
       const base = pino({ level, base: { service: 'web' }, mixin: () => ({}) });
       const other = pino({ ...options, level, set base(value) {} });
+      const plain = { level, base: { service: 'web' } };
+      const third = pino(plain);
+      const circular = circular;
+      const fifth = pino(circular);
+      const sixth = pino({ [optionName]: { requestId: id } });
+      const fourth = pino(optionsFromElsewhere());
+      const holder = { bindings: { requestId: id } };
+      logger.child(holder.bindings);
       const loop = () => loop();
       declare function declared(): Bindings;
       function outer() {

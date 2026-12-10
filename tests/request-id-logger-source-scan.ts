@@ -18,6 +18,20 @@ function nameText(name: ts.PropertyName): string | null {
   return null;
 }
 
+// The expression inside parentheses and type-only wrappers.
+function unwrap<T extends ts.Node>(node: T): ts.Node {
+  let current: ts.Node = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
 function calledMethod(callee: ts.Expression): string | null {
   if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
   if (
@@ -58,12 +72,14 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
   // One set for each question, since a name can be asked both.
   const seenBindings = new Set<ts.Node>();
   const seenReturns = new Set<ts.Node>();
+  const seenOptions = new Set<ts.Node>();
   const resolve = (name: ts.Identifier): ts.Node[] =>
     declarations.get(name.text) ?? [];
 
   // Whether a function's result binds a request ID: its concise body, or any
   // `return` of its own.
-  function returnsRequestId(node: ts.Node): boolean {
+  function returnsRequestId(wrapped: ts.Node): boolean {
+    const node = unwrap(wrapped);
     if (seenReturns.has(node)) return false;
     seenReturns.add(node);
     if (ts.isIdentifier(node)) return resolve(node).some(returnsRequestId);
@@ -86,15 +102,8 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
   // Whether an expression is an object with a top-level `requestId` key. A
   // nested key is another object's field, such as a vendor's request ID inside
   // an error, and a function's object is not what the call binds.
-  function bindsRequestId(node: ts.Expression): boolean {
-    if (
-      ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node) ||
-      ts.isNonNullExpression(node)
-    ) {
-      return bindsRequestId(node.expression);
-    }
+  function bindsRequestId(wrapped: ts.Node): boolean {
+    const node = unwrap(wrapped);
     if (ts.isObjectLiteralExpression(node)) {
       return node.properties.some((property) =>
         ts.isSpreadAssignment(property)
@@ -112,9 +121,7 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
     if (ts.isIdentifier(node)) {
       if (seenBindings.has(node)) return false;
       seenBindings.add(node);
-      return resolve(node).some(
-        (declared) => ts.isExpression(declared) && bindsRequestId(declared),
-      );
+      return resolve(node).some(bindsRequestId);
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
       return returnsRequestId(node.expression);
@@ -122,7 +129,37 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
     return false;
   }
 
-  return { bindsRequestId, returnsRequestId };
+  // Whether `pino()`'s options bind a request ID to every line: in `base`, an
+  // object, or in `mixin`, a function whose result is merged into each line.
+  // The options may be written in the call, held by a constant, or spread
+  // from one.
+  function optionsBindRequestId(wrapped: ts.Node): boolean {
+    const node = unwrap(wrapped);
+    if (seenOptions.has(node)) return false;
+    seenOptions.add(node);
+    if (ts.isIdentifier(node)) return resolve(node).some(optionsBindRequestId);
+    if (!ts.isObjectLiteralExpression(node)) return false;
+    return node.properties.some((option) => {
+      if (ts.isSpreadAssignment(option)) {
+        return optionsBindRequestId(option.expression);
+      }
+      const name = nameText(option.name);
+      if (name === null || !PINO_BINDING_OPTIONS.has(name)) return false;
+      if (ts.isPropertyAssignment(option)) {
+        return (
+          bindsRequestId(option.initializer) ||
+          returnsRequestId(option.initializer)
+        );
+      }
+      if (ts.isShorthandPropertyAssignment(option)) {
+        return bindsRequestId(option.name) || returnsRequestId(option.name);
+      }
+      // A method or an accessor.
+      return returnsRequestId(option);
+    });
+  }
+
+  return { bindsRequestId, optionsBindRequestId };
 }
 
 /**
@@ -132,10 +169,11 @@ function createBindingReader(declarations: Map<string, ts.Node[]>) {
  * top-level `requestId` to a logger: `.child()` and `.setBindings()`, and
  * `pino()` given one in `base` or `mixin`.
  *
- * It reads one file at a time. Bindings written in the call, or held by a
- * constant or returned by a function of the same file, are followed. Bindings
- * that arrive as a parameter or from another module are not, and neither is a
- * key computed at run time.
+ * It reads one file at a time. Bindings written in the call are followed, and
+ * so is a constant or a function of the same file that the call names
+ * directly. Not followed: a property of an object (`context.bindings`), a
+ * destructured name, a parameter, a value from another module, and a key
+ * computed at run time.
  */
 export function collectRequestIdLoggerChildren(
   sources: readonly Source[],
@@ -152,7 +190,7 @@ export function collectRequestIdLoggerChildren(
     const declarations = collectDeclarations(file);
 
     const callBindsRequestId = (call: ts.CallExpression): boolean => {
-      const { bindsRequestId, returnsRequestId } =
+      const { bindsRequestId, optionsBindRequestId } =
         createBindingReader(declarations);
       const [first] = call.arguments;
       if (first === undefined) return false;
@@ -160,28 +198,11 @@ export function collectRequestIdLoggerChildren(
       if (method !== null && BINDING_METHODS.has(method)) {
         return bindsRequestId(first);
       }
-      if (
+      return (
         ts.isIdentifier(call.expression) &&
         call.expression.text === 'pino' &&
-        ts.isObjectLiteralExpression(first)
-      ) {
-        return first.properties.some((option) => {
-          const name = option.name ? nameText(option.name) : null;
-          if (name === null || !PINO_BINDING_OPTIONS.has(name)) return false;
-          if (ts.isPropertyAssignment(option)) {
-            return (
-              bindsRequestId(option.initializer) ||
-              returnsRequestId(option.initializer)
-            );
-          }
-          if (ts.isShorthandPropertyAssignment(option)) {
-            return bindsRequestId(option.name) || returnsRequestId(option.name);
-          }
-          // A method or an accessor.
-          return returnsRequestId(option);
-        });
-      }
-      return false;
+        optionsBindRequestId(first)
+      );
     };
 
     const visit = (node: ts.Node): void => {
