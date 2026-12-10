@@ -47,11 +47,10 @@ Route handlers and server actions log through the root logger in
 `lib/logger.ts`, or the logger their container injects, which is the same one.
 Do not bind a `requestId` to a logger:
 `tests/request-id-logger-source-scan.test.ts` fails on a `.child()` or
-`.setBindings()` call, or a `pino()` `base` or `mixin` option, that sets one
-in the call itself, or through a constant or function of the same file that
-the call names directly. The amendment to
-[ADR-008](../adr/adr-008-logging-observability.md#amendment--2026-12-10) lists
-what it does not follow.
+`.setBindings()` call, or a `pino()` `base` or `mixin` option, that sets one.
+It reads one file at a time, and the header of
+`tests/request-id-logger-source-scan.ts` lists the shapes it follows
+([ADR-008](../adr/adr-008-logging-observability.md#amendment--2026-12-10)).
 
 ## Retention and verification
 

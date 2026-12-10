@@ -21,6 +21,11 @@ describe('request-ID logger source scan', () => {
     'const logger = pino({ level, base: { requestId: id } });',
     'const logger = pino({ mixin: () => ({ requestId: currentId() }) });',
     'const logger = pino({ mixin() { return { requestId: currentId() }; } });',
+    'const log = logger.child(<Bindings>{ requestId: id });',
+    'const logger = pino({ get mixin() { return () => ({ requestId: id }); } });',
+    'const log = logger.child((() => ({ requestId: id }))());',
+    'const log = logger.child((audit(), { requestId: id }));',
+    'const logger = deps.pino({ base: { requestId: id } });',
   ])('reports a logger child that binds a request ID: %s', (contents) => {
     expect(
       collectRequestIdLoggerChildren([{ filePath: 'sample.ts', contents }]),
@@ -136,6 +141,55 @@ const log = logger.child(context || {});`,
 const logger = pino({ level, ...shared });`,
     },
     {
+      shape: 'an awaited function',
+      contents: `async function loadContext() {
+  return { requestId: randomUUID() };
+}
+const log = logger.child(await loadContext());`,
+    },
+    {
+      shape: 'a function chosen by a conditional',
+      contents: `const withId = () => ({ requestId: currentId() });
+
+
+const log = logger.child((flag ? withId : other)());`,
+    },
+    {
+      shape: 'a key held by a constant',
+      contents: `const KEY = 'requestId';
+
+
+const log = logger.child({ route, [KEY]: id });`,
+    },
+    {
+      shape: 'an option name held by a constant',
+      contents: `const OPTION = 'base';
+const fields = { requestId: bootId };
+
+const logger = pino({ [OPTION]: fields });`,
+    },
+    {
+      shape: 'a method name held by a constant',
+      contents: `const METHOD = 'child';
+
+
+const log = logger[METHOD]({ requestId: id });`,
+    },
+    {
+      shape: 'pino imported under another name',
+      contents: `import createLogger from 'pino';
+
+
+const logger = createLogger({ base: { requestId: bootId } });`,
+    },
+    {
+      shape: 'pino imported by its named export',
+      contents: `import { pino as makeLogger } from 'pino';
+
+
+const logger = makeLogger({ mixin: () => ({ requestId: currentId() }) });`,
+    },
+    {
       shape: 'a shorthand pino option',
       contents: `const base = { requestId: bootId };
 const mixin = () => ({});
@@ -154,6 +208,18 @@ const logger = pino({ level, base, mixin });`,
         {
           filePath: 'sample.ts',
           contents: `
+      import createOther, { helper as renamed } from 'other';
+      import * as everything from 'pino';
+      import { levels as pinoLevels } from 'pino';
+      import 'pino';
+      import { pino, type Logger } from 'pino';
+      const ninth = createOther({ base: { requestId: id } });
+      const tenth = pinoLevels({ base: { requestId: id } });
+      const eleventh = pino({ get mixin() { return () => ({}); } });
+      const ROUTE_KEY = 'route';
+      logger.child({ [ROUTE_KEY]: id, [1 + 1]: id });
+      logger[methodFromElsewhere]({ requestId: id });
+      logger.child((audit(), { route }));
       const log = logger.child({ route: '/api/health' });
       const scoped = logger.child({ job, read: () => ({ requestId }) });
       const requestId = requestIdRef.current + 1;
