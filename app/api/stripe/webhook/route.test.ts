@@ -11,6 +11,7 @@ import type { RateLimiter } from '@/src/application/ports/gateways';
 import {
   FakeLogger,
   FakePaymentGateway,
+  FakeRateLimiter,
   FakeRenewalConsentRecordRepository,
   FakeStripeCustomerRepository,
   FakeStripeEventRepository,
@@ -27,20 +28,13 @@ function createPaymentGateway(): FakePaymentGateway {
   });
 }
 
-function createTestDeps() {
-  const loggerError = vi.fn();
-  const loggerWarn = vi.fn();
-  const limit = vi.fn<RateLimiter['limit']>(async () => ({
-    success: true,
-    limit: 1000,
-    remaining: 999,
-    retryAfterSeconds: 0,
-  }));
-  const pruneExpiredWindows = vi.fn(async () => 0);
-  const rateLimiter: RateLimiter & { limit: typeof limit } = {
-    limit,
-    pruneExpiredWindows,
-  };
+// `rateLimit` scripts the limiter's next answer: a refusal, or an error to
+// throw. Without it the limiter admits the request.
+function createTestDeps(
+  rateLimit?: ConstructorParameters<typeof FakeRateLimiter>[0],
+) {
+  const routeLogger = new FakeLogger();
+  const rateLimiter = new FakeRateLimiter(rateLimit);
   const tx = {
     stripeEvents: new FakeStripeEventRepository(),
     subscriptions: new FakeSubscriptionRepository(),
@@ -52,19 +46,23 @@ function createTestDeps() {
   } satisfies StripeWebhookTransaction;
 
   const logger = new FakeLogger();
+  const transactions: StripeWebhookTransaction[] = [];
   const deps: StripeWebhookDeps = {
     paymentGateway: createPaymentGateway(),
     subscriptionVersions: tx.subscriptions,
     logger,
     now: () => new Date('2026-02-01T00:00:00.000Z'),
     ...createStripeWebhookRenewalAcknowledgmentTestDeps().webhook,
-    transaction: async (fn) => fn(tx),
+    transaction: async (fn) => {
+      transactions.push(tx);
+      return fn(tx);
+    },
   };
 
   const createStripeWebhookDeps = vi.fn(() => deps);
   const createRateLimiter = vi.fn<() => RateLimiter>(() => rateLimiter);
   const createContainer = vi.fn<() => StripeWebhookRouteContainer>(() => ({
-    logger: { error: loggerError, warn: loggerWarn },
+    logger: routeLogger,
     createStripeWebhookDeps,
     createRateLimiter,
   }));
@@ -75,12 +73,12 @@ function createTestDeps() {
     POST: createWebhookHandler(createContainer, processStripeWebhook),
     createContainer,
     processStripeWebhook,
-    loggerError,
-    loggerWarn,
+    routeLogger,
     createStripeWebhookDeps,
     createRateLimiter,
-    rateLimiter,
     deps,
+    tx,
+    transactions,
   };
 }
 
@@ -123,8 +121,7 @@ describe('POST /api/stripe/webhook', () => {
   });
 
   it('returns 400 when signature verification fails', async () => {
-    const { POST, processStripeWebhook, loggerError, loggerWarn } =
-      createTestDeps();
+    const { POST, processStripeWebhook, routeLogger } = createTestDeps();
 
     processStripeWebhook.mockRejectedValue(
       new ApplicationError(
@@ -147,20 +144,22 @@ describe('POST /api/stripe/webhook', () => {
     });
     // BUG-325: anyone can send a bad signature, so it is a warning; a bad
     // payload behind a valid signature stays an error.
-    expect(loggerWarn).toHaveBeenCalledWith(
+    expect(routeLogger.warnCalls).toEqual([
       {
-        error: {
-          name: 'ApplicationError',
-          code: 'INVALID_WEBHOOK_SIGNATURE',
+        context: {
+          error: {
+            name: 'ApplicationError',
+            code: 'INVALID_WEBHOOK_SIGNATURE',
+          },
         },
+        msg: 'Stripe webhook signature verification failed',
       },
-      'Stripe webhook signature verification failed',
-    );
-    expect(loggerError).not.toHaveBeenCalled();
+    ]);
+    expect(routeLogger.errorCalls).toEqual([]);
   });
 
   it('returns 400 when payload validation fails', async () => {
-    const { POST, processStripeWebhook, loggerError } = createTestDeps();
+    const { POST, processStripeWebhook, routeLogger } = createTestDeps();
 
     processStripeWebhook.mockRejectedValue(
       new ApplicationError('INVALID_WEBHOOK_PAYLOAD', 'Invalid payload'),
@@ -178,21 +177,21 @@ describe('POST /api/stripe/webhook', () => {
     await expect(res.json()).resolves.toEqual({
       error: 'Webhook validation failed',
     });
-    expect(loggerError).toHaveBeenCalledWith(
+    expect(routeLogger.errorCalls).toEqual([
       {
-        error: {
-          name: 'ApplicationError',
-          code: 'INVALID_WEBHOOK_PAYLOAD',
+        context: {
+          error: {
+            name: 'ApplicationError',
+            code: 'INVALID_WEBHOOK_PAYLOAD',
+          },
         },
+        msg: 'Stripe webhook validation failed',
       },
-      'Stripe webhook validation failed',
-    );
+    ]);
   });
 
   it('returns 429 when rate limited', async () => {
-    const { POST, processStripeWebhook, rateLimiter } = createTestDeps();
-
-    rateLimiter.limit.mockResolvedValue({
+    const { POST, processStripeWebhook } = createTestDeps({
       success: false,
       limit: 1000,
       remaining: 0,
@@ -215,10 +214,9 @@ describe('POST /api/stripe/webhook', () => {
   });
 
   it('returns 503 when rate limiter throws', async () => {
-    const { POST, processStripeWebhook, rateLimiter, loggerError } =
-      createTestDeps();
-
-    rateLimiter.limit.mockRejectedValue(new Error('rate limiter down'));
+    const { POST, processStripeWebhook, routeLogger } = createTestDeps(
+      new Error('rate limiter down'),
+    );
 
     const res = await POST(
       new Request('http://localhost/api/stripe/webhook', {
@@ -233,15 +231,16 @@ describe('POST /api/stripe/webhook', () => {
       error: 'Rate limiter unavailable',
     });
     expect(processStripeWebhook).not.toHaveBeenCalled();
-    expect(loggerError).toHaveBeenCalledTimes(1);
-    expect(loggerError).toHaveBeenCalledWith(
-      { error: { name: 'Error' } },
-      'Stripe webhook rate limiter failed',
-    );
+    expect(routeLogger.errorCalls).toEqual([
+      {
+        context: { error: { name: 'Error' } },
+        msg: 'Stripe webhook rate limiter failed',
+      },
+    ]);
   });
 
   it('returns 503 when the rate limiter cannot be created', async () => {
-    const { POST, processStripeWebhook, createRateLimiter, loggerError } =
+    const { POST, processStripeWebhook, createRateLimiter, routeLogger } =
       createTestDeps();
 
     createRateLimiter.mockImplementation(() => {
@@ -261,15 +260,16 @@ describe('POST /api/stripe/webhook', () => {
       error: 'Rate limiter unavailable',
     });
     expect(processStripeWebhook).not.toHaveBeenCalled();
-    expect(loggerError).toHaveBeenCalledTimes(1);
-    expect(loggerError).toHaveBeenCalledWith(
-      { error: { name: 'Error' } },
-      'Stripe webhook rate limiter failed',
-    );
+    expect(routeLogger.errorCalls).toEqual([
+      {
+        context: { error: { name: 'Error' } },
+        msg: 'Stripe webhook rate limiter failed',
+      },
+    ]);
   });
 
   it('returns 500 when processing fails unexpectedly', async () => {
-    const { POST, loggerError, processStripeWebhook } = createTestDeps();
+    const { POST, routeLogger, processStripeWebhook } = createTestDeps();
     processStripeWebhook.mockRejectedValue(new Error('boom'));
 
     const res = await POST(
@@ -284,68 +284,29 @@ describe('POST /api/stripe/webhook', () => {
     await expect(res.json()).resolves.toEqual({
       error: 'Webhook processing failed',
     });
-    expect(loggerError).toHaveBeenCalledTimes(1);
-    expect(loggerError).toHaveBeenCalledWith(
-      { error: { name: 'Error' } },
-      'Stripe webhook failed',
-    );
+    expect(routeLogger.errorCalls).toEqual([
+      { context: { error: { name: 'Error' } }, msg: 'Stripe webhook failed' },
+    ]);
   });
 
   it('passes container-created deps into processStripeWebhook', async () => {
-    const tx = {
-      stripeEvents: { claim: async () => true },
-      subscriptions: { upsert: async () => undefined },
-      stripeCustomers: { insert: async () => undefined },
-    } as unknown as StripeWebhookTransaction;
-
-    const transactionSpy = vi.fn(
-      async (fn: (t: StripeWebhookTransaction) => Promise<void>) => fn(tx),
-    );
-
-    const deps: StripeWebhookDeps = {
-      paymentGateway: createPaymentGateway(),
-      subscriptionVersions: {
-        findObservationVersionByUserId: async () => null,
-        findExternalSubscriptionIdByUserId: async () => null,
-      },
-      logger: new FakeLogger(),
-      now: () => new Date('2026-02-01T00:00:00.000Z'),
-      ...createStripeWebhookRenewalAcknowledgmentTestDeps().webhook,
-      transaction:
-        transactionSpy as unknown as StripeWebhookDeps['transaction'],
-    };
-
-    const createStripeWebhookDeps = vi.fn(() => deps);
-    const rateLimiter: RateLimiter = {
-      limit: async () => ({
-        success: true,
-        limit: 1000,
-        remaining: 999,
-        retryAfterSeconds: 0,
-      }),
-      pruneExpiredWindows: async () => 0,
-    };
-    const createContainer = vi.fn<() => StripeWebhookRouteContainer>(() => ({
-      logger: { error: vi.fn(), warn: vi.fn() },
-      createRateLimiter: () => rateLimiter,
+    const {
+      POST,
+      processStripeWebhook,
       createStripeWebhookDeps,
-    }));
-
-    const processStripeWebhook = vi.fn(async (inputDeps: StripeWebhookDeps) => {
-      expect(inputDeps).toBe(deps);
-      await inputDeps.transaction(async (tx) => {
-        const t = tx as {
-          stripeEvents: { claim: unknown };
-          subscriptions: { upsert: unknown };
-          stripeCustomers: { insert: unknown };
-        };
-        expect(typeof t.stripeEvents.claim).toBe('function');
-        expect(typeof t.subscriptions.upsert).toBe('function');
-        expect(typeof t.stripeCustomers.insert).toBe('function');
-      });
-    });
-
-    const POST = createWebhookHandler(createContainer, processStripeWebhook);
+      deps,
+      tx,
+      transactions,
+    } = createTestDeps();
+    const received: StripeWebhookTransaction[] = [];
+    processStripeWebhook.mockImplementation(
+      async (inputDeps: StripeWebhookDeps) => {
+        expect(inputDeps).toBe(deps);
+        await inputDeps.transaction(async (transaction) => {
+          received.push(transaction);
+        });
+      },
+    );
 
     const res = await POST(
       new Request('http://localhost/api/stripe/webhook', {
@@ -357,6 +318,7 @@ describe('POST /api/stripe/webhook', () => {
 
     expect(res.status).toBe(200);
     expect(createStripeWebhookDeps).toHaveBeenCalledTimes(1);
-    expect(transactionSpy).toHaveBeenCalledTimes(1);
+    expect(transactions).toEqual([tx]);
+    expect(received).toEqual([tx]);
   });
 });

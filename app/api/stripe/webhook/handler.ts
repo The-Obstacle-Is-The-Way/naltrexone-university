@@ -14,14 +14,10 @@ import { STRIPE_WEBHOOK_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import { isApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
-
-type StripeWebhookRouteLogger = {
-  error: (context: unknown, message: string) => void;
-  warn: (context: unknown, message: string) => void;
-};
+import type { Logger } from '@/src/application/ports/logger';
 
 export type StripeWebhookRouteContainer = {
-  logger: StripeWebhookRouteLogger;
+  logger: Pick<Logger, 'error' | 'warn'>;
   createStripeWebhookDeps: () => StripeWebhookDeps;
   createRateLimiter: () => RateLimiter;
 };
