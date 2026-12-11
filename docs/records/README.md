@@ -1,10 +1,10 @@
 # Records
 
-Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md). [How records work](#how-records-work) is at the end.
+Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-07.
+**Now** — 2026-12-11.
 - **Verifying, by due date.** BUG-385 12-13.
-- **Next.** BUG-360's remote-target removal. DEBT-528's five deletions. DEBT-540's first mutation wave, the checkout adapter.
+- **Next.** BUG-360's remote-target removal. BUG-391's upsert fix. DEBT-528's five deletions. DEBT-540's first mutation wave, the checkout adapter.
 - **Before the first live sale.** DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** DEBT-502's Clerk verify-at-sign-up check and DEBT-503's follow-up. DEBT-414's F08 specimens and F14 entity facts before counsel's review. Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
 
@@ -17,6 +17,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)|
 |[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; due 2026-12-13|
 |[BUG-386](./bug-386-declined-cancel-keeps-consent.md)|A declined cancel write leaves its consent record unpruned|P3|Open — fix with the next billing code change|
+|[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — build option 3 in its own pull request; due 2026-12-18|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Renewal-law gaps and legal review before paid launch|P1|Open — F21's notice tagging, F19b's trial dates, F19a's annual reminder; F07 waits on Resend's first real report; owner, counsel and tax items remain|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — items 3, 1, 2 by 39 days before the first real renewal or anniversary (dated from DEBT-511's count); owner: Clerk's verify-at-sign-up setting|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B), after DEBT-502 items 3 and 2; ships 39 days before the first real renewal or anniversary; the owner's count due 2027-02-12|
@@ -28,7 +29,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 
 ## Waiting
 
-Work that is not done, waiting for a trigger. Each row is self-contained; the ID is the closed record that holds its history, which [the ledger](./closed.md) resolves. When a trigger fires, file a new record or add the work to an existing Active record; retain the old ID as provenance, never reuse a closed ID. The repository owner (or the session they assign) reviews every row weekly under the queue-review procedure below.
+Work that is not done, waiting for a trigger. Each row is self-contained; the ID is the closed record that holds its history, which [the ledger](./closed.md) resolves. When a trigger fires, file a new record or add the work to an existing Active record; retain the old ID as provenance, never reuse a closed ID.
 
 |ID|What waits|Priority|Revive when|
 |----|------------|----------|-------------|
@@ -91,7 +92,7 @@ Unscheduled product ideas are in [the ideas list](../product/ideas.md).
   4. removes its row, and updates Now.
 - **Assets.** Records get no asset folders: screenshots and receipts go on the pull request. The guard reports any file here other than the records, this index and the ledger, and any link into `assets/` that does not pin a commit.
 
-**Template.** A bug record's heading is `# BUG-NNN: Short Title`; a debt record's is `# DEBT-NNN: Short Title`.
+**Template.** A debt record's heading is `# DEBT-NNN: Short Title`.
 
 ```markdown
 # BUG-NNN: Short Title
