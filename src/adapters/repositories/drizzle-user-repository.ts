@@ -151,13 +151,15 @@ export class DrizzleUserRepository implements UserRepository {
       } catch (lookupError) {
         throw this.mapDbError(lookupError);
       }
-      // BUG-320: a new user's first requests can each insert the row at once.
-      // The loser trips the email index, not the Clerk ID index the upsert
-      // resolves conflicts on. Postgres raises that only once the winner has
-      // committed, so the lookup sees the winner's row: this user's own. One
-      // more try then takes the update path. No owner means the row went away
-      // since, perhaps by a deletion, so it is not retried; another
-      // identity's email is still refused (BUG-284).
+      // BUG-320: first requests that reach the upsert's own insert together
+      // can each insert the row. The loser trips the email index, not the
+      // Clerk ID index the upsert resolves conflicts on. Postgres raises that
+      // only once the winner has committed, so the lookup sees the winner's
+      // row: this user's own. One more try then takes the update path. No
+      // owner means the row went away since, perhaps by a deletion, so it is
+      // not retried; another identity's email is still refused (BUG-284).
+      // Since BUG-391 the upsert's insert runs only when the row vanished
+      // after the first statement, so this race needs a deletion as well.
       if (owner !== clerkId) {
         throw this.emailWriteError(error, clerkId, owner);
       }
@@ -175,15 +177,34 @@ export class DrizzleUserRepository implements UserRepository {
     observedAt: Date,
   ): Promise<User> {
     const observedAtParam = sql.param(observedAt, users.updatedAt);
+    const newRow = {
+      clerkUserId: clerkId,
+      email,
+      createdAt: observedAt,
+      updatedAt: observedAt,
+    };
     const row = await this.db.transaction(async (tx) => {
+      // BUG-391: a new user's first requests arrive together. The upsert
+      // below names one unique index, so its insert checks the email index
+      // in full, and can wait there on another transaction while that one
+      // waits on this unfinished insert. Three requests could close that
+      // into a deadlock, which costs its victim a second, and two could cost
+      // the loser an aborted transaction (BUG-320). With no conflict target,
+      // Postgres treats every unique index alike and an insert never waits
+      // that way: one request inserts, and the rest insert nothing and go
+      // on to the update below.
+      const [inserted] = await tx
+        .insert(users)
+        .values(newRow)
+        .onConflictDoNothing()
+        .returning();
+      if (inserted) return inserted;
+
+      // The row exists, or another identity holds the email, which this
+      // insert reports as it always has.
       const [upserted] = await tx
         .insert(users)
-        .values({
-          clerkUserId: clerkId,
-          email,
-          createdAt: observedAt,
-          updatedAt: observedAt,
-        })
+        .values(newRow)
         .onConflictDoUpdate({
           target: users.clerkUserId,
           set: {

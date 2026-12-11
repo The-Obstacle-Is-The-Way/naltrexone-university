@@ -12,6 +12,7 @@ import {
   closeConnection,
   createCleanupState,
   createIntegrationDb,
+  describeRejections,
 } from './helpers';
 
 const { db, sql } = createIntegrationDb();
@@ -97,11 +98,7 @@ describe('session identity on Postgres', () => {
           .where(inArray(schema.users.clerkUserId, [clerkUserId]));
         cleanup.userIds.push(...rows.map(({ id }) => id));
 
-        expect(
-          results.flatMap((result) =>
-            result.status === 'rejected' ? [String(result.reason)] : [],
-          ),
-        ).toEqual([]);
+        expect(describeRejections(results)).toEqual([]);
         expect(rows).toHaveLength(1);
       }
     } finally {

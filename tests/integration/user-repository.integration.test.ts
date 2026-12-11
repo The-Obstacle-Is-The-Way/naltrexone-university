@@ -5,6 +5,7 @@ import * as schema from '@/db/schema';
 import { ClerkAuthGateway } from '@/src/adapters/gateways/clerk-auth-gateway';
 import { DrizzleDeletedClerkUserRepository } from '@/src/adapters/repositories/drizzle-deleted-clerk-user-repository';
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
+import { getPostgresErrorCode } from '@/src/adapters/repositories/postgres-errors';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import {
   answeredRevisionIdOf,
@@ -13,6 +14,8 @@ import {
   createCleanupState,
   createIntegrationDb,
   createQuestion,
+  describeRejections,
+  type IntegrationDb,
 } from './helpers';
 
 const { db, sql } = createIntegrationDb();
@@ -20,6 +23,30 @@ const { db, sql } = createIntegrationDb();
 // single connection that the transaction under test reserves.
 const lockProbe = createIntegrationDb();
 const cleanup = createCleanupState();
+
+// The session, reporting the SQLSTATE of each transaction that aborts on it.
+// The repository retries some aborts itself, so its callers never see them.
+function reportingAbortedTransactions(
+  session: IntegrationDb,
+  aborted: string[],
+): IntegrationDb {
+  return new Proxy(session, {
+    get(target, property, receiver) {
+      if (property !== 'transaction') {
+        return Reflect.get(target, property, receiver);
+      }
+      const transaction: IntegrationDb['transaction'] = async (run, config) => {
+        try {
+          return await target.transaction(run, config);
+        } catch (error) {
+          aborted.push(getPostgresErrorCode(error) ?? String(error));
+          throw error;
+        }
+      };
+      return transaction;
+    },
+  });
+}
 
 function createScriptedNow(...timestamps: Date[]) {
   if (timestamps.length === 0) {
@@ -130,10 +157,11 @@ describe('DrizzleUserRepository', () => {
   });
 
   // BUG-320: a new user's first requests can each insert their row at once.
-  // The loser trips users_email_uq, not the Clerk ID index the upsert resolves
-  // conflicts on, yet the row it lost to is the same user's. Half the sessions
-  // upsert inside an outer transaction, as the Clerk webhook does, so the
-  // retry also runs from a savepoint.
+  // Until BUG-391 the loser tripped users_email_uq, not the Clerk ID index the
+  // upsert resolves conflicts on, and was retried, though the row it lost to
+  // was the same user's. Half the sessions upsert inside an outer
+  // transaction, as the Clerk webhook does, so the upsert also runs from a
+  // savepoint.
   it('ends concurrent first-time upserts for one new user with one row and no error', async () => {
     const sessions = Array.from({ length: 6 }, () => createIntegrationDb());
     try {
@@ -163,11 +191,7 @@ describe('DrizzleUserRepository', () => {
           .where(eq(schema.users.clerkUserId, clerkUserId));
         cleanup.userIds.push(...rows.map(({ id }) => id));
 
-        expect(
-          results.flatMap((result) =>
-            result.status === 'rejected' ? [String(result.reason)] : [],
-          ),
-        ).toEqual([]);
+        expect(describeRejections(results)).toEqual([]);
         expect(rows).toHaveLength(1);
         expect(
           new Set(
@@ -176,6 +200,43 @@ describe('DrizzleUserRepository', () => {
             ),
           ),
         ).toEqual(new Set([rows[0]?.id]));
+      }
+    } finally {
+      await Promise.all(
+        sessions.map((session) => closeConnection(session.sql)),
+      );
+    }
+  });
+
+  // BUG-391: with BUG-320's retry, each loser of that race still aborted a
+  // transaction on users_email_uq before it tried again, and a third request
+  // could be aborted as a deadlock victim after waiting a second. The first
+  // upserts for one new user must settle with no transaction aborted.
+  it('aborts no transaction when concurrent first-time upserts race for one new user', async () => {
+    const sessions = Array.from({ length: 6 }, () => createIntegrationDb());
+    const aborted: string[] = [];
+    try {
+      await Promise.all(sessions.map((session) => session.sql`select 1`));
+      for (let round = 0; round < 50; round += 1) {
+        const clerkUserId = `user_${randomUUID().replaceAll('-', '')}`;
+        const email = `it-${randomUUID()}@example.com`;
+
+        const results = await Promise.allSettled(
+          sessions.map((session) =>
+            new DrizzleUserRepository(
+              reportingAbortedTransactions(session.db, aborted),
+            ).upsertByClerkId(clerkUserId, email),
+          ),
+        );
+        const rows = await db
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(eq(schema.users.clerkUserId, clerkUserId));
+        cleanup.userIds.push(...rows.map(({ id }) => id));
+
+        expect(describeRejections(results)).toEqual([]);
+        expect(aborted).toEqual([]);
+        expect(rows).toHaveLength(1);
       }
     } finally {
       await Promise.all(
