@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Open — build option 3 in its own pull request; due 2026-12-18
+**Status:** Verifying — promoted; 100 CI runs keep the six-request test under 1.6 s; Sentry's count recorded; due 2026-12-22
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -8,35 +8,42 @@
 
 ## Summary
 
-A new user's first page can arrive as several requests at once. Each finds no `users` row and provisions one through the same upsert. When three or more run together, Postgres can find a deadlock among them. It aborts one, after that one has waited out `deadlock_timeout`, which is one second. BUG-332, closed on 2026-10-23, made the session gateway retry the aborted request, for three attempts in all. The retry hides most failures. It does not remove the deadlock:
+A new user's first page can arrive as several requests at once. Each finds no `users` row and provisions one through the same upsert. When three or more run together, Postgres can find a deadlock between two of them. It aborts one, after that one has waited out `deadlock_timeout`, which is one second. BUG-332, closed on 2026-10-23, made the session gateway retry the aborted request, for three attempts in all. The retry hides most failures. It does not remove the deadlock:
 
 - **A request that loses can lose again.** After three losses it fails with "Failed to ensure user row", which is BUG-332's failure. On 2026-12-11 the six-request contract test failed with that message in CI, for two of its six requests in one round. The cause is inferred, as Evidence explains.
 - **Each lost attempt waits at least a second.** A first visit that succeeds can still stall for one to several seconds.
-- **The test for this depends on timing.** It runs 100 rounds under the 10-second test limit, so it also fails when one run's stalls add up to ten seconds. A local run failed that way on 2026-10-15.
+- **Two tests depend on that timing.** The six-request contract test runs 100 rounds under the 10-second test limit, so it also fails when one run's stalls add up to ten seconds. A local run failed that way on 2026-10-15. The repository's own concurrent-upsert test has no retry above it.
 
-This is BUG-332 again. That record said to reopen it if the error recurred. A closed ID is not reused, so this record continues it.
+This is BUG-332 again. That record said to reopen it if the error recurred. A closed ID is not reused, so this record continues it. The fix is in the pull request that filed this record: the upsert now inserts first with `ON CONFLICT DO NOTHING`.
 
 ## Evidence
 
-**The failure.** The first CI run for #1835's head on 2026-12-11 failed, in its "Integration tests" step, in `tests/integration/session-identity-contract.integration.test.ts`, "provisions one row for six concurrent first requests on separate connections". Two of the six requests were rejected with `ApplicationError: Failed to ensure user row`. The test took 7,394 ms and its file 7,685 ms. The second attempt passed, with the file at 932 ms.
+**The failure.** The first CI run for #1835's head on 2026-12-11 failed, in its "Integration tests" step, in `tests/integration/session-identity-contract.integration.test.ts`, "provisions one row for six concurrent first requests on separate connections". Two of the six requests were rejected with `ApplicationError: Failed to ensure user row`. The test took 7,394 ms. The second attempt passed.
 
-- **The cause is inferred.** The test reports `String(result.reason)`, which drops the error's cause, and CI keeps no Postgres log. `DrizzleUserRepository.mapDbError` gives that message to any database error that is not a unique violation. The time is what points to the retry running out: three lost attempts need at least 3.3 seconds, which is three one-second deadlock waits and the retry's pauses of 100 ms and 200 ms, and the file with all 100 rounds otherwise takes about a second.
+- **The cause is inferred.** The test reported `String(result.reason)`, which drops the error's cause, and CI keeps no Postgres log. `DrizzleUserRepository.mapDbError` gives that message to any database error that is not a unique violation. The time is what points to the retry running out. One request that loses three times needs at least 3.3 seconds: three one-second deadlock waits and the retry's pauses of 100 ms and 200 ms. Two rejected requests are six lost attempts, and the deadlocks of one round come about a second apart (649 of the 655 gaps the challenging agent measured were at least a second), so six take a little over six seconds.
 - **Not that pull request.** It changes none of the files on this path.
-- **Not the `postgres` driver's update** from 3.4.9 to 3.4.10, which reached `dev` the same day. The stalls below go back to November, on 3.4.9.
+- **The `postgres` driver's update is not shown to be the cause.** It went from 3.4.9 to 3.4.10 on `dev` that day, and the failing head carried it. The stalls below go back to November, on 3.4.9, and 24,000 six-request rounds here on 3.4.10 had no failed round. Whether the update changed the odds of a third loss was not measured.
 
 **The retry.** `ClerkAuthGateway.provisionFromClerk` runs `ensureClerkUser` through the shared `retry` with `DEFAULT_RETRY_OPTIONS` and `isPostgresDeadlock` (`src/adapters/gateways/clerk-auth-gateway.ts`). That is three attempts with pauses of 100 ms and 200 ms and no jitter (`src/adapters/shared/retry-defaults.ts`). The third loss is thrown.
 
-**The statement.** `upsertOnce` runs `INSERT … ON CONFLICT (clerk_user_id) DO UPDATE` (`src/adapters/repositories/drizzle-user-repository.ts`). The table has a second unique index, `users_email_uq`, which the statement does not resolve conflicts on. The Postgres log shows each deadlock as two of these statements: one "waits for ShareLock on speculative token" of the other's transaction, and the other "waits for ShareLock on transaction" of the first.
+**The cause in Postgres.** This is the challenging agent's reading of PostgreSQL 16's source (`execIndexing.c`, `nbtinsert.c`, `nodeModifyTable.c`), with its measurements.
 
-**CI history.** On 2026-12-11 the filing session read the file's duration from the log of each of the 259 completed CI runs from 2026-11-25 to 2026-12-11. In 247 the file passed and its duration is printed. The other 12 runs failed or were canceled, and their logs do not show the file running.
+- `upsertOnce` ran `INSERT … ON CONFLICT (clerk_user_id) DO UPDATE` (`src/adapters/repositories/drizzle-user-repository.ts`). The table has a second unique index, `users_email_uq`. Because the statement names a conflict target, its insert checks every other unique index in full: it waits there on a conflicting transaction while its own insert is still unfinished.
+- The cycle takes three requests. The first has committed the row. The second updates it; when Postgres cannot keep that update on the row's own page, it writes new index entries, and waits on the third request's unfinished insert. The third, inside that insert, waits in the `users_email_uq` check on the second's transaction.
+- The Postgres log shows that pair in each deadlock: one statement "waits for ShareLock on speculative token" of the other's transaction, and the other "waits for ShareLock on transaction" of the first.
+- On the old statement, 1,500 six-request rounds gave 26 deadlocks with 328 such off-page updates. With the table vacuumed every 20 rounds they gave no deadlock, one off-page update and 847 aborted transactions, which are BUG-320's race. So the deadlock rate follows how full the table's pages are.
 
-- 196 of the 247 took under 1.6 seconds, and 7 took 1.6 to 1.9 seconds.
-- 44 took 1.9 seconds or more. Of those, 15 took 2.9 seconds or more, 5 took 3.9 seconds or more, and 2 took 4.9 seconds or more; the longest was 5,138 ms.
-- The longer durations sit about a second apart, which is the deadlock wait. So the reading is that a run at 1.9 seconds or more held at least one deadlock: about one run in six. This too is inferred from durations.
+**CI history.** On 2026-12-11 the filing session read the six-request test's own duration from the log of each of the 259 completed CI runs from 2026-11-25 to 2026-12-11. In 247 the test passed and its duration is printed. The other 12 runs failed or were canceled, and their logs do not show the test running.
+
+- 197 of the 247 took under 1.3 seconds, and 7 took 1.3 to 1.6 seconds.
+- 43 took 1.6 seconds or more. Of those, 15 took 2.6 seconds or more, 5 took 3.6 seconds or more, and 2 took 4.6 seconds or more; the longest was 4,892 ms.
+- The longer durations sit about a second apart, which is the deadlock wait. So the reading is that a run at 1.6 seconds or more held at least one deadlock: about one run in six. This too is inferred from durations.
 
 **An earlier failure.** A local full gate on 2026-10-15 failed on this test with "Test timed out in 10000ms". BUG-332's retry, written on 2026-10-08, was in that tree. BUG-332's record, closed eight days after the failure, does not mention it. The log is the session's own saved gate output, which is not in the repository.
 
-**Local measurements, 2026-12-11.** A temporary test, not in the tree, in the contract test's shape: a number of first requests for one new user, each on its own connection, released together. It ran against this clone's test database, Postgres 16.15 from the image CI uses, with `deadlock_timeout` at its default. Deadlocks are counted from the Postgres log.
+**A second exposed test, and a caller with no retry.** `tests/integration/user-repository.integration.test.ts`, "ends concurrent first-time upserts for one new user with one row and no error", runs six sessions for 20 rounds with nothing above the repository to retry a deadlock. In the challenging agent's run of that shape, 43 of 3,000 rounds on an unvacuumed table rejected a request with SQLSTATE 40P01, and none did on a vacuumed one. The `user.updated` webhook calls the same upsert, also with no deadlock retry (`src/adapters/controllers/clerk-webhook-controller.ts`).
+
+**Local measurements before the fix, 2026-12-11.** A temporary test, not in the tree, in the contract test's shape: a number of first requests for one new user, each on its own connection, released together. It ran against this clone's test database, Postgres 16.15 from the image CI uses, with `deadlock_timeout` at its default. Deadlocks are counted from the Postgres log.
 
 |Requests|Rounds|Deadlocks|Rounds over 0.5 s|Longest round|Failed rounds|
 |---|---|---|---|---|---|
@@ -48,53 +55,63 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 - **Six requests, every run that day:** 24,000 rounds, 642 deadlocks, no failed round. In the 9,000 rounds that counted losses for each request, 140 requests lost once, 6 lost twice and none lost three times.
 - **Chains.** Within one round the deadlocks come one after another, about a second apart. Up to five were seen in one round, and one request was the victim twice in such a chain.
 - **Two requests** produced 1,144 `users_email_uq` errors in their 3,000 rounds, which is BUG-320's race and its retry at work, and no deadlock.
-- **The local rate is higher than CI's:** about 2.7 deadlocks in 100 rounds here, against about 0.2 by the durations above. The local figures show the shape, not CI's rate.
+- **The local rate is higher than CI's:** about 2.7 deadlocks in 100 rounds here, against about 0.2 by the durations above. The table here held the dead rows of long runs, which is what the cause above needs.
 
-**Two candidate fixes, measured the same way,** with six requests and 3,000 rounds each:
+**Two candidate fixes, measured the same way before building,** with six requests and 3,000 rounds each:
 
 - The upsert under the Clerk tombstone advisory lock, in one transaction: no deadlock and no `users_email_uq` error.
-- `INSERT … ON CONFLICT DO NOTHING` first, then today's upsert: no deadlock and no `users_email_uq` error.
-
-In that session a round took about 56 ms with the lock and about 28 ms with the insert first, against about 36 ms for today's path when it met no deadlock.
+- `INSERT … ON CONFLICT DO NOTHING` first, then the old upsert: no deadlock and no `users_email_uq` error. The challenging agent's median round took 6 ms this way, against 8 to 9 ms for the old path.
 
 ## Impact
 
 - **A new user's first visit.** When three or more first requests run together and deadlock, one of them waits a second or more for each attempt it loses, and the page waits with it. A request that loses three times fails, and the user sees an error. A reload succeeds, because the row exists by then. Nothing is lost or corrupted: an aborted attempt rolls back.
-- **How often this happens in production is not known.** Two first requests at once have probably happened there: BUG-320 came from two production errors that such a race best explained. Two alone did not deadlock in 3,000 local rounds. Sentry was not read for this record. BUG-332's last reading, to 2026-10-23, counted no "Failed to ensure user row" event, and traffic is light. A stall that ends in success reports nothing.
-- **CI and the local gate.** About one CI run in six carries the stall. One of the 248 CI runs of the test in the history above failed, counting the failed attempt, and one local gate failed in October. Each failure costs a re-run, and the re-run rule asks for the cause on the pull request first.
+- **How often this happened in production is not known.** Two first requests at once have probably happened there: BUG-320 came from two production errors that such a race best explained. Two alone did not deadlock in 3,000 local rounds. Sentry was not read for this record. BUG-332's last reading, to 2026-10-23, counted no "Failed to ensure user row" event, and traffic is light. A stall that ends in success reports nothing.
+- **CI and the local gate.** About one CI run in six carried the stall. One of the 248 CI runs of the test in the history above failed, counting the failed attempt, and one local gate failed in October. Each failure costs a re-run, and the re-run rule asks for the cause on the pull request first.
 
 ## Options
 
 1. **A longer or jittered retry.** More attempts, or random pauses, so that retried requests do not come back together. A third loss becomes rarer. The deadlock stays, and so do its one-second waits: with the chain of five seen above, a request could wait five seconds and still succeed.
 2. **Provision under the Clerk tombstone advisory lock, in one transaction.** This was BUG-332's option 2, and it is DEBT-502 item 2's shape. First requests for one Clerk user then run one at a time. Measured: no deadlock. It adds a lock to every provisioning and every billing refresh. Its order against the deletion path has to be proven, which is why DEBT-502 item 2 pairs it with the tombstone check and two interleaving proofs, and schedules it after items 3 and 1.
-3. **Insert first with `ON CONFLICT DO NOTHING`, then run today's upsert unchanged.** With no conflict target, Postgres handles a conflict on any unique index, `users_email_uq` included. By the filing session's reading of Postgres's notes on speculative insertion, simultaneous first inserts then settle without a cycle: one inserts, and each of the others waits for it and inserts nothing. The upsert that follows finds the committed row and updates it, which inserts nothing. Measured: no deadlock, and no `users_email_uq` error, so BUG-320's race goes too.
-   - It adds no lock and changes no error handling. An email that another identity's row holds still fails in the unchanged upsert, as it does today (BUG-284).
-   - Cost: one more statement. On a billing refresh the row exists, so that statement inserts nothing; the fix's pull request decides whether to try the update first there.
-   - Not covered: a row deleted between the two statements, which sends the upsert back to today's insert. The retries stay for that.
+3. **Insert first with `ON CONFLICT DO NOTHING`, then run the old upsert unchanged.** With no conflict target, Postgres treats every unique index alike during the insert: it notes a possible conflict and does not wait on another transaction while its own insert is unfinished. That wait was the third request's half of the cycle. An update may still wait on an unfinished insert, but the insert no longer waits on the update, so the cycle cannot close. One request inserts. The others insert nothing and go on to the upsert, which finds the row and updates it.
+   - It adds no lock and changes no error handling. An email that another identity's row holds still fails in the unchanged upsert: in the challenging agent's run, 6,000 of 6,000 such attempts got "Email is already associated with another identity", as before (BUG-284).
+   - Cost: one more statement when the row exists, as on every billing refresh.
+   - What it leaves. When another identity's row holds the email, or the row is deleted between the two statements, the old upsert inserts as it did, with the old waits. With a deletion injected between the statements, 4 of 2,000 rounds ended in "User could not be upserted due to a uniqueness constraint". That is BUG-320's no-owner case, which is not retried by design, and a deletion racing provisioning is DEBT-502 item 2's.
+   - BUG-320's record weighed a nearby shape, the same insert followed by an explicit update and ownership check, and passed over it as "a larger restructure of a guarded path". This option keeps that path: the old upsert and its error handling are untouched.
 4. **Leave it,** and re-run CI when the test fails. The first-visit stall stays, and so does about one failed CI run in 250.
 
 ## Resolution (decided)
 
-Option 3, chosen by the filing session on 2026-12-11. It is an engineering choice: it changes no price, text or policy.
+Option 3, chosen by the filing session on 2026-12-11 and built in the pull request that filed this record, after a second agent challenged the record. It is an engineering choice: it changes no price, text or policy.
 
 - It removes the cause in the statement, for every caller of `upsertByClerkId`: the session gateway, the billing refresh and the `user.updated` webhook.
 - Option 2 stays with DEBT-502 item 2. Its reason there is the race with deletion, not this deadlock, and this record does not move it ahead of items 3 and 1.
 - BUG-320's and BUG-332's retries stay as defense, as DEBT-502's note of 2026-10-17 asks.
+- It is P3 where BUG-320 and BUG-332 were P2: the retry already absorbed nearly every deadlock, a failure took three losses by one request, and a reload recovered.
 
-It is not built. It goes in its own pull request by 2026-12-18, held by the filing session. The pull request that filed this record gives the run and commit IDs behind the evidence.
+**The fix.** `DrizzleUserRepository.upsertOnce` runs the insert with no conflict target first and returns its row when it inserts. Otherwise the old upsert runs, in the same transaction.
+
+- **Red first.** A new test in `tests/integration/user-repository.integration.test.ts`, "aborts no transaction when concurrent first-time upserts race for one new user", watches each session's transactions, since the repository retries some aborts itself. On the old code it failed in 3 of 3 runs, in its first round, with a transaction aborted on SQLSTATE 23505. With the fix it passed in 3 of 3.
+- **The built fix under the same load.** Six requests for 3,000 rounds through the session gateway, on the unvacuumed table: no deadlock, no `users_email_uq` error, and no round over 33 ms, with 906 off-page updates. The old code, earlier that day, is the last row of the table above.
+- **Both concurrency tests now report each rejection's SQLSTATE,** so a later failure names its cause.
+
+The pull request gives the run and commit IDs behind the evidence.
+
+Corrected 2026-12-11, after the challenge: the cycle needs an off-page update, so option 3's reason was rewritten; the driver update is "not shown", not ruled out; the second test and the webhook were added; CI durations are the test's own, not its file's; and the fix moved into this pull request, as the records rule asks.
 
 ## Verification
 
-- [ ] An integration test, red first: rounds of six simultaneous first requests in which no attempt meets a deadlock or a `users_email_uq` error, counted at the repository. The fix's pull request states how many of its runs failed before the change.
-- [ ] The six-request contract test reports each rejection's SQLSTATE, so a later failure names its cause.
-- [ ] The fake and the Postgres repository still agree, and `docs/guides/testing/fake-contracts.md` is updated if the upsert's observable behavior changes.
+- [x] An integration test, red first, as above.
+- [x] The six-request contract test reports each rejection's SQLSTATE.
+- [x] The fake's register is re-adjudicated: `docs/guides/testing/fake-contracts.md` records that `FakeUserRepository`'s waiver stands.
+- [x] The built fix, measured under the load that deadlocked the old code, as above.
+- [ ] Promoted to `main`.
+- [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
 - [ ] Sentry, read-only: the count of "Failed to ensure user row" events since 2026-10-23 is recorded here.
-- [ ] After the fix reaches `dev`, the file's duration in the next 100 CI runs is recorded here, with none at 1.9 seconds or more. Today 44 of 247 are.
 
 ## Related
 
 - BUG-332, closed: the deadlock and its retry. This record continues it.
-- BUG-320, closed: the two-request race on `users_email_uq`, which option 3 also removes.
+- BUG-320, closed: the two-request race on `users_email_uq`, which the fix also removes where no deletion is involved.
 - DEBT-502 item 2: provisioning under the tombstone lock, for the race with deletion.
-- DEBT-503 item 1: its contract test is the one that shows this.
+- DEBT-503 item 1: its contract test is the one that showed this.
 - BUG-284: the identity rule the unchanged upsert keeps.
