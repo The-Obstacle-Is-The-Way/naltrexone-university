@@ -5,6 +5,7 @@ import { ClerkAuthGateway } from '@/src/adapters/gateways/clerk-auth-gateway';
 import { DrizzleDeletedClerkUserRepository } from '@/src/adapters/repositories/drizzle-deleted-clerk-user-repository';
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { describeRejections } from '@/tests/shared/describe-rejections';
 import { runSessionIdentityContract } from '@/tests/shared/session-identity-contract';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
@@ -12,7 +13,6 @@ import {
   closeConnection,
   createCleanupState,
   createIntegrationDb,
-  describeRejections,
 } from './helpers';
 
 const { db, sql } = createIntegrationDb();

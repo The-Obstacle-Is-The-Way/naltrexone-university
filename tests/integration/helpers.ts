@@ -3,7 +3,6 @@ import { eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@/db/schema';
-import { getPostgresErrorCode } from '@/src/adapters/repositories/postgres-errors';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
 import {
@@ -39,21 +38,6 @@ export function createIntegrationDb() {
 
 export type IntegrationDb = ReturnType<typeof createIntegrationDb>['db'];
 export type IntegrationSql = ReturnType<typeof createIntegrationDb>['sql'];
-
-// The rejections among settled results, each with the SQLSTATE in its cause
-// chain. A mapped ApplicationError's own text does not say which database
-// error it wraps, so a failed run would otherwise not name its cause.
-export function describeRejections(
-  results: readonly PromiseSettledResult<unknown>[],
-): string[] {
-  return results.flatMap((result) =>
-    result.status === 'rejected'
-      ? [
-          `${String(result.reason)} [SQLSTATE ${getPostgresErrorCode(result.reason) ?? 'none'}]`,
-        ]
-      : [],
-  );
-}
 
 export type CleanupState = {
   rateLimitKeys: string[];

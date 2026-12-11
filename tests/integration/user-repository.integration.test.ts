@@ -7,6 +7,7 @@ import { DrizzleDeletedClerkUserRepository } from '@/src/adapters/repositories/d
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
 import { getPostgresErrorCode } from '@/src/adapters/repositories/postgres-errors';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { describeRejections } from '@/tests/shared/describe-rejections';
 import {
   answeredRevisionIdOf,
   cleanupAfterEach,
@@ -14,7 +15,6 @@ import {
   createCleanupState,
   createIntegrationDb,
   createQuestion,
-  describeRejections,
 } from './helpers';
 
 const { db, sql } = createIntegrationDb();
