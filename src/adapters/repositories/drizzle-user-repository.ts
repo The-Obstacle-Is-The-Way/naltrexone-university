@@ -158,8 +158,10 @@ export class DrizzleUserRepository implements UserRepository {
       // row: this user's own. One more try then takes the update path. No
       // owner means the row went away since, perhaps by a deletion, so it is
       // not retried; another identity's email is still refused (BUG-284).
-      // Since BUG-391 the upsert's insert runs only when the row vanished
-      // after the first statement, so this race needs a deletion as well.
+      // Since BUG-391 the upsert's insert runs only when the first statement
+      // inserted nothing and the user still has no row: the row vanished in
+      // between, or another identity's row held the email. This retry is for
+      // those.
       if (owner !== clerkId) {
         throw this.emailWriteError(error, clerkId, owner);
       }

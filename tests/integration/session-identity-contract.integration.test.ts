@@ -53,8 +53,10 @@ runSessionIdentityContract('Postgres repositories', async () => ({
 // until all six have arrived, so none can write before all six have found no
 // row; the six then provision at once. Provisioning must still end with
 // exactly one row, and no request may fail. One round misses the race most
-// of the time, so the test runs a hundred: with BUG-320's retry removed, it
-// failed in each of five runs.
+// of the time, so the test runs a hundred. When it was written, it failed in
+// each of five runs with BUG-320's retry removed. Since BUG-391 the first
+// requests no longer collide in the upsert, so removing a retry does not
+// fail it; the unit tests with scripted faults hold both retries.
 describe('session identity on Postgres', () => {
   it('provisions one row for six concurrent first requests on separate connections', async () => {
     const requests = 6;

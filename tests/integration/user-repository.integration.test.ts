@@ -15,7 +15,6 @@ import {
   createIntegrationDb,
   createQuestion,
   describeRejections,
-  type IntegrationDb,
 } from './helpers';
 
 const { db, sql } = createIntegrationDb();
@@ -24,26 +23,27 @@ const { db, sql } = createIntegrationDb();
 const lockProbe = createIntegrationDb();
 const cleanup = createCleanupState();
 
-// The session, reporting the SQLSTATE of each transaction that aborts on it.
-// The repository retries some aborts itself, so its callers never see them.
-function reportingAbortedTransactions(
-  session: IntegrationDb,
+// The session or transaction, reporting the SQLSTATE of each transaction or
+// savepoint that aborts on it. The repository retries some aborts itself, so
+// its callers never see them.
+function reportingAbortedTransactions<Session extends object>(
+  session: Session,
   aborted: string[],
-): IntegrationDb {
+): Session {
   return new Proxy(session, {
     get(target, property, receiver) {
-      if (property !== 'transaction') {
-        return Reflect.get(target, property, receiver);
+      const member: unknown = Reflect.get(target, property, receiver);
+      if (property !== 'transaction' || typeof member !== 'function') {
+        return member;
       }
-      const transaction: IntegrationDb['transaction'] = async (run, config) => {
+      return async (...transactionArguments: unknown[]) => {
         try {
-          return await target.transaction(run, config);
+          return await Reflect.apply(member, target, transactionArguments);
         } catch (error) {
           aborted.push(getPostgresErrorCode(error) ?? String(error));
           throw error;
         }
       };
-      return transaction;
     },
   });
 }
@@ -211,7 +211,9 @@ describe('DrizzleUserRepository', () => {
   // BUG-391: with BUG-320's retry, each loser of that race still aborted a
   // transaction on users_email_uq before it tried again, and a third request
   // could be aborted as a deadlock victim after waiting a second. The first
-  // upserts for one new user must settle with no transaction aborted.
+  // upserts for one new user must settle with no transaction aborted. Half
+  // the sessions upsert inside an outer transaction, as the Clerk webhook
+  // does, where an abort is a savepoint's.
   it('aborts no transaction when concurrent first-time upserts race for one new user', async () => {
     const sessions = Array.from({ length: 6 }, () => createIntegrationDb());
     const aborted: string[] = [];
@@ -222,10 +224,16 @@ describe('DrizzleUserRepository', () => {
         const email = `it-${randomUUID()}@example.com`;
 
         const results = await Promise.allSettled(
-          sessions.map((session) =>
-            new DrizzleUserRepository(
-              reportingAbortedTransactions(session.db, aborted),
-            ).upsertByClerkId(clerkUserId, email),
+          sessions.map((session, index) =>
+            index % 2 === 0
+              ? new DrizzleUserRepository(
+                  reportingAbortedTransactions(session.db, aborted),
+                ).upsertByClerkId(clerkUserId, email)
+              : session.db.transaction((tx) =>
+                  new DrizzleUserRepository(
+                    reportingAbortedTransactions(tx, aborted),
+                  ).upsertByClerkId(clerkUserId, email),
+                ),
           ),
         );
         const rows = await db
