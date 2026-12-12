@@ -16,13 +16,16 @@ import { DrizzleUserRepository } from './drizzle-user-repository';
 // tests/integration/user-repository.integration.test.ts.
 const repo = new DrizzleUserRepository(drizzle.mock({ schema }));
 
-// BUG-391: each upsert attempt first inserts with ON CONFLICT DO NOTHING,
-// which answers with no row when the user's row exists or another row holds
-// the email. The upsert that follows is the statement these faults come from.
-const insertsNothing = () =>
+// BUG-391: each upsert attempt first updates the user's row, which answers
+// with no row when the user has none. It then inserts with ON CONFLICT DO
+// NOTHING, which answers with no row when the user's row has appeared since
+// or another row holds the email. Only then does the upsert run, and it is
+// the statement most of these faults come from.
+const findsNoRow = () =>
   vi
     .mocked(PostgresJsPreparedQuery.prototype.execute)
     .mockResolvedValueOnce([]);
+const reachesTheUpsert = () => findsNoRow().mockResolvedValueOnce([]);
 
 beforeEach(() => {
   installMockTransactionBoundary();
@@ -33,29 +36,29 @@ afterEach(() => {
 
 describe('DrizzleUserRepository error translation', () => {
   it('throws INTERNAL_ERROR when the upsert returning clause yields no rows', async () => {
-    insertsNothing().mockResolvedValueOnce([]);
+    reachesTheUpsert().mockResolvedValueOnce([]);
 
     const promise = repo.upsertByClerkId('clerk_1', 'a@example.com');
     await expect(promise).rejects.toBeInstanceOf(ApplicationError);
     await expect(promise).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
     // The empty results must have come from the boundary, not from a wrapper
     // failure that never reached it.
-    expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(2);
+    expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(3);
   });
 
   it('maps a unique violation outside the email constraint to CONFLICT', async () => {
-    insertsNothing().mockRejectedValueOnce({ code: '23505' });
+    reachesTheUpsert().mockRejectedValueOnce({ code: '23505' });
 
     const promise = repo.upsertByClerkId('clerk_1', 'new@example.com');
     await expect(promise).rejects.toBeInstanceOf(ApplicationError);
     await expect(promise).rejects.toMatchObject({ code: 'CONFLICT' });
     // Only an email conflict with the same user is retried (BUG-320).
-    expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(2);
+    expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(3);
   });
 
   it('maps an email unique violation whose owner lookup fails to INTERNAL_ERROR with the lookup cause', async () => {
     const lookupError = new Error('lookup boom');
-    insertsNothing()
+    reachesTheUpsert()
       .mockRejectedValueOnce({
         code: '23505',
         constraint_name: 'users_email_uq',
@@ -89,8 +92,11 @@ describe('DrizzleUserRepository error translation', () => {
       const lookups = ownerLookups().mockResolvedValueOnce({
         clerkUserId: 'clerk_1',
       });
-      insertsNothing().mockRejectedValueOnce(emailConflict);
-      insertsNothing().mockResolvedValueOnce([row]);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
+      // The retry's update finds the winner's row.
+      vi.mocked(
+        PostgresJsPreparedQuery.prototype.execute,
+      ).mockResolvedValueOnce([row]);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
@@ -105,13 +111,13 @@ describe('DrizzleUserRepository error translation', () => {
     // so a retry could bring back a deleted user.
     it('does not retry when no row holds the email any more', async () => {
       ownerLookups().mockResolvedValueOnce(undefined);
-      insertsNothing().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(
-        2,
+        3,
       );
     });
 
@@ -119,8 +125,8 @@ describe('DrizzleUserRepository error translation', () => {
       ownerLookups()
         .mockResolvedValueOnce({ clerkUserId: 'clerk_1' })
         .mockResolvedValueOnce({ clerkUserId: 'clerk_other' });
-      insertsNothing().mockRejectedValueOnce(emailConflict);
-      insertsNothing().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
@@ -132,8 +138,8 @@ describe('DrizzleUserRepository error translation', () => {
       ownerLookups()
         .mockResolvedValueOnce({ clerkUserId: 'clerk_1' })
         .mockRejectedValueOnce(lookupError);
-      insertsNothing().mockRejectedValueOnce(emailConflict);
-      insertsNothing().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
@@ -144,37 +150,38 @@ describe('DrizzleUserRepository error translation', () => {
       const lookups = ownerLookups()
         .mockResolvedValueOnce({ clerkUserId: 'clerk_1' })
         .mockResolvedValueOnce({ clerkUserId: 'clerk_1' });
-      insertsNothing().mockRejectedValueOnce(emailConflict);
-      insertsNothing().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(
-        4,
+        6,
       );
       expect(lookups).toHaveBeenCalledTimes(2);
     });
 
     it('does not retry when another identity owns the email', async () => {
       ownerLookups().mockResolvedValueOnce({ clerkUserId: 'clerk_other' });
-      insertsNothing().mockRejectedValueOnce(emailConflict);
+      reachesTheUpsert().mockRejectedValueOnce(emailConflict);
 
       await expect(
         repo.upsertByClerkId('clerk_1', 'a@example.com'),
       ).rejects.toBeInstanceOf(UserEmailOwnershipConflictError);
       expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(
-        2,
+        3,
       );
     });
   });
 
   it.each([
     {
-      statement: 'the first insert',
+      statement: 'the update',
       failAt: () => vi.mocked(PostgresJsPreparedQuery.prototype.execute),
     },
-    { statement: 'the upsert after it', failAt: insertsNothing },
+    { statement: 'the insert after it', failAt: findsNoRow },
+    { statement: 'the upsert after both', failAt: reachesTheUpsert },
   ])(
     'preserves an unknown database error from $statement as the INTERNAL_ERROR cause',
     async ({ failAt }) => {
