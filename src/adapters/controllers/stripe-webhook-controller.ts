@@ -510,6 +510,22 @@ async function persistFailure(
   }
 }
 
+// R30: the first observed termination starts the retention clock, so the
+// mark carries the time this webhook observed it. The event's creation time is
+// not that time: the processor reads the subscription's current state for
+// every event, so an event created before the cancellation can report
+// `canceled`, and its time would start the clock early (BUG-386).
+async function markCanceledSubscriptionTerminated(
+  deps: Pick<StripeWebhookDeps, 'now'>,
+  renewalConsentRecords: RenewalConsentRecordRepository,
+  subscriptionUpdate: StripeSubscriptionUpdate,
+): Promise<void> {
+  await renewalConsentRecords.markSubscriptionTerminated({
+    externalSubscriptionId: subscriptionUpdate.externalSubscriptionId,
+    terminatedAt: deps.now(),
+  });
+}
+
 async function persistAcknowledgedOutcome(
   deps: StripeWebhookDeps,
   event: StripeWebhookEvent,
@@ -524,10 +540,11 @@ async function persistAcknowledgedOutcome(
     }
 
     if (subscriptionUpdate?.status === 'canceled') {
-      await renewalConsentRecords.markSubscriptionTerminated({
-        externalSubscriptionId: subscriptionUpdate.externalSubscriptionId,
-        terminatedAt: event.occurredAt ?? deps.now(),
-      });
+      await markCanceledSubscriptionTerminated(
+        deps,
+        renewalConsentRecords,
+        subscriptionUpdate,
+      );
     }
     await stripeEvents.markProcessed(event.eventId);
   });
@@ -703,15 +720,16 @@ async function processSubscriptionWebhook(
               });
             }
 
-            if (
-              write.persisted &&
-              nextSubscriptionUpdate.status === 'canceled'
-            ) {
-              await renewalConsentRecords.markSubscriptionTerminated({
-                externalSubscriptionId:
-                  nextSubscriptionUpdate.externalSubscriptionId,
-                terminatedAt: event.occurredAt ?? deps.now(),
-              });
+            // BUG-386: marked whether or not the write was kept. The write
+            // guard declines a canceled subscription while the stored row
+            // names another that is current and entitled, and its consent
+            // records must still start their retention clock.
+            if (nextSubscriptionUpdate.status === 'canceled') {
+              await markCanceledSubscriptionTerminated(
+                deps,
+                renewalConsentRecords,
+                nextSubscriptionUpdate,
+              );
             }
 
             await stripeEvents.markProcessed(event.eventId);

@@ -6,7 +6,6 @@ Logging, Sentry error monitoring and the operational alerts. [ADR-008](../adr/ad
 
 - Implementation: `lib/logger.ts` (Pino)
 - Adapter contract: `src/application/ports/logger.ts`
-- Request-scoped helpers: `lib/request-context.ts`
 - Server telemetry bootstrap: `instrumentation.ts`
 - Client telemetry helper: `lib/report-client-error.ts`
 
@@ -34,20 +33,24 @@ Unless `LOG_LEVEL` is explicitly set:
 
 This behavior is covered by `lib/logger.test.ts`.
 
-## Request-scoped logging
+## Request IDs
 
-Five existing entry points create a request context and derive a child logger:
+The app makes no request ID of its own. Vercel puts its request ID on every
+runtime log line a request writes, so one request's lines are read together
+with:
 
-```ts
-const ctx = createRequestContext();
-const logger = getRequestLogger(ctx);
+```bash
+vercel logs --environment production --query 'requestId:"<id>"' --since 30m
 ```
 
-That child logger automatically carries `requestId`, and can also include `userId` when available.
-
-The duplicate ID and manual propagation are planned for removal in
-DEBT-528 (step 1). Do not extend this
-pattern to new routes. Keep explicit logger injection.
+Route handlers and server actions log through the root logger in
+`lib/logger.ts`, or the logger their container injects, which is the same one.
+Do not bind a `requestId` to a logger:
+`tests/request-id-logger-source-scan.test.ts` fails on a `.child()` or
+`.setBindings()` call, or a `pino()` `base` or `mixin` option, that sets one.
+It reads one file at a time, and the header of
+`tests/request-id-logger-source-scan.ts` lists the shapes it follows
+([ADR-008](../adr/adr-008-logging-observability.md#amendment--2026-12-10)).
 
 ## Retention and verification
 

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { logger as appLogger } from '@/lib/logger';
-import { ROUTES } from '@/lib/routes';
+import { ROUTES, toSignUpRedirectRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createTrialPaymentMethodSetupSession } from '@/src/adapters/controllers/billing-controller';
 import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
@@ -59,7 +59,7 @@ export async function executeCreateTrialPaymentMethodAction(
   });
   if (result.ok) return deps.redirectFn(result.data.url);
   if (result.error.code === 'UNAUTHENTICATED') {
-    return deps.redirectFn(ROUTES.SIGN_UP);
+    return deps.redirectFn(toSignUpRedirectRoute(ROUTES.APP_BILLING));
   }
 
   try {

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import { getClientIp } from '@/lib/request-ip';
 import type {
   ClerkWebhookDeps,
@@ -10,8 +11,6 @@ import {
   HTTP_BAD_REQUEST,
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
 } from '@/src/adapters/shared/http-status';
 import { CLERK_WEBHOOK_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -57,37 +56,14 @@ export function createWebhookHandler(
   return async function POST(req: Request) {
     const container = createContainer();
 
-    try {
-      const ip = getClientIp(req.headers);
-
-      const rate = await container.createRateLimiter().limit({
-        key: `webhook:clerk:${ip}`,
-        ...CLERK_WEBHOOK_RATE_LIMIT,
-      });
-
-      if (!rate.success) {
-        return NextResponse.json(
-          { error: 'Too many requests' },
-          {
-            status: HTTP_TOO_MANY_REQUESTS,
-            headers: {
-              'Retry-After': String(rate.retryAfterSeconds),
-              'X-RateLimit-Limit': String(rate.limit),
-              'X-RateLimit-Remaining': String(rate.remaining),
-            },
-          },
-        );
-      }
-    } catch (error) {
-      container.logger.error(
-        { error: projectSafeErrorDiagnostics(error) },
-        'Clerk webhook rate limiter failed',
-      );
-      return NextResponse.json(
-        { error: 'Rate limiter unavailable' },
-        { status: HTTP_SERVICE_UNAVAILABLE },
-      );
-    }
+    const refusal = await refuseRateLimitedRequest({
+      createRateLimiter: () => container.createRateLimiter(),
+      key: `webhook:clerk:${getClientIp(req.headers)}`,
+      policy: CLERK_WEBHOOK_RATE_LIMIT,
+      logger: container.logger,
+      logMessage: 'Clerk webhook rate limiter failed',
+    });
+    if (refusal) return refusal;
 
     let event: ClerkWebhookEvent;
     try {
