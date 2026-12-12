@@ -1,9 +1,9 @@
 # Records
 
-Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md). [How records work](#how-records-work) is at the end.
+Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-10.
-- **Verifying, by due date.** BUG-385 12-13. BUG-386 12-17.
+**Now** — 2026-12-11.
+- **Verifying, by due date.** BUG-385 12-13. BUG-386 12-17. BUG-391 12-22.
 - **Next.** BUG-360's remote-target removal. BUG-390's fence change. DEBT-540's first mutation wave, the checkout adapter.
 - **Before the first live sale.** DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** DEBT-502's Clerk verify-at-sign-up check and DEBT-503's follow-up. DEBT-414's F08 specimens and F14 entity facts before counsel's review. Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
@@ -18,6 +18,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; due 2026-12-13|
 |[BUG-386](./bug-386-declined-cancel-keeps-consent.md)|A declined cancel write leaves its consent record unpruned|P3|Verifying — released with the gated billing run; then production holds no unmarked consent record of a canceled subscription; due 2026-12-17|
 |[BUG-390](./bug-390-older-read-stored-after-declined-write.md)|An older Stripe read can be stored after a declined newer one|P3|Open — build option 1 in its own pull request after #1835 merges; due 2026-12-17|
+|[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Verifying — promotion; 100 CI runs with the six-request test under 1.6 s; Sentry's count; due 2026-12-22|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Renewal-law gaps and legal review before paid launch|P1|Open — F21's notice tagging, F19b's trial dates, F19a's annual reminder; F07 waits on Resend's first real report; owner, counsel and tax items remain|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — items 3, 1, 2 by 39 days before the first real renewal or anniversary (dated from DEBT-511's count); owner: Clerk's verify-at-sign-up setting|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B), after DEBT-502 items 3 and 2; ships 39 days before the first real renewal or anniversary; the owner's count due 2027-02-12|
@@ -28,7 +29,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 
 ## Waiting
 
-Work that is not done, waiting for a trigger. Each row is self-contained; the ID is the closed record that holds its history, which [the ledger](./closed.md) resolves. When a trigger fires, file a new record or add the work to an existing Active record; retain the old ID as provenance, never reuse a closed ID. The repository owner (or the session they assign) reviews every row weekly under the queue-review procedure below.
+Work that is not done, waiting for a trigger. Each row is self-contained; the ID is the closed record that holds its history, which [the ledger](./closed.md) resolves. When a trigger fires, file a new record or add the work to an existing Active record; retain the old ID as provenance, never reuse a closed ID.
 
 |ID|What waits|Priority|Revive when|
 |----|------------|----------|-------------|
@@ -75,7 +76,7 @@ Unscheduled product ideas are in [the ideas list](../product/ideas.md).
 - **When to file.** File a bug or debt record for a defect, an existing engineering liability, or an investigation that spans more than one pull request or needs an independent challenge before code. New feature work is specified in [product documents](../product/README.md), even when it spans several PRs; duration alone does not make a feature debt. A proven fix that lands in one pull request may use that PR's description as its record, with the same sections, unless a check outlives the PR: then it needs a record, so the weekly due check sees it.
 - **Write first, challenge on the branch.** Commit the record first on the work branch and push the branch. A second agent challenges it there. An exploitable security finding takes precedence over the push-first rule: keep its write-up, branch history, repro and challenge private until the fix is deployed and the owner approves disclosure. A public draft PR is public too. Coordinate private review and release with the owner; this does not authorize bypassing a gate.
 - **Edit in place.** When understanding changes, rewrite the text and add a one-line `Corrected YYYY-MM-DD: what changed` note, rather than appending dated sections. Keep receipts short: the pull requests, the promotion and each check's outcome. Run IDs and SHAs go in pull-request descriptions.
-- **IDs.** `pnpm record:next bug` (or `debt`) prints the next free ID from these records and the ledger. This is a candidate, not a reservation. Two branches can receive the same ID. Before merging, integrate the latest target branch and run the guard; the second branch renumbers its file, heading, index row and citations together. Never renumber an already merged record.
+- **IDs.** `pnpm record:next bug` (or `debt`) prints the next free ID from these records and the ledger. Two branches can receive the same ID. Before merging, integrate the latest target branch and run the guard; the second branch renumbers its file, heading, index row and citations together. Never renumber an already merged record.
 - **Ship it with its fix.** The record and its fix go up in one pull request, so one review covers both.
 - **Statuses.** Open, In Progress, Blocked (needs an action outside the repository), or `Verifying — <the remaining check>; due YYYY-MM-DD`. Open, In Progress and Blocked may add the next action after a dash, as `Open — <next action>`, which is where a `due` date goes. A record is Verifying when its fix has merged and a check remains that only promotion or production can satisfy; the fixing PR sets that status effective on merge. Before merge the PR and its checks are the evidence, not a claim that production is fixed. The status is one line of at most 200 characters; detail goes in the body. Priorities: P0 broken, data lost or a security hole open; P1 major function broken; P2 degraded with a workaround; P3 minor; P4 trivial.
 - **Due checks and queue review.** The weekly job maintains one aggregate issue for dated actions in any live status, including Verifying checks, plus the queue review date above. A status can schedule an action with `due YYYY-MM-DD`; a conditional deadline alone is not machine-readable. GitHub runs the schedule from the default branch, so promotion is required for new rules and records to reach that schedule. Start a session with Now and the Waiting triggers relevant to its work. Triage overdue work, perform checks within the session’s authority, and leave a named next action when blocked; an owner-only decision does not authorize an unrelated session to act.
@@ -91,7 +92,7 @@ Unscheduled product ideas are in [the ideas list](../product/ideas.md).
   4. removes its row, and updates Now.
 - **Assets.** Records get no asset folders: screenshots and receipts go on the pull request. The guard reports any file here other than the records, this index and the ledger, and any link into `assets/` that does not pin a commit.
 
-**Template.** A bug record's heading is `# BUG-NNN: Short Title`; a debt record's is `# DEBT-NNN: Short Title`.
+**Template.** A debt record's heading is `# DEBT-NNN: Short Title`.
 
 ```markdown
 # BUG-NNN: Short Title

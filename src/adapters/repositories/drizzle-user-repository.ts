@@ -151,13 +151,17 @@ export class DrizzleUserRepository implements UserRepository {
       } catch (lookupError) {
         throw this.mapDbError(lookupError);
       }
-      // BUG-320: a new user's first requests can each insert the row at once.
-      // The loser trips the email index, not the Clerk ID index the upsert
-      // resolves conflicts on. Postgres raises that only once the winner has
-      // committed, so the lookup sees the winner's row: this user's own. One
-      // more try then takes the update path. No owner means the row went away
-      // since, perhaps by a deletion, so it is not retried; another
-      // identity's email is still refused (BUG-284).
+      // BUG-320: first requests that reach the upsert's own insert together
+      // can each insert the row. The loser trips the email index, not the
+      // Clerk ID index the upsert resolves conflicts on. Postgres raises that
+      // only once the winner has committed, so the lookup sees the winner's
+      // row: this user's own. One more try then takes the update path. No
+      // owner means the row went away since, perhaps by a deletion, so it is
+      // not retried; another identity's email is still refused (BUG-284).
+      // Since BUG-391 the upsert's insert runs only when the statements
+      // before it found no row and inserted none, and the user still has no
+      // row: the row vanished in between, or another identity's row held the
+      // email. This retry is for those.
       if (owner !== clerkId) {
         throw this.emailWriteError(error, clerkId, owner);
       }
@@ -169,28 +173,68 @@ export class DrizzleUserRepository implements UserRepository {
     }
   }
 
+  // What an observation of the email at `observedAt` writes to an existing
+  // row: the email only when the observation is newer than the row, and the
+  // later of the two times.
+  private observedEmail(email: string, observedAt: Date) {
+    const observedAtParam = sql.param(observedAt, users.updatedAt);
+    return {
+      email: sql`CASE WHEN ${users.updatedAt} < ${observedAtParam} THEN ${email} ELSE ${users.email} END`,
+      updatedAt: sql`GREATEST(${users.updatedAt}, ${observedAtParam})`,
+    };
+  }
+
   private async upsertOnce(
     clerkId: string,
     email: string,
     observedAt: Date,
   ): Promise<User> {
-    const observedAtParam = sql.param(observedAt, users.updatedAt);
+    const newRow = {
+      clerkUserId: clerkId,
+      email,
+      createdAt: observedAt,
+      updatedAt: observedAt,
+    };
+    const observed = this.observedEmail(email, observedAt);
     const row = await this.db.transaction(async (tx) => {
+      // An existing row is updated first, with what the upsert below would
+      // write to it. The update locks the row until this transaction ends, so
+      // a deletion that arrives now waits for it. A statement that only found
+      // the row would leave it unlocked, and a deletion could then commit
+      // before the next statement, which would insert the row again.
+      const [updated] = await tx
+        .update(users)
+        .set(observed)
+        .where(eq(users.clerkUserId, clerkId))
+        .returning();
+      if (updated) return updated;
+
+      // BUG-391: no row the update could see, and a new user's first
+      // requests arrive together.
+      // The upsert below names one unique index, so its insert checks the
+      // email index in full, and can wait there on another transaction while
+      // that one waits on this unfinished insert. Three requests could close
+      // that into a deadlock, which costs its victim a second, and two could
+      // cost the loser an aborted transaction (BUG-320). With no conflict
+      // target, Postgres treats every unique index alike and an insert never
+      // waits that way: one request inserts, and the rest insert nothing and
+      // go on to the upsert, which updates the winner's row.
+      const [inserted] = await tx
+        .insert(users)
+        .values(newRow)
+        .onConflictDoNothing()
+        .returning();
+      if (inserted) return inserted;
+
+      // Another request inserted the row after the update looked, or another
+      // identity holds the email, which this insert reports as it always has.
+      // That row is not locked yet: if it is deleted before this statement
+      // locks it, this statement inserts it again, as it could when it ran
+      // alone. Provisioning under the tombstone lock closes that (DEBT-502).
       const [upserted] = await tx
         .insert(users)
-        .values({
-          clerkUserId: clerkId,
-          email,
-          createdAt: observedAt,
-          updatedAt: observedAt,
-        })
-        .onConflictDoUpdate({
-          target: users.clerkUserId,
-          set: {
-            email: sql`CASE WHEN ${users.updatedAt} < ${observedAtParam} THEN ${email} ELSE ${users.email} END`,
-            updatedAt: sql`GREATEST(${users.updatedAt}, ${observedAtParam})`,
-          },
-        })
+        .values(newRow)
+        .onConflictDoUpdate({ target: users.clerkUserId, set: observed })
         .returning();
 
       if (!upserted) {
@@ -212,16 +256,12 @@ export class DrizzleUserRepository implements UserRepository {
     options?: UpsertUserByClerkIdOptions,
   ): Promise<User | null> {
     const observedAt = options?.observedAt ?? this.now();
-    const observedAtParam = sql.param(observedAt, users.updatedAt);
 
     try {
       const row = await this.db.transaction(async (tx) => {
         const [updated] = await tx
           .update(users)
-          .set({
-            email: sql`CASE WHEN ${users.updatedAt} < ${observedAtParam} THEN ${email} ELSE ${users.email} END`,
-            updatedAt: sql`GREATEST(${users.updatedAt}, ${observedAtParam})`,
-          })
+          .set(this.observedEmail(email, observedAt))
           .where(eq(users.clerkUserId, clerkId))
           .returning();
 
