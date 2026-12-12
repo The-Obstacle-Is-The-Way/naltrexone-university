@@ -13,7 +13,8 @@ import { DrizzleUserRepository } from './drizzle-user-repository';
 // belongs here. The real prepared-query boundary supplies the fault; SQL
 // behavior (find, lock, upsert clock guard, email ownership conflicts, delete,
 // advisory lock) and transaction commit/rollback are covered in
-// tests/integration/user-repository.integration.test.ts.
+// tests/integration/user-repository.integration.test.ts, and concurrent
+// sessions in tests/integration/user-repository-concurrency.integration.test.ts.
 const repo = new DrizzleUserRepository(drizzle.mock({ schema }));
 
 // BUG-391: each upsert attempt first updates the user's row, which answers
@@ -171,6 +172,22 @@ describe('DrizzleUserRepository error translation', () => {
       ).rejects.toBeInstanceOf(UserEmailOwnershipConflictError);
       expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(
         3,
+      );
+    });
+
+    // An existing user's row is updated by the first statement, so that is
+    // where its new email meets another identity's row.
+    it('refuses an email another identity owns when the update raises the conflict', async () => {
+      ownerLookups().mockResolvedValueOnce({ clerkUserId: 'clerk_other' });
+      vi.mocked(
+        PostgresJsPreparedQuery.prototype.execute,
+      ).mockRejectedValueOnce(emailConflict);
+
+      await expect(
+        repo.upsertByClerkId('clerk_1', 'a@example.com'),
+      ).rejects.toBeInstanceOf(UserEmailOwnershipConflictError);
+      expect(PostgresJsPreparedQuery.prototype.execute).toHaveBeenCalledTimes(
+        1,
       );
     });
   });

@@ -197,9 +197,9 @@ export class DrizzleUserRepository implements UserRepository {
     };
     const observed = this.observedEmail(email, observedAt);
     const row = await this.db.transaction(async (tx) => {
-      // An existing row is updated first, as the upsert below would update
-      // it. The update locks the row until this transaction ends, so a
-      // deletion that arrives now waits for it. A statement that only found
+      // An existing row is updated first, with what the upsert below would
+      // write to it. The update locks the row until this transaction ends, so
+      // a deletion that arrives now waits for it. A statement that only found
       // the row would leave it unlocked, and a deletion could then commit
       // before the next statement, which would insert the row again.
       const [updated] = await tx
@@ -209,7 +209,8 @@ export class DrizzleUserRepository implements UserRepository {
         .returning();
       if (updated) return updated;
 
-      // BUG-391: no row yet, and a new user's first requests arrive together.
+      // BUG-391: no row the update could see, and a new user's first
+      // requests arrive together.
       // The upsert below names one unique index, so its insert checks the
       // email index in full, and can wait there on another transaction while
       // that one waits on this unfinished insert. Three requests could close
@@ -227,6 +228,9 @@ export class DrizzleUserRepository implements UserRepository {
 
       // Another request inserted the row after the update looked, or another
       // identity holds the email, which this insert reports as it always has.
+      // That row is not locked yet: if it is deleted before this statement
+      // locks it, this statement inserts it again, as it could when it ran
+      // alone. Provisioning under the tombstone lock closes that (DEBT-502).
       const [upserted] = await tx
         .insert(users)
         .values(newRow)

@@ -14,7 +14,7 @@ A new user's first page can arrive as several requests at once. Each finds no `u
 - **Each lost attempt waits at least a second.** A first visit that succeeds can still stall for one to several seconds.
 - **Two tests depend on that timing.** The six-request contract test runs 100 rounds under the 10-second test limit, so it also fails when one run's stalls add up to ten seconds. A local run failed that way on 2026-10-15. The repository's own concurrent-upsert test has no retry above it.
 
-This is BUG-332 again. That record said to reopen it if the error recurred. A closed ID is not reused, so this record continues it. The fix is in the pull request that filed this record: the upsert now inserts first with `ON CONFLICT DO NOTHING`.
+This is BUG-332 again. That record said to reopen it if the error recurred. A closed ID is not reused, so this record continues it. The fix is in the pull request that filed this record: the upsert now updates an existing row, and otherwise inserts with `ON CONFLICT DO NOTHING` before the old statement runs.
 
 ## Evidence
 
@@ -72,13 +72,17 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 
 1. **A longer or jittered retry.** More attempts, or random pauses, so that retried requests do not come back together. A third loss becomes rarer. The deadlock stays, and so do its one-second waits: with the chain of five seen above, a request could wait five seconds and still succeed.
 2. **Provision under the Clerk tombstone advisory lock, in one transaction.** This was BUG-332's option 2, and it is DEBT-502 item 2's shape. First requests for one Clerk user then run one at a time. Measured: no deadlock. It adds a lock to every provisioning and every billing refresh. Its order against the deletion path has to be proven, which is why DEBT-502 item 2 pairs it with the tombstone check and two interleaving proofs, and schedules it after items 3 and 1.
-3. **Insert first with `ON CONFLICT DO NOTHING`, then run the old upsert unchanged.** With no conflict target, Postgres treats every unique index alike during the insert: it notes a possible conflict and does not wait on another transaction while its own insert is unfinished. That wait was the third request's half of the cycle. An update may still wait on an unfinished insert, but the insert no longer waits on the update, so the cycle cannot close. One request inserts. The others insert nothing and go on to the upsert, which finds the row and updates it.
-   - It adds no lock and changes no error handling. An email that another identity's row holds still fails in the unchanged upsert: in the challenging agent's run, 6,000 of 6,000 such attempts got "Email is already associated with another identity", as before (BUG-284).
-   - Cost: one more statement when the row exists, as on every billing refresh.
-   - What it leaves. When another identity's row holds the email, or the row is deleted between the two statements, the old upsert inserts as it did, with the old waits.
-     - Another identity's row: two requests that are both moving the email off a stale row can still collide on `users_email_uq`, and BUG-320's retry absorbs it. The reviewing agent reasoned this from the code; it was not run.
-     - A deletion: with one injected between the statements, 4 of 2,000 rounds ended in "User could not be upserted due to a uniqueness constraint". That is BUG-320's no-owner case, which is not retried by design, and a deletion racing provisioning is DEBT-502 item 2's.
-   - BUG-320's record weighed a nearby shape, the same insert followed by an explicit update and ownership check, and passed over it as "a larger restructure of a guarded path". This option keeps that path: the old upsert and its error handling are untouched.
+3. **Split the statement: update the row if it exists; otherwise insert with `ON CONFLICT DO NOTHING`; and run the old upsert only when that inserts nothing.**
+   - Why the insert ends the deadlock. With no conflict target, Postgres treats every unique index alike during the insert: it notes a possible conflict and does not wait on another transaction while its own insert is unfinished. That wait was the third request's half of the cycle. An update may still wait on an unfinished insert, but the insert no longer waits on the update, so the cycle cannot close. One request inserts. The others insert nothing and go on to the upsert, which finds the row and updates it.
+   - Why the update comes first. It locks an existing row at once, as the old statement's own update did, so a deletion that arrives during provisioning waits for it. The first build ran the insert first; "The fix" below says what review found.
+   - It takes no lock the old statement did not take, and changes no error handling. An email that another identity's row holds still fails as before (BUG-284): in the challenging agent's run on the first build, 6,000 of 6,000 such attempts got "Email is already associated with another identity".
+   - Cost: none for an existing row, which is one statement as before. A new user's first request is two statements, and a request that loses the insert is three.
+   - What it leaves.
+     - Another identity's row holds the email: the old upsert inserts as it did, with the old waits. Two requests that are both moving the email off a stale row can still collide on `users_email_uq`, and BUG-320's retry absorbs it. The reviewing agent reasoned this from the code; it was not run.
+     - A deletion that commits before provisioning's first statement, or while that statement waits for it: provisioning then inserts the row again. The old statement did the same. That is DEBT-502 item 2's.
+     - A deletion that commits between a losing request's insert and its upsert: the upsert inserts the row again. The old statement could do the same within itself, between finding the row and locking it; here the gap is one round trip wide, and only for a request that lost the insert. It takes a user deleted during their own first requests, and DEBT-502 item 2's lock closes it. With a deletion injected at the same point of the first build, 4 of 2,000 rounds ended in "User could not be upserted due to a uniqueness constraint", BUG-320's no-owner case, which is not retried by design.
+     - A deadlock the old statement already had: a request moving the email off a stale row holds that row and waits on a new identity's unfinished insert in the upsert, which waits on the request. The reviewing agent reasoned it from the code; it was not run. The session gateway's retry covers it.
+   - BUG-320's record weighed a nearby shape, the same insert followed by an explicit update and ownership check, and passed over it as "a larger restructure of a guarded path". This option keeps that path: the old upsert and its error handling are untouched, and the update is the upsert's own.
 4. **Leave it,** and re-run CI when the test fails. The first-visit stall stays, and so does about one failed CI run in 250.
 
 ## Resolution (decided)
@@ -90,22 +94,25 @@ Option 3, chosen by the filing session on 2026-12-11 and built in the pull reque
 - BUG-320's and BUG-332's retries stay as defense, as DEBT-502's note of 2026-10-17 asks. Since the first requests no longer collide, no test against Postgres fails if either retry is removed: the unit tests with scripted faults are what hold them.
 - It is P3 where BUG-320 and BUG-332 were P2: the retry already absorbed nearly every deadlock, a failure took three losses by one request, and a reload recovered.
 
-**The fix.** `DrizzleUserRepository.upsertOnce` runs the insert with no conflict target first and returns its row when it inserts. Otherwise the old upsert runs, in the same transaction.
+**The fix.** `DrizzleUserRepository.upsertOnce` runs up to three statements in one transaction. It updates the user's row and returns it. With no row, it inserts with no conflict target and returns the row it inserted. Only when that inserts nothing does the old upsert run.
 
-- **Red first.** A new test in `tests/integration/user-repository.integration.test.ts`, "aborts no transaction when concurrent first-time upserts race for one new user", watches each session's transactions and savepoints, since the repository retries some aborts itself. Half its sessions upsert inside an outer transaction, as the webhook does. On the old code it failed in 3 of 3 runs, with one to three transactions aborted on SQLSTATE 23505, and it failed the same way with every session inside an outer transaction. With the fix it passed in 3 of 3.
-- **The built fix under the same load.** Six requests for 3,000 rounds through the session gateway, on the unvacuumed table: no deadlock, no `users_email_uq` error, and no round over 33 ms, with 906 off-page updates. The old code, earlier that day, is the last row of the table above.
+- **Red first, for the deadlock.** A new test in `tests/integration/user-repository-concurrency.integration.test.ts`, "aborts no transaction when concurrent first-time upserts race for one new user", watches each session's transactions and savepoints, since the repository retries some aborts itself. Half its sessions upsert inside an outer transaction, as the webhook does. On the old code it failed in 3 of 3 runs, with one to three transactions aborted on SQLSTATE 23505, and it failed the same way with every session inside an outer transaction. With the fix it passed in 3 of 3.
+- **Red first, for the deletion.** The first build ran the insert first. CodeRabbit's review found that this left an existing row unlocked after that statement, where the old statement locked it at once: a deletion could commit before the upsert, which then inserted the deleted user's row again. A second test in that file, "holds an existing user row from its first statement, so a deletion during provisioning leaves no row", pauses provisioning after its first statement and deletes the user from another session. On the first build it failed in 3 of 3 runs, with the row re-created. It passes on the old code and, 3 of 3, on the fix, which gained the update for it.
+- **The built fix under load,** on the unvacuumed table. Six first requests for 3,000 rounds through the session gateway: no deadlock, no aborted transaction, and no round over 62 ms, with 884 off-page updates. Six concurrent provisionings of an existing user, each observing a different email, for 3,000 rounds: no deadlock, no aborted transaction, and no round over 116 ms. The old code, the day before, is the last row of the table above.
 - **Both concurrency tests now report each rejection's SQLSTATE,** so a later failure names its cause. A mapped uniqueness conflict carries no cause, and reads "SQLSTATE none".
-- **Review of the built change.** A second agent read the diff against PostgreSQL 16's source and traced every caller. It found no case where the new code returns a different row, writes different data or raises a different error. Its corrections, to four comments, to the new test and to this record, are applied.
+- **Reviews of the built change.** A second agent read each build against PostgreSQL 16's source and traced every caller. Neither reading found a case where the code returns a different row, writes different data or raises a different error than the old statement. The first reading did not find the deletion gap; CodeRabbit did. The second, of the fix as it stands, found no new deadlock and no defect, and its corrections to comments, tests and this record are applied.
 
 The pull request gives the run and commit IDs behind the evidence.
 
 Corrected 2026-12-11, after the challenge: the cycle needs an off-page update, so option 3's reason was rewritten; the driver update is "not shown", not ruled out; the second test and the webhook were added; CI durations are the test's own, not its file's; and the fix moved into this pull request, as the records rule asks. After the review of the built change: what the fix leaves to BUG-320's retry, and that only unit tests now hold the two retries.
 
+Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an existing row unlocked between its statements, so the fix now updates first; option 3, the fix and its measurements were rewritten.
+
 ## Verification
 
-- [x] An integration test, red first, as above.
+- [x] Two integration tests, each red first, as above.
 - [x] The six-request contract test reports each rejection's SQLSTATE.
-- [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the insert-first upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
+- [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the three-statement upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
 - [ ] Promoted to `main`.
 - [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.

@@ -51,8 +51,8 @@ const STATEMENT_BUILDERS = new Set<PropertyKey>([
   'select',
 ]);
 
-// The session, running `pause` once: after the first statement of its first
-// transaction has finished, while that transaction is still open.
+// The session, running `pause` once: after the first statement on it has
+// finished, inside whichever transaction ran it, which is still open.
 function pausingAfterFirstStatement<Session extends object>(
   session: Session,
   pause: () => Promise<void>,
@@ -123,10 +123,11 @@ function pausingAfterFirstStatement<Session extends object>(
 const LOCK_WAIT_TIMEOUT_MS = 3_000;
 const LOCK_WAIT_POLL_MS = 25;
 
-// Resolves once `work` has settled, or once some session waits on a lock that
-// the backend `blockerPid` holds.
+// Resolves once `work` has settled, or once the backend `waiterPid`, which
+// runs it, waits on a lock that the backend `blockerPid` holds.
 async function settledOrBlockedBy(
   work: Promise<unknown>,
+  waiterPid: number,
   blockerPid: number,
 ): Promise<void> {
   let settled = false;
@@ -139,7 +140,8 @@ async function settledOrBlockedBy(
     const [waiting] = await lockProbe.sql<{ count: number }[]>`
       SELECT count(*)::int AS count
       FROM pg_stat_activity
-      WHERE wait_event_type = 'Lock'
+      WHERE pid = ${waiterPid}
+        AND wait_event_type = 'Lock'
         AND ${blockerPid} = ANY(pg_blocking_pids(pid))
     `;
     if ((waiting?.count ?? 0) > 0) return;
@@ -223,22 +225,27 @@ describe('DrizzleUserRepository under concurrent sessions', () => {
         email,
       );
       cleanup.userIds.push(existing.id);
-      const [backend] = await provisioning.sql<{ pid: number }[]>`
-        SELECT pg_backend_pid() AS pid
-      `;
-      if (!backend) throw new Error('Expected the provisioning backend pid');
+      const backendPid = async (session: typeof provisioning) => {
+        const [backend] = await session.sql<{ pid: number }[]>`
+          SELECT pg_backend_pid() AS pid
+        `;
+        if (!backend) throw new Error('Expected a backend pid');
+        return backend.pid;
+      };
+      const provisioningPid = await backendPid(provisioning);
+      const deletingPid = await backendPid(deleting);
 
       let deletion: Promise<boolean> | undefined;
       const deleteWhileProvisioning = async () => {
         deletion = new DrizzleUserRepository(deleting.db).deleteByClerkId(
           clerkUserId,
         );
-        await settledOrBlockedBy(deletion, backend.pid);
+        await settledOrBlockedBy(deletion, deletingPid, provisioningPid);
       };
       await new DrizzleUserRepository(
         pausingAfterFirstStatement(provisioning.db, deleteWhileProvisioning),
       ).upsertByClerkId(clerkUserId, email);
-      await deletion;
+      const deleted = await deletion;
 
       const rows = await db
         .select({ id: schema.users.id })
@@ -246,7 +253,7 @@ describe('DrizzleUserRepository under concurrent sessions', () => {
         .where(eq(schema.users.clerkUserId, clerkUserId));
       cleanup.userIds.push(...rows.map(({ id }) => id));
 
-      expect(deletion).toBeDefined();
+      expect(deleted).toBe(true);
       expect(rows).toEqual([]);
     } finally {
       await closeConnection(deleting.sql);
