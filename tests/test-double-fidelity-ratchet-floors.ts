@@ -143,11 +143,13 @@ export const OWN_CODE_MODULE_MOCK_FLOORS = new Map<string, number>([]);
 // case for a client without Subscriptions is deleted as unrepresentable, and
 // its two remaining cases seed FakeStripeCheckoutClient, so all three casts
 // retire and the entry is removed: 22 sites across 9 files.
+// 2026-12-10 UTC: DEBT-528 adds a case to the webhook route suite, so its
+// last test hands the processor the suite's fake-backed transaction, not a
+// cast partial one, and its two casts retire: 18 sites across 7 files.
 export const UNKNOWN_DOUBLE_CAST_FLOORS = new Map<string, number>([
   ['app/(app)/app/billing/page.test.tsx', 1],
   ['app/(app)/app/practice/[sessionId]/page.test.tsx', 1],
   ['app/(app)/app/questions/[slug]/page.test.tsx', 1],
-  ['app/api/stripe/webhook/route.test.ts', 2],
   ['app/pricing/page.test.tsx', 1],
   ['lib/container.skip-clerk.test.ts', 6],
   ['lib/container.test.ts', 6],
@@ -188,9 +190,13 @@ export const UNKNOWN_DOUBLE_CAST_FLOORS = new Map<string, number>([
 // subscriptions and Stripe-customers stubs onto the maintained fakes; the
 // route only hands them to a mocked processStripeWebhook. Its rate-limiter
 // stubs stay, scripted through vi.fn. 7 to 3: 25 sites across 10 files.
+// 2026-12-10 UTC: DEBT-528 adds a case to the webhook route suite, so its
+// rate-limiter stubs and its route logger move onto FakeRateLimiter and
+// FakeLogger. The route's logger is typed from the Logger port, so the
+// post-deletion integration suite passes its FakeLogger as it is. 3 to 0: 18
+// sites across 6 files.
 export const HAND_ROLLED_PORT_DOUBLE_FLOORS = new Map<string, number>([
   ['app/(app)/app/layout.test.ts', 6],
-  ['app/api/stripe/webhook/route.test.ts', 3],
   ['app/api/webhooks/clerk/route.test.ts', 2],
   ['app/pricing/page-actions.test.tsx', 3],
   ['app/pricing/page.test.tsx', 3],

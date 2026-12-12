@@ -480,7 +480,7 @@ export type CreateCheckoutSessionOutput = {
 #### 4.5.2 Server Action: `createPortalSession()`
 
 * **Name:** `createPortalSession`
-* **Type:** Controller action (`server-only`). The browser reaches it only through the billing pages' form actions (`manage-billing-actions.ts` in `app/pricing/` and `app/(app)/app/billing/`, through `manage-billing-request.ts`)
+* **Type:** Controller action (`server-only`). The browser reaches it only through the billing pages' form actions (`manage-billing-actions.ts` in `app/pricing/` and `app/(app)/app/billing/`, through `lib/manage-billing/submit-manage-billing.ts`)
 * **Auth:** authenticated
 * **File:** `src/adapters/controllers/billing-controller.ts`
 

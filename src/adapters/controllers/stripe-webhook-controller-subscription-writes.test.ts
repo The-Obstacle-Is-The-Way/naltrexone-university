@@ -33,6 +33,63 @@ class WriteGuardRejectingSubscriptionRepository extends FakeSubscriptionReposito
   }
 }
 
+// A stored consent record for one subscription, accepted 2026-08-06, so its
+// three-year floor is 2029-08-06.
+function consentRecordFor(input: {
+  userId: string;
+  externalSubscriptionId: string;
+  checkoutSessionId: string;
+}) {
+  return newRenewalConsentRecord({
+    userId: input.userId,
+    consumerReference: 'a'.repeat(64),
+    externalCustomerId: 'cus_123',
+    externalSubscriptionId: input.externalSubscriptionId,
+    checkoutSessionId: input.checkoutSessionId,
+    setupSessionId: null,
+    applicationSourceId: null,
+    plan: 'monthly',
+    amountCents: 2900,
+    currency: 'usd',
+    frequency: 'month',
+    trialEndsAt: null,
+    cancellationDeadline: new Date('2026-09-06T12:00:00Z'),
+    cancellationMethod:
+      'Billing page in the app or support@addictionboards.com',
+    disclosureSnapshot: 'Exact disclosure.',
+    disclosureVersion: '2026-08-05',
+    termsVersion: '2026-08-05',
+    termsHash: 'terms-hash',
+    consentSource: 'stripe_checkout',
+    acceptedAt: new Date('2026-08-06T12:00:00Z'),
+    consentKind: 'initial_offer',
+    priorAmountCents: null,
+    proposedAmountCents: null,
+    effectiveRenewalAt: null,
+  });
+}
+
+// A user whose stored row is a current, active subscription, so the write
+// guard declines an event for any other subscription of theirs.
+async function subscriptionsWithCurrentActiveRow(input: {
+  userId: string;
+  now: Date;
+}) {
+  const subscriptions = new FakeSubscriptionRepository([], () => input.now);
+  await subscriptions.upsert({
+    userId: input.userId,
+    externalSubscriptionId: 'sub_current',
+    plan: 'monthly',
+    status: 'active',
+    currentPeriodEnd: new Date('2026-11-06T12:00:00Z'),
+    cancelAtPeriodEnd: false,
+    startedAt: new Date('2026-08-06T12:00:00Z'),
+    billingCycleAnchor: new Date('2026-08-06T12:00:00Z'),
+    expectedVersion: null,
+  });
+  return subscriptions;
+}
+
 // A Checkout-completed event carrying both the subscription write and the
 // initial renewal consent accepted in that Session.
 function checkoutConsentEvent(input: {
@@ -119,59 +176,181 @@ describe('processStripeWebhook subscription writes', () => {
     const userId = crypto.randomUUID();
     const renewalConsents = new FakeRenewalConsentRecordRepository();
     await renewalConsents.save(
-      newRenewalConsentRecord({
+      consentRecordFor({
         userId,
-        consumerReference: 'a'.repeat(64),
-        externalCustomerId: 'cus_123',
         externalSubscriptionId: 'sub_123',
         checkoutSessionId: 'cs_checkout_123',
-        setupSessionId: null,
-        applicationSourceId: null,
-        plan: 'monthly',
-        amountCents: 2900,
-        currency: 'usd',
-        frequency: 'month',
-        trialEndsAt: null,
-        cancellationDeadline: new Date('2026-09-06T12:00:00Z'),
-        cancellationMethod:
-          'Billing page in the app or support@addictionboards.com',
-        disclosureSnapshot: 'Exact disclosure.',
-        disclosureVersion: '2026-08-05',
-        termsVersion: '2026-08-05',
-        termsHash: 'terms-hash',
-        consentSource: 'stripe_checkout',
-        acceptedAt: new Date('2026-08-06T12:00:00Z'),
-        consentKind: 'initial_offer',
-        priorAmountCents: null,
-        proposedAmountCents: null,
-        effectiveRenewalAt: null,
       }),
     );
-    const terminatedAt = new Date('2026-10-06T12:00:00Z');
+    const processedAt = new Date('2026-10-06T12:00:05Z');
     const paymentGateway = createWebhookPaymentGateway({
       eventId: 'evt_subscription_deleted',
       type: 'customer.subscription.deleted',
-      occurredAt: terminatedAt,
+      occurredAt: new Date('2026-10-06T12:00:00Z'),
       subscriptionUpdate: createTestWebhookSubscriptionUpdate({
         userId,
         status: 'canceled',
-        currentPeriodEnd: terminatedAt,
+        currentPeriodEnd: new Date('2026-10-06T12:00:00Z'),
       }),
     });
     const { deps } = createStripeWebhookTestHarness({
       paymentGateway,
       renewalConsents,
-      now: () => new Date('2026-10-07T12:00:00Z'),
+      now: () => processedAt,
     });
 
     await processStripeWebhook(deps, { rawBody: 'raw', signature: 'sig' });
 
     expect(renewalConsents.snapshot()).toEqual([
       expect.objectContaining({
-        subscriptionTerminatedAt: terminatedAt,
+        subscriptionTerminatedAt: processedAt,
         retainUntil: new Date('2029-08-06T12:00:00Z'),
       }),
     ]);
+  });
+
+  // BUG-386: the webhook reads the subscription's current state for every
+  // event, so an event created before the cancellation can report `canceled`.
+  // Its creation time would start the one-year clock before the termination.
+  it('starts legal retention at the processing time when an older event is first processed after the cancellation', async () => {
+    const userId = crypto.randomUUID();
+    const renewalConsents = new FakeRenewalConsentRecordRepository();
+    await renewalConsents.save(
+      consentRecordFor({
+        userId,
+        externalSubscriptionId: 'sub_123',
+        checkoutSessionId: 'cs_checkout_123',
+      }),
+    );
+    const eventCreatedAt = new Date('2028-09-01T12:00:00Z');
+    const processedAt = new Date('2028-10-06T12:00:00Z');
+    const paymentGateway = createWebhookPaymentGateway({
+      eventId: 'evt_updated_before_cancellation',
+      type: 'customer.subscription.updated',
+      occurredAt: eventCreatedAt,
+      subscriptionUpdate: createTestWebhookSubscriptionUpdate({
+        userId,
+        status: 'canceled',
+        currentPeriodEnd: new Date('2028-10-05T12:00:00Z'),
+      }),
+    });
+    const { deps } = createStripeWebhookTestHarness({
+      paymentGateway,
+      renewalConsents,
+      now: () => processedAt,
+    });
+
+    await processStripeWebhook(deps, { rawBody: 'raw', signature: 'sig' });
+
+    // One year after the processing time outlasts the three-year floor, so
+    // the earlier creation time would have ended retention a month sooner.
+    expect(renewalConsents.snapshot()).toEqual([
+      expect.objectContaining({
+        subscriptionTerminatedAt: processedAt,
+        retainUntil: new Date('2029-10-06T12:00:00Z'),
+      }),
+    ]);
+  });
+
+  // BUG-386: the stored row names another subscription that is current and
+  // entitled, so the canceled one's write is declined. Its consent records
+  // are still terminated, or the retention cleanup never deletes them.
+  it('starts legal retention when the write guard declines a canceled subscription', async () => {
+    const userId = crypto.randomUUID();
+    const processedAt = new Date('2026-10-07T12:00:00Z');
+    const subscriptions = await subscriptionsWithCurrentActiveRow({
+      userId,
+      now: processedAt,
+    });
+    const renewalConsents = new FakeRenewalConsentRecordRepository();
+    const keptConsent = await renewalConsents.save(
+      consentRecordFor({
+        userId,
+        externalSubscriptionId: 'sub_current',
+        checkoutSessionId: 'cs_checkout_current',
+      }),
+    );
+    const duplicateConsent = await renewalConsents.save(
+      consentRecordFor({
+        userId,
+        externalSubscriptionId: 'sub_duplicate',
+        checkoutSessionId: 'cs_checkout_duplicate',
+      }),
+    );
+    const paymentGateway = createWebhookPaymentGateway({
+      eventId: 'evt_duplicate_deleted',
+      type: 'customer.subscription.deleted',
+      occurredAt: new Date('2026-10-07T11:59:58Z'),
+      subscriptionUpdate: createTestWebhookSubscriptionUpdate({
+        userId,
+        externalSubscriptionId: 'sub_duplicate',
+        status: 'canceled',
+        currentPeriodEnd: new Date('2026-10-07T11:59:58Z'),
+      }),
+    });
+    const { deps, stripeEvents } = createStripeWebhookTestHarness({
+      paymentGateway,
+      subscriptions,
+      renewalConsents,
+      now: () => processedAt,
+    });
+
+    await processStripeWebhook(deps, { rawBody: 'raw', signature: 'sig' });
+
+    await expect(subscriptions.findByUserId(userId)).resolves.toMatchObject({
+      status: 'active',
+    });
+    await expect(
+      renewalConsents.findById(duplicateConsent.id),
+    ).resolves.toMatchObject({
+      subscriptionTerminatedAt: processedAt,
+      retainUntil: new Date('2029-08-06T12:00:00Z'),
+    });
+    await expect(
+      renewalConsents.findById(keptConsent.id),
+    ).resolves.toMatchObject({ subscriptionTerminatedAt: null });
+    await expect(
+      stripeEvents.lock('evt_duplicate_deleted'),
+    ).resolves.toMatchObject({ processedAt: expect.any(Date), error: null });
+  });
+
+  it('does not start legal retention when the declined subscription is not canceled', async () => {
+    const userId = crypto.randomUUID();
+    const processedAt = new Date('2026-10-07T12:00:00Z');
+    const subscriptions = await subscriptionsWithCurrentActiveRow({
+      userId,
+      now: processedAt,
+    });
+    const renewalConsents = new FakeRenewalConsentRecordRepository();
+    const duplicateConsent = await renewalConsents.save(
+      consentRecordFor({
+        userId,
+        externalSubscriptionId: 'sub_duplicate',
+        checkoutSessionId: 'cs_checkout_duplicate',
+      }),
+    );
+    const paymentGateway = createWebhookPaymentGateway({
+      eventId: 'evt_duplicate_unpaid',
+      type: 'customer.subscription.updated',
+      subscriptionUpdate: createTestWebhookSubscriptionUpdate({
+        userId,
+        externalSubscriptionId: 'sub_duplicate',
+        status: 'unpaid',
+        currentPeriodEnd: new Date('2026-11-07T12:00:00Z'),
+      }),
+    });
+    const { deps } = createStripeWebhookTestHarness({
+      paymentGateway,
+      subscriptions,
+      renewalConsents,
+      now: () => processedAt,
+    });
+
+    await processStripeWebhook(deps, { rawBody: 'raw', signature: 'sig' });
+
+    await expect(
+      renewalConsents.findById(duplicateConsent.id),
+    ).resolves.toMatchObject({ subscriptionTerminatedAt: null });
   });
 
   it('persists subscription Checkout consent in the subscription webhook transaction', async () => {

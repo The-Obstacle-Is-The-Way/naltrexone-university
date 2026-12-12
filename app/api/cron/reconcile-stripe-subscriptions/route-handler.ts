@@ -1,5 +1,6 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/app/api/cron/authorize-cron-request';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import type { ClerkBackendCallUsageOutcome } from '@/src/adapters/jobs/clerk-backend-call-usage';
 import {
   type DrainPendingStripeCustomerCleanupsOutput,
@@ -18,13 +19,9 @@ import type {
   ReconcileStripeSubscriptionsInput,
   ReconcileStripeSubscriptionsOutput,
 } from '@/src/adapters/jobs/reconcile-stripe-subscriptions-types';
-import { validateHeaderSecret } from '@/src/adapters/shared/header-secret';
 import {
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
-  HTTP_UNAUTHORIZED,
 } from '@/src/adapters/shared/http-status';
 import { CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -36,13 +33,6 @@ import type {
 } from '@/src/application/ports';
 
 const ROUTE = '/api/cron/reconcile-stripe-subscriptions';
-
-type AuthorizationTokenResult =
-  | { ok: true; token: string }
-  | {
-      ok: false;
-      reason: 'missing_authorization_header' | 'malformed_authorization_header';
-    };
 
 export type DrainPendingStripeCustomerCleanupsRequest = {
   olderThan: Date;
@@ -78,24 +68,6 @@ export type ReconcileStripeSubscriptionsCronHandlerDependencies = {
   >;
   now: () => Date;
 };
-
-function getAuthorizationToken(req: Request): AuthorizationTokenResult {
-  const header = req.headers.get('authorization');
-  if (!header) {
-    return { ok: false, reason: 'missing_authorization_header' };
-  }
-  const [scheme, token] = header.split(' ', 2);
-  if (scheme !== 'Bearer' || !token) {
-    return { ok: false, reason: 'malformed_authorization_header' };
-  }
-  return { ok: true, token };
-}
-
-function isValidCronToken(token: string, secret: string): boolean {
-  const tokenHash = createHash('sha256').update(token).digest();
-  const secretHash = createHash('sha256').update(secret).digest();
-  return timingSafeEqual(tokenHash, secretHash);
-}
 
 function parseNonNegativeInt(value: string | null, fallback: number): number {
   if (!value) return fallback;
@@ -183,44 +155,17 @@ async function recordRunFinish(
   }
 }
 
-function unauthorized(): NextResponse {
-  return NextResponse.json(
-    { error: 'Unauthorized' },
-    { status: HTTP_UNAUTHORIZED },
-  );
-}
-
 async function handleCronRequest(
   req: Request,
   deps: ReconcileStripeSubscriptionsCronHandlerDependencies,
 ): Promise<NextResponse> {
-  const tokenResult = getAuthorizationToken(req);
-  if (!tokenResult.ok) {
-    deps.logger.warn(
-      { route: ROUTE, reason: tokenResult.reason },
-      'Unauthorized cron request',
-    );
-    return unauthorized();
-  }
-
-  const cronSecret = deps.cronSecret ?? null;
-  if (!cronSecret) {
-    deps.logger.error({ route: ROUTE }, 'CRON_SECRET is not configured');
-    return unauthorized();
-  }
-
-  if (!validateHeaderSecret('CRON_SECRET', cronSecret).ok) {
-    deps.logger.error({ route: ROUTE }, 'CRON_SECRET is not header-safe');
-    return unauthorized();
-  }
-
-  if (!isValidCronToken(tokenResult.token, cronSecret)) {
-    deps.logger.warn(
-      { route: ROUTE, reason: 'invalid_token' },
-      'Unauthorized cron request',
-    );
-    return unauthorized();
-  }
+  const refusal = authorizeCronRequest({
+    req,
+    route: ROUTE,
+    cronSecret: deps.cronSecret,
+    logger: deps.logger,
+  });
+  if (refusal) return refusal;
 
   const url = new URL(req.url);
   const dryRun = parseBoolean(url.searchParams.get('dryRun'), true);
@@ -234,38 +179,15 @@ async function handleCronRequest(
       ? await recordRunStart(deps)
       : null;
 
-  try {
-    const rate = await deps.createRateLimiter().limit({
-      key: 'cron:reconcile-stripe-subscriptions',
-      ...CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT,
-    });
-
-    if (!rate.success) {
-      return NextResponse.json(
-        { error: 'Too many requests' },
-        {
-          status: HTTP_TOO_MANY_REQUESTS,
-          headers: {
-            'Retry-After': String(rate.retryAfterSeconds),
-            'X-RateLimit-Limit': String(rate.limit),
-            'X-RateLimit-Remaining': String(rate.remaining),
-          },
-        },
-      );
-    }
-  } catch (error) {
-    deps.logger.error(
-      {
-        route: ROUTE,
-        error: projectSafeErrorDiagnostics(error),
-      },
-      'Cron reconciliation rate limiter failed',
-    );
-    return NextResponse.json(
-      { error: 'Rate limiter unavailable' },
-      { status: HTTP_SERVICE_UNAVAILABLE },
-    );
-  }
+  const rateLimitRefusal = await refuseRateLimitedRequest({
+    createRateLimiter: () => deps.createRateLimiter(),
+    key: 'cron:reconcile-stripe-subscriptions',
+    policy: CRON_RECONCILE_STRIPE_SUBSCRIPTIONS_RATE_LIMIT,
+    logger: deps.logger,
+    logMessage: 'Cron reconciliation rate limiter failed',
+    logContext: { route: ROUTE },
+  });
+  if (rateLimitRefusal) return rateLimitRefusal;
 
   const limit = Math.min(
     parseNonNegativeInt(

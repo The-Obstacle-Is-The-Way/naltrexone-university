@@ -166,6 +166,11 @@ describe('renewal notice cron route', () => {
       reason: 'invalid_token',
     },
     {
+      label: 'text after the token',
+      authorization: 'Bearer test-secret extra',
+      reason: 'invalid_token',
+    },
+    {
       label: 'non-Bearer scheme',
       authorization: 'Basic test-secret',
       reason: 'malformed_authorization_header',
@@ -241,17 +246,6 @@ describe('renewal notice cron route', () => {
       ]);
     },
   );
-
-  it('pins the bearer comparison to equal-length hashes and timingSafeEqual', () => {
-    const source = readFileSync(
-      new URL('./route-handler.ts', import.meta.url),
-      'utf8',
-    );
-
-    expect(source).toContain("createHash('sha256').update(token).digest()");
-    expect(source).toContain("createHash('sha256').update(secret).digest()");
-    expect(source).toContain('timingSafeEqual(tokenHash, secretHash)');
-  });
 
   it('fails closed when the limiter is unavailable', async () => {
     const harness = createHarness({

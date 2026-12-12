@@ -6,6 +6,7 @@ import { ClerkAuthGateway } from '@/src/adapters/gateways/clerk-auth-gateway';
 import { DrizzleDeletedClerkUserRepository } from '@/src/adapters/repositories/drizzle-deleted-clerk-user-repository';
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { describeRejections } from '@/tests/shared/describe-rejections';
 import {
   answeredRevisionIdOf,
   cleanupAfterEach,
@@ -130,10 +131,11 @@ describe('DrizzleUserRepository', () => {
   });
 
   // BUG-320: a new user's first requests can each insert their row at once.
-  // The loser trips users_email_uq, not the Clerk ID index the upsert resolves
-  // conflicts on, yet the row it lost to is the same user's. Half the sessions
-  // upsert inside an outer transaction, as the Clerk webhook does, so the
-  // retry also runs from a savepoint.
+  // Until BUG-391 the loser tripped users_email_uq, not the Clerk ID index the
+  // upsert resolves conflicts on, and was retried, though the row it lost to
+  // was the same user's. Half the sessions upsert inside an outer
+  // transaction, as the Clerk webhook does, so the upsert also runs from a
+  // savepoint.
   it('ends concurrent first-time upserts for one new user with one row and no error', async () => {
     const sessions = Array.from({ length: 6 }, () => createIntegrationDb());
     try {
@@ -163,11 +165,7 @@ describe('DrizzleUserRepository', () => {
           .where(eq(schema.users.clerkUserId, clerkUserId));
         cleanup.userIds.push(...rows.map(({ id }) => id));
 
-        expect(
-          results.flatMap((result) =>
-            result.status === 'rejected' ? [String(result.reason)] : [],
-          ),
-        ).toEqual([]);
+        expect(describeRejections(results)).toEqual([]);
         expect(rows).toHaveLength(1);
         expect(
           new Set(

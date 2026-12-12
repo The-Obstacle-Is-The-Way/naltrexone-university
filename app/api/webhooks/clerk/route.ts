@@ -1,6 +1,5 @@
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { createRequestContainer } from '@/lib/container';
-import { createRequestContext, getRequestLogger } from '@/lib/request-context';
 import type { ClerkWebhookEvent } from '@/src/adapters/controllers/clerk-webhook-controller';
 import { processClerkWebhook } from '@/src/adapters/controllers/clerk-webhook-controller';
 import { deleteStripeCustomer } from '@/src/adapters/gateways/stripe-customer-deleter';
@@ -30,9 +29,7 @@ async function verifyClerkWebhook(req: Request): Promise<ClerkWebhookEvent> {
 
 export const POST = createWebhookHandler(
   () => {
-    const ctx = createRequestContext();
-    const logger = getRequestLogger(ctx);
-    const container = createRequestContainer({ primitives: { logger } });
+    const container = createRequestContainer();
 
     return {
       logger: container.logger,

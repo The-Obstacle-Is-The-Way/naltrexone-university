@@ -3,7 +3,7 @@
 // data, because a client can call one with any arguments.
 import { redirect } from 'next/navigation';
 import { runSubscribeAction } from '@/app/pricing/subscribe-action';
-import { createRequestContext, getRequestLogger } from '@/lib/request-context';
+import { logger } from '@/lib/logger';
 import { toPricingRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
@@ -34,13 +34,8 @@ type ResolvedSubscribeActionsDeps = Omit<
 async function getDeps(
   deps?: Partial<SubscribeActionsDeps>,
 ): Promise<ResolvedSubscribeActionsDeps> {
-  const ctx = createRequestContext();
-  const requestLogger = getRequestLogger(ctx);
-
   const createCheckoutSessionFn: CreateCheckoutSessionFn =
-    deps?.createCheckoutSessionFn ??
-    ((input) =>
-      createCheckoutSession(input, undefined, { logger: requestLogger }));
+    deps?.createCheckoutSessionFn ?? ((input) => createCheckoutSession(input));
 
   return {
     createCheckoutSessionFn,
@@ -48,11 +43,11 @@ async function getDeps(
     logError:
       deps?.logError ??
       ((context: Record<string, unknown>, msg: string) =>
-        requestLogger.error(context, msg)),
+        logger.error(context, msg)),
     logWarn:
       deps?.logWarn ??
       ((context: Record<string, unknown>, msg: string) =>
-        requestLogger.warn(context, msg)),
+        logger.warn(context, msg)),
   };
 }
 

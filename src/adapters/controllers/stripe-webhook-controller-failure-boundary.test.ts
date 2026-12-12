@@ -228,6 +228,7 @@ describe('processStripeWebhook failure boundary', () => {
   it('acknowledges and records a subscription event when the local user is missing', async () => {
     const userId = crypto.randomUUID();
     const occurredAt = new Date('2026-08-06T12:00:00.000Z');
+    const processedAt = new Date('2026-08-06T12:00:03.000Z');
     const paymentGateway = new FakePaymentGateway({
       externalCustomerId: 'cus_test',
       checkoutUrl: 'https://stripe/checkout',
@@ -287,7 +288,7 @@ describe('processStripeWebhook failure boundary', () => {
       paymentGateway,
       subscriptionVersions: subscriptions,
       logger,
-      now: () => new Date(),
+      now: () => processedAt,
       ...createStripeWebhookRenewalAcknowledgmentTestDeps().webhook,
       transaction: async (fn) =>
         fn({
@@ -313,7 +314,7 @@ describe('processStripeWebhook failure boundary', () => {
       renewalConsentRecords.findById(consent.id),
     ).resolves.toMatchObject({
       userId: null,
-      subscriptionTerminatedAt: occurredAt,
+      subscriptionTerminatedAt: processedAt,
       retainUntil: new Date('2029-01-01T00:00:00.000Z'),
     });
     expect(logger.warnCalls).toContainEqual({

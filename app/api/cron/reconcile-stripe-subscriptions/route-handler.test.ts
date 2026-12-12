@@ -211,6 +211,26 @@ describe('POST /api/cron/reconcile-stripe-subscriptions', () => {
     });
   });
 
+  it('returns 401 when text follows the bearer token', async () => {
+    const harness = createHarness();
+
+    const response = await harness.handle(
+      request({ authorization: 'Bearer test-secret extra' }),
+    );
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: 'Unauthorized' });
+    expect(harness.rateLimiter.inputs).toEqual([]);
+    expect(harness.allPagesCalls).toEqual([]);
+    expect(harness.drainCalls).toEqual([]);
+    expect(harness.logger.warnCalls).toEqual([
+      {
+        context: { route: ROUTE, reason: 'invalid_token' },
+        msg: 'Unauthorized cron request',
+      },
+    ]);
+  });
+
   it('parses offset and dryRun query params before reconciliation', async () => {
     const harness = createHarness();
 

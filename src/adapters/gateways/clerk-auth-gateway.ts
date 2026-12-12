@@ -112,10 +112,10 @@ export class ClerkAuthGateway implements AuthGateway {
       );
     }
 
-    // BUG-332: a new user's concurrent first requests can deadlock in the
-    // upsert, and Postgres aborts one as the victim. Provisioning runs outside
-    // any caller transaction, so the whole step can be retried; Clerk is not
-    // asked again.
+    // BUG-332: concurrent first requests could deadlock in the upsert, and
+    // Postgres aborts one as the victim. BUG-391 removed the known cycle; the
+    // retry stays for any other. Provisioning runs outside a caller's
+    // transaction, so the whole step can be retried; Clerk is not asked again.
     return retry(
       () => ensureClerkUser(this.deps, { clerkUserId, email, observedAt }),
       { ...DEFAULT_RETRY_OPTIONS, shouldRetry: isPostgresDeadlock },

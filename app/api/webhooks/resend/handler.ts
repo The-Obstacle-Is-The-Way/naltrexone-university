@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import { getClientIp } from '@/lib/request-ip';
 import {
   processResendWebhook,
@@ -10,7 +11,6 @@ import {
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
 } from '@/src/adapters/shared/http-status';
 import { RESEND_WEBHOOK_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
@@ -34,34 +34,14 @@ export function createResendWebhookHandler(
   return async function POST(req: Request) {
     const container = createContainer();
 
-    try {
-      const rate = await container.createRateLimiter().limit({
-        key: `webhook:resend:${getClientIp(req.headers)}`,
-        ...RESEND_WEBHOOK_RATE_LIMIT,
-      });
-      if (!rate.success) {
-        return NextResponse.json(
-          { error: 'Too many requests' },
-          {
-            status: HTTP_TOO_MANY_REQUESTS,
-            headers: {
-              'Retry-After': String(rate.retryAfterSeconds),
-              'X-RateLimit-Limit': String(rate.limit),
-              'X-RateLimit-Remaining': String(rate.remaining),
-            },
-          },
-        );
-      }
-    } catch (error) {
-      container.logger.error(
-        { error: projectSafeErrorDiagnostics(error) },
-        'Resend webhook rate limiter failed',
-      );
-      return NextResponse.json(
-        { error: 'Rate limiter unavailable' },
-        { status: HTTP_SERVICE_UNAVAILABLE },
-      );
-    }
+    const refusal = await refuseRateLimitedRequest({
+      createRateLimiter: () => container.createRateLimiter(),
+      key: `webhook:resend:${getClientIp(req.headers)}`,
+      policy: RESEND_WEBHOOK_RATE_LIMIT,
+      logger: container.logger,
+      logMessage: 'Resend webhook rate limiter failed',
+    });
+    if (refusal) return refusal;
 
     let event: unknown;
     try {

@@ -25,9 +25,9 @@ async function redirectTarget(
   throw new Error('expected a redirect');
 }
 
-// The exported actions are thin: they pass the form data to their own logic
-// module with production dependencies, and their tests inject through that
-// module. Each redirect target below belongs to one logic module.
+// The exported actions are thin: they pass the form data to a logic module
+// with production dependencies, and their tests inject through that module.
+// Each redirect target below is the one its action's page expects.
 describe('exported server action wrappers', () => {
   it.each([
     [
@@ -58,7 +58,8 @@ describe('exported server action wrappers', () => {
   );
 
   // The unit environment has no app configuration, so the billing controller
-  // cannot load its dependencies and each copy redirects to its failure page.
+  // cannot load its dependencies. Both actions share one logic module, and
+  // each passes its own redirects, so each reaches its own failure page.
   it.each([
     ['pricing', manageBillingFromPricing, toPricingRoute({ portal: 'error' })],
     [

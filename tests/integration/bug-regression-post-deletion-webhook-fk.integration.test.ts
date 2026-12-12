@@ -46,12 +46,7 @@ afterAll(async () => {
 function createPost(deps: StripeWebhookDeps, logger: FakeLogger) {
   return createWebhookHandler(
     () => ({
-      logger: {
-        error: (context: unknown, message: string) =>
-          logger.error({ context }, message),
-        warn: (context: unknown, message: string) =>
-          logger.warn({ context }, message),
-      },
+      logger,
       createRateLimiter: () => new FakeRateLimiter(),
       createStripeWebhookDeps: () => deps,
     }),

@@ -49,7 +49,7 @@ describe('trial-payment-method-actions', () => {
     });
   });
 
-  it('redirects unauthenticated users to sign up', async () => {
+  it('sends a signed-out user to sign-up, to return to billing', async () => {
     const createSessionFn = vi.fn(async () =>
       err('UNAUTHENTICATED', 'Not signed in'),
     );
@@ -59,7 +59,7 @@ describe('trial-payment-method-actions', () => {
         createSessionFn,
         redirectFn: createRedirectFn(),
       }),
-    ).rejects.toThrow(`redirect:${ROUTES.SIGN_UP}`);
+    ).rejects.toThrow('redirect:/sign-up?redirect_url=%2Fapp%2Fbilling');
   });
 
   it('rejects a malformed idempotency key before the controller call', async () => {

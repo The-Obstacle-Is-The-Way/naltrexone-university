@@ -179,9 +179,10 @@ describe('ClerkAuthGateway session identity', () => {
     await expect(userRepository.findByClerkId('clerk_new')).resolves.toBeNull();
   });
 
-  // BUG-332: Postgres aborts one of a new user's concurrent first inserts as
-  // a deadlock victim (40P01). The repository reports it as it reports any
-  // database failure, with the driver error as the cause.
+  // BUG-332: Postgres could abort one of a new user's concurrent first
+  // inserts as a deadlock victim (40P01), until BUG-391 removed that cycle.
+  // The repository reports a deadlock as it reports any database failure,
+  // with the driver error as the cause, and the gateway still retries it.
   function databaseFailure(sqlState: string) {
     return new ApplicationError(
       'INTERNAL_ERROR',
