@@ -105,7 +105,7 @@ Corrected 2026-12-11, after the challenge: the cycle needs an off-page update, s
 
 - [x] An integration test, red first, as above.
 - [x] The six-request contract test reports each rejection's SQLSTATE.
-- [x] The fake's register is re-adjudicated: `docs/guides/testing/fake-contracts.md` records that `FakeUserRepository`'s waiver stands.
+- [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the insert-first upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
 - [ ] Promoted to `main`.
 - [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
