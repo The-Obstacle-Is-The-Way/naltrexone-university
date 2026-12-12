@@ -1,6 +1,6 @@
 # ADR-008: Logging and Observability Strategy
 
-**Status:** Accepted
+**Status:** Accepted, as amended 2026-12-10 (request IDs come from the platform; see [Amendment](#amendment--2026-12-10))
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-006 (Error Handling)
@@ -82,3 +82,14 @@ Never log:
 - [ ] No secrets in logs (keys, tokens, signatures)
 - [ ] Domain layer has zero logging imports
 - [ ] Controllers include `requestId` + `userId` when available
+
+---
+
+## Amendment — 2026-12-10
+
+Request IDs come from the platform, not from the app (DEBT-528). This replaces the `lib/request-context.ts` line, the `requestId` log field, the "Request ID rules" and the checklist's `requestId` item above. The rest of the decision is unchanged.
+
+- **What changed.** `lib/request-context.ts` is deleted. No entry point makes a `requestId`, and no logger is given one. Route handlers and server actions log through the root logger in `lib/logger.ts`, or through the logger their container injects, which is the same one.
+- **Why.** Vercel puts its own request ID on every runtime log line a request writes, and its log search filters by it (`vercel logs --query 'requestId:"<id>"'`). The app's random UUID was a second, unrelated ID on the same lines. Only the five entry points that built it by hand carried it, none passed an incoming ID or a user ID, and nothing outside Vercel read it. A log drain, if one is added, carries Vercel's ID on each line as well.
+- **What still holds.** Logs stay structured and redacted. A log line carries the fields its own code sets: an `action` or a `route`, and an internal `userId`, where it sets one. The removed helper added none of these, so a line without them, such as the health check's failure, reads as it did. The Context's "correlation" is met by Vercel's ID.
+- **Guard.** `tests/request-id-logger-source-scan.test.ts` fails on a `.child()` or `.setBindings()` call, or a `pino()` `base` or `mixin` option, that binds a top-level `requestId` in server code. It reads one file at a time. The header of `tests/request-id-logger-source-scan.ts` lists the shapes it follows, and what it reports when it cannot tell; a binding that arrives any other way, such as from another module, is not seen.

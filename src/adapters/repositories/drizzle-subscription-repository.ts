@@ -150,8 +150,8 @@ export class DrizzleSubscriptionRepository implements SubscriptionRepository {
         // Every accepted write bumps the version, even one that changes
         // nothing: the version fences Stripe observations (BUG-287), so a
         // refresh that read it before this write must not persist after it.
-        // The webhook's consent, acknowledgment and termination steps also
-        // depend on persisted: true.
+        // The webhook's consent and acknowledgment steps also depend on
+        // persisted: true. Its termination mark does not (BUG-386).
         const nextVersion = (storedVersion ?? 0) + 1;
         await tx
           .insert(stripeSubscriptions)

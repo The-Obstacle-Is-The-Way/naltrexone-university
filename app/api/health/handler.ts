@@ -1,11 +1,8 @@
 import { type SQLWrapper, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { refuseRateLimitedRequest } from '@/lib/rate-limit-refusal';
 import { getClientIp } from '@/lib/request-ip';
-import {
-  HTTP_INTERNAL_SERVER_ERROR,
-  HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
-} from '@/src/adapters/shared/http-status';
+import { HTTP_INTERNAL_SERVER_ERROR } from '@/src/adapters/shared/http-status';
 import { HEALTH_CHECK_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { RateLimiter } from '@/src/application/ports/gateways';
@@ -20,37 +17,15 @@ export type HealthHandlerDeps = {
 };
 
 async function handleHealthCheck(deps: HealthHandlerDeps, req: Request) {
-  try {
-    const ip = getClientIp(req.headers);
-
-    const rate = await deps.rateLimiter.limit({
-      key: `health:${ip}`,
-      ...HEALTH_CHECK_RATE_LIMIT,
-    });
-
-    if (!rate.success) {
-      return NextResponse.json(
-        { ok: false, error: 'Too many requests' },
-        {
-          status: HTTP_TOO_MANY_REQUESTS,
-          headers: {
-            'Retry-After': String(rate.retryAfterSeconds),
-            'X-RateLimit-Limit': String(rate.limit),
-            'X-RateLimit-Remaining': String(rate.remaining),
-          },
-        },
-      );
-    }
-  } catch (error) {
-    deps.logger.error(
-      { error: projectSafeErrorDiagnostics(error) },
-      'Health check rate limiter failed',
-    );
-    return NextResponse.json(
-      { ok: false, error: 'Rate limiter unavailable' },
-      { status: HTTP_SERVICE_UNAVAILABLE },
-    );
-  }
+  const refusal = await refuseRateLimitedRequest({
+    createRateLimiter: () => deps.rateLimiter,
+    key: `health:${getClientIp(req.headers)}`,
+    policy: HEALTH_CHECK_RATE_LIMIT,
+    logger: deps.logger,
+    logMessage: 'Health check rate limiter failed',
+    body: { ok: false },
+  });
+  if (refusal) return refusal;
 
   try {
     await deps.db.execute(sql`SELECT 1`);
