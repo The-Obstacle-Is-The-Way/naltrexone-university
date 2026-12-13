@@ -287,6 +287,25 @@ describe('FakeSubscriptionRepository', () => {
     });
   });
 
+  // A database returns a fresh row on every read, so a caller that edits what
+  // it read changes nothing stored. The shared contract's "changes nothing
+  // else" check on a declined write relies on that (BUG-390).
+  it('returns copies, so editing a read subscription leaves the stored one unchanged', async () => {
+    const repo = new FakeSubscriptionRepository();
+    await repo.upsert(makeUpsertInput());
+
+    const byUser = await repo.findByUserId('user_1');
+    const byExternal = await repo.findByExternalSubscriptionId('sub_123');
+    if (!byUser || !byExternal) throw new Error('expected a stored row');
+    byUser.currentPeriodEnd.setUTCFullYear(2020);
+    byExternal.billingCycleAnchor?.setUTCFullYear(2020);
+
+    await expect(repo.findByUserId('user_1')).resolves.toMatchObject({
+      currentPeriodEnd: new Date('2026-12-31T00:00:00.000Z'),
+      billingCycleAnchor: new Date('2026-02-01T00:00:00.000Z'),
+    });
+  });
+
   it('throws CONFLICT when an externalSubscriptionId is reused for a different user', async () => {
     const repo = new FakeSubscriptionRepository();
 

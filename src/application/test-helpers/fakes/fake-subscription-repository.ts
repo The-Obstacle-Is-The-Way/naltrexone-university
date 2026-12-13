@@ -80,7 +80,8 @@ export class FakeSubscriptionRepository implements SubscriptionRepository {
   }
 
   async findByUserId(userId: string): Promise<Subscription | null> {
-    return this.byUserId.get(userId) ?? null;
+    const subscription = this.byUserId.get(userId);
+    return subscription ? cloneSubscription(subscription) : null;
   }
 
   async findExternalSubscriptionIdByUserId(
@@ -100,7 +101,8 @@ export class FakeSubscriptionRepository implements SubscriptionRepository {
       externalSubscriptionId,
     );
     if (!userId) return null;
-    return this.byUserId.get(userId) ?? null;
+    const subscription = this.byUserId.get(userId);
+    return subscription ? cloneSubscription(subscription) : null;
   }
 
   markUserMissing(userId: string): void {
