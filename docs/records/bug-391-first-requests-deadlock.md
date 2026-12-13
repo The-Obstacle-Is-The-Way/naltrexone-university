@@ -65,7 +65,7 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 ## Impact
 
 - **A new user's first visit.** When three or more first requests run together and deadlock, one of them waits a second or more for each attempt it loses, and the page waits with it. A request that loses three times fails, and the user sees an error. A reload succeeds, because the row exists by then. Nothing is lost or corrupted: an aborted attempt rolls back.
-- **How often this happened in production is not known.** Two first requests at once have probably happened there: BUG-320 came from two production errors that such a race best explained. Two alone did not deadlock in 3,000 local rounds. Sentry, read on 2026-12-13, holds none from 2026-11-13, where its 30-day retention starts (Verification). BUG-332's last reading, to 2026-10-23, counted no "Failed to ensure user row" event, and traffic is light. A stall that ends in success reports nothing.
+- **How often this happened in production is not known.** Two first requests at once have probably happened there: BUG-320 came from two production errors that such a race best explained. Two alone did not deadlock in 3,000 local rounds. Sentry, read on 2026-12-13, holds none from 2026-11-13, where its 30-day retention starts; the weeks from 2026-10-23 to then are out of reach (Verification). BUG-332's last reading, to 2026-10-23, counted no "Failed to ensure user row" event, and traffic is light. A stall that ends in success reports nothing.
 - **CI and the local gate.** About one CI run in six carried the stall. One of the 248 CI runs of the test in the history above failed, counting the failed attempt, and one local gate failed in October. Each failure costs a re-run, and the re-run rule asks for the cause on the pull request first.
 
 ## Options
@@ -108,6 +108,8 @@ Corrected 2026-12-11, after the challenge: the cycle needs an off-page update, s
 
 Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an existing row unlocked between its statements, so the fix now updates first; option 3, the fix and its measurements were rewritten.
 
+Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BUG-332's reading ended. Sentry keeps 30 days, so those weeks were out of reach when this record was filed. The box now asks for what Sentry holds, and the gap is stated in Impact.
+
 ## Verification
 
 - [x] Two integration tests, each red first, as above.
@@ -116,7 +118,7 @@ Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an 
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
 - [x] Promoted to `main`: #1840, merged 2026-12-12, after the gated billing run passed on the dev preview. Its first page load provisioned one row for the run's new account. Production served it from 20:46 UTC.
 - [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
-- [x] Sentry, read-only: the count of "Failed to ensure user row" events since 2026-10-23 is recorded here. Read 2026-12-13: none, in either project. Sentry keeps 30 days, and the oldest event it returned was from 2026-11-13, so the read covers 2026-11-13 to 2026-12-13. The three weeks from 2026-10-23 had passed out of retention and cannot be read.
+- [x] Sentry, read-only: the count of "Failed to ensure user row" events over what Sentry still holds after 2026-10-23 is recorded here. Read 2026-12-13: none, in either project, from 2026-11-13 to 2026-12-13. Sentry keeps 30 days, and the oldest event it returned was from 2026-11-13.
 
 ## Related
 
