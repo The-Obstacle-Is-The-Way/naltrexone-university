@@ -140,6 +140,15 @@ export class DrizzleSubscriptionRepository implements SubscriptionRepository {
             now: updatedAt,
           })
         ) {
+          // A declined write moves the version too, and nothing else on the
+          // row. The writer whose newer read was declined has seen a state
+          // that a writer which read Stripe before it has not, and that
+          // writer must read Stripe again rather than store its older read
+          // (BUG-390). The row is locked above.
+          await tx
+            .update(stripeSubscriptions)
+            .set({ version: existingRow.version + 1 })
+            .where(eq(stripeSubscriptions.userId, input.userId));
           return {
             persisted: false,
             reason: 'write_guard_rejected',
@@ -150,8 +159,9 @@ export class DrizzleSubscriptionRepository implements SubscriptionRepository {
         // Every accepted write bumps the version, even one that changes
         // nothing: the version fences Stripe observations (BUG-287), so a
         // refresh that read it before this write must not persist after it.
-        // The webhook's consent and acknowledgment steps also depend on
-        // persisted: true. Its termination mark does not (BUG-386).
+        // A declined write bumps it as well, above. The webhook's consent
+        // and acknowledgment steps depend on persisted: true. Its termination
+        // mark does not (BUG-386).
         const nextVersion = (storedVersion ?? 0) + 1;
         await tx
           .insert(stripeSubscriptions)

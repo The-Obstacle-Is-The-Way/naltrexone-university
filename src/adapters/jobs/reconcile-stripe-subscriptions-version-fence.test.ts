@@ -13,7 +13,14 @@ import {
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
 } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { reconcileStripeSubscriptions } from './reconcile-stripe-subscriptions';
+import {
+  createReconciliationTestScenario,
+  createStripeWithSubscriptions,
+  createUserSubscriptionFixture,
+  primaryUserId,
+} from './test-helpers/reconcile-stripe-subscriptions-harness';
 
 const userId = crypto.randomUUID();
 const externalSubscriptionId = 'sub_reconcile_version_fence';
@@ -161,5 +168,92 @@ describe('reconcileStripeSubscriptions observation-version fence', () => {
     expect(subscriptions.inputs).toHaveLength(
       SUBSCRIPTION_OBSERVATION_MAX_ATTEMPTS,
     );
+  });
+
+  // BUG-390: the reconcile read both of the user's subscriptions and chose
+  // the later-ending one. That one was then canceled outside the app, and its
+  // cancel event was declined, since the stored row names the other one. Had
+  // the reconcile stored what it read, it would cancel the stored one as the
+  // duplicate, and the user would hold none.
+  it('cancels nothing when a declined cancel of the higher-ranked subscription lands after its read', async () => {
+    const storedPeriodEnd = new Date('2030-03-01T00:00:00.000Z');
+    const laterPeriodEnd = new Date('2030-04-01T00:00:00.000Z');
+    const stripe = createStripeWithSubscriptions([
+      createUserSubscriptionFixture('sub_stored', {
+        currentPeriodEnd: storedPeriodEnd.getTime() / 1000,
+      }),
+      createUserSubscriptionFixture('sub_later', {
+        currentPeriodEnd: laterPeriodEnd.getTime() / 1000,
+      }),
+    ]);
+    const subscriptions = new FakeSubscriptionRepository();
+    const storedRow = {
+      userId: primaryUserId,
+      plan: 'monthly' as const,
+      cancelAtPeriodEnd: false,
+      startedAt: new Date('2029-12-01T00:00:00.000Z'),
+      billingCycleAnchor: new Date('2029-12-01T00:00:00.000Z'),
+    };
+    await subscriptions.upsert({
+      ...storedRow,
+      externalSubscriptionId: 'sub_stored',
+      status: 'active',
+      currentPeriodEnd: storedPeriodEnd,
+      expectedVersion: null,
+    });
+    const stripeCustomers = new FakeStripeCustomerRepository();
+    const renewalConsentRecords = new FakeRenewalConsentRecordRepository();
+    const readBeforeWrite = createDeferred<void>();
+    const releaseWrite = createDeferred<void>();
+    let writeHeld = false;
+    const scenario = createReconciliationTestScenario({
+      stripe,
+      subscriptions,
+      localSubscriptions: [
+        {
+          userId: primaryUserId,
+          stripeSubscriptionId: 'sub_stored',
+          version: 1,
+        },
+      ],
+      // The first transaction is the first attempt's write, after its reads.
+      transaction: async (fn) => {
+        if (!writeHeld) {
+          writeHeld = true;
+          readBeforeWrite.resolve();
+          await releaseWrite.promise;
+        }
+        return fn({ stripeCustomers, subscriptions, renewalConsentRecords });
+      },
+    });
+
+    const run = scenario.run({ dryRun: false });
+    await readBeforeWrite.promise;
+    stripe.markSubscriptionCanceled('sub_later');
+    await expect(
+      subscriptions.upsert({
+        ...storedRow,
+        externalSubscriptionId: 'sub_later',
+        status: 'canceled',
+        currentPeriodEnd: laterPeriodEnd,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({
+      persisted: false,
+      reason: 'write_guard_rejected',
+    });
+    releaseWrite.resolve();
+
+    await expect(run).resolves.toMatchObject({ updated: 1, failed: 0 });
+    expect(stripe.subscriptions.cancelCalls).toEqual([]);
+    await expect(
+      subscriptions.findExternalSubscriptionIdByUserId(primaryUserId),
+    ).resolves.toBe('sub_stored');
+    await expect(
+      subscriptions.findByUserId(primaryUserId),
+    ).resolves.toMatchObject({
+      status: 'active',
+      currentPeriodEnd: storedPeriodEnd,
+    });
   });
 });
