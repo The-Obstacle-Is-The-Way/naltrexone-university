@@ -1,6 +1,6 @@
 # BUG-386: A Declined Cancel Write Leaves Its Consent Record Unpruned
 
-**Status:** Verifying — production holds no unmarked consent record of a canceled subscription; due 2026-12-17
+**Status:** Verifying — closes as Resolved: production held no unmarked consent record of a canceled subscription on 2026-12-13; due 2026-12-17
 **Priority:** P3
 **Date:** 2026-11-29
 
@@ -58,7 +58,10 @@ Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which cha
 - [x] The mark's time source is settled as the Resolution asks, with a test for an older event processed after the cancellation: `starts legal retention at the processing time when an older event is first processed after the cancellation`, red before the fix on the event's creation time. The persisted-write and missing-user tests now pin the processing time too.
 - [x] R30's proof list names those tests.
 - [x] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`). The run passed on the dev preview on 2026-12-12, and its trial cancellation marked that trial's consent records terminated. Promotion #1840 merged that day, and production served it from 20:46 UTC.
-- [ ] After that release, the session that promotes the fix takes a read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. Each hit is repaired as the Resolution says, and this box is ticked when the count reads zero.
+- [x] After that release, the session that promotes the fix takes a read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. Each hit is repaired as the Resolution says, and this box is ticked when the count reads zero. Counted on 2026-12-13 at 16:00 UTC, with the owner's yes, in one read-only transaction and one Stripe read. The count is zero:
+  - 10 consent records, 9 of them marked;
+  - the one unmarked record has a user, and its subscription is the owner's live purchase of 2026-11-24 (DEBT-501 item 7);
+  - Stripe shows that subscription active, set to end on 2026-12-24, and the user's stored row names it.
 
 ## Related
 
