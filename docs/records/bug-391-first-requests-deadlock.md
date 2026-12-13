@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Verifying — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22
+**Status:** Open — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -108,7 +108,7 @@ Corrected 2026-12-11, after the challenge: the cycle needs an off-page update, s
 
 Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an existing row unlocked between its statements, so the fix now updates first; option 3, the fix and its measurements were rewritten.
 
-Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BUG-332's reading ended. Sentry keeps 30 days, so those weeks were out of reach when this record was filed. The box now asks for what Sentry holds, and the gap is stated in Impact.
+Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BUG-332's reading ended. Sentry keeps 30 days, so those weeks were out of reach when this record was filed. The box now asks for what Sentry holds, and the gap is stated in Impact. With that count recorded, the status is Open, not Verifying: what remains, the CI count, needs neither promotion nor production.
 
 ## Verification
 
