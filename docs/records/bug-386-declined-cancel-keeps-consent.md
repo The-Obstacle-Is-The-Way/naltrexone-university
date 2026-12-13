@@ -1,6 +1,6 @@
 # BUG-386: A Declined Cancel Write Leaves Its Consent Record Unpruned
 
-**Status:** Verifying — released with the gated billing run; then production holds no unmarked consent record of a canceled subscription; due 2026-12-17
+**Status:** Verifying — production holds no unmarked consent record of a canceled subscription; due 2026-12-17
 **Priority:** P3
 **Date:** 2026-11-29
 
@@ -57,7 +57,7 @@ Built on 2026-12-10, in the pull request that builds DEBT-528's steps, which cha
 - [x] A controller test, red first: a canceled subscription's event that the write guard declines still marks its consent records terminated. `starts legal retention when the write guard declines a canceled subscription` (`stripe-webhook-controller-subscription-writes.test.ts`) read `subscriptionTerminatedAt: null` before the fix. It also holds that the kept subscription's record stays unmarked, and a second test that a declined subscription that is not canceled marks nothing.
 - [x] The mark's time source is settled as the Resolution asks, with a test for an older event processed after the cancellation: `starts legal retention at the processing time when an older event is first processed after the cancellation`, red before the fix on the event's creation time. The persisted-write and missing-user tests now pin the processing time too.
 - [x] R30's proof list names those tests.
-- [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
+- [x] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`). The run passed on the dev preview on 2026-12-12, and its trial cancellation marked that trial's consent records terminated. Promotion #1840 merged that day, and production served it from 20:46 UTC.
 - [ ] After that release, the session that promotes the fix takes a read-only production count of consent records with no `subscription_terminated_at` whose subscription Stripe shows as canceled. Records with no user count too. A hit the user's stored row still names may only be waiting for the next reconcile run, so read it again after one before counting it. Each hit is repaired as the Resolution says, and this box is ticked when the count reads zero.
 
 ## Related

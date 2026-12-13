@@ -235,6 +235,8 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/stripe-event-repository.integration.test.ts`: `claims an event once without overwriting its type or processed state on replay`
 - `src/adapters/controllers/stripe-webhook-controller.test.ts`: `does not reprocess an event completed between peek and lock`
 - `tests/integration/bug-regression-subscription-observation-version-fence.integration.test.ts`: `rejects the reverse-commit webhook observation and retries with current state`
+- `src/adapters/controllers/stripe-webhook-controller-version-fence.test.ts`: `stores neither an older read nor its consent after a declined cancel of the same subscription`
+- `src/adapters/jobs/reconcile-stripe-subscriptions-version-fence.test.ts`: `cancels nothing when a declined cancel of the higher-ranked subscription lands after its read`
 
 ### R24. A checkout never hands back a Session once the customer holds a live subscription, including one that started while the checkout request ran: it expires that Session and refuses. A Session handed back before another Checkout completes stays completable until R25's sweep reaches it (BUG-343).
 

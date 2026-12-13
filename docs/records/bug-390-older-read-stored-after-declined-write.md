@@ -1,6 +1,6 @@
 # BUG-390: An Older Stripe Read Can Be Stored After a Declined Newer One
 
-**Status:** Open — build option 1 in its own pull request after #1835 merges; due 2026-12-17
+**Status:** Verifying — released with the gated billing run its promotion needs; due 2026-12-17
 **Priority:** P3
 **Date:** 2026-12-10
 
@@ -61,15 +61,17 @@ What happens afterwards. The challenging agent ran each of these, except where i
 
 ## Resolution (decided)
 
-Option 1, chosen by the filing session on 2026-12-10. It is an engineering choice: it changes no price, text or policy. It closes the gap where it is, in the fence, for every writer. A second agent challenged this record the same day, confirmed on the model that option 1 closes the race, and found no better option. It goes in its own pull request, not #1835: it changes the write path all four writers share and reverses a pinned scenario, so it needs its own review and the gated billing run. It is not built.
+Option 1, chosen by the filing session on 2026-12-10. It is an engineering choice: it changes no price, text or policy. It closes the gap where it is, in the fence, for every writer. A second agent challenged this record the same day, confirmed on the model that option 1 closes the race, and found no better option. It goes in its own pull request, not #1835: it changes the write path all four writers share and reverses a pinned scenario, so it needs its own review and the gated billing run.
+
+Built 2026-12-13. When the guard declines a write, `DrizzleSubscriptionRepository.upsert` sets the row's version to the next one, in the transaction that already holds the user's advisory lock and the row's lock, and changes nothing else on the row; `FakeSubscriptionRepository` does the same. A writer that read the version before the declined write then gets a version conflict and reads Stripe again, as it does after an accepted write. `persistSubscriptionObservation` is unchanged.
 
 ## Verification
 
-- [ ] A controller test, red first: a completion whose Stripe read came before a declined cancel of the same subscription stores neither that subscription as active nor an unmarked consent record.
-- [ ] A reconcile test, red first: a reconcile whose read came before a declined cancel of the higher-ranked subscription cancels nothing.
-- [ ] The pinned scenario is reversed for the fake and Postgres: a declined write moves the version (`docs/guides/testing/fake-contracts.md` updated with it).
-- [ ] R12's proof list names the new tests.
-- [ ] The retry cost is measured on the built change: how many of a burst of declined events for one user run out of attempts.
+- [x] A controller test, red first: a completion whose Stripe read came before a declined cancel of the same subscription stores neither that subscription as active nor an unmarked consent record. `stores neither an older read nor its consent after a declined cancel of the same subscription` (`stripe-webhook-controller-version-fence.test.ts`) read `sub_new` as the stored subscription before the fix.
+- [x] A reconcile test, red first: a reconcile whose read came before a declined cancel of the higher-ranked subscription cancels nothing. `cancels nothing when a declined cancel of the higher-ranked subscription lands after its read` (`reconcile-stripe-subscriptions-version-fence.test.ts`) canceled the stored subscription as the duplicate before the fix.
+- [x] The pinned scenario is reversed for the fake and Postgres: a declined write moves the version (`docs/guides/testing/fake-contracts.md` updated with it). `moves only the version when the write guard rejects`, and a new scenario, `refuses a write whose version predates a declined write`, each failed on both before the fix.
+- [x] R12's proof list names the new tests.
+- [x] The retry cost is measured on the built change: how many of a burst of declined events for one user run out of attempts. On local Postgres, with a temporary integration harness that was not kept (each writer on its own connection running `persistSubscriptionObservation` over `DrizzleSubscriptionRepository`) and a fixed 200 ms Stripe read, none of two or three simultaneous declined writes ran out, and one, two and three of four, five and six did. With reads of 100 to 400 ms, five runs each: four lost 0 or 1, five 1 or 2, six 2 or 3. A burst of accepted writes of each size, measured the same way, lost the same numbers. So a declined burst now costs what an accepted one already did.
 - [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
 
 ## Related

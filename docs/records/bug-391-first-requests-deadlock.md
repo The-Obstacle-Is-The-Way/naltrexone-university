@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Verifying — promotion; 100 CI runs with the six-request test under 1.6 s; Sentry's count; due 2026-12-22
+**Status:** Verifying — 100 CI runs with the six-request test under 1.6 s; Sentry's count; due 2026-12-22
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -114,7 +114,7 @@ Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an 
 - [x] The six-request contract test reports each rejection's SQLSTATE.
 - [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the three-statement upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
-- [ ] Promoted to `main`.
+- [x] Promoted to `main`: #1840, merged 2026-12-12, after the gated billing run passed on the dev preview. Its first page load provisioned one row for the run's new account. Production served it from 20:46 UTC.
 - [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
 - [ ] Sentry, read-only: the count of "Failed to ensure user row" events since 2026-10-23 is recorded here.
 
