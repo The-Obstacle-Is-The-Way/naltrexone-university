@@ -26,7 +26,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the practice QA guide passes on the dev preview, then the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
 |[DEBT-545](./debt-545-billing-prerender-error.md)|Builds without Clerk print the billing page's sign-in error|P4|Open|
-|[DEBT-546](./debt-546-override-range-unchecked.md)|Nothing checks an exact override against its consumers' ranges|P4|Open|
+|[DEBT-546](./debt-546-override-range-unchecked.md)|Nothing checks an exact override against its consumers' ranges|P3|Open|
 
 ## Waiting
 
