@@ -33,7 +33,7 @@ This was found in one browser on 2026-12-14, in the production check after promo
 **Forty-seven minutes on.** At 17:46:52Z the owner reloaded `/` in that browser.
 
 - The document and its five router requests answered 200: six requests. Clerk's browser script loaded and reported no user. Read at 17:47Z, the page's cookies were as before: the same `__session`, and both `__client_uat` at `0`.
-- At 17:49:05Z, eight GETs for `/privacy` from that page within one second answered 200 six times, then 429 twice. Production logged two `clerk_backend_call_refused` lines, `signed-in-session`, at 17:49:06Z. Both `__client_uat` values read `0` again just after.
+- At 17:49:05Z, eight GETs for `/privacy` from that page, the browser's first requests of that clock minute and all within one second, answered 200 six times, then 429 twice. Production logged two `clerk_backend_call_refused` lines, `signed-in-session`, at 17:49:06Z. Both `__client_uat` values read `0` again just after.
 - From 17:39Z to 17:49Z production logged no `clerk_backend_call_failed` line. The twelve requests let through with these cookies drew no failed refresh, where the one at 17:02:16Z, before the cookies read `0`, did.
 
 **Control.** At 17:06Z a new headless browser, holding no earlier cookies, ran Billing & Entitlement Section A against production: 98 requests to the app, none answered 4xx or 5xx, and the sign-up and sign-in forms rendered.
@@ -85,7 +85,7 @@ Options 2 and 3 are not taken.
 
 - [ ] Red first: the SDK table test gains the other direction for this rule. A shape with both `__client_uat` cookies at `0` and no `Authorization` header fails it if the limiter counts the request while the SDK makes no call. It fails before the change and passes after.
 - [ ] The table's existing claim, that no Backend API call goes uncounted, still passes for every shape, and an expired token in an `Authorization` header beside these cookies is still counted.
-- [ ] Production, by the fixing session, with the owner's yes for the browser. Just before the release, eight GETs within one minute from a browser whose `__client_uat` cookies read both `0` beside the stale `__session` answer 200 six times and then 429, as at 17:49Z on 2026-12-14. After the release all eight answer 200, and production logs no `clerk_backend_call_refused` line for them. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
+- [ ] Production, by the fixing session, with the owner's yes for the browser. The test is eight GETs that all arrive in one clock minute in which the browser has sent no earlier request, so the session's count starts at zero. Just before the release, from a browser whose `__client_uat` cookies read both `0` beside the stale `__session`, they answer 200 six times and then 429, as at 17:49Z on 2026-12-14. After the release, with the cookies read again and unchanged, all eight answer 200, and production logs no `clerk_backend_call_refused` line for them. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
 
 ## Related
 
