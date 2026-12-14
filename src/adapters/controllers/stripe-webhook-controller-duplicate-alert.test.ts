@@ -19,7 +19,7 @@ describe('processStripeWebhook duplicate-subscription alert', () => {
   // The user's stored subscription: active, its period ending after the
   // incoming one's unless a case says otherwise.
   async function storedSubscriptionFor(userId: string) {
-    const subscriptions = new FakeSubscriptionRepository();
+    const subscriptions = new FakeSubscriptionRepository([], () => now);
     await subscriptions.upsert({
       userId,
       externalSubscriptionId: 'sub_stored',
