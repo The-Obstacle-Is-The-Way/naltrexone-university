@@ -1,0 +1,91 @@
+# BUG-392: A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit
+
+**Status:** Open — do not count a GET whose `__client_uat` cookies both read `0` (option 1); before the first live sale
+**Priority:** P2
+**Date:** 2026-12-14
+
+---
+
+## Summary
+
+A browser can keep a production `__session` cookie and its refresh cookie after the session has ended on Clerk's side. Once both `__client_uat` cookies, the plain one and the instance's suffixed one, read `0`, Clerk treats the browser as signed out and calls nothing for its page requests. The sign-in check limiter (BUG-323) still counts every GET for a page from it as a call to Clerk's Backend API, at six a minute for the session. One page load with its link prefetches uses up the six, so the visitor then gets the 429 page, "Too many sign-in checks came from your network", on the pages they open next, `/sign-in` included.
+
+Nothing found in the repository or in Clerk's server code clears the stale cookies. The state was still there 47 minutes later, after a reload, and is expected to last until the visitor signs in again or clears the site's cookies. No alert fires: one session over its own limit is logged, and is otherwise treated as the limit working.
+
+This was found in one browser on 2026-12-14, in the production check after promotion #1852. The promotion changes neither `proxy.ts` nor the limiter, and the cookie was two weeks old.
+
+## Evidence
+
+**The browser.** Its last production session token dates from 2026-11-30. Read in the page at 17:03Z, after the refusals below, without printing any value:
+
+- `__session`, unsuffixed: a three-segment token with a `sid`, issued 2026-11-30T15:34:00Z and expired 15:35:00Z. It names an issuer, read at 17:47Z.
+- `__client_uat` and the suffixed `__client_uat`: both `0`. No suffixed `__session`.
+- The refresh cookie is HttpOnly and was not read. It is inferred: `expiredSessions` counts only when a `__refresh_` cookie is present.
+
+**What production logged.** Runtime logs last one hour. They were read at 17:04Z for 16:09Z onward, and the lines are in the pull request that filed this record.
+
+- 17:02:16.822Z, `GET /pricing`, the page load: `clerk_backend_call_failed`, call `refresh`, with the Backend API's code `session_refresh_inactive_session`. Clerk tried once to refresh an ended session.
+- 17:02:19.306Z to 17:02:45.573Z: 20 lines of `clerk_backend_call_refused`, all `limit: 'signed-in-session'`, on `GET` for `/pricing`, `/sign-in`, `/sign-up`, `/privacy`, `/terms`, `/` and `/app/dashboard`. The first eight came within one second, on `/pricing` and pages it links to, so they are read as the page's router requests and link prefetches.
+- No second `clerk_backend_call_failed` line, and no other refusal in that window.
+
+**What the browser showed.** `/pricing` loaded, signed out. `/sign-up`, opened from its trial link, then `/app/dashboard` and `/` each showed the 429 page.
+
+**After a reload.** At 17:46:52Z the owner reloaded `/` in that browser.
+
+- The document and its five router requests answered 200: six requests. Clerk's browser script loaded and reported no user. Read at 17:47Z, the page's cookies were as before: the same `__session`, and both `__client_uat` at `0`.
+- At 17:49:05Z, eight GETs for `/privacy` from that page, the browser's first requests of that clock minute and all within one second, answered 200 six times, then 429 twice. Production logged two `clerk_backend_call_refused` lines, `signed-in-session`, at 17:49:06Z. Both `__client_uat` values read `0` again just after.
+- From 17:39:20Z to 17:49:20Z production logged no `clerk_backend_call_failed` line. The twelve requests let through with these cookies drew no failed refresh, where the page load at 17:02:16Z did.
+
+**Control.** At 17:06Z a new headless browser, holding no earlier cookies, ran Billing & Entitlement Section A against production: 98 requests to the app, none answered 4xx or 5xx, and the sign-up and sign-in forms rendered.
+
+**Why Clerk calls nothing in this state** (`@clerk/backend` 3.31.4, `dist/chunk-YC5ARUMK.mjs`):
+
+- With both `__client_uat` cookies at `"0"`, Clerk reads a client time of 0 whichever cookie set `usesSuffixedCookies` picks.
+- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it starts a handshake on a page load and answers any other request signed out.
+
+**Why the limiter counts it** (`lib/clerk-backend-call-limit.ts`):
+
+- `expiredSessions` returns the plain `__session` when the request is a GET, a `__refresh_` cookie is present, `readsCurrentSuffixedSession` is false and the token has expired. With no suffixed session, as here, it never reaches the `__client_uat` values.
+- On a request with no handshake value, `bucketsFor` counts a token that verifies against `CLERK_JWT_KEY` first in the `signed-in-session` bucket, `CLERK_BACKEND_CALL_SESSION_RATE_LIMIT`: 6 in a clock minute. A refused request counts too.
+- `lib/clerk-backend-call-limit-sdk.test.ts` runs this cookie shape against Clerk's SDK. Its claim about counting runs one way: no Backend API call goes uncounted. A request counted without a call passes it.
+
+**Not established.**
+
+- Which cookies the browser held during the 17:02Z refusals: they were read at 17:03Z. The 17:49Z test does not depend on it.
+- What left the browser in this state, and which token Clerk read on the first request; a suffixed session since removed is possible. A handshake after the failed refresh would explain both `__client_uat` values, but its cookie directives come from Clerk's Frontend API and are not in the installed source. Clerk's browser script was not examined; one load of it left the cookies as they were.
+- How many visitors reach it. If an ended session ordinarily leaves this shape, every returning visitor whose session lapsed does. One way to learn: sign in to production in a clean profile, end the session from Clerk's Dashboard, wait past the token's one-minute life, and load a page.
+- Whether Next.js 16.5.1, which #1852 released, sends more prefetches than 16.4.6 did. Seven requests in a minute are enough on any version.
+
+## Impact
+
+- A visitor in this state gets six requests a clock minute, as measured at 17:49Z. One load of the home page used all six. The 429 page tells them to wait a minute, and the next page they load uses the minute up again.
+- The way out is read from the code, not tested: after a quiet minute, open `/sign-in` directly and sign in, or clear the site's cookies. Signing in should end it, because a current suffixed session is not counted.
+- The refusals protect nothing: Clerk makes no Backend API call for these requests.
+- Production has no customers yet, which is why this is P2. If the shape is the ordinary result of an ended session, it would be P1 with customers: each lapsed subscriber's return visit. Either way the fix comes before the first live sale.
+
+## Options
+
+1. **Do not count a GET whose plain `__client_uat` and the instance's suffixed one, read as Clerk reads them, are both exactly `0`,** unless it carries an `Authorization` header. Clerk then refreshes nothing, as Evidence shows. Two things keep BUG-323's rule whatever a sender puts in those cookies. With no handshake value, Clerk returns before it verifies a token. And the proxy hands an uncounted GET to Clerk without its refresh cookies (DEBT-503 item 4). The second has one exception: if the runtime refuses to copy the request, Clerk gets the original with its refresh cookies, and the `clerk_refresh_cookie_strip_failed` log line and alert are the only signal. The first reason then stands alone. The cost: the stale cookies stay in the browser, and the limiter copies one more of Clerk's choices, which a Clerk upgrade can change. The SDK table test is what catches that.
+2. **Expire the stale cookies** when the proxy sees this shape. It ends the state for good, but the proxy would then write Clerk's own cookies, the HttpOnly refresh cookie included, and a wrong match signs a live visitor out.
+3. **Answer an over-limit session signed out instead of with a 429,** by handing its GET to Clerk without the refresh cookies. It would end the wall for every over-count, known or not, but it changes what the limit does for every session, a wider decision than this defect needs.
+4. **Exempt router prefetches, or raise the session limit.** Rejected: full page loads were refused too, and a higher limit applies to every session.
+5. **Leave it.** Rejected: the visitor is turned away to protect an allowance their requests do not spend.
+
+## Resolution (decided)
+
+Option 1, decided by the filing session on 2026-12-14 after a second agent's challenge. The challenger walked both code paths and, the `Authorization` case aside, could not build a request that option 1 leaves uncounted while Clerk calls its Backend API.
+
+- The exception applies only to a request with no `Authorization` header, as the limiter's exception for a current suffixed session does. Clerk verifies a token in that header, and refreshes an expired one, whatever `__client_uat` holds.
+- It applies to the refresh count only. A handshake value is counted as before.
+
+Options 2 and 3 are not taken.
+
+## Verification
+
+- [ ] Red first: the SDK table test gains the other direction for this rule. A shape with the plain `__client_uat` and the instance's suffixed one both at `0`, and no `Authorization` header, fails it if the limiter counts the request while the SDK makes no call. It fails before the change and passes after.
+- [ ] The table's existing claim, that no Backend API call goes uncounted, still passes for every shape. A new case counts an expired token in an `Authorization` header beside both `__client_uat` cookies at `0`, which Clerk tries to refresh.
+- [ ] Production, by the fixing session, with the owner's yes for the browser. One test runs twice: just before the release, and after it on the deployment that holds the fix. It is eight GETs, the browser's first requests of a clock minute, whose responses' `Date` headers all fall in that minute, so the session's count starts at zero and none is counted in another minute. For each run, the page's cookies are read just before and just after it: the stale `__session`, and both `__client_uat` at `0`. The browser's network panel shows every one of the eight requests sending those cookies and the HttpOnly `__refresh_` cookie, which is read by name only: without it on a request the limiter does not count that request, fixed or not. Before, the answers are 200 six times and then 429, as at 17:49Z on 2026-12-14. After, all eight are 200, and production logs no `clerk_backend_call_refused` line and no `clerk_backend_call_limiter_failed` line in that minute. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
+
+## Related
+
+BUG-323 (the limiter), BUG-374 (an earlier over-count for a returning visitor), BUG-369 (an expired token in an `Authorization` header) and DEBT-503 (the limits, and the withheld refresh cookies). Found in the production check after promotion #1852.
