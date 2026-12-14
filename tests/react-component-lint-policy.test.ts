@@ -216,7 +216,10 @@ describe('React component definition lint policy', () => {
     );
   });
 
-  // Each route handler factory carries its own line suppression and reason.
+  // A route handler factory that returns a named function, such as
+  // `function POST`, carries its own line suppression and reason. Since
+  // Biome 2.6.10 the rule skips handlers returned as object properties that
+  // render no JSX and call no hook, so app/api/health/handler.ts needs none.
   it.each([
     'app/api/example/handler.ts',
     'app/api/webhooks/example/handler.ts',
