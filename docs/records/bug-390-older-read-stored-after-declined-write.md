@@ -1,6 +1,6 @@
 # BUG-390: An Older Stripe Read Can Be Stored After a Declined Newer One
 
-**Status:** Verifying — released with the gated billing run its promotion needs; due 2026-12-17
+**Status:** Verifying — closes as Resolved: released on 2026-12-14 after the gated billing run passed; due 2026-12-17
 **Priority:** P3
 **Date:** 2026-12-10
 
@@ -72,7 +72,7 @@ Built 2026-12-13. When the guard declines a write, `DrizzleSubscriptionRepositor
 - [x] The pinned scenario is reversed for the fake and Postgres: a declined write moves the version (`docs/guides/testing/fake-contracts.md` updated with it). `moves only the version when the write guard rejects`, and a new scenario, `refuses a write whose version predates a declined write`, each failed on both before the fix.
 - [x] R12's proof list names the new tests.
 - [x] The retry cost is measured on the built change: how many of a burst of declined events for one user run out of attempts. On local Postgres, with a temporary integration harness that was not kept (each writer on its own connection running `persistSubscriptionObservation` over `DrizzleSubscriptionRepository`) and a fixed 200 ms Stripe read, none of two or three simultaneous declined writes ran out, and one, two and three of four, five and six did. With reads of 100 to 400 ms, five runs each: four lost 0 or 1, five 1 or 2, six 2 or 3. A burst of accepted writes of each size, measured the same way, lost the same numbers. So a declined burst now costs what an accepted one already did.
-- [ ] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`).
+- [x] Released with the gated run its promotion needs (`docs/guides/qa/billing-and-entitlement.md`). The run passed on the dev preview built from `f365c0d4d`, on 2026-12-14 from 01:50 to 03:36 UTC. After each billing event, from the trial through the reactivation, the stored subscription matched Stripe, and every webhook event processed without error. Promotion #1846 merged at 03:58 UTC, and production served it from 04:15 UTC.
 
 ## Related
 
