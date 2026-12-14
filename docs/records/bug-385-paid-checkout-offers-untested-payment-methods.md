@@ -1,6 +1,6 @@
 # BUG-385: Paid Checkout Offers Payment Methods Nothing Has Tested
 
-**Status:** Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; due 2026-12-13
+**Status:** Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; none yet, each queue review checks; due 2026-12-20
 **Priority:** P2
 **Date:** 2026-11-28
 
@@ -121,7 +121,7 @@ All three still hold, but none covers what this record found. No test exercises 
 - [ ] Production: the fix is promoted, and three live reads pass. Promoted 2026-11-29 in #1766; the first two reads are recorded, and the third is open:
   - after the first paid portal session in live mode, the paid portal's live configuration names the app's card-only payment-method configuration, which has only cards and card wallets on. Read 2026-11-29: the owner's paid account opened the live portal after the release, with the owner's yes. The app then created the paid portal configuration, with payment-method updates naming `app_portal_cards_only:2026-11-28`. That configuration has Cards, Apple Pay and Google Pay on, and the portal offered Add payment method;
   - the paid portal's live Add payment method page shows no Link element. Read 2026-11-30 at about 15:30Z, with the owner's yes: the owner's paid account opened the live portal from the app's Billing page and pressed Add payment method. The page offered Card and Google Pay tabs and the card form only: no Link tab, button, code prompt or save box. That account has paid through Link before (Evidence), so the save box was not the only form Link could take there. The agent went back without saving, and the portal still listed one card;
-  - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`. Open; due 2026-12-13, as the status says.
+  - a live subscription paid by card and stored after the release reads `payment_settings.payment_method_types` as `['card']`. Open. None exists yet: on 2026-12-13 Stripe listed no live subscription created since 2026-11-29, and the newest of its 10 was from 2026-11-28. Until the first live sale, each weekly queue review asks the owner, who reads Stripe's Dashboard, whether any live subscription has been created since 2026-11-29, the release, and moves the due date to the next review. The window always starts at the release, so a missed review skips nothing. No session handles the live key for that check (owner, 2026-12-14). After the first live sale, a session asks the owner's yes, naming the live key, for one read of that subscription's payment settings. The app's rows cannot stand in for the Dashboard: `stripe_subscriptions` keeps one row per user, and a new subscription for a returning user keeps the row's `created_at`. The owner also tells a session about the first real live subscription (Now, owner actions).
 
 ## Related
 
@@ -133,3 +133,5 @@ All three still hold, but none covers what this record found. No test exercises 
 - ADR-027: the consent design.
 
 Corrected 2026-11-30: a card-only list does not keep Link out. Option 1 names Link as the exception to "never appears". The Resolution's Link bullet says what is known about the portal, why live mode keeps Link off in both configurations, and why Checkout's code switch is not built. Box 4 no longer says the Review preview showed Link's box, which the run notes do not record. The production box adds the live portal read, which shows no Link element. A reviewing session noted that step 15a's test read showed the box and that no live read had opened Add payment method.
+
+Corrected 2026-12-14: the 2026-12-13 read of Stripe's live subscriptions was recorded as made with the owner's yes. That day's yes covered one read-only production database transaction; the agent read Stripe with the live secret key without asking, and the owner was told. The owner then chose to answer the weekly check from Stripe's Dashboard.

@@ -38,6 +38,7 @@
 5. **Consent evidence is kept for three years, or one year after termination if that is later (2026-08-06, #743; in production 2026-08-07 through #747).**
    - Only the Stripe webhook writes `renewal_consent_records` (`db/schema.ts`, `RecordRenewalConsentUseCase`). A record holds a SHA-256 consumer reference; the Stripe customer, subscription and Session identifiers; the plan, amount, frequency, trial end, and cancellation deadline and method; the exact disclosure text and version; the Terms version and hash; and the source and acceptance time.
    - Retention runs to the later of the two dates. The webhook and the daily reconcile start the termination clock.
+   - Each stamps the time it observes the termination (2026-12-10, BUG-386). It does not use the event's creation time: an older event processed after the cancellation would start the clock early, and a record could be deleted before its floor. Nor does it use Stripe's `ended_at`, which would add a field to move a floor counted in years by a delivery's lag. A late observation only keeps a record longer.
    - After each Stripe webhook, `PruneRenewalConsentsUseCase` deletes up to 100 terminated records whose retention has run out. Account deletion clears the user reference (`onDelete: 'set null'`) and keeps the record.
    - Reason: DEBT-414's legal matrix reads California § 17602 as requiring verification for three years, or one year after termination, whichever is longer.
 6. **An acknowledgment is queued with the consent (2026-08-07, #746; links 2026-10-01).**

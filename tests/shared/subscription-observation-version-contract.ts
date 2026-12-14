@@ -190,13 +190,16 @@ export const subscriptionObservationVersionContractScenarios: readonly ContractS
       },
     },
     {
-      name: 'keeps the version unchanged when the write guard rejects',
+      // BUG-390: a declined write moves the version too, so a writer that
+      // read Stripe before it must read Stripe again. It changes nothing else.
+      name: 'moves only the version when the write guard rejects',
       async run(harness) {
         const currentSubscriptionId =
           harness.externalSubscriptionId('guard_current');
         await harness.repository.upsert(
           createUpsertInput(harness, currentSubscriptionId, null),
         );
+        const before = await harness.repository.findByUserId(harness.userId);
 
         const supersededSubscriptionId =
           harness.externalSubscriptionId('guard_superseded');
@@ -217,7 +220,48 @@ export const subscriptionObservationVersionContractScenarios: readonly ContractS
         });
         await expect(
           harness.repository.findObservationVersionByUserId(harness.userId),
-        ).resolves.toBe(1);
+        ).resolves.toBe(2);
+        await expect(
+          harness.repository.findByUserId(harness.userId),
+        ).resolves.toEqual(before);
+        await expect(
+          harness.repository.findExternalSubscriptionIdByUserId(harness.userId),
+        ).resolves.toBe(currentSubscriptionId);
+      },
+    },
+    {
+      // BUG-390: the older read of a subscription whose newer state was
+      // declined. Stored, it would rank above the row it was declined for.
+      name: 'refuses a write whose version predates a declined write',
+      async run(harness) {
+        const currentSubscriptionId = harness.externalSubscriptionId(
+          'declined_fence_current',
+        );
+        await harness.repository.upsert(
+          createUpsertInput(harness, currentSubscriptionId, null),
+        );
+        const laterSubscriptionId = harness.externalSubscriptionId(
+          'declined_fence_later',
+        );
+        await harness.repository.upsert(
+          createUpsertInput(harness, laterSubscriptionId, 1, {
+            status: 'canceled',
+          }),
+        );
+
+        await expect(
+          harness.repository.upsert(
+            createUpsertInput(harness, laterSubscriptionId, 1, {
+              currentPeriodEnd: new Date('2030-02-01T00:00:00.000Z'),
+            }),
+          ),
+        ).resolves.toEqual({
+          persisted: false,
+          reason: 'version_conflict',
+        });
+        await expect(
+          harness.repository.findExternalSubscriptionIdByUserId(harness.userId),
+        ).resolves.toBe(currentSubscriptionId);
       },
     },
     {

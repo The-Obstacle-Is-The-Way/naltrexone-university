@@ -80,7 +80,8 @@ export class FakeSubscriptionRepository implements SubscriptionRepository {
   }
 
   async findByUserId(userId: string): Promise<Subscription | null> {
-    return this.byUserId.get(userId) ?? null;
+    const subscription = this.byUserId.get(userId);
+    return subscription ? cloneSubscription(subscription) : null;
   }
 
   async findExternalSubscriptionIdByUserId(
@@ -100,7 +101,8 @@ export class FakeSubscriptionRepository implements SubscriptionRepository {
       externalSubscriptionId,
     );
     if (!userId) return null;
-    return this.byUserId.get(userId) ?? null;
+    const subscription = this.byUserId.get(userId);
+    return subscription ? cloneSubscription(subscription) : null;
   }
 
   markUserMissing(userId: string): void {
@@ -151,6 +153,12 @@ export class FakeSubscriptionRepository implements SubscriptionRepository {
         now,
       })
     ) {
+      // BUG-390: a declined write moves the version too, as the Drizzle
+      // repository does.
+      this.observationVersionByUserId.set(
+        input.userId,
+        (storedVersion ?? 0) + 1,
+      );
       return {
         persisted: false,
         reason: 'write_guard_rejected',
