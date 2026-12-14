@@ -10,7 +10,7 @@
 
 A browser can keep a production `__session` cookie and its refresh cookie after the session has ended on Clerk's side. Once both `__client_uat` cookies read `0`, Clerk treats the browser as signed out and calls nothing. The sign-in check limiter (BUG-323) still counts every GET from it as a call to Clerk's Backend API, at six a minute for the session. One page load with its link prefetches passes six, so the visitor then gets the 429 page, "Too many sign-in checks came from your network", on the pages they open next, `/sign-in` included.
 
-Nothing found in the repository or in Clerk's server code clears the stale cookies, so the state is expected to last until the visitor signs in again or clears the site's cookies. No alert fires: one session over its own limit is logged, and is otherwise treated as the limit working.
+Nothing found in the repository or in Clerk's server code clears the stale cookies. The state was still there 47 minutes later, after a reload, and is expected to last until the visitor signs in again or clears the site's cookies. No alert fires: one session over its own limit is logged, and is otherwise treated as the limit working.
 
 This was found in one browser on 2026-12-14, in the production check after promotion #1852. The promotion changes neither `proxy.ts` nor the limiter, and the cookie was two weeks old.
 
@@ -18,7 +18,7 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 **The browser.** Its last production session token dates from 2026-11-30. Read in the page at 17:03Z, after the refusals below, without printing any value:
 
-- `__session`, unsuffixed: a three-segment token with a `sid`, issued 2026-11-30T15:34:00Z and expired 15:35:00Z. Its `iss` claim was not read.
+- `__session`, unsuffixed: a three-segment token with a `sid`, issued 2026-11-30T15:34:00Z and expired 15:35:00Z. It names an issuer, read at 17:47Z.
 - `__client_uat` and the suffixed `__client_uat`: both `0`. No suffixed `__session`.
 - The refresh cookie is HttpOnly and was not read. It is inferred: `expiredSessions` counts only when a `__refresh_` cookie is present.
 
@@ -30,12 +30,18 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 **What the browser showed.** `/pricing` loaded, signed out. `/sign-up`, opened from its trial link, then `/app/dashboard` and `/` each showed the 429 page.
 
+**Forty-seven minutes on.** At 17:46:52Z the owner reloaded `/` in that browser.
+
+- The document and its five router requests answered 200: six requests. Clerk's browser script loaded and reported no user. Read at 17:47Z, the page's cookies were as before: the same `__session`, and both `__client_uat` at `0`.
+- At 17:49:05Z, eight GETs for `/privacy` from that page within one second answered 200 six times, then 429 twice. Production logged two `clerk_backend_call_refused` lines, `signed-in-session`, at 17:49:06Z. Both `__client_uat` values read `0` again just after.
+- From 17:39Z to 17:49Z production logged no `clerk_backend_call_failed` line. The twelve requests let through with these cookies drew no failed refresh, where the one at 17:02:16Z, before the cookies read `0`, did.
+
 **Control.** At 17:06Z a new headless browser, holding no earlier cookies, ran Billing & Entitlement Section A against production: 98 requests to the app, none answered 4xx or 5xx, and the sign-up and sign-in forms rendered.
 
 **Why Clerk calls nothing in this state** (`@clerk/backend` 3.31.4, `dist/chunk-YC5ARUMK.mjs`):
 
 - With both `__client_uat` cookies at `"0"`, Clerk reads a client time of 0 whichever cookie set `usesSuffixedCookies` picks.
-- `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case if its plain token names an issuer. It starts a handshake when it reads one.
+- `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. It starts a handshake when it reads one.
 
 **Why the limiter counts it** (`lib/clerk-backend-call-limit.ts`):
 
@@ -46,14 +52,14 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 **Not established.**
 
-- That the cookies read at 17:03Z were the same during the refusals. It is inferred from the single failed refresh: the requests allowed after the page load drew no second one.
-- What left the browser in this state, and which token Clerk read on the first request; a suffixed session since removed is possible. A handshake after the failed refresh would explain both `__client_uat` values, but its cookie directives come from Clerk's Frontend API and are not in the installed source. Clerk's browser script was not examined.
+- Which cookies the browser held during the 17:02Z refusals: they were read at 17:03Z. The 17:49Z test does not depend on it.
+- What left the browser in this state, and which token Clerk read on the first request; a suffixed session since removed is possible. A handshake after the failed refresh would explain both `__client_uat` values, but its cookie directives come from Clerk's Frontend API and are not in the installed source. Clerk's browser script was not examined; one load of it left the cookies as they were.
 - How many visitors reach it. If an ended session ordinarily leaves this shape, every returning visitor whose session lapsed does. One way to learn: sign in to production in a clean profile, end the session from Clerk's Dashboard, wait past the token's one-minute life, and load a page.
 - Whether Next.js 16.5.1, which #1852 released, sends more prefetches than 16.4.6 did. Seven requests in a minute are enough on any version.
 
 ## Impact
 
-- By the limit's arithmetic, a visitor in this state can load about one page a minute. The 429 page tells them to wait a minute, and the next page they load uses the minute up again. The refusals observed span 26 seconds.
+- A visitor in this state gets six requests a clock minute, as measured at 17:49Z. One load of the home page used all six. The 429 page tells them to wait a minute, and the next page they load uses the minute up again.
 - The way out is read from the code, not tested: after a quiet minute, open `/sign-in` directly and sign in, or clear the site's cookies. Signing in should end it, because a current suffixed session is not counted.
 - The refusals protect nothing: Clerk makes no Backend API call for these requests.
 - Production has no customers yet, which is why this is P2. If the shape is the ordinary result of an ended session, it would be P1 with customers: each lapsed subscriber's return visit. Either way the fix comes before the first live sale.
@@ -79,7 +85,7 @@ Options 2 and 3 are not taken.
 
 - [ ] Red first: the SDK table test gains the other direction for this rule. A shape with both `__client_uat` cookies at `0` and no `Authorization` header fails it if the limiter counts the request while the SDK makes no call. It fails before the change and passes after.
 - [ ] The table's existing claim, that no Backend API call goes uncounted, still passes for every shape, and an expired token in an `Authorization` header beside these cookies is still counted.
-- [ ] Production, by the fixing session, with the owner's yes for the browser. Just before the release, a browser whose `__client_uat` cookies are read as both `0` beside the stale `__session` draws a `clerk_backend_call_refused` line. After the release it loads `/pricing` and three more pages within one minute and draws none. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
+- [ ] Production, by the fixing session, with the owner's yes for the browser. Just before the release, eight GETs within one minute from a browser whose `__client_uat` cookies read both `0` beside the stale `__session` answer 200 six times and then 429, as at 17:49Z on 2026-12-14. After the release all eight answer 200, and production logs no `clerk_backend_call_refused` line for them. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
 
 ## Related
 
