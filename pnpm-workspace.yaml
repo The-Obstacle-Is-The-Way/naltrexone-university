@@ -63,30 +63,15 @@ overrides:
   # every consumer's ^1.x range (DEBT-506). Aged past the 7-day gate (published
   # 2026-09-30T14:08:09Z).
   source-map-js: 1.2.2
-  # Security: GHSA-f88m-g3jw-g9cj — sharp < 0.35.0 bundles a libvips affected by
-  # four inherited CVEs (memory-safety on untrusted image input): CVE-2026-33327
-  # (VIPS dimension overflow), CVE-2026-33328 (GIF integer overflow, 32-bit),
-  # CVE-2026-35591 (TIFF tile-channel handling), CVE-2026-35590 (EXIF range
-  # validation). Patched in sharp 0.35.0 (libvips 8.18.3); the exact pin is
-  # now 0.35.5 (below). Next declares ^0.35.4, as 16.3.8 still does: 16.3.4
-  # re-enabled AVIF optimization only once sharp 0.35.4 shipped the libheif
-  # 1.23.2 fix for GHSA-2xp9-vwfh-vxw4 (unauthenticated AVIF RCE in Image
-  # Optimization). The exact pin stays as defense-in-depth so no transitive
-  # range can resolve below that patched floor.
-  # No reachable attacker path here today: no next/image usage, no
-  # images.remotePatterns in next.config.ts, no direct sharp import, no image
-  # upload — so this is defense-in-depth for the installed binary and any future
-  # self-hosted `next start` image optimization (on Vercel, /_next/image uses
-  # Vercel's own pipeline, not this sharp). Next's optimizer touches only
-  # surviving 0.35 APIs (metadata/resize/rotate/format/toBuffer), none of the
-  # removed surface (failOnError, paletteBitDepth, format.jp2k).
-  # GHSA-wq5f-xc86-pv6w (alert #83) then moved the floor to 0.35.5: the bundled
-  # librsvg had a memory-safety flaw (CVE-2026-96889) reachable through SVG
-  # decoding, with possible RCE on glibc Linux. 0.35.5 ships librsvg 2.63.2 in
-  # libvips 8.18.7 (the @img/sharp-libvips 1.3.4 packages) and is a patch
-  # release on the same API. Aged past the 7-day release gate (0.35.5 and its
-  # @img packages published 2026-09-27).
-  sharp: 0.35.5
+  # Keep a reviewed sharp version across the tree. Earlier floors covered
+  # libvips (0.35.0, GHSA-f88m-g3jw-g9cj), AVIF decoding when Next 16.3.4
+  # restored it (0.35.4, GHSA-2xp9-vwfh-vxw4), and librsvg (0.35.5,
+  # GHSA-wq5f-xc86-pv6w, alert #83).
+  # The exact override also caps sharp. Next 16.5 declares sharp ^0.35.6.
+  # The @img/sharp-libvips 1.3.5 packages that ship with 0.35.6 include
+  # security fixes in libheif 1.23.7 and libpng 1.6.59 (GHSA-qvg3-h654-xq3j).
+  # Published 2026-11-28, past the seven-day gate.
+  sharp: 0.35.6
 packageExtensions:
   # DEBT-460 Cleanup A (issue #813): Stryker's sandbox TSConfigPreprocessor runs
   # `import('typescript')` and calls the classic compiler API

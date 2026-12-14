@@ -20,6 +20,13 @@ describe('next.config', () => {
     expect(nextConfig.typescript?.ignoreBuildErrors).not.toBe(true);
   });
 
+  it('keeps Next.js managed instructions out of AGENTS.md', () => {
+    expect(nextConfig.agentRules).toBe(false);
+    expect(nextConfig.experimental?.agentUpgrade).toBe(false);
+    // Feedback instructions are opt-in.
+    expect(nextConfig.experimental?.agentFeedback).not.toBe(true);
+  });
+
   it('keeps static security headers in next.config without taking CSP ownership from proxy middleware', async () => {
     const headers = await nextConfig.headers?.();
     if (!headers) {
