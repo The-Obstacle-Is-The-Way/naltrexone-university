@@ -39,7 +39,7 @@ function lint(filePath: string, contents: string) {
   const fixture = join(fixtureRoot, filePath);
   mkdirSync(dirname(fixture), { recursive: true });
   writeFileSync(fixture, contents);
-  return spawnSync(biome, ['lint', filePath], {
+  return spawnSync(biome, ['lint', '--error-on-warnings', filePath], {
     cwd: fixtureRoot,
     encoding: 'utf8',
   });
@@ -97,6 +97,14 @@ export function createPanel(label: string) {
   };
 }
 `;
+
+const ROUTE_AND_PROBE_FILES = [
+  'app/api/health/handler.ts',
+  'app/api/stripe/webhook/handler.ts',
+  'app/api/webhooks/clerk/handler.ts',
+  'app/api/webhooks/resend/handler.ts',
+  'src/application/test-helpers/render-hook.tsx',
+];
 
 const ROUTE_HANDLER_FACTORY = `export function createExampleHandler(run: () => Promise<void>) {
   return async function POST(_request: Request) {
@@ -206,17 +214,33 @@ describe('React component definition lint policy', () => {
     },
   );
 
-  // A .ts file can still build components without JSX.
-  it('rejects a createElement component factory in a .ts file under app/api', () => {
-    const result = lint('app/api/example/panel.ts', CREATE_ELEMENT_FACTORY);
+  it.each(ROUTE_AND_PROBE_FILES)(
+    'accepts the current factory in %s',
+    (filePath) => {
+      const result = lint(filePath, readFileSync(filePath, 'utf8'));
 
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(
-      'lint/correctness/noComponentHookFactories',
-    );
-  });
+      expect(result.status, result.stderr).toBe(0);
+    },
+  );
 
-  // Each route handler factory carries its own line suppression and reason.
+  // A .ts file can still build a component without JSX. Check the real paths
+  // too, so a file-specific exemption cannot replace a line suppression.
+  it.each(['app/api/example/panel.ts', ...ROUTE_AND_PROBE_FILES])(
+    'rejects a createElement component factory in %s',
+    (filePath) => {
+      const result = lint(filePath, CREATE_ELEMENT_FACTORY);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        'lint/correctness/noComponentHookFactories',
+      );
+    },
+  );
+
+  // A route handler factory that returns a named function, such as
+  // `function POST`, carries its own line suppression and reason. Since
+  // Biome 2.6.10 the rule skips handlers returned as object properties that
+  // render no JSX and call no hook, so app/api/health/handler.ts needs none.
   it.each([
     'app/api/example/handler.ts',
     'app/api/webhooks/example/handler.ts',
