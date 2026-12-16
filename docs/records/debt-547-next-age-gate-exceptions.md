@@ -35,4 +35,4 @@ Option 1, as the playbook requires.
 
 ## Related
 
-DEBT-509, which set the rule for urgent fixes and held the last such exception.
+DEBT-509, which held the last such exception.

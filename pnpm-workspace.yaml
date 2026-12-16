@@ -1,12 +1,13 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true # v11-only: fail when no version satisfies the 7-day age threshold.
 minimumReleaseAgeIgnoreMissingTime: false # v11-only: fail when registry metadata lacks package publish time.
-# Urgent advisories fixed in next 16.5.2, published 2026-12-15: GHSA-4f2j-f7g9-g3gf,
-# GHSA-7v27-pfr2-q832, GHSA-8887-pcm3-cj28, GHSA-88fg-wmqf-r2vf and
-# GHSA-rq6j-fh97-5944 (high); GHSA-ccxq-p9j9-rxm5, GHSA-v3w4-h9c5-whmh and
-# GHSA-v7pf-f7p7-pj9g (medium). The owner approved the exception on 2026-12-16.
-# Exact versions only: next and the companions it pins, published with it.
-# Remove after 2026-12-22, once all are older than 7 days (DEBT-547).
+# Security advisories fixed in next 16.5.2, published 2026-12-15:
+# GHSA-4f2j-f7g9-g3gf, GHSA-7v27-pfr2-q832, GHSA-8887-pcm3-cj28,
+# GHSA-88fg-wmqf-r2vf and GHSA-rq6j-fh97-5944 (high); GHSA-ccxq-p9j9-rxm5,
+# GHSA-v3w4-h9c5-whmh and GHSA-v7pf-f7p7-pj9g (medium). The owner approved the
+# exception on 2026-12-16. Exact versions only: next and the companions it
+# pins, published with it. Remove after 2026-12-22, once all are older than 7
+# days (DEBT-547).
 minimumReleaseAgeExclude:
   - next@16.5.2
   - '@next/env@16.5.2'
