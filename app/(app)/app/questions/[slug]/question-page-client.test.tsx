@@ -167,6 +167,26 @@ describe('QuestionView', () => {
     expect(html).toContain('Reviewing a question from your session summary.');
   });
 
+  it.each(['practice', 'summary'] as const)(
+    'links back to Practice when origin=%s and sessionId is malformed',
+    (origin) => {
+      const html = renderToStaticMarkup(
+        <QuestionView
+          {...createBaseProps()}
+          origin={origin}
+          sessionId="not-a-session-id"
+        />,
+      );
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const backLink = Array.from(doc.querySelectorAll('a')).find((a) =>
+        a.textContent?.includes('Back to'),
+      );
+
+      expect(backLink?.getAttribute('href')).toBe('/app/practice');
+      expect(backLink?.textContent?.trim()).toBe('Back to Practice');
+    },
+  );
+
   it('uses a sessions-tab back link when origin=history and sessionId is present', () => {
     const html = renderToStaticMarkup(
       <QuestionView
