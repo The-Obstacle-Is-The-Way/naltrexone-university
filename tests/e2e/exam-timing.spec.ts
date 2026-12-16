@@ -114,6 +114,10 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   // it before the session page loads keeps both continuous on that page, 20
   // seconds fast, as on a machine whose clock runs ahead; a change mid-page
   // would restart performance.now.
+  // Playwright installs that clock at 1970 and sets its time a moment later. A
+  // cookie Clerk JS rewrites in between gets a 1971 expiry, so the browser
+  // deletes it and the next request is signed out. A blank page runs no Clerk JS.
+  await page.goto('about:blank');
   await page.clock.setSystemTime(Date.now() + CLOCK_SKEW_MS);
   await startSession(page, 'exam', 1);
   sessionPath = new URL(page.url()).pathname;

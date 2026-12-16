@@ -95,9 +95,18 @@ function parseHistoryIndex(value: string | undefined): number | null {
   return parsed;
 }
 
+// The shape `zUuid` accepts (src/adapters/shared/zod-schemas.ts), as a pattern
+// so this client component does not bundle zod.
+const SESSION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseSessionId(value: string | undefined): string | null {
+  return value && SESSION_ID_PATTERN.test(value) ? value : null;
+}
+
 function getOriginUi(
   origin: QuestionOrigin | null,
-  sessionId?: string,
+  sessionIdParam?: string,
   historyHref?: string,
 ): {
   backHref: string;
@@ -105,6 +114,7 @@ function getOriginUi(
   subtitle: string;
 } {
   const resolvedOrigin = origin ?? 'dashboard';
+  const sessionId = parseSessionId(sessionIdParam);
   const resolvedHistoryHref = parseHistoryHref(historyHref);
 
   if (resolvedOrigin === 'history') {
