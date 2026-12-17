@@ -915,6 +915,8 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-542 · Nothing Watches the Preview's Login · Resolved · 2026-12-08 · docs/records/debt-542-preview-login-unwatched.md · #1824 · 1c51bfbeb27f1c9b4fbed03710445649aa25161d
 - DEBT-543 · GitHub Now Starts the Watches Only One to Three Times a Day · Accepted · 2026-12-06 · docs/records/debt-543-github-starts-the-watches-one-to-three-times-a-day.md · #1804 · 3a20091f2dcd419a716153b1dbd2124ee22470ed
 - DEBT-544 · CodeRabbit Learnings Wait Unread · Resolved · 2026-12-07 · docs/records/debt-544-coderabbit-learnings-unread.md · #1821 · bedd3652a08f1196ead60fe2319e12eaa333f742
+- DEBT-545 · Builds Without Clerk Print the Billing Page's Sign-In Error · Resolved · 2026-12-17 · docs/records/debt-545-billing-prerender-error.md · #1872 · 63116edba7f626736151218d885776fcae5e4474
+- DEBT-546 · Nothing Checks an Exact Override Against Its Consumers' Ranges · Resolved · 2026-12-17 · docs/records/debt-546-override-range-unchecked.md · #1872 · 95b4b97564e0baab0e6fb69f6e5940e6fb1fa04c
 
 ## Frontend (FE prefix, retired)
 
