@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  restoreProcessEnv,
+  snapshotProcessEnv,
+} from '@/tests/shared/process-env';
 
 const initMock = vi.fn();
+const isEnabledMock = vi.fn(() => true);
 const captureRequestErrorMock = vi.fn();
 
 vi.mock('@sentry/nextjs', () => ({
   init: initMock,
+  isEnabled: isEnabledMock,
   captureRequestError: captureRequestErrorMock,
 }));
 
@@ -38,7 +44,7 @@ async function sentryServerPrivacyOptions() {
 }
 
 describe('Sentry configuration', () => {
-  const originalEnv = { ...process.env };
+  const originalEnv = snapshotProcessEnv();
 
   const getClientEnvironment = () =>
     process.env.NEXT_PUBLIC_VERCEL_ENV?.trim() || 'local';
@@ -47,12 +53,12 @@ describe('Sentry configuration', () => {
 
   beforeEach(() => {
     initMock.mockClear();
+    isEnabledMock.mockReset();
     captureRequestErrorMock.mockClear();
-    process.env = { ...originalEnv };
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    restoreProcessEnv(originalEnv);
     vi.resetModules();
     vi.restoreAllMocks();
   });
@@ -154,7 +160,7 @@ describe('Sentry configuration', () => {
       delete process.env.SENTRY_DSN;
       delete process.env.NEXT_PUBLIC_SENTRY_DSN;
       delete process.env.VERCEL_ENV;
-      process.env = { ...process.env, NODE_ENV: 'test' };
+      Object.assign(process.env, { NODE_ENV: 'test' });
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       // Act
@@ -182,6 +188,40 @@ describe('Sentry configuration', () => {
         instrumentation.SENTRY_DISABLED_IN_PRODUCTION_WARNING,
       );
     });
+
+    it('warns without configuration values when production initialization leaves Sentry disabled', async () => {
+      process.env.SENTRY_DSN = 'https://public@sentry.invalid/1';
+      process.env.VERCEL_ENV = 'production';
+      isEnabledMock.mockReturnValue(false);
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await instrumentation.register();
+
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          '[SENTRY_DISABLED] Server telemetry is disabled after Sentry initialization.',
+        ],
+      ]);
+      expect(initMock).toHaveBeenCalledBefore(isEnabledMock);
+    });
+
+    it.each([
+      ['production', true],
+      ['preview', false],
+    ] as const)(
+      'stays quiet in %s when Sentry enabled is %s',
+      async (environment, enabled) => {
+        process.env.SENTRY_DSN = 'https://public@sentry.invalid/1';
+        process.env.VERCEL_ENV = environment;
+        isEnabledMock.mockReturnValue(enabled);
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await instrumentation.register();
+
+        expect(initMock).toHaveBeenCalledOnce();
+        expect(warnSpy).not.toHaveBeenCalled();
+      },
+    );
 
     it('returns initialized client using SENTRY_DSN when set', async () => {
       // Arrange

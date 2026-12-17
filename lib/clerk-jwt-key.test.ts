@@ -17,9 +17,8 @@ function rsaKeys(modulusLength = 2048) {
   };
 }
 
-// DEBT-503 item 5: Clerk reads a local key by stripping the PEM's newlines,
-// header and a fixed 2048-bit RSA prefix. A key it would misread signs every
-// visitor out, so only a key it reads exactly is accepted.
+// DEBT-503 item 5: Clerk accepts other RSA key sizes since backend 3.36.0.
+// The app still requires a 2048-bit RSA key with exponent 65537.
 describe('parseClerkJwtKey', () => {
   it('accepts an RSA 2048 public key in PEM form', () => {
     const { pem } = rsaKeys();
@@ -60,7 +59,7 @@ describe('parseClerkJwtKey', () => {
     );
   });
 
-  it('refuses a key Clerk would misread', () => {
+  it('rejects a 4096-bit RSA key even though Clerk can read it', () => {
     expect(() => parseClerkJwtKey(rsaKeys(4096).pem)).toThrow(
       'CLERK_JWT_KEY is not an RSA 2048 key Clerk can read',
     );
