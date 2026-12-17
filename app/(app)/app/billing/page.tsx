@@ -277,13 +277,14 @@ export type BillingPageProps = {
 
 export default async function BillingPage(props?: BillingPageProps) {
   const requestBoundary = awaitRequestBoundary();
-  const billingDataPromise = loadBillingData(props?.deps);
   const searchParamsPromise = Promise.resolve(props?.searchParams);
 
+  // Prerender stops here. Starting the user lookup earlier leaves its
+  // rejection unhandled when the build skips Clerk (DEBT-545).
   await requestBoundary;
 
   const [{ subscription, trialCardSaved }, resolvedSearchParams] =
-    await Promise.all([billingDataPromise, searchParamsPromise]);
+    await Promise.all([loadBillingData(props?.deps), searchParamsPromise]);
   const trialCancellationScheduled =
     subscription?.status === 'inTrial' && subscription.cancelAtPeriodEnd;
   const banner = getBillingBanner(

@@ -1,6 +1,6 @@
 # BUG-392: A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit
 
-**Status:** Open — do not count a GET whose `__client_uat` cookies both read `0` (option 1); before the first live sale
+**Status:** Verifying — with the owner's approval, repeat the eight-GET production check before and after promotion; due 2026-12-24
 **Priority:** P2
 **Date:** 2026-12-14
 
@@ -41,13 +41,13 @@ This was found in one browser on 2026-12-14, in the production check after promo
 **Why Clerk calls nothing in this state** (`@clerk/backend` 3.31.4, `dist/chunk-YC5ARUMK.mjs`):
 
 - With both `__client_uat` cookies at `"0"`, Clerk reads a client time of 0 whichever cookie set `usesSuffixedCookies` picks.
-- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it starts a handshake on a page load and answers any other request signed out.
+- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it can redirect an eligible GET to a handshake. It answers signed out for an ineligible request or a redirect loop.
 
-**Why the limiter counts it** (`lib/clerk-backend-call-limit.ts`):
+**Why the limiter counted it before #1872** (`lib/clerk-backend-call-limit.ts`):
 
 - `expiredSessions` returns the plain `__session` when the request is a GET, a `__refresh_` cookie is present, `readsCurrentSuffixedSession` is false and the token has expired. With no suffixed session, as here, it never reaches the `__client_uat` values.
 - On a request with no handshake value, `bucketsFor` counts a token that verifies against `CLERK_JWT_KEY` first in the `signed-in-session` bucket, `CLERK_BACKEND_CALL_SESSION_RATE_LIMIT`: 6 in a clock minute. A refused request counts too.
-- `lib/clerk-backend-call-limit-sdk.test.ts` runs this cookie shape against Clerk's SDK. Its claim about counting runs one way: no Backend API call goes uncounted. A request counted without a call passes it.
+- `lib/clerk-backend-call-limit-sdk.test.ts` runs this cookie shape against Clerk's SDK. Before #1872 the table checked only that no Backend API call went uncounted for this shape. It allowed the limiter to count a request that made no call.
 
 **Not established.**
 
@@ -61,7 +61,7 @@ This was found in one browser on 2026-12-14, in the production check after promo
 - A visitor in this state gets six requests a clock minute, as measured at 17:49Z. One load of the home page used all six. The 429 page tells them to wait a minute, and the next page they load uses the minute up again.
 - The way out is read from the code, not tested: after a quiet minute, open `/sign-in` directly and sign in, or clear the site's cookies. Signing in should end it, because a current suffixed session is not counted.
 - The refusals protect nothing: Clerk makes no Backend API call for these requests.
-- Production has no customers yet, which is why this is P2. If the shape is the ordinary result of an ended session, it would be P1 with customers: each lapsed subscriber's return visit. Either way the fix comes before the first live sale.
+- This is P2 with a workaround. If an ended session routinely leaves these cookies, returning subscribers could face the limit on every return after a lapse. The fix comes before the first live sale.
 
 ## Options
 
@@ -75,17 +75,21 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 Option 1, decided by the filing session on 2026-12-14 after a second agent's challenge. The challenger walked both code paths and, the `Authorization` case aside, could not build a request that option 1 leaves uncounted while Clerk calls its Backend API.
 
-- The exception applies only to a request with no `Authorization` header, as the limiter's exception for a current suffixed session does. Clerk verifies a token in that header, and refreshes an expired one, whatever `__client_uat` holds.
+- The exception requires an absent `Authorization` header. The proxy rejects even an empty header before Clerk, while the old current-session check in `expiredSessions` tested only for a nonempty value. On a GET with a refresh cookie, an expired session token in the header can trigger a refresh regardless of `__client_uat`.
 - It applies to the refresh count only. A handshake value is counted as before.
 
 Options 2 and 3 are not taken.
 
+#1872 checks both client times in `expiredSessions` when the limiter knows the instance and the request has no Authorization header. The status takes effect on merge. Production verification remains open.
+
 ## Verification
 
-- [ ] Red first: the SDK table test gains the other direction for this rule. A shape with the plain `__client_uat` and the instance's suffixed one both at `0`, and no `Authorization` header, fails it if the limiter counts the request while the SDK makes no call. It fails before the change and passes after.
-- [ ] The table's existing claim, that no Backend API call goes uncounted, still passes for every shape. A new case counts an expired token in an `Authorization` header beside both `__client_uat` cookies at `0`, which Clerk tries to refresh.
+- [x] Red first. The SDK table caught the limiter counting the stale plain session without a Backend API call. With the fix, the table requires both zero client cookies for the instance to give no call and no count on these header-free GETs.
+- [x] No Backend API call went uncounted across the table. The SDK tried to refresh the expired bearer token beside both zero cookies and the limiter counted it. The empty-header and handshake controls also passed.
 - [ ] Production, by the fixing session, with the owner's yes for the browser. One test runs twice: just before the release, and after it on the deployment that holds the fix. It is eight GETs, the browser's first requests of a clock minute, whose responses' `Date` headers all fall in that minute, so the session's count starts at zero and none is counted in another minute. For each run, the page's cookies are read just before and just after it: the stale `__session`, and both `__client_uat` at `0`. The browser's network panel shows every one of the eight requests sending those cookies and the HttpOnly `__refresh_` cookie, which is read by name only: without it on a request the limiter does not count that request, fixed or not. Before, the answers are 200 six times and then 429, as at 17:49Z on 2026-12-14. After, all eight are 200, and production logs no `clerk_backend_call_refused` line and no `clerk_backend_call_limiter_failed` line in that minute. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
 
 ## Related
 
 BUG-323 (the limiter), BUG-374 (an earlier over-count for a returning visitor), BUG-369 (an expired token in an `Authorization` header) and DEBT-503 (the limits, and the withheld refresh cookies). Found in the production check after promotion #1852.
+
+Corrected 2026-12-17: distinguished an absent header from an empty one, qualified Clerk's handshake and the table's coverage, and removed the customer claim.
