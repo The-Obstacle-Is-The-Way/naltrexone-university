@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadBillingData } from '@/app/(app)/app/billing/page';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as requestBoundary from '@/app/(app)/app/request-boundary';
 import type { SubscriptionRepository } from '@/src/application/ports/repositories';
 import {
   FakeAuthGateway,
@@ -11,45 +11,24 @@ import {
 import { CheckTrialSavedCardUseCase } from '@/src/application/use-cases';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
 import { findHeadingByText, parseHtml } from '@/tests/shared/dom-helpers';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
-const { fixtureUser1Id } = vi.hoisted(() => ({
-  fixtureUser1Id: crypto.randomUUID(),
-}));
+const fixtureUser1Id = crypto.randomUUID();
 
-function createTrackedThenable<T>(value: T) {
-  const thenSpy = vi.fn();
-  const thenFn = <TResult1 = T, TResult2 = never>(
-    onFulfilled?:
-      | ((value: T) => TResult1 | PromiseLike<TResult1>)
-      | null
-      | undefined,
-    onRejected?:
-      | ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
-      | null
-      | undefined,
-  ) => {
-    thenSpy();
-    return Promise.resolve(value).then(onFulfilled, onRejected);
-  };
+type Page = typeof import('./page');
+let BillingPage: Page['default'];
+let BillingPageView: Page['BillingPageView'];
+let BillingContent: Page['BillingContent'];
+let loadBillingData: Page['loadBillingData'];
 
-  const proxy = new Proxy(
-    {},
-    {
-      get(target, prop, receiver) {
-        if (prop === 'then') {
-          return thenFn;
-        }
-
-        return Reflect.get(target, prop, receiver);
-      },
-    },
-  );
-
-  return {
-    thenable: proxy as PromiseLike<T>,
-    thenSpy,
-  };
-}
+beforeAll(async () => {
+  ({
+    default: BillingPage,
+    BillingPageView,
+    BillingContent,
+    loadBillingData,
+  } = await import('./page'));
+});
 
 // BUG-308: the saved-card check over the maintained fakes, with no card.
 function checkTrialSavedCard(subscriptionRepository: SubscriptionRepository) {
@@ -85,9 +64,9 @@ describe('app/(app)/app/billing/page', () => {
   });
 
   describe('BillingPage', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it('renders the no-subscription view when subscription is null', async () => {
-      const BillingPage = (await import('@/app/(app)/app/billing/page'))
-        .default;
       const user = createUser({ id: fixtureUser1Id });
 
       const authGateway = new FakeAuthGateway(user);
@@ -109,8 +88,6 @@ describe('app/(app)/app/billing/page', () => {
     });
 
     it('renders an error banner when redirected back with portal_failed', async () => {
-      const BillingPage = (await import('@/app/(app)/app/billing/page'))
-        .default;
       const user = createUser({ id: fixtureUser1Id });
 
       const authGateway = new FakeAuthGateway(user);
@@ -137,8 +114,6 @@ describe('app/(app)/app/billing/page', () => {
     // DEBT-414 F03b: the add-card action returns here when it cannot open
     // Stripe, including when the terms changed after they were displayed.
     it('renders the add-card error when redirected back with trial_payment_method_failed', async () => {
-      const BillingPage = (await import('@/app/(app)/app/billing/page'))
-        .default;
       const user = createUser({ id: fixtureUser1Id });
 
       const authGateway = new FakeAuthGateway(user);
@@ -169,29 +144,24 @@ describe('app/(app)/app/billing/page', () => {
       expect(html).not.toContain('open the billing portal');
     });
 
-    it('starts searchParams before billing data resolves', async () => {
-      const BillingPage = (await import('@/app/(app)/app/billing/page'))
-        .default;
+    it('starts searchParams but waits for the request boundary before requiring a user', async () => {
+      const boundary = createDeferred<void>();
+      const wait = vi
+        .spyOn(requestBoundary, 'awaitRequestBoundary')
+        .mockReturnValueOnce(boundary.promise);
       const user = createUser({ id: fixtureUser1Id });
-      let releaseUser: (() => void) | undefined;
-
       const authGateway = new FakeAuthGateway(user);
-      const requireUserSpy = vi
-        .spyOn(authGateway, 'requireUser')
-        .mockImplementation(
-          () =>
-            new Promise((resolve) => {
-              releaseUser = () => resolve(user);
-            }),
-        );
       const subscriptionRepository = new FakeSubscriptionRepository([
         createSubscription({ userId: user.id }),
       ]);
-      const { thenable: searchParams, thenSpy } = createTrackedThenable({
-        error: 'portal_failed',
-      });
+      // Promise.resolve adopts a subclass through its observable then method.
+      class SearchParams extends Promise<{ error: string }> {}
+      const searchParams = new SearchParams((resolve) =>
+        resolve({ error: 'portal_failed' }),
+      );
+      const started = vi.spyOn(searchParams, 'then');
 
-      const pagePromise = BillingPage({
+      const page = BillingPage({
         deps: {
           authGateway,
           subscriptionRepository,
@@ -199,28 +169,23 @@ describe('app/(app)/app/billing/page', () => {
             subscriptionRepository,
           ),
         },
-        searchParams: searchParams as unknown as Promise<{
-          error?: string | string[];
-        }>,
+        searchParams,
       });
 
       await Promise.resolve();
+      expect(wait).toHaveBeenCalledOnce();
+      expect(started).toHaveBeenCalledOnce();
+      expect(authGateway.requireUserCalls).toHaveLength(0);
 
-      expect(requireUserSpy).toHaveBeenCalledTimes(1);
-      expect(thenSpy).toHaveBeenCalledTimes(1);
-
-      releaseUser?.();
-
-      const element = await pagePromise;
-      const html = renderToStaticMarkup(element);
-
+      boundary.resolve();
+      const html = renderToStaticMarkup(await page);
+      expect(authGateway.requireUserCalls).toHaveLength(1);
+      expect(html).toContain('Pro Monthly · Active');
       expect(html).toContain('open the billing portal. Please try again.');
       expect(html).toContain('Manage in Stripe');
     });
 
     it('supports array-valued errors in async searchParams', async () => {
-      const BillingPage = (await import('@/app/(app)/app/billing/page'))
-        .default;
       const user = createUser({ id: fixtureUser1Id });
 
       const authGateway = new FakeAuthGateway(user);
@@ -246,10 +211,6 @@ describe('app/(app)/app/billing/page', () => {
   });
 
   describe('BillingContent', () => {
-    let BillingContent: typeof import('./page').BillingContent;
-    beforeAll(async () => {
-      BillingContent = (await import('./page')).BillingContent;
-    });
     it('renders manage button when subscription exists', async () => {
       const subscription = createSubscription();
 
@@ -340,7 +301,6 @@ describe('app/(app)/app/billing/page', () => {
 
   describe('BillingPageView', () => {
     it('renders BillingContent with manage action when subscription exists', async () => {
-      const { BillingPageView } = await import('@/app/(app)/app/billing/page');
       const subscription = createSubscription();
 
       const html = renderToStaticMarkup(
@@ -359,8 +319,6 @@ describe('app/(app)/app/billing/page', () => {
     });
 
     it('renders BillingContent without manage action when no subscription exists', async () => {
-      const { BillingPageView } = await import('@/app/(app)/app/billing/page');
-
       const html = renderToStaticMarkup(
         <BillingPageView subscription={null} />,
       );

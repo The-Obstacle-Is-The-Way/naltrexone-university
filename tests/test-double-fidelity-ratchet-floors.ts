@@ -146,8 +146,9 @@ export const OWN_CODE_MODULE_MOCK_FLOORS = new Map<string, number>([]);
 // 2026-12-10 UTC: DEBT-528 adds a case to the webhook route suite, so its
 // last test hands the processor the suite's fake-backed transaction, not a
 // cast partial one, and its two casts retire: 18 sites across 7 files.
+// 2026-12-17 UTC: DEBT-545 uses a real promise for billing searchParams,
+// retiring that file's remaining cast.
 export const UNKNOWN_DOUBLE_CAST_FLOORS = new Map<string, number>([
-  ['app/(app)/app/billing/page.test.tsx', 1],
   ['app/(app)/app/practice/[sessionId]/page.test.tsx', 1],
   ['app/(app)/app/questions/[slug]/page.test.tsx', 1],
   ['app/pricing/page.test.tsx', 1],

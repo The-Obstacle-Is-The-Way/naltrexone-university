@@ -25,7 +25,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-534](./debt-534-neon-free-plan-can-suspend-production.md)|Neon's Free plan can suspend production's database until the month ends|P2|Blocked — the owner moves `naltrexone-db` to Neon Launch before the first live sale (decided 2026-10-21)|
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the practice QA guide passes on the dev preview, then the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
-|[DEBT-545](./debt-545-billing-prerender-error.md)|Builds without Clerk print the billing page's sign-in error|P4|Open|
+|[DEBT-545](./debt-545-billing-prerender-error.md)|Builds without Clerk print the billing page's sign-in error|P4|In Progress — verified in #1872, ready to close|
 |[DEBT-546](./debt-546-override-range-unchecked.md)|Nothing checks an exact override against its consumers' ranges|P3|In Progress — verified in #1872, ready to close|
 |[DEBT-547](./debt-547-next-age-gate-exceptions.md)|Next.js 16.5.2's age-gate exceptions are temporary|P3|Open — remove them; due 2026-12-23|
 
