@@ -8,14 +8,14 @@
 
 ## Summary
 
-When a question review opened from History fails to load, the page shows its error and no "Back to History". Reviews opened from the dashboard, bookmarks, a session or its summary keep their Back link in the same state. The pattern registry's exit for this page is "Route back to History".
+When a review from History fails on the initial question load or cannot load the saved answer, the page shows its error and no "Back to History". Reviews opened from the dashboard, bookmarks, a session or its summary keep their Back link in the same state. The pattern registry's exit for this page is "Route back to History".
 
 ## Evidence
 
-All in `app/(app)/app/questions/[slug]/`. The page has two places for the link, and a failed History review loses both:
+All in `app/(app)/app/questions/[slug]/`. The page has two places for the link, and an initial failure loses both:
 
 - **The top link** is never shown for History (`shouldShowTopBackLink` in `question-page-client.tsx`), because the bottom bar carries it there.
-- **The bottom bar** is hidden while `isLoadingPreviousAttempt` is true. In a review that flag starts true (`hooks/use-question-page-previous-attempt.ts`). When the question itself fails to load, the hook's effect returns early, so the flag stays true until a load succeeds.
+- **The bottom bar** is hidden while `isLoadingPreviousAttempt` is true. In a review that flag starts true (`hooks/use-question-page-previous-attempt.ts`). When the initial question load fails, the hook's effect returns early, so the flag stays true until a load succeeds.
 
 **Reproduced on 2026-12-17** with a temporary browser test, not in the tree, that rendered `QuestionPageClient` with a question load answering `NOT_FOUND`:
 
@@ -25,11 +25,13 @@ All in `app/(app)/app/questions/[slug]/`. The page has two places for the link, 
 |History|no|Back to History|
 |Dashboard, bookmarks or summary|yes or no|the origin's Back link|
 
-**The same gap when only the saved answer fails to load.** The page then shows "Could not load your previous answer" and hides the bottom bar by design (`isReviewHydrationError`), so a History review has no Back link there either. This one is read from the code.
+**The same gap when only the saved answer fails to load.** The page then shows "Could not load your previous answer" and hides the bottom bar by design (`isReviewHydrationError`), so a History review has no Back link there either.
+
+Corrected 2026-12-17: a failed reload can keep the link. In a component check with a saved answer, **Practice Again**, a failed submit and a failed **Try again** reload left the loading flag false and one bottom link with the original History filters.
 
 ## Impact
 
-- Any failed load reaches it: a timeout, an address with a malformed ID, or a question the learner can no longer see.
+- A timeout, a malformed ID or a question the learner can no longer see can cause the initial load to fail.
 - The app's own History link still works, but opens History without the tab and filters the Back link would have restored.
 
 ## Options
@@ -44,10 +46,11 @@ Option 1, decided by the filing session on 2026-12-17 after a second agent's cha
 
 ## Verification
 
-- [ ] Red first: a History review whose question load fails shows one "Back to History" link, with the filters of its `historyHref`.
+- [ ] Red first: a History review whose initial question load fails shows one "Back to History" link, with the filters of its `historyHref`.
 - [ ] The same when only the saved answer fails to load.
 - [ ] A History review that loads still shows the link once, in the bottom bar.
 - [ ] A failed submit in a History review, and a failed History load outside review, each still show the link once.
+- [ ] After **Practice Again** and a failed submit, make **Try again** fail to reload the question. The bottom bar still has the only Back link, with the original filters.
 
 ## Related
 
