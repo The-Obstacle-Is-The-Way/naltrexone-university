@@ -302,13 +302,16 @@ function expiredSessions(
   if (request.method !== 'GET') return [];
   if (![...cookies.keys()].some((name) => name.startsWith('__refresh_')))
     return [];
-  // Clerk also refreshes a token sent in an Authorization header, which the
-  // proxy refuses before the limiter (BUG-369); the exception does not rely
-  // on that.
+  // BUG-392: with both client times at zero, whichever cookie set Clerk
+  // chooses, it returns before verifying or refreshing a cookie token.
+  // A header token can still trigger a refresh (BUG-369). Handshakes are
+  // counted separately by bucketsFor, which passes no instance for them.
   if (
     instance &&
-    !request.headers.get('authorization') &&
-    readsCurrentSuffixedSession(cookies, instance, nowSeconds)
+    request.headers.get('authorization') === null &&
+    ((cookies.get('__client_uat') === '0' &&
+      cookies.get(`__client_uat_${instance.suffix}`) === '0') ||
+      readsCurrentSuffixedSession(cookies, instance, nowSeconds))
   )
     return [];
   const sessions: ExpiredSession[] = [];
@@ -547,8 +550,9 @@ export type ClerkBackendCallCount = 'counted' | 'uncounted' | 'failed-open';
  * site-wide, before they reach Clerk. With Clerk's signing key (`jwtKey`), a
  * refresh of a session Clerk signed counts per session first, then per
  * address in a wider bucket of its own (DEBT-503 item 4). With the
- * publishable key as well, a request whose current suffixed session Clerk
- * reads counts nowhere, and the limiter is not loaded (BUG-374). Returns the
+ * publishable key as well, a cookie request without a handshake counts
+ * nowhere when both client times are zero (BUG-392) or Clerk reads a
+ * current suffixed session (BUG-374). Neither loads the limiter. Returns the
  * 429 response, or what it did: `counted`, `uncounted` or `failed-open`. A
  * limiter failure, including one while loading it, lets the request through:
  * failing closed would break every real session refresh while the database
