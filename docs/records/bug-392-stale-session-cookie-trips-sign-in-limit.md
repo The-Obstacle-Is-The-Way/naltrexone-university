@@ -41,13 +41,13 @@ This was found in one browser on 2026-12-14, in the production check after promo
 **Why Clerk calls nothing in this state** (`@clerk/backend` 3.31.4, `dist/chunk-YC5ARUMK.mjs`):
 
 - With both `__client_uat` cookies at `"0"`, Clerk reads a client time of 0 whichever cookie set `usesSuffixedCookies` picks.
-- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it starts a handshake on a page load and answers any other request signed out.
+- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it can redirect an eligible GET to a handshake. It answers signed out for an ineligible request or a redirect loop.
 
 **Why the limiter counts it** (`lib/clerk-backend-call-limit.ts`):
 
 - `expiredSessions` returns the plain `__session` when the request is a GET, a `__refresh_` cookie is present, `readsCurrentSuffixedSession` is false and the token has expired. With no suffixed session, as here, it never reaches the `__client_uat` values.
 - On a request with no handshake value, `bucketsFor` counts a token that verifies against `CLERK_JWT_KEY` first in the `signed-in-session` bucket, `CLERK_BACKEND_CALL_SESSION_RATE_LIMIT`: 6 in a clock minute. A refused request counts too.
-- `lib/clerk-backend-call-limit-sdk.test.ts` runs this cookie shape against Clerk's SDK. Its claim about counting runs one way: no Backend API call goes uncounted. A request counted without a call passes it.
+- `lib/clerk-backend-call-limit-sdk.test.ts` runs this cookie shape against Clerk's SDK. For this shape the table checks only that no Backend API call goes uncounted. It allows the limiter to count a request that makes no call.
 
 **Not established.**
 
@@ -61,7 +61,7 @@ This was found in one browser on 2026-12-14, in the production check after promo
 - A visitor in this state gets six requests a clock minute, as measured at 17:49Z. One load of the home page used all six. The 429 page tells them to wait a minute, and the next page they load uses the minute up again.
 - The way out is read from the code, not tested: after a quiet minute, open `/sign-in` directly and sign in, or clear the site's cookies. Signing in should end it, because a current suffixed session is not counted.
 - The refusals protect nothing: Clerk makes no Backend API call for these requests.
-- Production has no customers yet, which is why this is P2. If the shape is the ordinary result of an ended session, it would be P1 with customers: each lapsed subscriber's return visit. Either way the fix comes before the first live sale.
+- This is P2 with a workaround. If an ended session routinely leaves these cookies, returning subscribers could face the limit on every return after a lapse. The fix comes before the first live sale.
 
 ## Options
 
@@ -75,7 +75,7 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 Option 1, decided by the filing session on 2026-12-14 after a second agent's challenge. The challenger walked both code paths and, the `Authorization` case aside, could not build a request that option 1 leaves uncounted while Clerk calls its Backend API.
 
-- The exception applies only to a request with no `Authorization` header, as the limiter's exception for a current suffixed session does. Clerk verifies a token in that header, and refreshes an expired one, whatever `__client_uat` holds.
+- The exception requires an absent `Authorization` header. The proxy rejects even an empty header before Clerk, while the existing current-session check in `expiredSessions` tests only for a nonempty value. On a GET with a refresh cookie, an expired session token in the header can trigger a refresh regardless of `__client_uat`.
 - It applies to the refresh count only. A handshake value is counted as before.
 
 Options 2 and 3 are not taken.
@@ -89,3 +89,5 @@ Options 2 and 3 are not taken.
 ## Related
 
 BUG-323 (the limiter), BUG-374 (an earlier over-count for a returning visitor), BUG-369 (an expired token in an `Authorization` header) and DEBT-503 (the limits, and the withheld refresh cookies). Found in the production check after promotion #1852.
+
+Corrected 2026-12-17: distinguished an absent header from an empty one, qualified Clerk's handshake and the table's coverage, and removed the customer claim.
