@@ -10,7 +10,12 @@ import {
 } from '@/src/application/test-helpers/fakes';
 import { CheckTrialSavedCardUseCase } from '@/src/application/use-cases';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
-import { findHeadingByText, parseHtml } from '@/tests/shared/dom-helpers';
+import {
+  findButtonByText,
+  findElementByText,
+  findHeadingByText,
+  parseHtml,
+} from '@/tests/shared/dom-helpers';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
 const fixtureUser1Id = crypto.randomUUID();
@@ -178,11 +183,15 @@ describe('app/(app)/app/billing/page', () => {
       expect(authGateway.requireUserCalls).toHaveLength(0);
 
       boundary.resolve();
-      const html = renderToStaticMarkup(await page);
+      const doc = parseHtml(renderToStaticMarkup(await page));
       expect(authGateway.requireUserCalls).toHaveLength(1);
-      expect(html).toContain('Pro Monthly · Active');
-      expect(html).toContain('open the billing portal. Please try again.');
-      expect(html).toContain('Manage in Stripe');
+      expect(
+        findElementByText(doc, '*', 'Pro Monthly · Active'),
+      ).not.toBeNull();
+      expect(doc.querySelector('[role="alert"]')?.textContent).toBe(
+        "Couldn't open the billing portal. Please try again.",
+      );
+      expect(findButtonByText(doc, 'Manage in Stripe')).not.toBeNull();
     });
 
     it('supports array-valued errors in async searchParams', async () => {
