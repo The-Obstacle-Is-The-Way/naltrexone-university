@@ -23,6 +23,13 @@ export async function register() {
   const environment = sentryEnvironmentFor(process.env.VERCEL_ENV);
 
   Sentry.init({ dsn, environment, ...SENTRY_SERVER_SETTINGS });
+
+  // The SDK can return from init without a transport.
+  if (environment === 'production' && !Sentry.isEnabled()) {
+    console.warn(
+      '[SENTRY_DISABLED] Server telemetry is disabled after Sentry initialization.',
+    );
+  }
 }
 
 export const onRequestError = Sentry.captureRequestError;
