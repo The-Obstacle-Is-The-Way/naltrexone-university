@@ -38,10 +38,12 @@ This was found in one browser on 2026-12-14, in the production check after promo
 
 **Control.** At 17:06Z a new headless browser, holding no earlier cookies, ran Billing & Entitlement Section A against production: 98 requests to the app, none answered 4xx or 5xx, and the sign-up and sign-in forms rendered.
 
-**Why Clerk calls nothing in this state** (`@clerk/backend` 3.31.4, `dist/chunk-YC5ARUMK.mjs`):
+**Why Clerk makes no Backend API call in this state** (`@clerk/backend` 3.37.0, `dist/chunk-3OUNON3C.mjs`):
 
-- With both `__client_uat` cookies at `"0"`, Clerk reads a client time of 0 whichever cookie set `usesSuffixedCookies` picks.
-- With no handshake value, `authenticateRequestWithTokenInCookie` then returns before it verifies or refreshes any token. It answers signed out, with `session-token-and-uat-missing`, when it reads no session token: this browser's case, since its plain token names an issuer. When it reads one, it can redirect an eligible GET to a handshake. It answers signed out for an ineligible request or a redirect loop.
+- Clerk parses the first cookie of each name and percent-decodes its value (lines 62–85, 255–279, 7070–7073). It derives the instance suffix from the publishable key (lines 720–723 and `@clerk/shared` 4.53.0, `dist/keys.mjs` lines 201–216).
+- With both `__client_uat` cookies at `"0"`, `initCookieValues` reads a client time of 0 whichever set `usesSuffixedCookies` picks (lines 533–567, 653–657, 670–681). The browser's plain token names an issuer, so Clerk picks the suffixed cookies. There is no suffixed session.
+- With no header token or handshake value, `authenticateRequestWithTokenInCookie` answers signed out with `session-token-and-uat-missing` in that browser. Even if it reads a session, it returns before verification or refresh (lines 7908–7922, 7988–8022). It can redirect an eligible GET to the Frontend API for a handshake, or it answers signed out for an ineligible request or a redirect loop (lines 7329–7355, 7813–7837).
+- A handshake nonce can trigger a Backend API lookup first (lines 7383–7392, 7412–7417). A bearer token takes a separate path. The middleware sets `acceptsToken` to `"any"` (`@clerk/nextjs` 7.12.4, `dist/esm/server/clerkMiddleware.js` lines 130–133, 262–269). On a GET with the instance's refresh cookie, an expired session token in that header can trigger a refresh even with both client times at 0 (backend lines 8197–8199, 8213–8229, 8068–8078, 7649–7651, 7749–7757).
 
 **Why the limiter counted it before #1872** (`lib/clerk-backend-call-limit.ts`):
 
@@ -85,7 +87,7 @@ Options 2 and 3 are not taken.
 ## Verification
 
 - [x] Red first. The SDK table caught the limiter counting the stale plain session without a Backend API call. With the fix, the table requires both zero client cookies for the instance to give no call and no count on these header-free GETs.
-- [x] No Backend API call went uncounted across the table. The SDK tried to refresh the expired bearer token beside both zero cookies and the limiter counted it. The empty-header and handshake controls also passed.
+- [x] No Backend API call went uncounted across the table. The SDK tried to refresh the expired bearer token beside both zero cookies and the limiter counted it. The table passed again with `@clerk/backend` 3.37.0 after #1858. The empty-header and handshake controls also passed.
 - [ ] Production, by the fixing session, with the owner's yes for the browser. One test runs twice: just before the release, and after it on the deployment that holds the fix. It is eight GETs, the browser's first requests of a clock minute, whose responses' `Date` headers all fall in that minute, so the session's count starts at zero and none is counted in another minute. For each run, the page's cookies are read just before and just after it: the stale `__session`, and both `__client_uat` at `0`. The browser's network panel shows every one of the eight requests sending those cookies and the HttpOnly `__refresh_` cookie, which is read by name only: without it on a request the limiter does not count that request, fixed or not. Before, the answers are 200 six times and then 429, as at 17:49Z on 2026-12-14. After, all eight are 200, and production logs no `clerk_backend_call_refused` line and no `clerk_backend_call_limiter_failed` line in that minute. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
 
 ## Related
@@ -93,3 +95,5 @@ Options 2 and 3 are not taken.
 BUG-323 (the limiter), BUG-374 (an earlier over-count for a returning visitor), BUG-369 (an expired token in an `Authorization` header) and DEBT-503 (the limits, and the withheld refresh cookies). Found in the production check after promotion #1852.
 
 Corrected 2026-12-17: distinguished an absent header from an empty one, qualified Clerk's handshake and the table's coverage, and removed the customer claim.
+
+Corrected 2026-12-21: updated the installed Clerk source references after #1858 and traced the cookie, handshake and bearer paths again. The stale-cookie result is unchanged.
