@@ -1,14 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { intersects, ltr, valid } from 'semver';
+import { intersects, ltr, satisfies, valid } from 'semver';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 type Versions = Record<string, string>;
 type Consumer = {
-  name: string;
-  version: string;
+  name?: string;
+  version?: string;
   dependencies?: Versions;
   optionalDependencies?: Versions;
   peerDependencies?: Versions;
@@ -37,8 +37,6 @@ function installedConsumers(): Consumer[] {
       return path === process.cwd()
         ? {
             ...pkg,
-            name: 'workspace',
-            version: 'root',
             dependencies: { ...pkg.devDependencies, ...pkg.dependencies },
           }
         : pkg;
@@ -62,20 +60,67 @@ function pinIsBelow(pin: string, range: string, selector?: string) {
   );
 }
 
+function packageSelector(key: string) {
+  // A leading @ belongs to a scoped package name.
+  const at = key.lastIndexOf('@');
+  return at > 0
+    ? { name: key.slice(0, at), selector: key.slice(at + 1) }
+    : { name: key, selector: undefined };
+}
+
+function parseOverride([key, pin]: [string, string]) {
+  // pnpm 11's parsePkgAndParentSelector skips comparators such as @>=8.
+  const separator = key.search(/(?<=[^ |@])>/);
+  return {
+    parent:
+      separator < 0 ? undefined : packageSelector(key.slice(0, separator)),
+    target: packageSelector(key.slice(separator + 1)),
+    pin,
+  };
+}
+
+type Override = ReturnType<typeof parseOverride>;
+
+function matchingOverride(rules: Override[], name: string, range: string) {
+  let match: Override | undefined;
+  for (const rule of rules) {
+    const { target } = rule;
+    if (target.name !== name) continue;
+    if (target.selector && !intersects(target.selector, range)) continue;
+    // pnpm 11's pickMostSpecificVersionOverride prefers the later of two
+    // overlapping selectors, but keeps the first when their lines are disjoint.
+    const previous = match?.target.selector;
+    if (previous && target.selector && !intersects(previous, target.selector)) {
+      continue;
+    }
+    match = rule;
+  }
+  return match;
+}
+
 function belowRange(overrides: Versions, consumers: Consumer[]): string[] {
   const findings: string[] = [];
-  for (const [key, pin] of Object.entries(overrides)) {
-    if (!valid(pin)) continue; // Range overrides such as esbuild are not pins.
-    // The leading @ in a scoped package name is part of the name.
-    const at = key.lastIndexOf('@');
-    const name = at > 0 ? key.slice(0, at) : key;
-    const selector = at > 0 ? key.slice(at + 1) : undefined;
-    for (const consumer of consumers) {
-      for (const field of dependencyFields) {
-        const range = consumer[field]?.[name];
-        if (range !== undefined && pinIsBelow(pin, range, selector)) {
+  const rules = Object.entries(overrides).map(parseOverride);
+  const general = rules.filter(({ parent }) => !parent);
+  for (const consumer of consumers) {
+    const scoped = rules.filter(
+      ({ parent }) =>
+        parent &&
+        parent.name === consumer.name &&
+        (!parent.selector ||
+          satisfies(consumer.version ?? '', parent.selector)),
+    );
+    for (const field of dependencyFields) {
+      for (const [name, range] of Object.entries(consumer[field] ?? {})) {
+        // pnpm checks parent overrides first, including range overrides.
+        const rule =
+          matchingOverride(scoped, name, range) ??
+          matchingOverride(general, name, range);
+        if (!rule || !valid(rule.pin)) continue;
+        if (pinIsBelow(rule.pin, range, rule.target.selector)) {
+          const source = `${consumer.name ?? 'workspace'}@${consumer.version ?? 'root'}`;
           findings.push(
-            `${name}@${pin} is below ${consumer.name}@${consumer.version} ${field} ${name}@${range}`,
+            `${name}@${rule.pin} is below ${source} ${field} ${name}@${range}`,
           );
         }
       }
@@ -142,6 +187,74 @@ describe('exact pnpm overrides (DEBT-546)', () => {
     expect(belowRange({ 'brace-expansion@5': '5.0.12' }, [consumer])).toEqual(
       [],
     );
+  });
+
+  it('checks a scoped dependency only for its named parent', () => {
+    const walker = {
+      name: '@example/walker',
+      version: '1.0.0',
+      dependencies: { '@types/estree': '^1.0.10' },
+    };
+    expect(
+      belowRange({ '@example/walker>@types/estree': '1.0.9' }, [
+        walker,
+        { ...walker, name: 'other' },
+      ]),
+    ).toEqual([
+      '@types/estree@1.0.9 is below @example/walker@1.0.0 dependencies @types/estree@^1.0.10',
+    ]);
+  });
+
+  it('matches both the parent version and the dependency major', () => {
+    const postcss = {
+      name: 'postcss',
+      version: '8.5.34',
+      dependencies: { 'source-map-js': '^1.2.4' },
+    };
+    expect(
+      belowRange({ 'postcss@>=8>source-map-js@1': '1.2.2' }, [
+        postcss,
+        { ...postcss, version: '7.0.0' },
+        { ...postcss, dependencies: { 'source-map-js': '^2.0.0' } },
+      ]),
+    ).toEqual([
+      'source-map-js@1.2.2 is below postcss@8.5.34 dependencies source-map-js@^1.2.4',
+    ]);
+  });
+
+  it('gives a matching parent override precedence over a general pin', () => {
+    expect(
+      belowRange({ sharp: '0.35.5', 'next@16>sharp': '0.35.6' }, [
+        next,
+        { ...next, name: 'other' },
+      ]),
+    ).toEqual([
+      'sharp@0.35.5 is below other@16.5.1 optionalDependencies sharp@^0.35.6',
+    ]);
+  });
+
+  it('uses the later pin for overlapping selectors at the same scope', () => {
+    expect(
+      belowRange({ sharp: '0.35.6', 'sharp@0': '0.35.5' }, [next]),
+    ).toEqual([
+      'sharp@0.35.5 is below next@16.5.1 optionalDependencies sharp@^0.35.6',
+    ]);
+    expect(
+      belowRange({ 'sharp@0': '0.35.5', sharp: '0.35.6' }, [next]),
+    ).toEqual([]);
+  });
+
+  it('keeps the first disjoint line when a consumer allows both', () => {
+    const consumer = {
+      name: 'example',
+      version: '1.0.0',
+      dependencies: { nanoid: '^3.3.20 || ^4.0.0' },
+    };
+    expect(
+      belowRange({ 'nanoid@3': '3.3.19', 'nanoid@4': '4.0.0' }, [consumer]),
+    ).toEqual([
+      'nanoid@3.3.19 is below example@1.0.0 dependencies nanoid@^3.3.20 || ^4.0.0',
+    ]);
   });
 
   it('checks the workspace pins against installed consumers', () => {
