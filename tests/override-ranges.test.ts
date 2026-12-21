@@ -82,20 +82,17 @@ function parseOverride([key, pin]: [string, string]) {
 type Override = ReturnType<typeof parseOverride>;
 
 function matchingOverride(rules: Override[], name: string, range: string) {
-  let match: Override | undefined;
-  for (const rule of rules) {
-    const { target } = rule;
-    if (target.name !== name) continue;
-    if (target.selector && !intersects(target.selector, range)) continue;
-    // pnpm 11's pickMostSpecificVersionOverride prefers the later of two
-    // overlapping selectors, but keeps the first when their lines are disjoint.
-    const previous = match?.target.selector;
-    if (previous && target.selector && !intersects(previous, target.selector)) {
-      continue;
-    }
-    match = rule;
-  }
-  return match;
+  const candidates = rules.filter(
+    ({ target }) =>
+      target.name === name &&
+      (!target.selector || intersects(target.selector, range)),
+  );
+  // Mirror pnpm 11.3.0's pickMostSpecificVersionOverride on Node 24.
+  // Its comparator returns the same sign in both directions. Sorting the
+  // whole list matters: a running winner can skip a disjoint middle rule.
+  return candidates.sort((a, b) =>
+    intersects(a.target.selector ?? '', b.target.selector ?? '') ? -1 : 1,
+  )[0];
 }
 
 function belowRange(overrides: Versions, consumers: Consumer[]): string[] {
@@ -253,6 +250,22 @@ describe('exact pnpm overrides (DEBT-546)', () => {
     expect(
       belowRange({ 'nanoid@3': '3.3.19', 'nanoid@4': '4.0.0' }, [consumer]),
     ).toEqual([
+      'nanoid@3.3.19 is below example@1.0.0 dependencies nanoid@^3.3.20 || ^4.0.0',
+    ]);
+  });
+
+  it('matches pnpm when the third selector overlaps only the first', () => {
+    const consumer = {
+      name: 'example',
+      version: '1.0.0',
+      dependencies: { nanoid: '^3.3.20 || ^4.0.0' },
+    };
+    const overrides = {
+      'nanoid@3': '3.3.19',
+      'nanoid@4': '4.0.0',
+      'nanoid@^3.3.0': '3.3.20',
+    };
+    expect(belowRange(overrides, [consumer])).toEqual([
       'nanoid@3.3.19 is below example@1.0.0 dependencies nanoid@^3.3.20 || ^4.0.0',
     ]);
   });
