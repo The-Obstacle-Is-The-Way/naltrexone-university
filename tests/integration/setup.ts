@@ -43,8 +43,6 @@ if (!databaseUrl?.trim()) {
   );
 }
 
-const allowNonLocal = process.env.ALLOW_NON_LOCAL_DATABASE_URL === 'true';
-
 let url: URL;
 try {
   url = new URL(databaseUrl);
@@ -58,7 +56,7 @@ try {
   );
 }
 
-const hostProblem = integrationDatabaseHostProblem(url.hostname, allowNonLocal);
+const hostProblem = integrationDatabaseHostProblem(url.hostname);
 if (hostProblem) throw new Error(hostProblem);
 
 const port = url.port || '5432';

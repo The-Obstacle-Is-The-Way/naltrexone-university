@@ -17,7 +17,7 @@ describe('shouldUseIsolatedLocalE2E', () => {
     expect(shouldUseIsolatedLocalE2E({ CI: 'true' })).toBe(true);
   });
 
-  it('allows an explicit local deploy-target database run', () => {
+  it('uses an existing database only when asked to', () => {
     expect(
       shouldUseIsolatedLocalE2E({ E2E_USE_EXISTING_DATABASE: 'true' }),
     ).toBe(false);
@@ -176,41 +176,21 @@ describe('createE2ECommandPlan', () => {
     );
   });
 
-  it('refuses a non-local existing database without the explicit non-local override', () => {
+  it('refuses a non-local existing database even with the retired opt-in set (BUG-360)', () => {
     expect(() =>
       createE2ECommandPlan({
         env: {
           E2E_USE_EXISTING_DATABASE: 'true',
+          ALLOW_NON_LOCAL_DATABASE_URL: 'true',
           DATABASE_URL: 'postgresql://deploy-target.example/app',
         },
-        playwrightArgs: [],
       }),
-    ).toThrow('Refusing to run E2E against non-local DATABASE_URL host');
+    ).toThrow(
+      'DATABASE_URL targets the non-local host "deploy-target.example"',
+    );
   });
 
-  it('passes through an intentional non-local target when both opt-ins are explicit', () => {
-    const plan = createE2ECommandPlan({
-      env: {
-        E2E_USE_EXISTING_DATABASE: 'true',
-        ALLOW_NON_LOCAL_DATABASE_URL: 'true',
-        DATABASE_URL: 'postgresql://deploy-target.example/app',
-        LOCAL_TEST_INSTANCE: 'deploy-check',
-      },
-      playwrightArgs: [],
-    });
-
-    expect(plan).toEqual([
-      {
-        label: 'Run Playwright E2E',
-        command: 'pnpm',
-        args: ['exec', 'playwright', 'test'],
-        env: { E2E_STRIPE_OWNER: 'local-clone-deploy-check' },
-        omitInheritedEnv: ['NO_COLOR'],
-      },
-    ]);
-  });
-
-  it('accepts an IPv6 loopback existing database without a non-local override', () => {
+  it('accepts an IPv6 loopback existing database', () => {
     expect(() =>
       createE2ECommandPlan({
         env: {
@@ -226,7 +206,7 @@ describe('createE2ECommandPlan', () => {
       createE2ECommandPlan({
         env: { E2E_USE_EXISTING_DATABASE: 'true', DATABASE_URL: '' },
       }),
-    ).toThrow('DATABASE_URL is required when E2E_USE_EXISTING_DATABASE=true');
+    ).toThrow('DATABASE_URL is not set');
   });
 
   it('fails closed when the existing database URL is malformed', () => {
@@ -237,9 +217,7 @@ describe('createE2ECommandPlan', () => {
           DATABASE_URL: 'not-a-database-url',
         },
       }),
-    ).toThrow(
-      'DATABASE_URL must be a valid URL when E2E_USE_EXISTING_DATABASE=true',
-    );
+    ).toThrow('DATABASE_URL is not a valid URL');
   });
 });
 

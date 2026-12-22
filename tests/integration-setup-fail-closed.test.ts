@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('integration setup database prerequisite', () => {
-  it('fails a supported direct Vitest run when DATABASE_URL is empty', () => {
+  function runDirectVitest(env: Record<string, string>) {
     const result = spawnSync(
       'pnpm',
       [
@@ -21,20 +21,38 @@ describe('integration setup database prerequisite', () => {
         env: {
           ...process.env,
           CI: '1',
-          DATABASE_URL: '',
           NO_COLOR: '1',
           RUN_STRIPE_CHECKOUT_CLIENT_CONTRACT: 'false',
           RUN_STRIPE_TRIAL_CLOCK_SMOKE: 'false',
+          ...env,
         },
         timeout: 8_000,
       },
     );
-    const output = `${result.stdout}\n${result.stderr}`;
+    return { ...result, output: `${result.stdout}\n${result.stderr}` };
+  }
 
-    expect(result.status).not.toBe(0);
+  it('fails a supported direct Vitest run when DATABASE_URL is empty', () => {
+    const { status, output } = runDirectVitest({ DATABASE_URL: '' });
+
+    expect(status).not.toBe(0);
     expect(output).toContain(
       'DATABASE_URL is required to run integration tests',
     );
+  });
+
+  it('refuses a remote database before connecting, even with the retired opt-in set (BUG-360)', () => {
+    const { status, output } = runDirectVitest({
+      DATABASE_URL: 'postgresql://app:hunter2@database.invalid/app',
+      ALLOW_NON_LOCAL_DATABASE_URL: 'true',
+    });
+
+    expect(status).not.toBe(0);
+    expect(output).toContain(
+      'Refusing to run integration tests against non-local DATABASE_URL host "database.invalid"',
+    );
+    expect(output).not.toContain('Cannot connect to test database');
+    expect(output).not.toContain('hunter2');
   });
 
   it('does not give direct Vitest an implicit fixed-port database fallback', () => {

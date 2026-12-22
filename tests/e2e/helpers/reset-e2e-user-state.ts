@@ -641,7 +641,7 @@ export async function runE2EUserStateReset(
 
   const { databaseUrl, clerkEmail } =
     sharedResetSupport.requireResolvedEnvOrThrow(resolvedEnv);
-  const sql = connectE2EDatabase(databaseUrl, env);
+  const sql = connectE2EDatabase(databaseUrl);
 
   try {
     await services.ensurePlaceholderQuestionsPublished({ databaseUrl, sql });

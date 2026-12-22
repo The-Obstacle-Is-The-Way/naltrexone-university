@@ -25,6 +25,13 @@ const SESSION_LIFECYCLE_TIMEOUTS = {
   navigationTimeout: 15_000,
 };
 
+// BUG-360: the app writes to its database as soon as Playwright probes its
+// health check, before global setup can refuse a remote one. A command, not a
+// check here: unit tests import this file with whatever .env.local holds.
+const CHECK_LOCAL_TARGET =
+  'pnpm exec tsx scripts/test-lanes/check-local-e2e-target.ts';
+const START_SERVER = process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -85,7 +92,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start',
+    command: `${CHECK_LOCAL_TARGET} && ${START_SERVER}`,
     // Trial add-card signs its Checkout consent state. Production and preview
     // carry their own CONSENT_STATE_SECRET; the isolated E2E server gets a
     // test-only one unless the environment supplies it.

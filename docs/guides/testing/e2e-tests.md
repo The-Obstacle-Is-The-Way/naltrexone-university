@@ -51,7 +51,8 @@ projects: [
   },
 ],
 webServer: {
-  command: process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start',
+  // the local-target check, then `pnpm start`, after `pnpm build` outside CI
+  command: `${CHECK_LOCAL_TARGET} && ${START_SERVER}`,
   // process.env plus a test-only CONSENT_STATE_SECRET unless one is set
   env: {
     ...Object.fromEntries(
@@ -233,7 +234,7 @@ rg '^(CLERK_SECRET_KEY|NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY|E2E_CLERK_USER_USERNAME
 
 Locally, these can be provided via `.env.local` (loaded by `playwright.config.ts`). The local `DATABASE_URL` is supplied by `scripts/test-lanes/run-local-e2e.ts`, not `.env.local`: it resolves the current clone's local test target through `scripts/test-lanes/resolve-local-test-target.ts`, starts that target's Docker Compose project, migrates, and seeds with `--include-placeholders` before Playwright starts. The same target also supplies `PORT` and `NEXT_PUBLIC_APP_URL`, but hash collisions or explicit overrides can still select the same port; check ownership before running. CI still supplies its own `DATABASE_URL` through `.github/workflows/ci.yml`, for the database its `Start test database` step runs.
 
-Every database connection the E2E code opens refuses a non-local host unless `ALLOW_NON_LOCAL_DATABASE_URL=true` is set, so a direct `pnpm exec playwright test` that would otherwise use `.env.local`'s remote URL stops in global setup, before it touches the test user's rows. The app server Playwright starts still connects to that URL, and its health probe writes a rate-limit row there first (BUG-360).
+E2E runs only against a database on `localhost` or a loopback address, and nothing overrides that (BUG-360). The app Playwright starts writes to its database as soon as the health check is probed, so the server command first runs `scripts/test-lanes/check-local-e2e-target.ts`, which refuses an unset or non-local `DATABASE_URL` and a non-local `NEXT_PUBLIC_APP_URL`. A direct `pnpm exec playwright test` that would otherwise use `.env.local`'s remote URL therefore stops before the app is built or started. Every connection the E2E code opens applies the same rule. No host check can recognize a loopback address tunneled to a remote database, so never run E2E through one.
 
 Normal local `pnpm test:e2e` runs reuse that per-clone Docker database; they do not tear it down or reset its volume. Only `pnpm db:test:reset` invokes `docker compose down -v`. Checkout Sessions created by the required redirect-boundary tests and by explicit hosted-smoke runs can remain deterministic recovery-chain rungs while Stripe retains their idempotency keys. DEBT-466 and DEBT-470 retain provider-faithful blocking contract coverage for that traversal; do not rotate the user or drop the database volume to mask a traversal failure.
 
@@ -241,17 +242,7 @@ The temporary local `assertLocalTrialCheckoutReplayCapacity()` guard and `[E2E_C
 
 All three journey projects depend on the `setup` project, which runs the shared credential preflight and seed/reset pass before their tests start. Missing or invalid credentials therefore fail the suite fast instead of silently skipping it. The former fourteen per-spec `test.skip(!hasClerkCredentials, ...)` guards were deleted under DEBT-473; the parser-backed skip-policy scan keeps their floor at zero, so suite setup remains the single fail-closed credential gate.
 
-Do not rely on implicit `.env.local` resolution for deploy-target checks or migrations. Verify the host, then prefix the command with the exact `DATABASE_URL` you intend to use. Never run `db:migrate` against a remote target unless you intentionally mean to mutate that target. Never point a deploy-target check at the production database. Once preflight succeeds, setup upserts the `users` row whose email is `E2E_CLERK_USER_USERNAME`, rebinding its `clerk_user_id` to the test Clerk user, and writes that user's subscription rows; both stay even if the reset then stops. The reset then checks that placeholder-01 and placeholder-02 exist, and stops with `E2E_RESET:PLACEHOLDER_FIXTURES_MISSING` if either is missing; otherwise it republishes both, deletes that user's practice data, then rebuilds it, so a failure between the two leaves it deleted (BUG-360). The target must therefore already hold both fixtures. This path does not seed, and no seed command adds the fixtures to a remote database: `pnpm db:seed --include-placeholders` refuses one (BUG-353). BUG-360's decided fix (2026-11-15) removes deploy-target E2E: E2E and integration will refuse every non-local target.
-
-To intentionally validate a non-production deploy-target database instead of the local Docker database, opt out explicitly and prefix the target URL. This is not the default local flow:
-
-```bash
-DEPLOY_TARGET_DATABASE_URL="$(node -e "require('dotenv').config({ path: '.env.local', quiet: true }); const url = process.env.DATABASE_URL; if (!url) throw new Error('Missing DATABASE_URL in .env.local'); process.stdout.write(url)")"
-node -e "const u = new URL(process.argv[1]); console.log(u.hostname)" "$DEPLOY_TARGET_DATABASE_URL"
-E2E_USE_EXISTING_DATABASE=true ALLOW_NON_LOCAL_DATABASE_URL=true DATABASE_URL="$DEPLOY_TARGET_DATABASE_URL" pnpm test:e2e
-```
-
-The E2E credential preflight includes DEBT-391's migration-ledger check: it compares the active database against `db/migrations/meta/_journal.json` before seed/reset. The default local Docker flow also migrates first, so the check should pass by construction; it remains useful for explicit deploy-target runs.
+The E2E credential preflight includes DEBT-391's migration-ledger check: it compares the active database against `db/migrations/meta/_journal.json` before seed/reset. The default local Docker flow also migrates first, so the check should pass by construction; it catches an existing local database (`E2E_USE_EXISTING_DATABASE=true`) that is behind.
 
 ### Test Data Seeding
 
@@ -506,10 +497,10 @@ See DEBT-293 for the full analysis and the resolved reset strategy.
 
 **Most likely causes (in order):**
 
-1. **Database availability:** normal local `pnpm test:e2e` targets Docker Postgres and should not hit Neon cold starts. If you intentionally opted into a deploy-target database with `E2E_USE_EXISTING_DATABASE=true`, a suspended Neon endpoint can add startup latency; no project-specific timing bound is established here. The postgres driver has a 30-second `connect_timeout` and automatic reconnection with exponential backoff, so this usually resolves itself. If tests still fail, verify the selected database is reachable:
+1. **Database availability:** `pnpm test:e2e` uses this clone's Docker Postgres. Its container may be stopped or still starting. Verify that the selected database is reachable:
 
    ```bash
-   psql "$DATABASE_URL" -c "SELECT 1"
+   psql "$(pnpm local:test:target database-url)" -c "SELECT 1"
    ```
 
 2. **Local app port conflict:** A previous dev server is still running but in a bad state, or `PORT` was overridden to collide with another process.
@@ -522,7 +513,7 @@ See DEBT-293 for the full analysis and the resolved reset strategy.
 
 3. **Connection pool exhaustion:** The postgres driver defaults to `max: 10` connections. In dev, the singleton pattern (`globalForDb`) prevents accumulation across HMR reloads. If you suspect exhaustion, restart the dev server.
 
-4. **Network partition / Neon outage:** This applies only to intentional deploy-target runs (`E2E_USE_EXISTING_DATABASE=true`) or app development against Neon. Check [Neon status page](https://neonstatus.com/). The driver's connection-establishment timeout does not bound every query on an established connection. Callers using `withTimeout` (SPEC-029) bound their own UI wait; verify the specific call site rather than assuming every action has that wrapper.
+4. **Network partition / Neon outage:** This applies only to app development against Neon, never to E2E, which refuses a remote database. Check [Neon status page](https://neonstatus.com/). The driver's connection-establishment timeout does not bound every query on an established connection. Callers using `withTimeout` (SPEC-029) bound their own UI wait; verify the specific call site rather than assuming every action has that wrapper.
 
 **What the codebase already handles:**
 - `connect_timeout: 30s` (postgres driver default) — connections time out

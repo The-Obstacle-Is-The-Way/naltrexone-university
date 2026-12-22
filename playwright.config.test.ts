@@ -66,13 +66,28 @@ describe('playwright config', () => {
       throw new Error('Expected a single Playwright webServer config object.');
     }
 
-    const expectedCommand = process.env.CI
-      ? 'pnpm start'
-      : 'pnpm build && pnpm start';
-    expect(webServer.command).toBe(expectedCommand);
     expect(webServer.reuseExistingServer).toBe(false);
     expect(webServer.url).toContain('/api/health');
   });
+
+  // BUG-360: Playwright starts the app before global setup can check its
+  // database, and the health probe it waits on already writes there.
+  it.each([
+    ['', 'pnpm build && pnpm start'],
+    ['true', 'pnpm start'],
+  ])(
+    'checks for a local target before it builds or starts the app (CI=%j)',
+    async (ci, serverCommand) => {
+      vi.stubEnv('CI', ci);
+      vi.resetModules();
+
+      const { webServer } = (await import('./playwright.config')).default;
+
+      expect(webServer).toMatchObject({
+        command: `pnpm exec tsx scripts/test-lanes/check-local-e2e-target.ts && ${serverCommand}`,
+      });
+    },
+  );
 
   it('keeps one local bootstrap retry on setup instead of the global default', async () => {
     vi.stubEnv('CI', '');
