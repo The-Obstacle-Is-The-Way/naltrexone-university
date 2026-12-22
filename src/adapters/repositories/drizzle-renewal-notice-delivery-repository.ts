@@ -357,9 +357,9 @@ export class DrizzleRenewalNoticeDeliveryRepository
     ]);
 
     // DEBT-414 F21: both ways to match are in one statement. Dispatch can
-    // store the email ID at any moment: with a statement for each, it could do
-    // so between them, and the report would match neither. In one, Postgres
-    // waits for dispatch's uncommitted write and checks the row again.
+    // store the email ID at any moment: between a look by ID and a look by
+    // tag, it would leave the report matching neither. In one, Postgres waits
+    // for dispatch's uncommitted write and checks the row again.
     const updated = await this.db
       .update(renewalNoticeDeliveries)
       .set({

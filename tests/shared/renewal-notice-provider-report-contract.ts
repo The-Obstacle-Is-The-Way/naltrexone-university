@@ -380,6 +380,40 @@ export function runRenewalNoticeProviderReportContract(
         await expect(read(repository, id)).resolves.toEqual(before);
       });
 
+      it('changes nothing after a second requeue, whose own send stored no email ID', async () => {
+        const { repository, id, firstEmailId, claimAgain } =
+          await requeuedNotice();
+        await claimAgain();
+        await repository.markTerminalFailure({
+          ...failure,
+          id,
+          attemptId: 'attempt-2',
+          failureClass: 'provider_terminal_failure',
+        });
+        await repository.requeue({
+          id,
+          expectedAttemptCount: 2,
+          reason: 'Sender fixed',
+          requeuedBy: 'operator@example.com',
+          requeuedAt: quarantinedAt,
+          confirmedNoSend: false,
+        });
+        const before = await read(repository, id);
+
+        for (const { outcome } of outcomes) {
+          await expect(
+            repository.recordProviderOutcome({
+              providerEventId: firstEmailId,
+              deliveryId: id,
+              outcome,
+              observedAt: quarantinedAt,
+            }),
+          ).resolves.toBe('unchanged');
+        }
+
+        await expect(read(repository, id)).resolves.toEqual(before);
+      });
+
       it.each(outcomes)(
         "does not stop the new send's own early $report report",
         async ({ outcome, recorded }) => {
@@ -589,6 +623,19 @@ export function runRenewalNoticeProviderReportContract(
       it('is refused once it has already recorded its own result', async () => {
         const { repository, id } = await noticeInFlight();
         await finishFirstAttempt(repository, id);
+
+        await expect(finishFirstAttempt(repository, id)).rejects.toMatchObject(
+          conflict,
+        );
+      });
+
+      it('is refused once it has already recorded a refusal, which is no report', async () => {
+        const { repository, id } = await noticeInFlight();
+        await repository.markTerminalFailure({
+          ...failure,
+          id,
+          failureClass: 'provider_terminal_failure',
+        });
 
         await expect(finishFirstAttempt(repository, id)).rejects.toMatchObject(
           conflict,

@@ -182,7 +182,7 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
 
   describe('when an operator requeues a notice whose email failed', () => {
     async function requeuedAfterBounce(
-      secondResult: TransactionalEmailSendResult,
+      ...laterResults: TransactionalEmailSendResult[]
     ) {
       const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
       await repository.saveQueued(createDelivery());
@@ -190,7 +190,7 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
         configured: true,
         results: [
           { status: 'accepted', providerEventId: 'email_123' },
-          secondResult,
+          ...laterResults,
         ],
       });
       const logger = new FakeLogger();
@@ -260,6 +260,32 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
       expect(alerts.raised).toEqual([
         { kind: 'renewal_notice_terminal_failure', count: 1 },
       ]);
+    });
+
+    // The second requeue's own audit entry has no email ID, because the
+    // returned email was not stored. The first entry still names it.
+    it('fails again when a second requeue gets the same failed email back', async () => {
+      const { repository, alerts, useCase } = await requeuedAfterBounce(
+        { status: 'accepted', providerEventId: 'email_123' },
+        { status: 'accepted', providerEventId: 'email_123' },
+      );
+      await useCase.execute({ deliveryId });
+      await repository.requeue({
+        id: deliveryId,
+        expectedAttemptCount: 2,
+        reason: 'Retried too soon',
+        requeuedBy: 'operator@example.com',
+        requeuedAt: now,
+        confirmedNoSend: false,
+      });
+
+      await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
+        delivery: {
+          status: 'terminal_failure',
+          failureCode: 'idempotent_replay_of_failed_send',
+        },
+      });
+      expect(alerts.raised).toHaveLength(2);
     });
 
     // A refusal carries no email ID, and neither does an audit entry written
