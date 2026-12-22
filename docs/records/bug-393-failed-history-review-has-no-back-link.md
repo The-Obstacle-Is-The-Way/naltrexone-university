@@ -1,6 +1,6 @@
 # BUG-393: A History Review That Fails to Load Has No Back Link
 
-**Status:** Verifying — the dev preview check, then promotion; due 2026-12-29
+**Status:** Verifying — closes as Resolved: fixed in #1882, promoted in #1886; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-12-17
 
@@ -53,7 +53,8 @@ Option 1, decided by the filing session on 2026-12-17 after a second agent's cha
 - [x] A failed submit in a History review, and a failed History load outside review, each still show the link once, in the bottom bar.
 - [x] After **Practice Again** and a failed submit, a **Try again** that fails to reload the question leaves the link once, in the bottom bar, with the original filters.
 - [x] In a local production build on 2026-12-22, at desktop and phone widths: a failed History review showed the link once, at the top, a loaded one showed it once, in the bottom bar, and the link opened History with its tab and filters.
-- [ ] The same failure on the dev preview, before promotion.
+- [x] On the dev preview, before promotion: a History review with filters set showed one link when it loaded and one when its question was missing, also after **Try again**. The link restored the tab, filters, sort and page (#1886).
+- [x] Promoted to production on 2026-12-22 (#1886).
 
 ## Related
 

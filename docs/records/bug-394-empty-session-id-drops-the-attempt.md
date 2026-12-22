@@ -1,6 +1,6 @@
 # BUG-394: An Empty Session ID Makes a Review Show the Latest Attempt
 
-**Status:** Verifying — the dev preview check, then promotion; due 2026-12-29
+**Status:** Verifying — closes as Resolved: fixed in #1882, promoted in #1886; due 2026-12-29
 **Priority:** P4
 **Date:** 2026-12-17
 
@@ -42,7 +42,8 @@ Option 1, decided by the filing session on 2026-12-17 after a second agent's cha
 - [x] Red first: an empty `sessionId` alone, an empty `attemptId` alone, and both empty each return neither ID. No empty ID counts as a mixed pair (`normalized` is false), so the development warning stays quiet.
 - [x] An empty `attemptId` beside a real session ID keeps the session. When both IDs are real, the session still wins.
 - [x] Red first, through the page model: with an empty session ID, the question and saved-answer requests name the attempt, and a rating and a report carry no empty ID. With only an empty `attemptId` and no saved answer, a rating and a report carry none either.
-- [ ] On the dev preview, before promotion: a review address with an attempt ID and an empty `sessionId` shows that attempt.
+- [x] On the dev preview, before promotion: for a question with an older incorrect attempt and a newer correct one, the older attempt's ID with an empty `sessionId` showed the older attempt (#1886).
+- [x] Promoted to production on 2026-12-22 (#1886).
 
 ## Related
 
