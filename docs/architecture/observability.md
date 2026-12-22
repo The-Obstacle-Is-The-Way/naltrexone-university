@@ -95,6 +95,9 @@ between one row's `period_end` and the next one's `period_start`.
 - A row whose `period_start` is before 2026-11-03 18:08:12Z, when BUG-374's fix
   reached production, overcounts `signed-in-session`, `signed-in-address` and `site`:
   a returning visitor's page counted up to six for one refresh.
+- A row whose `period_start` is before 2026-12-22 03:04:35Z, when BUG-392's fix
+  reached production, also overcounts those three: a page request that carried
+  an ended session's stale cookies was counted, though Clerk was not called.
 - A production check counts like a visitor and can trip a limit on purpose.
   Compare a row's busiest minute with the checks' times before reading it as
   traffic.

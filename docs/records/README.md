@@ -15,7 +15,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
 |[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Verifying — promotion, then the owner's pre-sale read for the E2E email; due 2026-12-29|
-|[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; none yet, each queue review checks; due 2026-12-20|
+|[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; none yet, each queue review checks; due 2026-12-29|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22|
 |[BUG-392](./bug-392-stale-session-cookie-trips-sign-in-limit.md)|A stale session cookie puts a returning visitor behind the sign-in limit|P2|Verifying — with the owner's approval, repeat the eight-GET production check before and after promotion; due 2026-12-24|
 |[BUG-393](./bug-393-failed-history-review-has-no-back-link.md)|A History review that fails to load has no Back link|P3|Verifying — the dev preview check, then promotion; due 2026-12-29|

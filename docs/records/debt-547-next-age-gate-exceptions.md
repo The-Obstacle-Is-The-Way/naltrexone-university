@@ -1,6 +1,6 @@
 # DEBT-547: Next.js 16.5.2's Age-Gate Exceptions Are Temporary
 
-**Status:** Open — remove them; due 2026-12-23
+**Status:** Resolved — the ten exceptions are removed
 **Priority:** P3
 **Date:** 2026-12-16
 
@@ -31,7 +31,7 @@ Option 1, as the playbook requires.
 
 ## Verification
 
-- [ ] After 2026-12-22T18:55:02Z, with the block removed, `pnpm install --lockfile-only --config.optimistic-repeat-install=false` passes the release-age check and leaves `pnpm-lock.yaml` unchanged.
+- [x] After 2026-12-22T18:55:02Z, with the block removed, `pnpm install --lockfile-only --config.optimistic-repeat-install=false` passes the release-age check and leaves `pnpm-lock.yaml` unchanged. Run 2026-12-22T18:59Z: pnpm checked all 821 lockfile entries against the supply-chain policies, they passed, and the lockfile was byte-identical.
 
 ## Related
 

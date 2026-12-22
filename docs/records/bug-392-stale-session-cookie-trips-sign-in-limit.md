@@ -1,6 +1,6 @@
 # BUG-392: A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit
 
-**Status:** Verifying — with the owner's approval, repeat the eight-GET production check before and after promotion; due 2026-12-24
+**Status:** Resolved — released in #1880; the table test proves the fix, and the 2026-12-22 production runs agree with it
 **Priority:** P2
 **Date:** 2026-12-14
 
@@ -82,13 +82,17 @@ Option 1, decided by the filing session on 2026-12-14 after a second agent's cha
 
 Options 2 and 3 are not taken.
 
-#1872 checks both client times in `expiredSessions` when the limiter knows the instance and the request has no Authorization header. The status takes effect on merge. Production verification remains open.
+#1872 checks both client times in `expiredSessions` when the limiter knows the instance and the request has no Authorization header. It was released in #1880 on 2026-12-22, live at 03:04:35Z.
 
 ## Verification
 
 - [x] Red first. The SDK table caught the limiter counting the stale plain session without a Backend API call. With the fix, the table requires both zero client cookies for the instance to give no call and no count on these header-free GETs.
 - [x] No Backend API call went uncounted across the table. The SDK tried to refresh the expired bearer token beside both zero cookies and the limiter counted it. The table passed again with `@clerk/backend` 3.37.0 after #1858. The empty-header and handshake controls also passed.
-- [ ] Production, by the fixing session, with the owner's yes for the browser. One test runs twice: just before the release, and after it on the deployment that holds the fix. It is eight GETs, the browser's first requests of a clock minute, whose responses' `Date` headers all fall in that minute, so the session's count starts at zero and none is counted in another minute. For each run, the page's cookies are read just before and just after it: the stale `__session`, and both `__client_uat` at `0`. The browser's network panel shows every one of the eight requests sending those cookies and the HttpOnly `__refresh_` cookie, which is read by name only: without it on a request the limiter does not count that request, fixed or not. Before, the answers are 200 six times and then 429, as at 17:49Z on 2026-12-14. After, all eight are 200, and production logs no `clerk_backend_call_refused` line and no `clerk_backend_call_limiter_failed` line in that minute. The browser in Evidence may not hold the shape by then; if none can be brought to it, the record says so and the table test stands alone.
+- [x] Production, 2026-12-22, by the fixing session, with the owner's yes for the browser. The same browser sent eight GETs for one page at the start of a clock minute, once just before the release and once after it, on the deployment that holds the fix:
+  - **Before,** 02:40:02Z to 02:40:03Z: six answered 200 and two 429. Production logged two `clerk_backend_call_refused` lines, both `signed-in-session`, at 02:40:03Z. The 200s were cached copies whose `Date` headers read 02:33:22Z, so the browser's clock and the log lines place this run in one minute, not the headers.
+  - **After,** 03:05:02Z: all eight answered 200, every `Date` header reading 03:05:02Z. Production logged no `clerk_backend_call_refused` and no `clerk_backend_call_limiter_failed` line in that minute. An unauthenticated cron request at 03:05:28Z logged its warning, so the deployment's logs were arriving.
+  - **Cookies,** read just before and just after each run and the same all four times: the expired `__session` with its `sid`, no suffixed `__session`, and both `__client_uat` at `0`.
+  - **Limit.** The requests' cookie headers could not be read, and the refresh cookie is HttpOnly. The planned check of it in the browser's network panel was therefore not met. The two refusals prove it was sent at 02:40Z, since the limiter counts no request as `signed-in-session` without it. That it was still sent at 03:05Z is inferred: the readable cookies had not changed. If it was not, the "after" run shows nothing about the fix, and the table test stands alone.
 
 ## Related
 
