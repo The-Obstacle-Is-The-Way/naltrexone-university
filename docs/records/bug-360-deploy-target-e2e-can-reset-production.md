@@ -1,6 +1,6 @@
 # BUG-360: Deploy-Target E2E Can Reset Production
 
-**Status:** Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)
+**Status:** Verifying — `main`'s E2E passes after promotion, then the owner's pre-sale read for the E2E email; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-10-18
 
@@ -63,9 +63,9 @@ Option 1, decided on 2026-11-15 by the reviewing session, at the owner's delegat
 
 ## Verification
 
-- [ ] Red first: with the old opt-in set, a remote database is refused by the E2E guard, the preflight, the reset, the passthrough and the integration setup, each before it connects.
-- [ ] Red first: the server check refuses an unset, malformed or remote `DATABASE_URL` and a remote `NEXT_PUBLIC_APP_URL`, never printing the URL's credentials. `playwright.config.test.ts` pins that the server command runs it first, in CI and locally.
-- [ ] A direct Playwright run with a remote `DATABASE_URL` stops at that check, before a build or a health probe.
+- [x] Red first: with the old opt-in set, a remote database is refused by the E2E guard, the preflight, the reset, the passthrough and the integration setup, each before it connects.
+- [x] Red first: the server check refuses an unset, malformed or remote `DATABASE_URL` and a remote `NEXT_PUBLIC_APP_URL`, never printing the URL's credentials. `playwright.config.test.ts` pins that the server command runs it first, in CI and locally.
+- [x] A direct Playwright run with a remote `DATABASE_URL` stops at that check, before a build or a health probe. Run on 2026-12-22 with `--no-deps`, an unresolvable host and the old opt-in set: it exited 1 in two seconds, and the existing build was untouched.
 - [ ] Local and CI E2E and integration still pass.
 - [ ] The owner runs a read-only check in production for a `users` row with the E2E email, and for `stripe_customers` or `stripe_subscriptions` rows linked to it, and records the result here. It shows only whether such rows exist now, so it rides on the owner's pre-sale production reads and does not block the fix.
 - [x] Declined 2026-11-15 by the reviewing session, under the same delegation: a production check for the two fixture rows. Once option 1 ships, no E2E run can target a remote host.

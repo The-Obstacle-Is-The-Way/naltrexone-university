@@ -2,9 +2,9 @@
 
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-17.
-- **Verifying, by due date.** BUG-385 12-20. BUG-392 12-24.
-- **Next.** DEBT-547, due 12-23. BUG-360's remote-target removal. DEBT-540's first mutation wave.
+**Now** — 2026-12-22.
+- **Verifying, by due date.** BUG-385 12-20. BUG-392 12-24. BUG-360, BUG-393 and BUG-394 12-29.
+- **Next.** DEBT-547, due 12-23. DEBT-540's first mutation wave.
 - **Before the first live sale.** DEBT-414 F21 and F19b's trial dates. DEBT-539: the practice QA guide, then the owner's content bootstrap. The owner buys Neon Launch (DEBT-534), and moves production to Vercel Pro at the sale itself (DEBT-512). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** DEBT-502's Clerk verify-at-sign-up check. DEBT-414's F08 specimens and F14 entity facts before counsel's review. At each queue review, say from Stripe's Dashboard whether any live subscription has been created since 2026-11-29 (BUG-385). Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
 
@@ -14,12 +14,12 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
-|[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Open — refuse every non-local E2E and integration target, the app server's included, and delete the remote mode (option 1)|
+|[BUG-360](./bug-360-deploy-target-e2e-can-reset-production.md)|Deploy-target E2E can reset production|P3|Verifying — `main`'s E2E passes after promotion, then the owner's pre-sale read for the E2E email; due 2026-12-29|
 |[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; none yet, each queue review checks; due 2026-12-20|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22|
 |[BUG-392](./bug-392-stale-session-cookie-trips-sign-in-limit.md)|A stale session cookie puts a returning visitor behind the sign-in limit|P2|Verifying — with the owner's approval, repeat the eight-GET production check before and after promotion; due 2026-12-24|
-|[BUG-393](./bug-393-failed-history-review-has-no-back-link.md)|A History review that fails to load has no Back link|P3|Open|
-|[BUG-394](./bug-394-empty-session-id-drops-the-attempt.md)|An empty session ID makes a review show the latest attempt|P4|Open|
+|[BUG-393](./bug-393-failed-history-review-has-no-back-link.md)|A History review that fails to load has no Back link|P3|Verifying — promotion, once a failed History review shows its Back link on the dev preview; due 2026-12-29|
+|[BUG-394](./bug-394-empty-session-id-drops-the-attempt.md)|An empty session ID makes a review show the latest attempt|P4|Verifying — promotion, once an empty session ID keeps the attempt on the dev preview; due 2026-12-29|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Renewal-law gaps and legal review before paid launch|P1|Open — F21's notice tagging, F19b's trial dates, F19a's annual reminder; F07 waits on Resend's first real report; owner, counsel and tax items remain|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — items 3, 1, 2 by 39 days before the first real renewal or anniversary (dated from DEBT-511's count); owner: Clerk's verify-at-sign-up setting|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B), after DEBT-502 items 3 and 2; ships 39 days before the first real renewal or anniversary; the owner's count due 2027-02-12|

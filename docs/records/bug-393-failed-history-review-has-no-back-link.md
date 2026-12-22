@@ -1,6 +1,6 @@
 # BUG-393: A History Review That Fails to Load Has No Back Link
 
-**Status:** Open
+**Status:** Verifying — promotion, once a failed History review shows its Back link on the dev preview; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-12-17
 
@@ -46,11 +46,13 @@ Option 1, decided by the filing session on 2026-12-17 after a second agent's cha
 
 ## Verification
 
-- [ ] Red first: a History review whose first question load fails shows one "Back to History" link, at the top, with the filters of its `historyHref`.
-- [ ] Red first: the same when only the saved answer fails to load, and when **Retry load** then fails to load the question.
-- [ ] A History review that is loading shows no link at the top, and one that has loaded shows the link once, in the bottom bar.
-- [ ] A failed submit in a History review, and a failed History load outside review, each still show the link once, in the bottom bar.
-- [ ] After **Practice Again** and a failed submit, a **Try again** that fails to reload the question leaves the link once, in the bottom bar, with the original filters.
+- [x] Red first: a History review whose first question load fails shows one "Back to History" link, at the top, with the filters of its `historyHref`.
+- [x] Red first: the same when only the saved answer fails to load, and when **Retry load** then fails to load the question.
+- [x] A History review that is loading shows no link at the top, and one that has loaded shows the link once, in the bottom bar.
+- [x] A failed submit in a History review, and a failed History load outside review, each still show the link once, in the bottom bar.
+- [x] After **Practice Again** and a failed submit, a **Try again** that fails to reload the question leaves the link once, in the bottom bar, with the original filters.
+- [x] In a local production build on 2026-12-22, at desktop and phone widths: a failed History review showed the link once, at the top, a loaded one showed it once, in the bottom bar, and the link opened History with its tab and filters.
+- [ ] The same failure on the dev preview, before promotion.
 
 ## Related
 
