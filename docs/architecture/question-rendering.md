@@ -234,6 +234,7 @@ QuestionPage (server)
 
 **State management:**
 - `useQuestionPageModel` loads question via `getQuestionBySlug()`
+- The question's load and the submit keep separate statuses, which the page shows as one. The reviewed answer loads only when the question does, so a submit never brings it back
 - When `mode=review`, calls `loadPreviousAttempt()` and classifies one of four hydration outcomes:
   - `attempt`
   - `session_unanswered`

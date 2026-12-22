@@ -120,6 +120,8 @@ Implemented behavior on `/app/questions/[slug]?mode=review&sessionId=...`:
 6. Session snapshot remains immutable (score and original per-question correctness unchanged).
 7. User continues prev/next/grid within review flow.
 
+If the submit fails, the new answer stays on the page. Sending it again shows the new result, never the reviewed answer (BUG-395). `Try again` on the error card drops the new answer and reloads the question with the reviewed one. Every review on this page follows the same rule.
+
 ### Retry indicator source (important)
 
 `wasRetried` is tracked in question-page client state (`sessionQuestionsBySessionIdRef` + `sessionNavigation`) and rendered in `ReviewQuestionNavigator`.

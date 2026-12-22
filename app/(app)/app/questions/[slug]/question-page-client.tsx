@@ -347,7 +347,9 @@ export function QuestionView(props: QuestionViewProps) {
         </>
       ) : null}
 
-      {props.loadState.status === 'error' ? (
+      {/* Hidden while another submit runs, so one that fails again shows, and
+          announces, its error afresh. */}
+      {props.loadState.status === 'error' && !props.isPending ? (
         <ErrorCard>
           <div>{props.loadState.message}</div>
           <Button

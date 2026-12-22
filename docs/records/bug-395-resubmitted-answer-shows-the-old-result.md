@@ -1,6 +1,6 @@
 # BUG-395: A Resubmitted Practice Answer Shows the Old Result
 
-**Status:** In Progress — option 2, the submit keeps its own status
+**Status:** Verifying — the dev preview check, then promotion; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-12-22
 
@@ -55,11 +55,11 @@ For the second way, the error card hides while another submit runs, as the prici
 
 ## Verification
 
-- [ ] Red first, through `QuestionPageClient`: after **Practice Again**, a failed submit and a successful one, the page shows the new result and loads the saved answer once.
-- [ ] Red first: the same after **Answer as new**, for a session item left unanswered, and for a review with no saved answer.
-- [ ] Red first: the error card, with its **Try again**, hides while a second submit runs and returns if that one fails too.
-- [ ] **Try again** after a failed submit still reloads the question and its saved answer, tested with a new question object for each response, as the server sends. **Retry load** still recovers a failed review.
-- [ ] BUG-393's Back link and BUG-394's empty-ID tests pass unchanged.
+- [x] Red first, through `QuestionPageClient`: after **Practice Again**, a failed submit and a successful one, the page shows the new result and loads the saved answer once.
+- [x] Red first: the same after **Answer as new**, for a session item left unanswered, and for a review with no saved answer.
+- [x] Red first: the error card, with its **Try again**, hides while a second submit runs and returns if that one fails too.
+- [x] **Try again** after a failed submit still reloads the question and its saved answer, tested with a new question object for each response, as the server sends. **Retry load** still recovers a failed review.
+- [x] BUG-393's Back link and BUG-394's empty-ID tests pass unchanged.
 - [ ] On the dev preview, before promotion: a submit that fails and is sent again shows the new result.
 
 ## Related
