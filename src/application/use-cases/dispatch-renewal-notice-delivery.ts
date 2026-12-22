@@ -311,9 +311,9 @@ export class DispatchRenewalNoticeDeliveryUseCase {
         providerEventId: result.providerEventId,
         completedAt,
       });
-      // The report that came first was on an earlier email, which a wrong
-      // no-send confirmation left out of the audit. No report on the accepted
-      // one can settle the notice now, so an operator must check both.
+      // The report that came first was on another email, for example a lost
+      // send that an operator wrongly confirmed as never sent. No report on the
+      // accepted one can settle the notice now, so an operator checks both.
       if (
         delivery.status === 'terminal_failure' &&
         delivery.providerEventId !== result.providerEventId
