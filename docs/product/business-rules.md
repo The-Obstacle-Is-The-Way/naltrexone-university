@@ -343,7 +343,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `is matched by its tag and stores the email ID`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
-- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider replays the send a requeue replaced`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider returns the failed email again`
 
 ## Renewal scheduling
 

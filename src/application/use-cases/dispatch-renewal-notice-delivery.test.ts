@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationError } from '@/src/application/errors';
 import type { ClaimRenewalNoticeDeliveryInput } from '@/src/application/ports/repositories';
+import type { TransactionalEmailSendResult } from '@/src/application/ports/transactional-email-gateway';
 import {
   createTransactionalEmailPayloadSnapshot,
   getRenewalNoticeProviderIdempotencyKey,
@@ -179,51 +180,105 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
     ]);
   });
 
-  // Resend answers a key it has seen within 24 hours with the earlier email and
-  // sends nothing. That email already failed, or it would not be requeued.
-  it('fails and alerts when the provider replays the send a requeue replaced', async () => {
-    const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
-    await repository.saveQueued(createDelivery());
-    const gateway = new FakeTransactionalEmailGateway({
-      configured: true,
-      results: [
-        { status: 'accepted', providerEventId: 'email_123' },
-        { status: 'accepted', providerEventId: 'email_123' },
-      ],
-    });
-    const alerts = new FakeOperationalAlerts();
-    const useCase = createUseCase({ repository, gateway, alerts });
-    await useCase.execute({ deliveryId });
-    await repository.recordProviderOutcome({
-      providerEventId: 'email_123',
-      outcome: {
-        kind: 'failed',
-        failureClass: 'provider_bounced',
-        failureCode: 'Permanent',
-      },
-      observedAt: now,
-    });
-    await repository.requeue({
-      id: deliveryId,
-      expectedAttemptCount: 1,
-      reason: 'Mailbox fixed',
-      requeuedBy: 'operator@example.com',
-      requeuedAt: now,
-      confirmedNoSend: false,
+  describe('when an operator requeues a notice whose email failed', () => {
+    async function requeuedAfterBounce(
+      secondResult: TransactionalEmailSendResult,
+    ) {
+      const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
+      await repository.saveQueued(createDelivery());
+      const gateway = new FakeTransactionalEmailGateway({
+        configured: true,
+        results: [
+          { status: 'accepted', providerEventId: 'email_123' },
+          secondResult,
+        ],
+      });
+      const logger = new FakeLogger();
+      const alerts = new FakeOperationalAlerts();
+      const useCase = createUseCase({ repository, gateway, logger, alerts });
+      await useCase.execute({ deliveryId });
+      await repository.recordProviderOutcome({
+        providerEventId: 'email_123',
+        outcome: {
+          kind: 'failed',
+          failureClass: 'provider_bounced',
+          failureCode: 'Permanent',
+        },
+        observedAt: now,
+      });
+      await repository.requeue({
+        id: deliveryId,
+        expectedAttemptCount: 1,
+        reason: 'Mailbox fixed',
+        requeuedBy: 'operator@example.com',
+        requeuedAt: now,
+        confirmedNoSend: false,
+      });
+      return { repository, logger, alerts, useCase };
+    }
+
+    it('accepts the new email the provider sends', async () => {
+      const { alerts, useCase } = await requeuedAfterBounce({
+        status: 'accepted',
+        providerEventId: 'email_456',
+      });
+
+      await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
+        outcome: 'attempted',
+        delivery: { status: 'accepted', providerEventId: 'email_456' },
+      });
+      expect(alerts.raised).toEqual([]);
     });
 
-    await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
-      outcome: 'attempted',
-      delivery: {
-        status: 'terminal_failure',
-        failureClass: 'provider_terminal_failure',
-        failureCode: 'idempotent_replay_of_failed_send',
-        providerEventId: null,
-      },
+    // Resend answers a key it has seen within 24 hours with the earlier email
+    // and sends nothing, so the notice still has not arrived.
+    it('fails and alerts when the provider returns the failed email again', async () => {
+      const { logger, alerts, useCase } = await requeuedAfterBounce({
+        status: 'accepted',
+        providerEventId: 'email_123',
+      });
+
+      await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
+        outcome: 'attempted',
+        delivery: {
+          status: 'terminal_failure',
+          failureClass: 'provider_terminal_failure',
+          failureCode: 'idempotent_replay_of_failed_send',
+          providerEventId: null,
+        },
+      });
+      expect(logger.errorCalls).toEqual([
+        {
+          context: {
+            deliveryId,
+            failureClass: 'provider_terminal_failure',
+            failureCode: 'idempotent_replay_of_failed_send',
+          },
+          msg: 'Renewal notice delivery requires operator recovery',
+        },
+      ]);
+      expect(alerts.raised).toEqual([
+        { kind: 'renewal_notice_terminal_failure', count: 1 },
+      ]);
     });
-    expect(alerts.raised).toEqual([
-      { kind: 'renewal_notice_terminal_failure', count: 1 },
-    ]);
+
+    // A refusal carries no email ID, and neither does an audit entry written
+    // before requeues kept one. The two must not read as the same email.
+    it('still retries after a rate limit when the audit entry predates email IDs', async () => {
+      const { repository, useCase } = await requeuedAfterBounce({
+        status: 'transient_failure',
+        failureCode: 'rate_limit_exceeded',
+      });
+      const [record] = repository.records;
+      if (!record) throw new Error('Expected a delivery fixture');
+      record.requeueAudit = record.requeueAudit.map(
+        ({ priorProviderEventId: _dropped, ...entry }) => entry,
+      );
+
+      await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
+        delivery: { status: 'transient_failure' },
+      });
+    });
   });
 
   // DEBT-414 F21: the provider can report on an email before the send that
