@@ -280,6 +280,11 @@ export function useQuestionPageModel(
       const requestSlug = input.slug;
       const retryProvenance = pendingRetryProvenanceRef.current;
       submitInFlightRef.current = { requestId, slug: requestSlug };
+      // Clear the last error now, outside the transition, which React holds
+      // back. Its Try again would reload the question under this submit.
+      // Hiding the error on `isPending` would hide a timeout's too: Next.js
+      // keeps that true until the server answers.
+      setSubmitState(READY);
 
       const runSubmit = createSubmitSelectedAnswerAction({
         startTransition,

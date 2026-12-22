@@ -6,14 +6,14 @@ Scripts that test the app **at the UI**, run by a person, by an agent (Chrome MC
 
 | Procedure | Covers | Status | Surfaces | Modes |
 |-----------|--------|--------|----------|-------|
-| [Practice core flows](./practice-core-flows.md) | Tutor, exam and quick practice, then review, bookmarks and the dashboard | Active | `/app/practice`, `/app/practice/quick`, `/app/practice/[sessionId]`, `/app/history`, `/app/bookmarks`, `/app/dashboard`, `/app/questions/[slug]` | Person; Playwright-assisted behaviour; agent in part |
+| [Practice core flows](./practice-core-flows.md) | Tutor, exam and quick practice, then review, bookmarks and the dashboard | Active | `/app/practice`, `/app/practice/quick`, `/app/practice/[sessionId]`, `/app/history`, `/app/bookmarks`, `/app/dashboard`, `/app/questions/[slug]` | Person; Playwright-assisted behavior; agent in part |
 | [Billing and entitlement](./billing-and-entitlement.md) | Pricing states, trial, portal, gate redirects | Draft | `/pricing`, `/checkout/success`, `/app/billing`, the `/app/*` gate | Person; agent or Playwright-assisted by section |
 
 - **Draft:** written, not yet run end to end twice.
 - **Active:** validated by runs, and part of a run rotation.
 - **Superseded:** replaced by a Playwright spec, or retired. Delete the procedure and say so in the PR.
 
-The practice procedure became Active on 2026-12-22, after full runs on the dev preview with no step edited between them: 2026-12-06 (#1815) and twice on 2026-12-22 (#1880, #1886). The billing procedure still needs its two evidenced runs, in test mode, before the first live sale: they are on the [records index](../../records/README.md#waiting) (DEBT-465). The live purchase is not this procedure's: it is the owner's own check (DEBT-501 item 7).
+The practice procedure became Active on 2026-12-22. With no step edited between the runs, all 25 steps passed on the dev preview in #1815, #1880 and #1886, and the visual checks in #1880 and #1886. The billing procedure still needs its two evidenced runs, in test mode, before the first live sale: they are on the [records index](../../records/README.md#waiting) (DEBT-465). The live purchase is not this procedure's: it is the owner's own check (DEBT-501 item 7).
 
 ## Not Yet Covered
 

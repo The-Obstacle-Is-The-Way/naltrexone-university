@@ -28,12 +28,12 @@ No harm is recorded. Until the bootstrap, a production seed from a clone's `cont
 ## Resolution (decided)
 
 1. If production content changed after 2026-11-11, rerun `pnpm content:keys:compare` against the content repository's `main`. Its commit replaces the baseline only when every mismatch count is 0 (`content-pipeline.md`).
-2. Done on 2026-12-22: the practice QA guide (`docs/guides/qa/practice-core-flows.md`) passed on the dev preview, all 25 steps and the visual checks (#1886). An agent ran it in Chrome and judged the visual checks from the screen, which the guide allows (Execution modes).
+2. Done on 2026-12-22: the practice QA guide (`docs/guides/qa/practice-core-flows.md`) passed in Chrome on the dev preview, all 25 steps and the visual checks (#1886).
 3. The owner takes the restore point, then runs `pnpm content:release:bootstrap` with `--reason` and `--authority`, previews its plan, and applies it with `--plan <plan-id> --apply`.
 4. The owner records the date and the release here.
 5. A code pull request then deletes `scripts/seed-production.ts` and `pnpm db:seed:prod`, which after the bootstrap only refuse (DEBT-532).
 
-Corrected 2026-12-22: step 2 is done. It had asked for the owner's review of the visual checks; the guide asks for a person or an agent that can see the screen.
+Corrected 2026-12-22: step 2 is done. It had asked for the owner's review of the visual checks; the guide asks for a human or vision review (Execution modes).
 
 ## Verification
 

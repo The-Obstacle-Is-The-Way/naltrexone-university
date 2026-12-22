@@ -120,7 +120,7 @@ Implemented behavior on `/app/questions/[slug]?mode=review&sessionId=...`:
 6. Session snapshot remains immutable (score and original per-question correctness unchanged).
 7. User continues prev/next/grid within review flow.
 
-If the submit fails, the new answer stays on the page. Sending it again shows the new result, never the reviewed answer (BUG-395). `Try again` on the error card drops the new answer and reloads the question with the reviewed one. Every review on this page follows the same rule.
+If the submit fails, the new answer stays on the page. Sending it again shows the new result, never the reviewed answer (BUG-395). `Try again` on the error card clears the answer on the page and loads the question and its saved answer afresh. For a review with neither ID that is the latest attempt, so an answer that was stored despite a timeout shows there.
 
 ### Retry indicator source (important)
 

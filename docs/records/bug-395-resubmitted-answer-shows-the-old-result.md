@@ -51,13 +51,14 @@ Option 2, decided on 2026-12-22 by the building session after a second agent's c
 - The model keeps a status for the question and one for the submit. The saved answer follows the question's alone.
 - The page shows the question's status until it is `ready`, then the submit's. Every status a question load reports also clears the submit's, so **Try again** clears the error as it did.
 
-For the second way, the error card hides while another submit runs, as the pricing dialog's does (BUG-322). A submit that fails again then shows its error, and announces it, afresh.
+For the second way, a new submit clears the last error as it starts, so **Try again** goes with it, and a submit that fails again shows and announces its error afresh. The clearing happens outside the submit's transition. Hiding the card while the page is pending, as the pricing dialog does (BUG-322), would hide a timeout: Next.js keeps a transition pending until the server answers its action, however long after the page's own limit.
 
 ## Verification
 
 - [x] Red first, through `QuestionPageClient`: after **Practice Again**, a failed submit and a successful one, the page shows the new result and loads the saved answer once.
 - [x] Red first: the same after **Answer as new**, for a session item left unanswered, and for a review with no saved answer.
 - [x] Red first: the error card, with its **Try again**, hides while a second submit runs and returns if that one fails too.
+- [x] Red first, with a stand-in for Next.js's router: a submit that times out shows its error while the server still holds the request.
 - [x] **Try again** after a failed submit still reloads the question and its saved answer, tested with a new question object for each response, as the server sends. **Retry load** still recovers a failed review.
 - [x] BUG-393's Back link and BUG-394's empty-ID tests pass unchanged.
 - [ ] On the dev preview, before promotion: a submit that fails and is sent again shows the new result.
@@ -66,4 +67,4 @@ For the second way, the error card hides while another submit runs, as the prici
 
 BUG-393, whose challenge found this. `docs/product/practice/retries.md` §6, the retry contract.
 
-Corrected 2026-12-22: ran **Answer as new** and the review with no ID, added the unanswered session item and the review with no saved answer, named which links are affected, and explained why a first submit escapes. After a second agent's challenge: corrected what a **Try again** pressed during a submit does and what the wrong page goes on to record, and added option 3.
+Corrected 2026-12-22: ran **Answer as new** and the review with no ID, added the unanswered session item and the review with no saved answer, named which links are affected, and explained why a first submit escapes. After a second agent's challenge: corrected what a **Try again** pressed during a submit does and what the wrong page goes on to record, and added option 3. After a third agent's review of the fix: the error clears when a submit starts, rather than hiding while the page is pending.

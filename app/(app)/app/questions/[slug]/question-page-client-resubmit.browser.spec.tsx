@@ -1,4 +1,11 @@
-import type { ComponentPropsWithoutRef, PropsWithChildren } from 'react';
+import {
+  type ComponentPropsWithoutRef,
+  type PropsWithChildren,
+  startTransition,
+  use,
+  useEffect,
+  useState,
+} from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { err } from '@/src/adapters/controllers/action-result';
@@ -93,6 +100,22 @@ function renderReview(ids: { attemptId?: string; sessionId?: string }) {
 }
 
 type Screen = Awaited<ReturnType<typeof renderReview>>;
+
+// Next.js's router waits, inside the caller's transition, for the server to
+// answer each server action. The page's transitions then stay pending after
+// the page itself has timed out.
+let holdRouter: () => void = () => undefined;
+
+function HeldRouter({ children }: PropsWithChildren) {
+  const [answer, setAnswer] = useState<Promise<void> | null>(null);
+  useEffect(() => {
+    holdRouter = () => {
+      startTransition(() => setAnswer(new Promise<void>(() => undefined)));
+    };
+  }, []);
+  if (answer) use(answer);
+  return children;
+}
 
 function button(screen: Screen, name: string) {
   return screen.getByRole('button', { name, exact: true });
@@ -203,6 +226,32 @@ describe('sending an answer again after it failed, in a review (browser)', () =>
     submitAnswer.mockResolvedValueOnce(newResult);
     await button(screen, 'Submit').click();
     await expectOnlyTheNewResult(screen);
+  });
+
+  it('shows that a submit timed out while the server still holds it', async () => {
+    getPreviousAttempt.mockResolvedValue(savedAnswer);
+    submitAnswer.mockImplementationOnce(async () => {
+      holdRouter();
+      throw new Error('Request timed out');
+    });
+    const screen = await render(
+      <HeldRouter>
+        <QuestionPageClient
+          slug="q-1"
+          from="dashboard"
+          mode="review"
+          attemptId={QUESTION_PAGE_ATTEMPT_1_ID}
+        />
+      </HeldRouter>,
+    );
+    await button(screen, 'Practice Again').click();
+    await screen.getByText('Choice B').click();
+    await button(screen, 'Submit').click();
+
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    await expect.element(button(screen, 'Try again')).toBeEnabled();
+    // Still pending, or this test would prove nothing.
+    await expect.element(button(screen, 'Submit')).toBeDisabled();
   });
 
   it('reloads the question and its saved answer on Try again', async () => {
