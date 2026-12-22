@@ -11,7 +11,7 @@ The [alert runbook](../../architecture/observability.md#operational-alerts) lead
 
 ## 1. Find and identify the notice
 
-Alerts carry a count. Query the quarantined rows, for example in Neon's SQL editor. Resend's report can settle a row after its alert: a row that is no longer listed was delivered, or already requeued, and needs nothing more:
+Alerts carry a count. Query the quarantined rows, for example in Neon's SQL editor. A row can leave this list after its alert, so look up a missing one by its ID. `delivered` needs nothing more. Any other status means the notice was sent again or will be, by a requeue or a retry: follow it in step 4 until it is delivered.
 
 ```sql
 SELECT * FROM (
