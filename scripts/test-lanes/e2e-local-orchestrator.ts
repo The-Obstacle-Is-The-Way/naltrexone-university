@@ -1,5 +1,5 @@
 import type { CommandEnv, CommandStep } from '../lib/command-plan';
-import { isLoopbackHostname } from '../lib/loopback-hostname';
+import { e2eServerTargetRefusal } from './local-e2e-target';
 import {
   createLocalTestTargetEnv,
   isTruthyEnvFlag,
@@ -24,7 +24,7 @@ export function createE2ECommandPlan({
   playwrightArgs = [],
 }: CreateE2ECommandPlanInput = {}): CommandStep[] {
   if (!shouldUseIsolatedLocalE2E(env)) {
-    assertExistingE2EDatabaseTarget(env);
+    assertExistingE2ETarget(env);
     return [
       {
         label: 'Run Playwright E2E',
@@ -93,27 +93,7 @@ function localStripeOwner(env: CommandEnv, instanceId: string): string {
   return env.E2E_STRIPE_OWNER?.trim() || `local-clone-${instanceId}`;
 }
 
-function assertExistingE2EDatabaseTarget(env: CommandEnv): void {
-  const databaseUrl = env.DATABASE_URL?.trim();
-  if (!databaseUrl) {
-    throw new Error(
-      'DATABASE_URL is required when E2E_USE_EXISTING_DATABASE=true.',
-    );
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(databaseUrl);
-  } catch {
-    throw new Error(
-      'DATABASE_URL must be a valid URL when E2E_USE_EXISTING_DATABASE=true.',
-    );
-  }
-
-  const allowNonLocal = isTruthyEnvFlag(env.ALLOW_NON_LOCAL_DATABASE_URL);
-  if (!allowNonLocal && !isLoopbackHostname(parsed.hostname)) {
-    throw new Error(
-      `Refusing to run E2E against non-local DATABASE_URL host "${parsed.hostname}". Export ALLOW_NON_LOCAL_DATABASE_URL=true only for an intentional deploy-target check.`,
-    );
-  }
+function assertExistingE2ETarget(env: CommandEnv): void {
+  const refusal = e2eServerTargetRefusal(env);
+  if (refusal) throw new Error(`${refusal.message} ${refusal.fix}`);
 }

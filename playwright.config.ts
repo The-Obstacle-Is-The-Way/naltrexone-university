@@ -25,6 +25,11 @@ const SESSION_LIFECYCLE_TIMEOUTS = {
   navigationTimeout: 15_000,
 };
 
+// Keep this a command. Unit tests import this file with whatever .env.local holds.
+const CHECK_LOCAL_TARGET =
+  'pnpm exec tsx scripts/test-lanes/check-local-e2e-target.ts';
+const START_SERVER = process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -84,25 +89,36 @@ export default defineConfig({
       testMatch: /stripe-hosted-.*\.spec\.ts/,
     },
   ],
-  webServer: {
-    command: process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start',
-    // Trial add-card signs its Checkout consent state. Production and preview
-    // carry their own CONSENT_STATE_SECRET; the isolated E2E server gets a
-    // test-only one unless the environment supplies it.
-    env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          (entry): entry is [string, string] => entry[1] !== undefined,
-        ),
-      ),
-      CONSENT_STATE_SECRET:
-        process.env.CONSENT_STATE_SECRET ??
-        'e2e-only-consent-state-secret-not-for-production',
+  webServer: [
+    // BUG-360: Playwright probes a server before its command and while it
+    // starts. A second probe can succeed before a failing command exits.
+    // Finish the target check in a separate step with no URL to probe.
+    {
+      command: CHECK_LOCAL_TARGET,
+      wait: { stdout: /^E2E target is local$/m },
     },
-    // BUG-330: Clerk logs a client it signed out silently only here.
-    stdout: 'pipe',
-    url: `${baseURL}/api/health`,
-    reuseExistingServer: false,
-    timeout: 120000,
-  },
+    {
+      command: START_SERVER,
+      // Trial add-card signs its Checkout consent state. Production and preview
+      // carry their own CONSENT_STATE_SECRET; the isolated E2E server gets a
+      // test-only one unless the environment supplies it.
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined,
+          ),
+        ),
+        // Next can otherwise read a different app address from .env.production.local.
+        NEXT_PUBLIC_APP_URL: baseURL,
+        CONSENT_STATE_SECRET:
+          process.env.CONSENT_STATE_SECRET ??
+          'e2e-only-consent-state-secret-not-for-production',
+      },
+      // BUG-330: Clerk logs a client it signed out silently only here.
+      stdout: 'pipe',
+      url: `${baseURL}/api/health`,
+      reuseExistingServer: false,
+      timeout: 120000,
+    },
+  ],
 });

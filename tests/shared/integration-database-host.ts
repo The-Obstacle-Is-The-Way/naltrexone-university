@@ -5,11 +5,10 @@ import { isLoopbackHostname } from '../../scripts/lib/loopback-hostname';
 // loopback host non-local.
 export function integrationDatabaseHostProblem(
   hostname: string,
-  allowNonLocal: boolean,
 ): string | undefined {
   if (hostname.startsWith('['))
     return `postgres.js cannot connect to the IPv6 address ${hostname} in DATABASE_URL. Use 127.0.0.1 or localhost (BUG-358).`;
-  if (!allowNonLocal && !isLoopbackHostname(hostname))
-    return `Refusing to run integration tests against non-local DATABASE_URL host "${hostname}". Set DATABASE_URL to a local Postgres (recommended: Docker) or export ALLOW_NON_LOCAL_DATABASE_URL=true to override.`;
+  if (!isLoopbackHostname(hostname))
+    return `Refusing to run integration tests against non-local DATABASE_URL host "${hostname}". Run pnpm test:integration, which supplies this clone's local database (BUG-360).`;
   return undefined;
 }

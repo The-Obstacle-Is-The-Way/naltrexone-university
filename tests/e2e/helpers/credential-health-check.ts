@@ -5,13 +5,11 @@ import {
   MigrationLedgerVerificationError,
   verifyMigrationLedger as verifySharedMigrationLedger,
 } from '@/scripts/database/migration-ledger';
+import { e2eDatabaseTargetRefusal } from '@/scripts/test-lanes/local-e2e-target';
 import { delay } from '@/src/adapters/shared/delay';
 import { isTransientExternalError, retry } from '@/src/adapters/shared/retry';
 import { DEFAULT_RETRY_OPTIONS } from '@/src/adapters/shared/retry-defaults';
-import {
-  connectE2EDatabase,
-  e2eDatabaseTargetRefusal,
-} from './e2e-database-target';
+import { connectE2EDatabase } from './e2e-database-target';
 import { createStripeTestClient } from './stripe-test-client';
 
 export const CLERK_API_BASE = 'https://api.clerk.com/v1';
@@ -547,7 +545,7 @@ function resolveRequiredEnv(
     if (required.key === 'DATABASE_URL') {
       // Fail closed before the database validator connects: setup writes to
       // the shared test user's rows (BUG-360).
-      const refusal = e2eDatabaseTargetRefusal(trimmed, env);
+      const refusal = e2eDatabaseTargetRefusal(trimmed);
       if (refusal) {
         failures.push(
           new CredentialValidationError(
@@ -597,8 +595,6 @@ function buildValidators(
   env: ResolvedEnv,
   services: CredentialHealthCheckServices,
   verified: VerifiedIdentity,
-  // The environment the preflight was given, for the database target's opt-in.
-  targetEnv: NodeJS.ProcessEnv,
 ): CredentialValidator[] {
   const validators: CredentialValidator[] = [];
 
@@ -607,7 +603,7 @@ function buildValidators(
     validators.push({
       id: 'database',
       run: async () => {
-        const sql = connectE2EDatabase(databaseUrl, targetEnv);
+        const sql = connectE2EDatabase(databaseUrl);
         try {
           await services.checkDatabaseConnectivity(sql);
           await services.verifyMigrationLedger(sql);
@@ -722,7 +718,7 @@ export async function runE2ECredentialHealthCheck(
   const failures: CredentialValidationError[] = [];
   const resolvedEnv = resolveRequiredEnv(env, failures);
   const verified: VerifiedIdentity = {};
-  const validators = buildValidators(resolvedEnv, services, verified, env);
+  const validators = buildValidators(resolvedEnv, services, verified);
 
   for (const validator of validators) {
     try {

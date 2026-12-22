@@ -235,7 +235,17 @@ export function QuestionView(props: QuestionViewProps) {
     props.sessionId,
     props.historyHref,
   );
-  const shouldShowTopBackLink = props.origin !== 'history';
+  const shouldRenderBottomActionBar =
+    !props.isLoadingPreviousAttempt && !isReviewHydrationError;
+  // The bottom bar carries History's Back link. When an error hides the bar,
+  // the link moves beside the heading, so a failed review keeps its exit
+  // (BUG-393). A first load does not move it, or every review would show it at
+  // the top and then below.
+  const isBottomBarHiddenByError =
+    !shouldRenderBottomActionBar &&
+    (props.loadState.status === 'error' || isReviewHydrationError);
+  const shouldShowTopBackLink =
+    props.origin !== 'history' || isBottomBarHiddenByError;
 
   const navPrev =
     props.sessionNavigation && props.sessionNavigation.currentIndex > 0
@@ -302,8 +312,6 @@ export function QuestionView(props: QuestionViewProps) {
       : null;
   const shouldRenderQuestionSurface =
     questionSurfaceQuestion !== null || questionSurfaceFeedback !== null;
-  const shouldRenderBottomActionBar =
-    !props.isLoadingPreviousAttempt && !isReviewHydrationError;
 
   return (
     <div className="space-y-6">

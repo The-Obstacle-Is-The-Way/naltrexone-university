@@ -82,6 +82,8 @@ export type RetryProvenance = {
   retrySessionId: string | null;
 };
 
+// A review names the learner's answer by its session or its attempt, and a
+// session wins. An edited address can carry an empty ID, which names nothing.
 export function normalizeReviewIdentifiers(input: {
   mode?: QuestionMode | null | undefined;
   sessionId?: string | undefined;
@@ -91,23 +93,14 @@ export function normalizeReviewIdentifiers(input: {
   attemptId?: string | undefined;
   normalized: boolean;
 } {
-  if (
-    input.mode === 'review' &&
-    typeof input.sessionId === 'string' &&
-    typeof input.attemptId === 'string'
-  ) {
-    return {
-      sessionId: input.sessionId,
-      attemptId: undefined,
-      normalized: true,
-    };
+  const sessionId = input.sessionId || undefined;
+  const attemptId = input.attemptId || undefined;
+
+  if (input.mode === 'review' && sessionId && attemptId) {
+    return { sessionId, attemptId: undefined, normalized: true };
   }
 
-  return {
-    sessionId: input.sessionId,
-    attemptId: input.attemptId,
-    normalized: false,
-  };
+  return { sessionId, attemptId, normalized: false };
 }
 
 export function canSubmitQuestionAnswer(input: {
