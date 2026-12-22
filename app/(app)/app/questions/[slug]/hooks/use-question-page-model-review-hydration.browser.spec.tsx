@@ -103,6 +103,46 @@ describe('useQuestionPageModel (browser)', () => {
     });
   });
 
+  // BUG-394: the empty session used to displace the attempt, so the server
+  // received neither ID and answered with the learner's latest attempt.
+  it('asks for the named attempt when the session ID is empty', async () => {
+    getQuestionBySlug.mockResolvedValue(
+      ok({
+        questionId: QUESTION_PAGE_QUESTION_1_ID,
+        slug: 'q-1',
+        stemMd: 'Stem',
+        difficulty: 'easy',
+        availability: 'available',
+        superseded: false,
+        answerKeyChanged: false,
+        choices: [
+          { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
+        ],
+      }),
+    );
+    getPreviousAttempt.mockResolvedValue(ok(null));
+
+    const screen = await render(
+      <Probe
+        mode="review"
+        sessionId=""
+        attemptId={QUESTION_PAGE_ATTEMPT_1_ID}
+      />,
+    );
+
+    await expect
+      .element(screen.getByTestId('is-loading-previous-attempt'))
+      .toMatchTextContent('false');
+    expect(getQuestionBySlug).toHaveBeenCalledWith({
+      slug: 'q-1',
+      review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
+    });
+    expect(getPreviousAttempt).toHaveBeenCalledWith({
+      questionId: QUESTION_PAGE_QUESTION_1_ID,
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+    });
+  });
+
   it('asks for the published question outside review', async () => {
     getQuestionBySlug.mockResolvedValue(
       ok({

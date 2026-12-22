@@ -21,11 +21,7 @@ describe('loopback hostname classification', () => {
   });
   it.each([
     'tests/shared/integration-database-host.ts',
-    'tests/integration/helpers.ts',
-    'tests/integration/actions.stripe.integration.test.ts',
-    'tests/integration/tag-taxonomy-census.integration.test.ts',
-    'tests/integration/db.integration.test.ts',
-    'scripts/test-lanes/e2e-local-orchestrator.ts',
+    'scripts/test-lanes/local-e2e-target.ts',
     'scripts/database/database-target.ts',
     'tests/shared/resolve-integration-database-url.ts',
   ])('uses the shared classification at %s', (file) => {

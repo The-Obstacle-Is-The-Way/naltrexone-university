@@ -198,7 +198,7 @@ describe('Playwright E2E lane policy', () => {
     const webServer = playwrightConfig.webServer;
     const source = readFileSync('playwright.config.ts', 'utf8');
 
-    expect(Array.isArray(webServer) ? undefined : webServer?.stdout).toBe(
+    expect(Array.isArray(webServer) ? webServer[1]?.stdout : undefined).toBe(
       'pipe',
     );
     expect(source).toContain(
@@ -210,7 +210,7 @@ describe('Playwright E2E lane policy', () => {
     // Trial add-card signs its Checkout consent state; production and preview
     // carry their own CONSENT_STATE_SECRET, the isolated E2E server this one.
     const webServer = playwrightConfig.webServer;
-    const env = Array.isArray(webServer) ? undefined : webServer?.env;
+    const env = Array.isArray(webServer) ? webServer[1]?.env : undefined;
 
     expect(env?.CONSENT_STATE_SECRET).toMatch(/^.{32,}$/);
     expect(env?.CONSENT_STATE_SECRET).toBe(

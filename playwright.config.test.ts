@@ -1,14 +1,29 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import config from './playwright.config';
 import { SETUP_PREPARATION_BUDGET_MS } from './tests/e2e/helpers/clerk-session-deadlines';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
+async function loadConfig(ci: string) {
+  vi.stubEnv('CI', ci);
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', '');
   vi.resetModules();
-});
+  try {
+    return (await import('./playwright.config')).default;
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+}
 
 describe('playwright config', () => {
+  let localConfig: typeof config;
+  let ciConfig: typeof config;
+
+  beforeAll(async () => {
+    localConfig = await loadConfig('');
+    ciConfig = await loadConfig('true');
+  });
+
   it('runs a cleanup project after every project that depends on global setup', () => {
     const projects = config.projects ?? [];
     const setupProject = projects.find((project) => project.name === 'setup');
@@ -59,27 +74,48 @@ describe('playwright config', () => {
 
   it('uses production server mode for e2e webServer', () => {
     const webServer = config.webServer;
-    expect(webServer).toBeDefined();
-    expect(Array.isArray(webServer)).toBe(false);
-
-    if (!webServer || Array.isArray(webServer)) {
-      throw new Error('Expected a single Playwright webServer config object.');
+    if (!Array.isArray(webServer)) {
+      throw new Error('Expected a target check followed by the app server.');
     }
 
-    const expectedCommand = process.env.CI
-      ? 'pnpm start'
-      : 'pnpm build && pnpm start';
-    expect(webServer.command).toBe(expectedCommand);
-    expect(webServer.reuseExistingServer).toBe(false);
-    expect(webServer.url).toContain('/api/health');
+    expect(webServer[1]?.reuseExistingServer).toBe(false);
+    expect(webServer[1]?.url).toBe(`${config.use?.baseURL}/api/health`);
   });
 
-  it('keeps one local bootstrap retry on setup instead of the global default', async () => {
-    vi.stubEnv('CI', '');
-    vi.resetModules();
+  // Next also reads .env.production.local, which Playwright does not load.
+  it('gives Next the same local fallback address as the suite', () => {
+    const { use, webServer } = localConfig;
+    if (!Array.isArray(webServer)) throw new Error('Missing app server');
+    expect(use?.baseURL).toBe('http://127.0.0.1:3000');
+    expect(webServer[1]?.env?.NEXT_PUBLIC_APP_URL).toBe(use?.baseURL);
+  });
 
-    const localConfig = (await import('./playwright.config')).default;
+  // BUG-360: Playwright probes each server before starting its command, and
+  // keeps probing while it runs. No probe may race the target check.
+  it.each([
+    ['', 'pnpm build && pnpm start'],
+    ['true', 'pnpm start'],
+  ])(
+    'waits for a local target before the first app probe or build (CI=%j)',
+    (ci, serverCommand) => {
+      const { webServer } = ci ? ciConfig : localConfig;
 
+      if (!Array.isArray(webServer)) {
+        throw new Error('A check in the app command races the health probe.');
+      }
+      expect(webServer).toHaveLength(2);
+      const [check, app] = webServer;
+      expect(check?.url).toBeUndefined();
+      expect(check?.port).toBeUndefined();
+      expect(check?.command).toBe(
+        'pnpm exec tsx scripts/test-lanes/check-local-e2e-target.ts',
+      );
+      expect(check?.wait).toEqual({ stdout: /^E2E target is local$/m });
+      expect(app?.command).toBe(serverCommand);
+    },
+  );
+
+  it('keeps one local bootstrap retry on setup instead of the global default', () => {
     const setupProject = localConfig.projects?.find(
       (project) => project.name === 'setup',
     );

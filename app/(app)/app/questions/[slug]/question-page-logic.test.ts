@@ -82,6 +82,40 @@ describe('question-page-logic', () => {
         normalized: true,
       });
     });
+
+    // BUG-394: an edited address can carry an empty ID, which names nothing.
+    it.each([
+      {
+        given: 'an empty session beside an attempt',
+        ids: { sessionId: '', attemptId: fixtureAttempt1Id2 },
+        named: { sessionId: undefined, attemptId: fixtureAttempt1Id2 },
+      },
+      {
+        given: 'an empty attempt beside a session',
+        ids: { sessionId: fixtureSession1Id2, attemptId: '' },
+        named: { sessionId: fixtureSession1Id2, attemptId: undefined },
+      },
+      {
+        given: 'an empty session alone',
+        ids: { sessionId: '' },
+        named: { sessionId: undefined, attemptId: undefined },
+      },
+      {
+        given: 'an empty attempt alone',
+        ids: { attemptId: '' },
+        named: { sessionId: undefined, attemptId: undefined },
+      },
+      {
+        given: 'two empty IDs',
+        ids: { sessionId: '', attemptId: '' },
+        named: { sessionId: undefined, attemptId: undefined },
+      },
+    ])('treats an empty ID as absent, given $given', ({ ids, named }) => {
+      expect(normalizeReviewIdentifiers({ mode: 'review', ...ids })).toEqual({
+        ...named,
+        normalized: false,
+      });
+    });
   });
 
   describe('loadQuestion', () => {

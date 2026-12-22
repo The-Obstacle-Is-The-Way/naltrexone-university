@@ -149,17 +149,17 @@ If you see an old Compose project, stop it with `COMPOSE_PROJECT_NAME=<old-proje
 
 **Wrong DATABASE_URL (explicit passthrough only)**
 
-Normal `pnpm test:integration` ignores an inherited `DATABASE_URL` and uses this clone's resolver-owned target, even when `CI` happens to be set. To intentionally use an existing database, opt in explicitly; remote targets also require the separate non-local override:
+Normal `pnpm test:integration` ignores an inherited `DATABASE_URL` and uses this clone's resolver-owned target, even when `CI` happens to be set. To intentionally use an existing local database, opt in explicitly:
 
 ```bash
-INTEGRATION_USE_EXISTING_DATABASE=true ALLOW_NON_LOCAL_DATABASE_URL=true DATABASE_URL="<verified-target>" pnpm test:integration
+INTEGRATION_USE_EXISTING_DATABASE=true DATABASE_URL="<local-target>" pnpm test:integration
 ```
 
 **Refused non-local DATABASE_URL**
 
-`tests/integration/setup.ts` refuses to run against a non-local host by default. If `DATABASE_URL` points at Neon or any other remote host, the suite aborts before running tests. This is intentional protection against hitting shared environments by mistake.
+`tests/integration/setup.ts` refuses a non-local host before any suite loads, and nothing overrides it (BUG-360). If `DATABASE_URL` points at Neon or any other remote host, use this clone's database through `pnpm test:integration`.
 
-Those opt-ins permit the outer runner and general setup to use a remote target; they do not make the full lane remote-compatible. The session-proof suites use `tests/shared/resolve-integration-database-url.ts`, which always rejects remote hosts. Use the per-clone local database for the full integration gate.
+The session-proof suites are stricter. They use `tests/shared/resolve-integration-database-url.ts`, which accepts only this clone's resolver-owned URL, or CI's loopback one.
 
 **`drizzle-kit push` was used instead of `pnpm db:migrate`**
 

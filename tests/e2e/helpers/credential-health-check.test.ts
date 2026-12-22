@@ -353,7 +353,7 @@ describe('runE2ECredentialHealthCheck', () => {
     expect(services.checkDatabaseConnectivity).not.toHaveBeenCalled();
   });
 
-  it('accepts a remote database for an opted-in deploy-target check', async () => {
+  it('rejects a remote database even with the retired opt-in set (BUG-360)', async () => {
     const services = createServices();
     const env = {
       ...createEnv({
@@ -364,7 +364,8 @@ describe('runE2ECredentialHealthCheck', () => {
 
     await expect(
       runE2ECredentialHealthCheck({ env, services }),
-    ).resolves.toEqual({ clerkUserId: 'user_123' });
+    ).rejects.toThrow('[E2E_PREFLIGHT:DATABASE_URL_NOT_LOCAL]');
+    expect(services.checkDatabaseConnectivity).not.toHaveBeenCalled();
   });
 
   it('aggregates multiple validation failures into one setup error', async () => {

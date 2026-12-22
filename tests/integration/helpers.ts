@@ -9,7 +9,6 @@ import {
   addCurrentRevision,
   insertQuestion,
 } from '@/tests/shared/question-fixtures';
-import { isLoopbackHostname } from '../../scripts/lib/loopback-hostname';
 
 export { addCurrentRevision };
 
@@ -20,15 +19,6 @@ if (!databaseUrl) {
   );
 }
 const integrationDatabaseUrl = databaseUrl;
-
-const allowNonLocal = process.env.ALLOW_NON_LOCAL_DATABASE_URL === 'true';
-const host = new URL(integrationDatabaseUrl).hostname;
-const isLocalhost = isLoopbackHostname(host);
-if (!allowNonLocal && !isLocalhost) {
-  throw new Error(
-    `Refusing to run integration tests against non-local DATABASE_URL host "${host}". Set DATABASE_URL to a local Postgres (recommended: Docker) or export ALLOW_NON_LOCAL_DATABASE_URL=true to override.`,
-  );
-}
 
 export function createIntegrationDb() {
   const sql = postgres(integrationDatabaseUrl, { max: 1 });
