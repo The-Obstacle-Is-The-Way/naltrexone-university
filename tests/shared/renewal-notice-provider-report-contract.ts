@@ -260,6 +260,15 @@ export function runRenewalNoticeProviderReportContract(
 
     it.each(outcomes)(
       'settles a quarantined send whose $report report arrives later',
+      {
+        meta: {
+          ruleProof: {
+            file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+            title:
+              'settles a quarantined send whose $report report arrives later',
+          },
+        },
+      },
       async ({ outcome, recorded }) => {
         const { repository, id } = await noticeInFlight();
         const emailId = newEmailId();
@@ -360,25 +369,36 @@ export function runRenewalNoticeProviderReportContract(
             });
           },
         },
-      ])('changes nothing while the notice is $state', async ({ reach }) => {
-        const notice = await requeuedNotice();
-        const { repository, id, firstEmailId } = notice;
-        await reach(notice);
-        const before = await read(repository, id);
+      ])(
+        'changes nothing while the notice is $state',
+        {
+          meta: {
+            ruleProof: {
+              file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+              title: 'changes nothing while the notice is $state',
+            },
+          },
+        },
+        async ({ reach }) => {
+          const notice = await requeuedNotice();
+          const { repository, id, firstEmailId } = notice;
+          await reach(notice);
+          const before = await read(repository, id);
 
-        for (const { outcome } of outcomes) {
-          await expect(
-            repository.recordProviderOutcome({
-              providerEventId: firstEmailId,
-              deliveryId: id,
-              outcome,
-              observedAt: quarantinedAt,
-            }),
-          ).resolves.toBe('unchanged');
-        }
+          for (const { outcome } of outcomes) {
+            await expect(
+              repository.recordProviderOutcome({
+                providerEventId: firstEmailId,
+                deliveryId: id,
+                outcome,
+                observedAt: quarantinedAt,
+              }),
+            ).resolves.toBe('unchanged');
+          }
 
-        await expect(read(repository, id)).resolves.toEqual(before);
-      });
+          await expect(read(repository, id)).resolves.toEqual(before);
+        },
+      );
 
       it('changes nothing after a second requeue, whose own send stored no email ID', async () => {
         const { repository, id, firstEmailId, claimAgain } =
@@ -535,7 +555,15 @@ export function runRenewalNoticeProviderReportContract(
     });
 
     // The report can land between the operator's inspection and the command.
-    it('refuses to requeue on a no-send confirmation once a report has proved the send', async () => {
+    it('refuses to requeue on a no-send confirmation once a report has proved the send', {
+      meta: {
+        ruleProof: {
+          file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+          title:
+            'refuses to requeue on a no-send confirmation once a report has proved the send',
+        },
+      },
+    }, async () => {
       const { repository, id } = await noticeInFlight();
       await repository.markOutcomeUnknown({
         ...failure,

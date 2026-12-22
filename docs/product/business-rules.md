@@ -340,7 +340,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 
 ### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. A report on a send that a requeue replaced changes nothing, and a replaced email the provider returns again is not a new send.
 
-- `tests/shared/renewal-notice-provider-report-contract.ts`: `is matched by its tag and stores the email ID`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `keeps the $report report when the provider then $ending`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
 - `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider returns the failed email again`

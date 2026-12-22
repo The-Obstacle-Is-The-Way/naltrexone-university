@@ -28,6 +28,10 @@ export const SHARED_PROOF_CONSUMERS: Readonly<
     'src/application/test-helpers/fakes/fake-renewal-consent-record-repository-termination-contract.test.ts',
     'tests/integration/renewal-consent-records.integration.test.ts',
   ],
+  'tests/shared/renewal-notice-provider-report-contract.ts': [
+    'src/application/test-helpers/fakes/fake-renewal-notice-delivery-repository-contract.test.ts',
+    'tests/integration/renewal-notice-provider-report-contract.integration.test.ts',
+  ],
 };
 
 // Playwright runs end-to-end proofs outside every Vitest lane; the register

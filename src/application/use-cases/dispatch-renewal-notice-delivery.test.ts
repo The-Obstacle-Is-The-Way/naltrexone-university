@@ -370,6 +370,14 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
       ),
     )(
       'keeps the $report report when the provider then $ending',
+      {
+        meta: {
+          ruleProof: {
+            file: 'src/application/use-cases/dispatch-renewal-notice-delivery.test.ts',
+            title: 'keeps the $report report when the provider then $ending',
+          },
+        },
+      },
       async ({ outcome, recorded, respond, results }) => {
         const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
         await repository.saveQueued(createDelivery());
