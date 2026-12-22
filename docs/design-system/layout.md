@@ -63,7 +63,7 @@ This page used to list each context's buttons, and the list went stale: it showe
 - Quick Practice has no Previous (no session context, no ordering)
 - Individual review has no Previous/Next (no session context)
 - Review-mode bookmark actions belong on the question detail surface, not the navigator/list surface
-- History origin suppresses the duplicate top-right back link; other standalone review origins keep the header back link until the bottom-bar back action becomes relevant
+- History origin shows its back link once, in the bottom bar, and beside the heading only when an error has hidden that bar; other standalone review origins always keep the header back link
 
 ---
 

@@ -235,7 +235,21 @@ export function QuestionView(props: QuestionViewProps) {
     props.sessionId,
     props.historyHref,
   );
-  const shouldShowTopBackLink = props.origin !== 'history';
+  const shouldRenderBottomActionBar =
+    !props.isLoadingPreviousAttempt && !isReviewHydrationError;
+  const shouldShowReviewHydrationError =
+    props.loadState.status === 'ready' &&
+    !props.isLoadingPreviousAttempt &&
+    isReviewHydrationError;
+  // The bottom bar carries History's Back link. When an error hides the bar,
+  // the link moves beside the heading, so a failed review keeps its exit
+  // (BUG-393). A load still running does not move it, or every review would
+  // show it at the top and then below.
+  const isBottomBarHiddenByError =
+    !shouldRenderBottomActionBar &&
+    (props.loadState.status === 'error' || shouldShowReviewHydrationError);
+  const shouldShowTopBackLink =
+    props.origin !== 'history' || isBottomBarHiddenByError;
 
   const navPrev =
     props.sessionNavigation && props.sessionNavigation.currentIndex > 0
@@ -302,8 +316,6 @@ export function QuestionView(props: QuestionViewProps) {
       : null;
   const shouldRenderQuestionSurface =
     questionSurfaceQuestion !== null || questionSurfaceFeedback !== null;
-  const shouldRenderBottomActionBar =
-    !props.isLoadingPreviousAttempt && !isReviewHydrationError;
 
   return (
     <div className="space-y-6">
@@ -367,9 +379,7 @@ export function QuestionView(props: QuestionViewProps) {
         </Card>
       ) : null}
 
-      {props.loadState.status === 'ready' &&
-      !props.isLoadingPreviousAttempt &&
-      isReviewHydrationError ? (
+      {shouldShowReviewHydrationError ? (
         <Card className="gap-4 rounded-2xl border-warning/50 bg-warning/5 p-6 text-sm text-foreground shadow-sm">
           <div>Could not load your previous answer.</div>
           <div className="flex flex-wrap gap-2">
