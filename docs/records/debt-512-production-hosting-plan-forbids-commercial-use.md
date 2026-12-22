@@ -20,7 +20,7 @@ What remains is the re-check. The workarounds for Hobby's limits (one-hour runti
 - **Past the credit,** Pro bills usage on demand and pauses production only if a [spend budget](https://vercel.com/docs/spend-management) is set to.
 - **The terms.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4: "You shall only use the Services under a Hobby plan for your personal or non-commercial use." Its [fair-use guidelines](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage) count requesting or processing payment, and advertising the sale of a product or service, as commercial.
 - **Earlier ruling.** DEBT-464 recorded the same terms on 2026-08-10, and the owner's 2026-08-11 ruling accepted the Hobby risk until the first real users.
-- **Cron timing.** [Vercel's cron docs](https://vercel.com/docs/cron-jobs/usage-and-pricing) give Hobby per-hour precision (±59 minutes), and Pro per-minute.
+- **Cron timing.** [Vercel's cron docs](https://vercel.com/docs/cron-jobs/usage-and-pricing) let a Hobby job start anywhere within its scheduled UTC hour, and a Pro job within its minute. They now call Cron Jobs a legacy feature, to be moved to [Schedules](https://vercel.com/docs/schedules).
 
 ## Impact
 
@@ -36,6 +36,7 @@ Engineering now re-checks each Hobby workaround and corrects its record or code 
 - the requeue guide's one-hour log read (step 4 of `docs/guides/operations/requeue-renewal-notice.md`), and two windows sized for Hobby: the renewal job's 90-minute Sentry monitor margin (`SEND_RENEWAL_NOTICES_MONITOR`, `src/adapters/jobs/send-due-renewal-notices.ts:64-73`) and the watcher's 25-hour staleness window (`CHECK_IN_STALE_MS`, `scripts/watchers/operational-alert-watcher.ts:32-33`);
 - DEBT-511's cron timing, ADR-027's statements that the renewal cron's start window is 09:00–10:00 UTC (`:50`, `:90`), the supply-chain policy's cron notes (`docs/policies/supply-chain.md:168-171`, `:176-177`) and the observability guide's one-hour log note (`docs/architecture/observability.md:57-58`);
 - the start window of 09:00 to 10:00 UTC in the alert table (`docs/architecture/observability.md:359`) and in the requeue command's output (`scripts/operations/requeue-renewal-notice.ts:154`), the Hobby note on the cron receipt (`docs/architecture/environments.md:256`), and the DEBT-501 Waiting row's one-hour log note;
+- the same hour-wide windows and one-hour log limits in the observability guide (`:334`, `:375`, `:378`) and in the requeue guide's steps on timing and the manual run (`:39`, `:70`);
 - the comment on the reconcile watch (`src/adapters/jobs/stripe-reconcile-watch.ts`), which gives Hobby's cron timing as its reason;
 - the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits, and the SPEC-017 Waiting row's one-day traffic read;
 - what used the CPU time: 3.99 of Hobby's 4 hours from 2026-11-18 to 2026-12-17. Find whether production or the previews spent it, and whether any of it is waste.
@@ -45,7 +46,7 @@ The owner has five decisions, taken one at a time. The move fires the first four
 2. **Web Analytics (DEBT-464).** It is not in the app, and its privacy notice is unpublished. The owner's 2026-08-11 ruling and Hobby's commercial-use term kept it out; only the ruling is left. Re-plan the activation and the notice, or decline it. This record delegates no purchase or activation.
 3. **An hourly start of the release and advisory watches from outside GitHub (DEBT-543).** This is DEBT-523's option 7. An advisory can wait a day to be seen; the owner accepted that on 2026-12-06 until this move. A Vercel cron can now run hourly. It needs a workflow-starting token outside GitHub, and dispatched runs do not count for `scheduled_checks_stopped`. Done when it ships or the owner declines it, and `scheduled-checks.ts`'s comment that a working schedule does not trip the check is corrected.
 4. **The security program's adoption exception (2),** access and audit logs on Hobby, which the owner-adopted program reopens when the plan changes (`docs/policies/security/information-security-program.md:162`). Its log-retention text (`:104`, `:137`) says about an hour and needs the same revision.
-5. **A spend budget.** Vercel can notify at 50%, 75% and 100% of an amount the owner picks, and pauses production at the limit only if told to. The owner picks the amount and whether it may pause.
+5. **A spend budget.** Vercel can notify at 50%, 75% and 100% of an amount the owner picks, and pauses production at the limit only if told to. Its docs say that new Pro customers start with notifications at $200 a cycle, so first read what is set. The owner picks the amount and whether it may pause.
 
 **Adopted 2026-10-17 (DEBT-524 step 8):** at that Pro recheck, remove a workaround only after equivalent failure-detection evidence or the owner's explicit acceptance of the remaining risk. Longer log retention alone does not detect a stopped schedule, a missing deployment, an expired read token or a Sentry failure. Preserve AUDIT-015's independent alert/schedule detection and each record's positive verification; a quiet log window is not proof of delivery.
 
