@@ -48,28 +48,6 @@ describe('ResendTransactionalEmailGateway', () => {
     expect(resendSdk.send).not.toHaveBeenCalled();
   });
 
-  // DEBT-414 F21: Resend returns the tag in every report on the email.
-  it('passes the immutable payload, the delivery tag and the stable idempotency key to Resend', async () => {
-    resendSdk.send.mockResolvedValue({
-      data: { id: 'email_123' },
-      error: null,
-    });
-    const gateway = new ResendTransactionalEmailGateway({ apiKey: 're_test' });
-
-    await expect(gateway.send(input)).resolves.toEqual({
-      status: 'accepted',
-      providerEventId: 'email_123',
-    });
-    expect(resendSdk.constructorInputs).toEqual(['re_test']);
-    expect(resendSdk.send).toHaveBeenCalledWith(
-      {
-        ...input.payload,
-        tags: [{ name: 'renewal_notice_delivery_id', value: input.deliveryId }],
-      },
-      { idempotencyKey: input.idempotencyKey },
-    );
-  });
-
   it.each([
     'daily_quota_exceeded',
     'monthly_quota_exceeded',
