@@ -148,6 +148,7 @@ When both are present in review mode:
 
 - Question page normalizes to `sessionId` precedence.
 - `attemptId` is dropped before controller execution.
+- An empty ID counts as absent, so it never displaces the other (BUG-394).
 - Server route boundary emits `review_identifier_normalized` telemetry.
 - Downstream controller/use-case contracts reject mixed ids if they bypass normalization.
 
