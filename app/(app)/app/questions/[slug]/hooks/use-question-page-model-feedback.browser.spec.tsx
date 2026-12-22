@@ -127,4 +127,59 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
       idempotencyKey: expect.any(String),
     });
   });
+
+  // BUG-394: the feedback schemas accept a UUID or null, never an empty ID.
+  it.each([
+    {
+      empty: 'session',
+      sessionId: '',
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+      sentAttemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+    },
+    {
+      empty: 'attempt',
+      sessionId: undefined,
+      attemptId: '',
+      sentAttemptId: null,
+    },
+  ])(
+    'sends no empty $empty ID with a rating or a report',
+    async ({ sessionId, attemptId, sentAttemptId }) => {
+      getQuestionBySlug.mockResolvedValue(
+        ok({
+          questionId: QUESTION_PAGE_QUESTION_1_ID,
+          slug: 'q-1',
+          stemMd: 'Stem',
+          difficulty: 'easy',
+          availability: 'available',
+          superseded: false,
+          answerKeyChanged: false,
+          choices: [
+            { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
+          ],
+        }),
+      );
+      getPreviousAttempt.mockResolvedValue(ok(null));
+
+      const screen = await render(
+        <Probe mode="review" sessionId={sessionId} attemptId={attemptId} />,
+      );
+      await expect
+        .element(screen.getByTestId('feedback-status'))
+        .toMatchTextContent('idle');
+
+      await screen.getByTestId('trigger-rate-good').click();
+      await expect.poll(() => rateQuestion.mock.calls.length).toBe(1);
+      await screen.getByTestId('trigger-submit-report').click();
+      await expect.poll(() => submitQuestionReport.mock.calls.length).toBe(1);
+
+      const sentIds = { attemptId: sentAttemptId, practiceSessionId: null };
+      expect(rateQuestion).toHaveBeenCalledWith(
+        expect.objectContaining(sentIds),
+      );
+      expect(submitQuestionReport).toHaveBeenCalledWith(
+        expect.objectContaining(sentIds),
+      );
+    },
+  );
 });
