@@ -266,15 +266,22 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     delivery: RenewalNoticeDelivery,
   ): Promise<void> {
     if (reportCameFirst(delivery)) return;
+    await this.raiseTerminalFailure(
+      {
+        deliveryId: delivery.id,
+        failureClass: delivery.failureClass,
+        failureCode: delivery.failureCode,
+      },
+      'Renewal notice delivery requires operator recovery',
+    );
+  }
+
+  private async raiseTerminalFailure(
+    context: Record<string, string | null>,
+    message: string,
+  ): Promise<void> {
     try {
-      this.logger.error(
-        {
-          deliveryId: delivery.id,
-          failureClass: delivery.failureClass,
-          failureCode: delivery.failureCode,
-        },
-        'Renewal notice delivery requires operator recovery',
-      );
+      this.logger.error(context, message);
     } catch {
       // A diagnostic failure must not suppress the durable quarantine's alert.
     }
@@ -298,12 +305,29 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     }
 
     if (result.status === 'accepted') {
-      return this.deliveryRepository.markAccepted({
+      const delivery = await this.deliveryRepository.markAccepted({
         id: claimed.id,
         attemptId,
         providerEventId: result.providerEventId,
         completedAt,
       });
+      // The report that came first was on an earlier email, which a wrong
+      // no-send confirmation left out of the audit. No report on the accepted
+      // one can settle the notice now, so an operator must check both.
+      if (
+        delivery.status === 'terminal_failure' &&
+        delivery.providerEventId !== result.providerEventId
+      ) {
+        await this.raiseTerminalFailure(
+          {
+            deliveryId: delivery.id,
+            providerEventId: delivery.providerEventId,
+            acceptedProviderEventId: result.providerEventId,
+          },
+          'Renewal notice failed on another email than the one accepted',
+        );
+      }
+      return delivery;
     }
 
     const failure = {

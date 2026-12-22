@@ -339,12 +339,12 @@ The first sourced stage names that verified baseline and initializes the waterma
 
 ## Renewal delivery evidence
 
-### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. Once a requeue has cleared an email's ID, a report on that email changes nothing, and the provider returning it again is not a new send. A bounce of an earlier email whose ID was never stored gives way to the new email once the provider accepts it.
+### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. Once a requeue has cleared an email's ID, a report on that email changes nothing, and the provider returning it again is not a new send. An earlier email whose ID was never stored cannot be told apart: its failure can stop the notice, which alerts the operator.
 
 - `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `keeps the $report report when the provider then $ending`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
-- `tests/shared/renewal-notice-provider-report-contract.ts`: `gives way to the new email when a bounce lands before that is accepted`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `$action while the new one is accepted`
 - `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider returns the failed email again`
 
 ## Renewal scheduling

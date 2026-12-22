@@ -64,10 +64,6 @@ export interface RenewalNoticeDeliveryRepository {
    * do. The provider's report can arrive first (DEBT-414 F21): it is the
    * stronger evidence, so it stands, and the notice is returned as reported,
    * with its `providerEventId`. Any other lost claim is a `CONFLICT`.
-   *
-   * The exception is a failure reported for another email than the one
-   * accepted here. That is an earlier send whose email ID was never stored, so
-   * the accepted email replaces it. A delivery stands: the notice arrived.
    */
   markAccepted(input: {
     id: string;

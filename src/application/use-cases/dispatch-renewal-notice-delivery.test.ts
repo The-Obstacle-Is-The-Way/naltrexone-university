@@ -362,7 +362,7 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
           failureClass: 'provider_bounced',
         },
       },
-    ];
+    ] as const;
 
     it.each(
       reports.flatMap((report) =>
@@ -412,40 +412,72 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
       },
     );
 
-    // An earlier send's response was lost, and an operator requeued the notice
-    // as never sent. Its bounce is not about the email this attempt sends.
-    it("records the accepted email over an earlier email's bounce", async () => {
-      const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
-      await repository.saveQueued(createDelivery());
-      const gateway = new FakeTransactionalEmailGateway({
-        configured: true,
-        results: [{ status: 'accepted', providerEventId: 'email_456' }],
-        onSend: async (input) => {
-          await repository.recordProviderOutcome({
-            providerEventId: 'email_lost',
-            deliveryId: input.deliveryId,
-            outcome: {
-              kind: 'failed',
-              failureClass: 'provider_bounced',
-              failureCode: 'Permanent',
+    // A report on an earlier email whose ID was never stored: the new email's
+    // ID is then not stored, so no report on it can settle the notice.
+    it.each([
+      {
+        action: 'alerts with both email IDs when an earlier email bounced',
+        outcome: reports[1].outcome,
+        status: 'terminal_failure',
+        errorCalls: [
+          {
+            context: {
+              deliveryId,
+              providerEventId: 'email_earlier',
+              acceptedProviderEventId: 'email_new',
             },
-            observedAt: now,
-          });
+            msg: 'Renewal notice failed on another email than the one accepted',
+          },
+        ],
+        raised: [{ kind: 'renewal_notice_terminal_failure', count: 1 }],
+      },
+      {
+        action: 'stays quiet when an earlier email arrived',
+        outcome: reports[0].outcome,
+        status: 'delivered',
+        errorCalls: [],
+        raised: [],
+      },
+    ])(
+      '$action while the new one is accepted',
+      {
+        meta: {
+          ruleProof: {
+            file: 'src/application/use-cases/dispatch-renewal-notice-delivery.test.ts',
+            title: '$action while the new one is accepted',
+          },
         },
-      });
+      },
+      async ({ outcome, status, errorCalls, raised }) => {
+        const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
+        await repository.saveQueued(createDelivery());
+        const gateway = new FakeTransactionalEmailGateway({
+          configured: true,
+          results: [{ status: 'accepted', providerEventId: 'email_new' }],
+          onSend: async (input) => {
+            await repository.recordProviderOutcome({
+              providerEventId: 'email_earlier',
+              deliveryId: input.deliveryId,
+              outcome,
+              observedAt: now,
+            });
+          },
+        });
+        const logger = new FakeLogger();
+        const alerts = new FakeOperationalAlerts();
 
-      await expect(
-        createUseCase({ repository, gateway }).execute({ deliveryId }),
-      ).resolves.toMatchObject({
-        outcome: 'attempted',
-        delivery: {
-          status: 'accepted',
-          providerEventId: 'email_456',
-          failureClass: null,
-          failureCode: null,
-        },
-      });
-    });
+        await expect(
+          createUseCase({ repository, gateway, logger, alerts }).execute({
+            deliveryId,
+          }),
+        ).resolves.toMatchObject({
+          delivery: { status, providerEventId: 'email_earlier' },
+        });
+
+        expect(logger.errorCalls).toEqual(errorCalls);
+        expect(alerts.raised).toEqual(raised);
+      },
+    );
   });
 
   it.each([

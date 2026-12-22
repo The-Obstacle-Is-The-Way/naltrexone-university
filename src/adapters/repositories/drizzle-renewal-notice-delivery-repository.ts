@@ -6,7 +6,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   not,
   or,
   type SQL,
@@ -185,24 +184,14 @@ export class DrizzleRenewalNoticeDeliveryRepository
     providerEventId: string;
     completedAt: Date;
   }): Promise<RenewalNoticeDelivery> {
-    return this.updateOwnedClaim(
-      input.id,
-      input.attemptId,
-      {
-        status: 'accepted',
-        providerEventId: input.providerEventId,
-        nextAttemptAt: null,
-        failureClass: null,
-        failureCode: null,
-        updatedAt: input.completedAt,
-      },
-      // A failure reported meanwhile for another email is an earlier send's,
-      // and this email replaces it.
-      and(
-        eq(renewalNoticeDeliveries.status, 'terminal_failure'),
-        ne(renewalNoticeDeliveries.providerEventId, input.providerEventId),
-      ),
-    );
+    return this.updateOwnedClaim(input.id, input.attemptId, {
+      status: 'accepted',
+      providerEventId: input.providerEventId,
+      nextAttemptAt: null,
+      failureClass: null,
+      failureCode: null,
+      updatedAt: input.completedAt,
+    });
   }
 
   markTransientFailure(
@@ -432,7 +421,6 @@ export class DrizzleRenewalNoticeDeliveryRepository
     id: string,
     attemptId: string,
     values: Partial<typeof renewalNoticeDeliveries.$inferInsert>,
-    alsoFrom?: SQL,
   ): Promise<RenewalNoticeDelivery> {
     const [row] = await this.db
       .update(renewalNoticeDeliveries)
@@ -440,8 +428,8 @@ export class DrizzleRenewalNoticeDeliveryRepository
       .where(
         and(
           eq(renewalNoticeDeliveries.id, id),
+          eq(renewalNoticeDeliveries.status, 'processing'),
           eq(renewalNoticeDeliveries.attemptId, attemptId),
-          or(eq(renewalNoticeDeliveries.status, 'processing'), alsoFrom),
         ),
       )
       .returning();

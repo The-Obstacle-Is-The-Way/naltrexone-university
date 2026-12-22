@@ -21,7 +21,6 @@ const reportedAt = new Date('2026-12-22T09:00:01.000Z');
 const finishedAt = new Date('2026-12-22T09:00:02.000Z');
 const requeuedAt = new Date('2026-12-23T12:00:00.000Z');
 const quarantinedAt = new Date('2026-12-24T09:00:00.000Z');
-const acceptedAt = new Date('2026-12-24T09:00:01.000Z');
 
 const delivered: RenewalNoticeProviderOutcome = { kind: 'delivered' };
 const bounced: RenewalNoticeProviderOutcome = {
@@ -495,23 +494,7 @@ export function runRenewalNoticeProviderReportContract(
             outcome,
             observedAt: quarantinedAt,
           });
-        const newEmail = newEmailId();
-        const acceptNewEmail = () =>
-          repository.markAccepted({
-            id,
-            attemptId: 'attempt-2',
-            providerEventId: newEmail,
-            completedAt: acceptedAt,
-          });
-        return {
-          repository,
-          id,
-          lostEmailId,
-          newEmail,
-          claimAgain,
-          report,
-          acceptNewEmail,
-        };
+        return { repository, id, lostEmailId, claimAgain, report };
       }
 
       it.each(outcomes)(
@@ -527,57 +510,35 @@ export function runRenewalNoticeProviderReportContract(
         },
       );
 
-      // The lost email's bounce says nothing about the new one. If it kept the
-      // notice, the new email's own reports would match nothing.
-      it('gives way to the new email when a bounce lands before that is accepted', {
-        meta: {
-          ruleProof: {
-            file: 'tests/shared/renewal-notice-provider-report-contract.ts',
-            title:
-              'gives way to the new email when a bounce lands before that is accepted',
-          },
+      // A bounce here may be the lost email's or the new one's, and the store
+      // cannot tell. Were an accepted send to replace the lost email's bounce,
+      // a bounce of its own that came before would be gone unseen.
+      it.each(outcomes)(
+        'keeps its $report report when the new email is accepted, and takes none on that one',
+        async ({ outcome, recorded }) => {
+          const { repository, id, lostEmailId, claimAgain, report } =
+            await wronglyRequeued();
+          const newEmail = newEmailId();
+          await claimAgain();
+          await expect(report(outcome)).resolves.toBe('recorded');
+          const reported = await read(repository, id);
+          expect(reported).toMatchObject({
+            ...recorded,
+            providerEventId: lostEmailId,
+          });
+          await expect(report(bounced, newEmail)).resolves.toBe('unchanged');
+
+          await expect(
+            repository.markAccepted({
+              id,
+              attemptId: 'attempt-2',
+              providerEventId: newEmail,
+              completedAt: quarantinedAt,
+            }),
+          ).resolves.toEqual(reported);
+          await expect(read(repository, id)).resolves.toEqual(reported);
         },
-      }, async () => {
-        const { repository, id, newEmail, claimAgain, report, acceptNewEmail } =
-          await wronglyRequeued();
-        await claimAgain();
-        await expect(report(bounced)).resolves.toBe('recorded');
-
-        const accepted = await acceptNewEmail();
-
-        expect(accepted).toMatchObject({
-          status: 'accepted',
-          providerEventId: newEmail,
-          failureClass: null,
-          failureCode: null,
-          updatedAt: acceptedAt,
-        });
-        await expect(read(repository, id)).resolves.toEqual(accepted);
-
-        await expect(report(bounced)).resolves.toBe('unchanged');
-        await expect(read(repository, id)).resolves.toEqual(accepted);
-
-        await expect(report(delivered, newEmail)).resolves.toBe('recorded');
-        await expect(read(repository, id)).resolves.toMatchObject({
-          status: 'delivered',
-          providerEventId: newEmail,
-        });
-      });
-
-      it('stands when it is a delivery, because the notice has arrived', async () => {
-        const { repository, id, lostEmailId, claimAgain, report, ...notice } =
-          await wronglyRequeued();
-        await claimAgain();
-        await expect(report(delivered)).resolves.toBe('recorded');
-        const reported = await read(repository, id);
-        expect(reported).toMatchObject({
-          status: 'delivered',
-          providerEventId: lostEmailId,
-        });
-
-        await expect(notice.acceptNewEmail()).resolves.toEqual(reported);
-        await expect(read(repository, id)).resolves.toEqual(reported);
-      });
+      );
 
       // The provider refused the latest request, so that attempt sent nothing.
       // A delivery is still true of the notice. A failure says no more than
