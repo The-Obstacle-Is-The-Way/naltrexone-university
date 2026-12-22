@@ -50,23 +50,25 @@ projects: [
     testMatch: /stripe-hosted-.*\.spec\.ts/,
   },
 ],
-webServer: {
-  // the local-target check, then `pnpm start`, after `pnpm build` outside CI
-  command: `${CHECK_LOCAL_TARGET} && ${START_SERVER}`,
-  // process.env plus a test-only CONSENT_STATE_SECRET unless one is set
-  env: {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined,
-      ),
-    ),
-    CONSENT_STATE_SECRET:
-      process.env.CONSENT_STATE_SECRET ?? '<test-only value>',
+webServer: [
+  {
+    command: CHECK_LOCAL_TARGET,
+    wait: { stdout: /^E2E target is local$/m },
   },
-  url: `${baseURL}/api/health`,
-  reuseExistingServer: false,
-  timeout: 120000,
-},
+  {
+    command: START_SERVER, // pnpm start in CI, pnpm build && pnpm start locally
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_APP_URL: baseURL,
+      CONSENT_STATE_SECRET:
+        process.env.CONSENT_STATE_SECRET ?? '<test-only value>',
+    },
+    stdout: 'pipe',
+    url: `${baseURL}/api/health`,
+    reuseExistingServer: false,
+    timeout: 120000,
+  },
+],
 ```
 
 - Uses `NEXT_PUBLIC_APP_URL` or defaults to `http://127.0.0.1:3000`
@@ -144,7 +146,7 @@ Current approved `test.setTimeout` bands in `tests/e2e/**/*.spec.ts`:
 
 Current repo posture:
 
-- `playwright.config.ts` sets `webServer.timeout` (server startup budget).
+- `playwright.config.ts` sets the app server's startup timeout in the second `webServer` entry.
 - No global `timeout` / `expect.timeout` overrides are set in Playwright config.
 - `test.slow()` is not currently used in `tests/e2e/**/*.spec.ts`.
 
@@ -234,7 +236,9 @@ rg '^(CLERK_SECRET_KEY|NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY|E2E_CLERK_USER_USERNAME
 
 Locally, these can be provided via `.env.local` (loaded by `playwright.config.ts`). The local `DATABASE_URL` is supplied by `scripts/test-lanes/run-local-e2e.ts`, not `.env.local`: it resolves the current clone's local test target through `scripts/test-lanes/resolve-local-test-target.ts`, starts that target's Docker Compose project, migrates, and seeds with `--include-placeholders` before Playwright starts. The same target also supplies `PORT` and `NEXT_PUBLIC_APP_URL`, but hash collisions or explicit overrides can still select the same port; check ownership before running. CI still supplies its own `DATABASE_URL` through `.github/workflows/ci.yml`, for the database its `Start test database` step runs.
 
-E2E runs only against a database on `localhost` or a loopback address, and nothing overrides that (BUG-360). The app Playwright starts writes to its database as soon as the health check is probed, so the server command first runs `scripts/test-lanes/check-local-e2e-target.ts`, which refuses an unset or non-local `DATABASE_URL` and a non-local `NEXT_PUBLIC_APP_URL`. A direct `pnpm exec playwright test` that would otherwise use `.env.local`'s remote URL therefore stops before the app is built or started. Every connection the E2E code opens applies the same rule. No host check can recognize a loopback address tunneled to a remote database, so never run E2E through one.
+E2E requires a loopback Postgres database and app address (BUG-360). Playwright probes a server before starting its command, and the health check writes to the database. The first `webServer` entry therefore runs `scripts/test-lanes/check-local-e2e-target.ts` without a probe. Only its success signal lets Playwright probe, build or start the app. This also covers direct runs with `--no-deps`. Next receives the same app address as Playwright, including the local default.
+
+Every E2E database connection rejects unset, ambiguous and non-local targets. Percent-encode special characters in credentials. A loopback address cannot tell you what sits behind a tunnel or which process owns a port. Use the clone's own ports and never forward them to a remote service.
 
 Normal local `pnpm test:e2e` runs reuse that per-clone Docker database; they do not tear it down or reset its volume. Only `pnpm db:test:reset` invokes `docker compose down -v`. Checkout Sessions created by the required redirect-boundary tests and by explicit hosted-smoke runs can remain deterministic recovery-chain rungs while Stripe retains their idempotency keys. DEBT-466 and DEBT-470 retain provider-faithful blocking contract coverage for that traversal; do not rotate the user or drop the database volume to mask a traversal failure.
 

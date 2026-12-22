@@ -6,6 +6,7 @@
 import { resolve } from 'node:path';
 import postgres from 'postgres';
 import { vi } from 'vitest';
+import { parseTestDatabaseUrl } from '../../scripts/test-lanes/test-database-url';
 import { integrationDatabaseHostProblem } from '../shared/integration-database-host';
 import { loadDotenvFileOrThrow } from '../shared/load-dotenv-file';
 
@@ -43,10 +44,8 @@ if (!databaseUrl?.trim()) {
   );
 }
 
-let url: URL;
-try {
-  url = new URL(databaseUrl);
-} catch {
+const url = parseTestDatabaseUrl(databaseUrl);
+if (!url) {
   throw new Error(
     [
       'Invalid DATABASE_URL for integration tests.',

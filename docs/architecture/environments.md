@@ -299,7 +299,7 @@ DATABASE_URL="<preview-or-dev-connection-string>" DB_TARGET_ACK='<from the refus
 DATABASE_URL="<production-connection-string>" DB_TARGET_ACK='<from the refusal>' pnpm db:migrate
 ```
 
-For local E2E, do not migrate the `.env.local` database, which E2E refuses to use. `pnpm test:e2e` resolves an isolated Docker Postgres target through `scripts/test-lanes/resolve-local-test-target.ts`, then runs migrations and seed against that Docker URL before Playwright starts.
+For local E2E, leave the Development database in `.env.local` alone. E2E refuses remote hosts. `pnpm test:e2e` resolves an isolated Docker Postgres target through `scripts/test-lanes/resolve-local-test-target.ts`, then runs migrations and seed against that Docker URL before Playwright starts.
 
 Do not run migrations by relying on implicit `.env.local` resolution. Every database mutation should pass an explicit `DATABASE_URL` for the intended target.
 

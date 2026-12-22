@@ -55,6 +55,16 @@ describe('integration setup database prerequisite', () => {
     expect(output).not.toContain('hunter2');
   });
 
+  it('rejects an ambiguous database address before postgres.js can try a second host', () => {
+    const { status, output } = runDirectVitest({
+      DATABASE_URL: 'postgres://localhost#one,db.invalid',
+    });
+
+    expect(status).not.toBe(0);
+    expect(output).toContain('Invalid DATABASE_URL for integration tests');
+    expect(output).not.toContain('Cannot connect to test database');
+  });
+
   it('does not give direct Vitest an implicit fixed-port database fallback', () => {
     expect(readFileSync('.env.test', 'utf8')).not.toMatch(/^DATABASE_URL=/m);
   });

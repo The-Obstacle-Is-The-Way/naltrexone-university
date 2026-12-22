@@ -1,5 +1,6 @@
 import type { CommandEnv } from '../lib/command-plan';
 import { isLoopbackHostname } from '../lib/loopback-hostname';
+import { parseTestDatabaseUrl } from './test-database-url';
 
 // BUG-360: E2E writes to its database, from the shared test user's rows to the
 // app's own health probe, and nothing can tell a production database from
@@ -14,12 +15,12 @@ function nonLocalUrlRefusal(
   name: 'DATABASE_URL' | 'NEXT_PUBLIC_APP_URL',
   url: string,
 ): E2ETargetRefusal | null {
-  let hostname: string;
-  try {
-    hostname = new URL(url).hostname;
-  } catch {
+  const parsed =
+    name === 'DATABASE_URL' ? parseTestDatabaseUrl(url) : URL.parse(url);
+  if (!parsed) {
     return { message: `${name} is not a valid URL.`, fix: FIX };
   }
+  const { hostname } = parsed;
   if (isLoopbackHostname(hostname)) return null;
   return {
     message: `${name} targets the non-local host "${hostname}".`,
