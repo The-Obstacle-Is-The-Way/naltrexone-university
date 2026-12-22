@@ -411,6 +411,41 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
         expect(logger.errorCalls).toEqual([]);
       },
     );
+
+    // An earlier send's response was lost, and an operator requeued the notice
+    // as never sent. Its bounce is not about the email this attempt sends.
+    it("records the accepted email over an earlier email's bounce", async () => {
+      const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
+      await repository.saveQueued(createDelivery());
+      const gateway = new FakeTransactionalEmailGateway({
+        configured: true,
+        results: [{ status: 'accepted', providerEventId: 'email_456' }],
+        onSend: async (input) => {
+          await repository.recordProviderOutcome({
+            providerEventId: 'email_lost',
+            deliveryId: input.deliveryId,
+            outcome: {
+              kind: 'failed',
+              failureClass: 'provider_bounced',
+              failureCode: 'Permanent',
+            },
+            observedAt: now,
+          });
+        },
+      });
+
+      await expect(
+        createUseCase({ repository, gateway }).execute({ deliveryId }),
+      ).resolves.toMatchObject({
+        outcome: 'attempted',
+        delivery: {
+          status: 'accepted',
+          providerEventId: 'email_456',
+          failureClass: null,
+          failureCode: null,
+        },
+      });
+    });
   });
 
   it.each([

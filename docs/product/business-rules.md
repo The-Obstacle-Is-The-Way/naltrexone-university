@@ -335,14 +335,16 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `refuses evidence inspected before a newer %s attempt existed (%s)`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `preserves an audit entry written before inspected attempt counts existed`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `rejects a stale requeue after another operator leaves the notice %s`
+- `tests/integration/requeue-renewal-notice.integration.test.ts`: `rejects a stale requeue after reports store an email ID`
 
 ## Renewal delivery evidence
 
-### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. A report on a send that a requeue replaced changes nothing, and a replaced email the provider returns again is not a new send.
+### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. Once a requeue has cleared an email's ID, a report on that email changes nothing, and the provider returning it again is not a new send. A bounce of an earlier email whose ID was never stored gives way to the new email once the provider accepts it.
 
 - `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `keeps the $report report when the provider then $ending`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
 - `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `gives way to the new email when a bounce lands before that is accepted`
 - `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider returns the failed email again`
 
 ## Renewal scheduling

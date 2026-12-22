@@ -185,14 +185,22 @@ export class FakeRenewalNoticeDeliveryRepository
     providerEventId: string;
     completedAt: Date;
   }): Promise<RenewalNoticeDelivery> {
-    return this.finishAttempt(input.id, input.attemptId, {
-      status: 'accepted',
-      providerEventId: input.providerEventId,
-      nextAttemptAt: null,
-      failureClass: null,
-      failureCode: null,
-      updatedAt: input.completedAt,
-    });
+    return this.finishAttempt(
+      input.id,
+      input.attemptId,
+      {
+        status: 'accepted',
+        providerEventId: input.providerEventId,
+        nextAttemptAt: null,
+        failureClass: null,
+        failureCode: null,
+        updatedAt: input.completedAt,
+      },
+      (record) =>
+        record.status === 'terminal_failure' &&
+        record.providerEventId !== null &&
+        record.providerEventId !== input.providerEventId,
+    );
   }
 
   async recordProviderOutcome(input: {
@@ -367,12 +375,14 @@ export class FakeRenewalNoticeDeliveryRepository
     id: string,
     attemptId: string,
     values: Partial<RenewalNoticeDelivery>,
+    alsoFrom: (record: RenewalNoticeDelivery) => boolean = () => false,
   ): RenewalNoticeDelivery {
     const record = this.records.find(
       (candidate) => candidate.id === id && candidate.attemptId === attemptId,
     );
-    if (record?.status === 'processing') Object.assign(record, values);
-    else if (
+    if (record && (record.status === 'processing' || alsoFrom(record))) {
+      Object.assign(record, values);
+    } else if (
       !record ||
       record.providerEventId === null ||
       (record.status !== 'delivered' && record.status !== 'terminal_failure')
