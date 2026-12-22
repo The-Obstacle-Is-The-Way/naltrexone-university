@@ -185,46 +185,56 @@ export class FakeRenewalNoticeDeliveryRepository
     providerEventId: string;
     completedAt: Date;
   }): Promise<RenewalNoticeDelivery> {
-    const record = this.requireOwnedClaim(input.id, input.attemptId);
-    Object.assign(record, {
-      status: 'accepted' as const,
+    return this.finishAttempt(input.id, input.attemptId, {
+      status: 'accepted',
       providerEventId: input.providerEventId,
       nextAttemptAt: null,
       failureClass: null,
       failureCode: null,
       updatedAt: input.completedAt,
     });
-    return cloneDelivery(record);
   }
 
   async recordProviderOutcome(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult> {
-    const matching = this.records.filter(
-      (record) => record.providerEventId === input.providerEventId,
-    );
-    if (matching.length === 0) return 'unknown';
-    const { outcome } = input;
+    const { providerEventId, deliveryId, outcome, observedAt } = input;
     const from: readonly RenewalNoticeDelivery['status'][] =
       outcome.kind === 'delivered' ? ['accepted'] : ['accepted', 'delivered'];
-    const changing = matching.filter((record) => from.includes(record.status));
+    const changing = this.records.filter(
+      (record) =>
+        (record.providerEventId === providerEventId &&
+          from.includes(record.status)) ||
+        (record.id === deliveryId &&
+          record.providerEventId === null &&
+          (outcome.kind === 'delivered' ||
+            record.status === 'queued' ||
+            record.status === 'processing' ||
+            record.status === 'outcome_unknown') &&
+          !record.requeueAudit.some(
+            (entry) => entry.priorProviderEventId === providerEventId,
+          )),
+    );
     for (const record of changing) {
-      Object.assign(
-        record,
-        outcome.kind === 'delivered'
-          ? { status: 'delivered' as const, updatedAt: input.observedAt }
-          : {
-              status: 'terminal_failure' as const,
-              failureClass: outcome.failureClass,
-              failureCode: outcome.failureCode,
-              nextAttemptAt: null,
-              updatedAt: input.observedAt,
-            },
-      );
+      Object.assign(record, {
+        status: outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
+        providerEventId,
+        failureClass: outcome.kind === 'failed' ? outcome.failureClass : null,
+        failureCode: outcome.kind === 'failed' ? outcome.failureCode : null,
+        nextAttemptAt: null,
+        updatedAt: observedAt,
+      });
     }
-    return changing.length > 0 ? 'recorded' : 'unchanged';
+    if (changing.length > 0) return 'recorded';
+    return this.records.some(
+      (record) =>
+        record.providerEventId === providerEventId || record.id === deliveryId,
+    )
+      ? 'unchanged'
+      : 'unknown';
   }
 
   markTransientFailure(
@@ -308,6 +318,12 @@ export class FakeRenewalNoticeDeliveryRepository
         'Unknown delivery outcome requires confirmation that no send occurred',
       );
     }
+    if (record.providerEventId !== null && input.confirmedNoSend) {
+      throw new ApplicationError(
+        'CONFLICT',
+        'Renewal notice has a provider email ID, so it was sent; inspect that email before requeue',
+      );
+    }
 
     const priorStatus = record.status;
     record.requeueAudit.push({
@@ -317,6 +333,7 @@ export class FakeRenewalNoticeDeliveryRepository
       confirmedNoSend: input.confirmedNoSend,
       priorStatus,
       priorAttemptCount: record.attemptCount,
+      priorProviderEventId: record.providerEventId,
     });
     Object.assign(record, {
       status: 'queued' as const,
@@ -337,28 +354,34 @@ export class FakeRenewalNoticeDeliveryRepository
     input: MarkRenewalNoticeDeliveryFailureInput,
     nextAttemptAt: Date | null,
   ): Promise<RenewalNoticeDelivery> {
-    const record = this.requireOwnedClaim(input.id, input.attemptId);
-    Object.assign(record, {
+    return this.finishAttempt(input.id, input.attemptId, {
       status,
       nextAttemptAt,
       failureClass: input.failureClass,
       failureCode: input.failureCode,
       updatedAt: input.failedAt,
     });
-    return cloneDelivery(record);
   }
 
-  private requireOwnedClaim(
+  private finishAttempt(
     id: string,
     attemptId: string,
+    values: Partial<RenewalNoticeDelivery>,
   ): RenewalNoticeDelivery {
-    const record = this.records.find((candidate) => candidate.id === id);
-    if (record?.status !== 'processing' || record.attemptId !== attemptId) {
+    const record = this.records.find(
+      (candidate) => candidate.id === id && candidate.attemptId === attemptId,
+    );
+    if (record?.status === 'processing') Object.assign(record, values);
+    else if (
+      !record ||
+      record.providerEventId === null ||
+      (record.status !== 'delivered' && record.status !== 'terminal_failure')
+    ) {
       throw new ApplicationError(
         'CONFLICT',
         'Renewal notice delivery is not owned by this attempt',
       );
     }
-    return record;
+    return cloneDelivery(record);
   }
 }

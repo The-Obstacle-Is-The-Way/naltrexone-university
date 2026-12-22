@@ -117,9 +117,16 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     let result: TransactionalEmailSendResult;
     try {
       result = await this.emailGateway.send({
+        deliveryId: claimed.id,
         idempotencyKey: expectedProviderKey,
         payload,
       });
+      if (isReplayOfReplacedSend(claimed, result)) {
+        result = {
+          status: 'terminal_failure',
+          failureCode: 'idempotent_replay_of_failed_send',
+        };
+      }
     } catch {
       result = {
         // Stryker disable next-line StringLiteral: persistOutcome treats every status but accepted, transient and terminal as unknown
@@ -258,6 +265,7 @@ export class DispatchRenewalNoticeDeliveryUseCase {
   private async alertTerminalFailure(
     delivery: RenewalNoticeDelivery,
   ): Promise<void> {
+    if (reportCameFirst(delivery)) return;
     try {
       this.logger.error(
         {
@@ -326,6 +334,7 @@ export class DispatchRenewalNoticeDeliveryUseCase {
       ...failure,
       failureClass: 'provider_outcome_unknown',
     });
+    if (reportCameFirst(delivery)) return delivery;
     try {
       this.logger.error(
         { deliveryId: claimed.id, failureCode: result.failureCode },
@@ -340,6 +349,28 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     });
     return delivery;
   }
+}
+
+// For 24 hours Resend answers a key it has seen with the earlier email's ID,
+// and sends nothing. When a requeue replaced that email because it failed, the
+// notice still has not arrived, and no further report will say so.
+function isReplayOfReplacedSend(
+  claimed: RenewalNoticeDelivery,
+  result: TransactionalEmailSendResult,
+): boolean {
+  return (
+    result.status === 'accepted' &&
+    claimed.requeueAudit.some(
+      (entry) => entry.priorProviderEventId === result.providerEventId,
+    )
+  );
+}
+
+// DEBT-414 F21: a claim starts with no email ID and a failed send stores none,
+// so a failed attempt's notice has one only when the provider's report reached
+// it first. That report settled the notice, and alerted if it was a failure.
+function reportCameFirst(delivery: RenewalNoticeDelivery): boolean {
+  return delivery.providerEventId !== null;
 }
 
 // The key shape (renewal_notice_deliveries_key_shape_chk) gives every

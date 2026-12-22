@@ -23,7 +23,7 @@ const webhookSecret = `whsec_${secretBytes.toString('base64')}`;
 const now = new Date('2026-09-30T12:00:00.000Z');
 const deliveryId = '11111111-1111-4111-8111-111111111111';
 
-async function acceptedNotice() {
+async function notice({ accepted }: { accepted: boolean }) {
   const hasher = new FakeSha256Hasher();
   const deliveries = new FakeRenewalNoticeDeliveryRepository(() => now, hasher);
   const payload = createTransactionalEmailPayloadSnapshot(
@@ -50,16 +50,19 @@ async function acceptedNotice() {
     payloadHash: payload.hash,
   });
   await deliveries.claim({ id: deliveryId, attemptId: 'a1', startedAt: now });
-  await deliveries.markAccepted({
-    id: deliveryId,
-    attemptId: 'a1',
-    providerEventId: 'email_123',
-    completedAt: now,
-  });
+  if (accepted) {
+    await deliveries.markAccepted({
+      id: deliveryId,
+      attemptId: 'a1',
+      providerEventId: 'email_123',
+      completedAt: now,
+    });
+  }
   return deliveries;
 }
 
 type SetupOptions = {
+  accepted?: boolean;
   configured?: boolean;
   rateLimited?: boolean;
   rateLimiterFails?: boolean;
@@ -67,6 +70,7 @@ type SetupOptions = {
 };
 
 async function setup({
+  accepted = true,
   configured = true,
   rateLimited = false,
   rateLimiterFails = false,
@@ -83,7 +87,7 @@ async function setup({
           retryAfterSeconds: rateLimited ? 30 : 0,
         },
   );
-  const deliveries = await acceptedNotice();
+  const deliveries = await notice({ accepted });
   const container: ResendWebhookRouteContainer = {
     logger,
     createRateLimiter: () => rateLimiter,
@@ -166,6 +170,28 @@ describe('POST /api/webhooks/resend', () => {
     await expect(deliveries.findById(deliveryId)).resolves.toMatchObject({
       status: 'terminal_failure',
       failureClass: 'provider_bounced',
+    });
+  });
+
+  // DEBT-414 F21: the send has not returned yet, so only the tag can tie the
+  // report to its notice.
+  it('records a signed report that arrives before the email ID is stored', async () => {
+    const { POST, deliveries } = await setup({ accepted: false });
+
+    const response = await POST(
+      signedRequest({
+        ...delivered,
+        data: {
+          ...delivered.data,
+          tags: { renewal_notice_delivery_id: deliveryId },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(deliveries.findById(deliveryId)).resolves.toMatchObject({
+      status: 'delivered',
+      providerEventId: 'email_123',
     });
   });
 

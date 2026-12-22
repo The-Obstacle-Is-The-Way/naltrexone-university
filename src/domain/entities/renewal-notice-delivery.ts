@@ -23,6 +23,11 @@ export type RenewalNoticeRequeueAuditEntry = {
   priorStatus: 'terminal_failure' | 'outcome_unknown';
   /** Older audit entries predate binding provider evidence to an attempt. */
   priorAttemptCount?: number;
+  /**
+   * The replaced send's email ID, null when none was stored. A report on that
+   * email is not about any later send. Older audit entries lack it.
+   */
+  priorProviderEventId?: string | null;
 };
 
 export type NewRenewalNoticeDelivery = {

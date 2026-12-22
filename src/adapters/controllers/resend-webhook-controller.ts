@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { RENEWAL_NOTICE_DELIVERY_TAG } from '@/src/adapters/shared/resend-tags';
+import { zUuid } from '@/src/adapters/shared/zod-schemas';
 import { ApplicationError } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type {
@@ -13,6 +15,7 @@ export type ResendWebhookDeps = {
   recordProviderOutcome: {
     execute(input: {
       providerEventId: string;
+      deliveryId?: string | undefined;
       outcome: RenewalNoticeProviderOutcome;
       observedAt: Date;
     }): Promise<RecordRenewalNoticeProviderOutcomeResult>;
@@ -26,6 +29,12 @@ const emailEventSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
   data: z.object({
     email_id: z.string().min(1),
+    // Reports on every email the account sends arrive here, so tags that name
+    // no notice are ignored rather than making the report invalid.
+    tags: z
+      .object({ [RENEWAL_NOTICE_DELIVERY_TAG]: zUuid })
+      .optional()
+      .catch(undefined),
     bounce: z.object({ type: z.string() }).optional(),
     suppressed: z.object({ type: z.string() }).optional(),
   }),
@@ -90,6 +99,7 @@ export async function processResendWebhook(
 
   await deps.recordProviderOutcome.execute({
     providerEventId: event.data.data.email_id,
+    deliveryId: event.data.data.tags?.[RENEWAL_NOTICE_DELIVERY_TAG],
     outcome: toOutcome(event.data),
     observedAt: new Date(event.data.created_at),
   });

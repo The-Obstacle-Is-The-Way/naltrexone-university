@@ -1,4 +1,16 @@
-import { and, asc, eq, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  not,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { renewalNoticeDeliveries } from '@/db/schema';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import { ApplicationError } from '@/src/application/errors';
@@ -273,6 +285,12 @@ export class DrizzleRenewalNoticeDeliveryRepository
         'Unknown delivery outcome requires confirmation that no send occurred',
       );
     }
+    if (existing.providerEventId !== null && input.confirmedNoSend) {
+      throw new ApplicationError(
+        'CONFLICT',
+        'Renewal notice has a provider email ID, so it was sent; inspect that email before requeue',
+      );
+    }
 
     const [row] = await this.db
       .update(renewalNoticeDeliveries)
@@ -294,6 +312,7 @@ export class DrizzleRenewalNoticeDeliveryRepository
             confirmedNoSend: input.confirmedNoSend,
             priorStatus: existing.status,
             priorAttemptCount: existing.attemptCount,
+            priorProviderEventId: existing.providerEventId,
           },
         ],
         updatedAt: input.requeuedAt,
@@ -319,50 +338,64 @@ export class DrizzleRenewalNoticeDeliveryRepository
 
   async recordProviderOutcome(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult> {
-    const byProviderEvent = eq(
+    const { providerEventId, deliveryId, outcome, observedAt } = input;
+    const { status, requeueAudit } = renewalNoticeDeliveries;
+    const hasEmailId = eq(
       renewalNoticeDeliveries.providerEventId,
-      input.providerEventId,
+      providerEventId,
     );
-    const updated =
-      input.outcome.kind === 'delivered'
-        ? await this.db
-            .update(renewalNoticeDeliveries)
-            .set({ status: 'delivered', updatedAt: input.observedAt })
-            .where(
-              and(
-                byProviderEvent,
-                eq(renewalNoticeDeliveries.status, 'accepted'),
-              ),
-            )
-            .returning({ id: renewalNoticeDeliveries.id })
-        : await this.db
-            .update(renewalNoticeDeliveries)
-            .set({
-              status: 'terminal_failure',
-              failureClass: input.outcome.failureClass,
-              failureCode: input.outcome.failureCode,
-              nextAttemptAt: null,
-              updatedAt: input.observedAt,
-            })
-            .where(
-              and(
-                byProviderEvent,
-                inArray(renewalNoticeDeliveries.status, [
-                  'accepted',
-                  'delivered',
-                ]),
-              ),
-            )
-            .returning({ id: renewalNoticeDeliveries.id });
+    const isTagged =
+      deliveryId === undefined
+        ? undefined
+        : eq(renewalNoticeDeliveries.id, deliveryId);
+    const replacedSend = JSON.stringify([
+      { priorProviderEventId: providerEventId },
+    ]);
+
+    // DEBT-414 F21: both ways to match are in one statement. Dispatch can
+    // store the email ID at any moment: with a statement for each, it could do
+    // so between them, and the report would match neither. In one, Postgres
+    // waits for dispatch's uncommitted write and checks the row again.
+    const updated = await this.db
+      .update(renewalNoticeDeliveries)
+      .set({
+        status: outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
+        providerEventId,
+        failureClass: outcome.kind === 'failed' ? outcome.failureClass : null,
+        failureCode: outcome.kind === 'failed' ? outcome.failureCode : null,
+        nextAttemptAt: null,
+        updatedAt: observedAt,
+      })
+      .where(
+        or(
+          and(
+            hasEmailId,
+            outcome.kind === 'delivered'
+              ? eq(status, 'accepted')
+              : inArray(status, ['accepted', 'delivered']),
+          ),
+          isTagged &&
+            and(
+              isTagged,
+              isNull(renewalNoticeDeliveries.providerEventId),
+              not(sql`${requeueAudit} @> ${replacedSend}::jsonb`),
+              outcome.kind === 'delivered'
+                ? undefined
+                : inArray(status, ['queued', 'processing', 'outcome_unknown']),
+            ),
+        ),
+      )
+      .returning({ id: renewalNoticeDeliveries.id });
     if (updated.length > 0) return 'recorded';
 
     const [existing] = await this.db
       .select({ id: renewalNoticeDeliveries.id })
       .from(renewalNoticeDeliveries)
-      .where(byProviderEvent)
+      .where(or(hasEmailId, isTagged))
       .limit(1);
     return existing ? 'unchanged' : 'unknown';
   }
@@ -397,13 +430,31 @@ export class DrizzleRenewalNoticeDeliveryRepository
         ),
       )
       .returning();
-    if (!row) {
+    if (row) return toDelivery(row);
+
+    // DEBT-414 F21: a report can settle the notice before its send returns.
+    const [reported] = await this.db
+      .select()
+      .from(renewalNoticeDeliveries)
+      .where(
+        and(
+          eq(renewalNoticeDeliveries.id, id),
+          eq(renewalNoticeDeliveries.attemptId, attemptId),
+          isNotNull(renewalNoticeDeliveries.providerEventId),
+          inArray(renewalNoticeDeliveries.status, [
+            'delivered',
+            'terminal_failure',
+          ]),
+        ),
+      )
+      .limit(1);
+    if (!reported) {
       throw new ApplicationError(
         'CONFLICT',
         'Renewal notice delivery is not owned by this attempt',
       );
     }
-    return toDelivery(row);
+    return toDelivery(reported);
   }
 
   private async findConflictRow(

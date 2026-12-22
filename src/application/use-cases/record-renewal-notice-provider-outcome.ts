@@ -23,6 +23,7 @@ export class RecordRenewalNoticeProviderOutcomeUseCase {
 
   async execute(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult> {

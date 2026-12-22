@@ -8,6 +8,11 @@ export type TransactionalEmailPayload = {
 };
 
 export type TransactionalEmailSendInput = {
+  /**
+   * The notice this email carries. The provider returns it in each report on
+   * the email, which can arrive before this call does (DEBT-414 F21).
+   */
+  deliveryId: string;
   idempotencyKey: string;
   payload: TransactionalEmailPayload;
 };

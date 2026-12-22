@@ -172,10 +172,156 @@ describe('DispatchRenewalNoticeDeliveryUseCase', () => {
     });
     expect(gateway.sendInputs).toEqual([
       {
+        deliveryId,
         idempotencyKey: getRenewalNoticeProviderIdempotencyKey(deliveryId),
         payload,
       },
     ]);
+  });
+
+  // Resend answers a key it has seen within 24 hours with the earlier email and
+  // sends nothing. That email already failed, or it would not be requeued.
+  it('fails and alerts when the provider replays the send a requeue replaced', async () => {
+    const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
+    await repository.saveQueued(createDelivery());
+    const gateway = new FakeTransactionalEmailGateway({
+      configured: true,
+      results: [
+        { status: 'accepted', providerEventId: 'email_123' },
+        { status: 'accepted', providerEventId: 'email_123' },
+      ],
+    });
+    const alerts = new FakeOperationalAlerts();
+    const useCase = createUseCase({ repository, gateway, alerts });
+    await useCase.execute({ deliveryId });
+    await repository.recordProviderOutcome({
+      providerEventId: 'email_123',
+      outcome: {
+        kind: 'failed',
+        failureClass: 'provider_bounced',
+        failureCode: 'Permanent',
+      },
+      observedAt: now,
+    });
+    await repository.requeue({
+      id: deliveryId,
+      expectedAttemptCount: 1,
+      reason: 'Mailbox fixed',
+      requeuedBy: 'operator@example.com',
+      requeuedAt: now,
+      confirmedNoSend: false,
+    });
+
+    await expect(useCase.execute({ deliveryId })).resolves.toMatchObject({
+      outcome: 'attempted',
+      delivery: {
+        status: 'terminal_failure',
+        failureClass: 'provider_terminal_failure',
+        failureCode: 'idempotent_replay_of_failed_send',
+        providerEventId: null,
+      },
+    });
+    expect(alerts.raised).toEqual([
+      { kind: 'renewal_notice_terminal_failure', count: 1 },
+    ]);
+  });
+
+  // DEBT-414 F21: the provider can report on an email before the send that
+  // made it has returned. The report is the stronger evidence, so it stands,
+  // and dispatch raises no alert of its own about a settled notice.
+  describe('when the report on a send arrives before its response', () => {
+    const endings = [
+      {
+        ending: 'accepts the send',
+        respond: () => {},
+        results: [
+          { status: 'accepted' as const, providerEventId: 'email_123' },
+        ],
+      },
+      {
+        ending: 'answers ambiguously',
+        respond: () => {},
+        results: [
+          { status: 'outcome_unknown' as const, failureCode: 'ETIMEDOUT' },
+        ],
+      },
+      {
+        ending: 'throws',
+        respond: () => {
+          throw new Error('connection reset');
+        },
+        results: [],
+      },
+      {
+        ending: 'refuses a repeat of the request',
+        respond: () => {},
+        results: [
+          {
+            status: 'terminal_failure' as const,
+            failureCode: 'invalid_idempotent_request',
+          },
+        ],
+      },
+    ];
+    const reports = [
+      {
+        report: 'delivery',
+        outcome: { kind: 'delivered' as const },
+        recorded: { status: 'delivered', failureClass: null },
+      },
+      {
+        report: 'bounce',
+        outcome: {
+          kind: 'failed' as const,
+          failureClass: 'provider_bounced' as const,
+          failureCode: 'Permanent',
+        },
+        recorded: {
+          status: 'terminal_failure',
+          failureClass: 'provider_bounced',
+        },
+      },
+    ];
+
+    it.each(
+      reports.flatMap((report) =>
+        endings.map((ending) => ({ ...report, ...ending })),
+      ),
+    )(
+      'keeps the $report report when the provider then $ending',
+      async ({ outcome, recorded, respond, results }) => {
+        const repository = new FakeRenewalNoticeDeliveryRepository(() => now);
+        await repository.saveQueued(createDelivery());
+        const gateway = new FakeTransactionalEmailGateway({
+          configured: true,
+          results,
+          onSend: async (input) => {
+            await repository.recordProviderOutcome({
+              providerEventId: 'email_123',
+              deliveryId: input.deliveryId,
+              outcome,
+              observedAt: now,
+            });
+            respond();
+          },
+        });
+        const logger = new FakeLogger();
+        const alerts = new FakeOperationalAlerts();
+
+        await expect(
+          createUseCase({ repository, gateway, logger, alerts }).execute({
+            deliveryId,
+          }),
+        ).resolves.toMatchObject({
+          outcome: 'attempted',
+          delivery: { ...recorded, providerEventId: 'email_123' },
+        });
+
+        expect(repository.records[0]).toMatchObject(recorded);
+        expect(alerts.raised).toEqual([]);
+        expect(logger.errorCalls).toEqual([]);
+      },
+    );
   });
 
   it.each([

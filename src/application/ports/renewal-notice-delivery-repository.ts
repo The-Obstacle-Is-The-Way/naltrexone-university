@@ -35,7 +35,7 @@ export type RenewalNoticeProviderOutcome =
       failureCode: string;
     };
 
-// 'unknown': no notice has that provider id, so the email was not a notice.
+// 'unknown': neither the email ID nor the tag names a notice.
 export type RecordRenewalNoticeProviderOutcomeResult =
   | 'recorded'
   | 'unchanged'
@@ -59,6 +59,12 @@ export interface RenewalNoticeDeliveryRepository {
   claim(
     input: ClaimRenewalNoticeDeliveryInput,
   ): Promise<RenewalNoticeDelivery | null>;
+  /**
+   * Ends an attempt that holds the notice's claim, as the other three marks
+   * do. The provider's report can arrive first (DEBT-414 F21): it is the
+   * stronger evidence, so it stands, and the notice is returned as reported,
+   * with its `providerEventId`. Any other lost claim is a `CONFLICT`.
+   */
   markAccepted(input: {
     id: string;
     attemptId: string;
@@ -75,15 +81,23 @@ export interface RenewalNoticeDeliveryRepository {
     input: MarkRenewalNoticeDeliveryFailureInput,
   ): Promise<RenewalNoticeDelivery>;
   /**
-   * Records the provider's later report on an accepted notice, found by the
-   * id the provider returned on acceptance. Delivery moves `accepted` to
+   * Records the provider's report on a notice, found by the email ID the
+   * provider returned on acceptance. Delivery moves `accepted` to
    * `delivered`. A failure moves `accepted` or `delivered` to
    * `terminal_failure`, because a late bounce means the notice did not arrive.
    * Anything else, including a delivery report after a failure, is unchanged,
    * so redelivered or reordered reports are harmless.
+   *
+   * `deliveryId` is the notice the email's tag names, if it has one. It finds
+   * a notice that has no email ID stored, settles it and stores the ID. A
+   * delivery is true of the notice whatever its status. A failure is not taken
+   * where the provider refused the latest request (`transient_failure`,
+   * `terminal_failure`), which sent nothing. A report on a send that a requeue
+   * replaced, whose email ID the audit keeps, changes nothing.
    */
   recordProviderOutcome(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult>;
