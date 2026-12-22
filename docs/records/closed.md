@@ -376,6 +376,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-388 · A Question's Load Went Unchecked in E2E and Unshown in Review Mode · Resolved · 2026-12-06 · docs/records/bug-388-question-load-unchecked-and-unshown.md · #1818 · e3cd2eb23a7f90065eda07996af0b0de12eb4c27
 - BUG-389 · One Timeout in the Clerk Middleware Table Test Fails the Tests After It · Resolved · 2026-12-06 · docs/records/bug-389-clerk-table-test-timeout-fails-later-tests.md · #1816 · 232c3139d7cfbdb330a7c2a45a5bf6a7567b29c2
 - BUG-390 · An Older Stripe Read Can Be Stored After a Declined Newer One · Resolved · 2026-12-14 · docs/records/bug-390-older-read-stored-after-declined-write.md · #1847 · 195f1543c1dc16fc3678c78e4a6849c33124953a
+- BUG-392 · A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit · Resolved · 2026-12-22 · docs/records/bug-392-stale-session-cookie-trips-sign-in-limit.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
 - BUG-393 · A History Review That Fails to Load Has No Back Link · Resolved · 2026-12-22 · docs/records/bug-393-failed-history-review-has-no-back-link.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-394 · An Empty Session ID Makes a Review Show the Latest Attempt · Resolved · 2026-12-22 · docs/records/bug-394-empty-session-id-drops-the-attempt.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 
@@ -919,6 +920,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-544 · CodeRabbit Learnings Wait Unread · Resolved · 2026-12-07 · docs/records/debt-544-coderabbit-learnings-unread.md · #1821 · bedd3652a08f1196ead60fe2319e12eaa333f742
 - DEBT-545 · Builds Without Clerk Print the Billing Page's Sign-In Error · Resolved · 2026-12-17 · docs/records/debt-545-billing-prerender-error.md · #1872 · 63116edba7f626736151218d885776fcae5e4474
 - DEBT-546 · Nothing Checks an Exact Override Against Its Consumers' Ranges · Resolved · 2026-12-17 · docs/records/debt-546-override-range-unchecked.md · #1872 · 95b4b97564e0baab0e6fb69f6e5940e6fb1fa04c
+- DEBT-547 · Next.js 16.5.2's Age-Gate Exceptions Are Temporary · Resolved · 2026-12-22 · docs/records/debt-547-next-age-gate-exceptions.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
 
 ## Frontend (FE prefix, retired)
 
