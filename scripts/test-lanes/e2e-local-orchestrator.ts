@@ -1,5 +1,5 @@
 import type { CommandEnv, CommandStep } from '../lib/command-plan';
-import { e2eDatabaseTargetRefusal } from './local-e2e-target';
+import { e2eServerTargetRefusal } from './local-e2e-target';
 import {
   createLocalTestTargetEnv,
   isTruthyEnvFlag,
@@ -24,7 +24,7 @@ export function createE2ECommandPlan({
   playwrightArgs = [],
 }: CreateE2ECommandPlanInput = {}): CommandStep[] {
   if (!shouldUseIsolatedLocalE2E(env)) {
-    assertExistingE2EDatabaseTarget(env);
+    assertExistingE2ETarget(env);
     return [
       {
         label: 'Run Playwright E2E',
@@ -93,7 +93,7 @@ function localStripeOwner(env: CommandEnv, instanceId: string): string {
   return env.E2E_STRIPE_OWNER?.trim() || `local-clone-${instanceId}`;
 }
 
-function assertExistingE2EDatabaseTarget(env: CommandEnv): void {
-  const refusal = e2eDatabaseTargetRefusal(env.DATABASE_URL);
+function assertExistingE2ETarget(env: CommandEnv): void {
+  const refusal = e2eServerTargetRefusal(env);
   if (refusal) throw new Error(`${refusal.message} ${refusal.fix}`);
 }

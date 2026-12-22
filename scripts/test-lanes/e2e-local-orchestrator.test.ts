@@ -190,6 +190,19 @@ describe('createE2ECommandPlan', () => {
     );
   });
 
+  // Playwright probes the app address before it runs any command of its own.
+  it('refuses a non-local app address in existing-database mode (BUG-360)', () => {
+    expect(() =>
+      createE2ECommandPlan({
+        env: {
+          E2E_USE_EXISTING_DATABASE: 'true',
+          DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
+          NEXT_PUBLIC_APP_URL: 'https://app.example',
+        },
+      }),
+    ).toThrow('NEXT_PUBLIC_APP_URL targets the non-local host "app.example"');
+  });
+
   it('accepts an IPv6 loopback existing database', () => {
     expect(() =>
       createE2ECommandPlan({
