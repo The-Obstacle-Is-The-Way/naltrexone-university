@@ -37,6 +37,7 @@ export const DEPENDENCY_REPOSITORIES: Readonly<Record<string, string | null>> =
     '@types/node': 'DefinitelyTyped/DefinitelyTyped',
     '@types/react': 'DefinitelyTyped/DefinitelyTyped',
     '@types/react-dom': 'DefinitelyTyped/DefinitelyTyped',
+    '@types/semver': 'DefinitelyTyped/DefinitelyTyped',
     '@typescript/typescript6': 'microsoft/TypeScript',
     '@vitejs/plugin-react': 'vitejs/vite-plugin-react',
     '@vitest/browser-playwright': 'vitest-dev/vitest',
@@ -61,6 +62,7 @@ export const DEPENDENCY_REPOSITORIES: Readonly<Record<string, string | null>> =
     'rehype-sanitize': 'rehypejs/rehype-sanitize',
     'remark-gfm': 'remarkjs/remark-gfm',
     resend: 'resend/resend-node',
+    semver: 'npm/node-semver',
     'server-only': null, // a marker package with no source repository
     stripe: 'stripe/stripe-node',
     'tailwind-merge': 'dcastil/tailwind-merge',

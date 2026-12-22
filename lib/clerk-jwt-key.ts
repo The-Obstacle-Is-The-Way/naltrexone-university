@@ -1,11 +1,12 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
 
 // DEBT-503 item 5: with `jwtKey`, Clerk's middleware verifies session tokens
-// without fetching Clerk's signing keys from the Backend API. `@clerk/backend`
-// 3.18.1 reads that key by stripping the PEM's newlines, header and trailer,
-// then this fixed prefix and suffix of a 2048-bit RSA key with exponent 65537,
-// and takes what remains as the modulus. A key it misreads would fail every
-// token, so only a key it reads exactly is accepted.
+// without fetching Clerk's signing keys from the Backend API. A key Clerk
+// misreads would fail every token, so only a 2048-bit RSA key with exponent
+// 65537 is accepted. `@clerk/backend` 3.31.4 could read no other: it stripped
+// the PEM's newlines, header and trailer, then this fixed prefix and suffix,
+// and took what remained as the modulus. Since 3.36.0 it imports an RSA key of
+// any size, so this check is now stricter than Clerk's.
 const PEM_HEADER = '-----BEGIN PUBLIC KEY-----';
 const PEM_TRAILER = '-----END PUBLIC KEY-----';
 const RSA_PREFIX = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA';
@@ -22,7 +23,7 @@ function publicKeyFrom(pem: string): KeyObject | undefined {
   }
 }
 
-// Clerk's own reading of the key, as `loadClerkJwkFromPem` does it.
+// The modulus, as `@clerk/backend` 3.31.4 read it.
 function modulusAsClerkReadsIt(pem: string): string {
   return pem
     .replace(/\r\n|\n|\r/g, '')
@@ -37,7 +38,7 @@ function modulusAsClerkReadsIt(pem: string): string {
 /**
  * The configured key in the form Clerk reads, or undefined when none is set.
  * A key pasted on one line with escaped newlines has them restored. Throws
- * for anything Clerk could not read exactly; the message holds no key.
+ * for anything but a 2048-bit RSA public key; the message holds no key.
  */
 export function parseClerkJwtKey(raw: string | undefined): string | undefined {
   const pem = raw?.trim().replaceAll('\\n', '\n');

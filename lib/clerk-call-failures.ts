@@ -11,11 +11,13 @@ import {
   raiseOperationalAlert,
 } from './clerk-backend-call-limit';
 
-// DEBT-503 item 3: calls Clerk's middleware makes to Clerk's Backend API and
-// whose failure it swallows (`@clerk/backend` 3.31.4), saying why only in the
-// auth reason of its answer. `keys`: the signing keys, without which every
-// signed-in visitor on this server instance is signed out. `refresh`: an
-// expired session token's refresh, which then redirects through a handshake.
+// DEBT-503 item 3: Clerk's middleware returns an auth response when these
+// Backend API calls fail (`@clerk/backend` 3.37.0). We read its auth reason
+// and, for a nonce lookup, check for a request nonce and Set-Cookie headers.
+// Clerk also logs a failed nonce lookup to the console (dist/internal.js:7990).
+// `keys`: the signing keys, without which this server instance treats
+// signed-in visitors as signed out. `refresh`: an
+// expired session token's refresh, which can lead to a handshake on navigation.
 // `handshake`: the lookup of the nonce that handshake returns with, which
 // signs the visitor out when it fails. `signature` (DEBT-503 item 5): a
 // session token whose signature failed, as every token does when a configured
@@ -95,8 +97,8 @@ type AnsweredRequest = {
 const HANDSHAKE_NONCE = '__clerk_handshake_nonce';
 
 // Clerk looks up a nonce from the query or, failing that, from a cookie of
-// the same name, and only one that is not empty (`@clerk/backend` 3.31.4,
-// `dist/internal.js:1235`). The cookie is read with Clerk's parser, so a
+// the same name, and only one that is not empty (`@clerk/backend` 3.37.0,
+// `dist/internal.js:1258`). The cookie is read with Clerk's parser, so a
 // value that does not percent-decode reads as it does for Clerk.
 function carriesHandshakeNonce(request: AnsweredRequest): boolean {
   return Boolean(
