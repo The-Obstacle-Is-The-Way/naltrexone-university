@@ -126,6 +126,25 @@ describe('the way back to History (browser)', () => {
     await expectOneBackLink(screen, 'beside the heading');
   });
 
+  it('stays beside the heading while Retry load asks for the question again', async () => {
+    const retriedQuestion = createDeferred<typeof loadedQuestion>();
+    getQuestionBySlug.mockResolvedValueOnce(loadedQuestion);
+    getQuestionBySlug.mockReturnValueOnce(retriedQuestion.promise);
+    getPreviousAttempt.mockResolvedValueOnce(savedAnswerFailure);
+    getPreviousAttempt.mockResolvedValueOnce(savedAnswer);
+
+    const screen = await renderHistoryQuestion('review');
+    await screen.getByRole('button', { name: 'Retry load' }).click();
+    await expect.element(screen.getByText('Loading question…')).toBeVisible();
+    await expectOneBackLink(screen, 'beside the heading');
+
+    retriedQuestion.resolve(loadedQuestion);
+    await expect
+      .element(screen.getByRole('button', { name: 'Practice Again' }))
+      .toBeVisible();
+    await expectOneBackLink(screen, 'in the bottom bar');
+  });
+
   it('waits for the bottom bar while a review loads', async () => {
     const question = createDeferred<typeof loadedQuestion>();
     const attempt = createDeferred<typeof savedAnswer>();

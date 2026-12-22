@@ -106,7 +106,7 @@ Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-clie
 | `bookmarks` | — | "Back to Bookmarks" | `/app/bookmarks` |
 | default | — | "Back to Dashboard" | `/app/dashboard` |
 
-**Where the link sits.** Every origin but History shows it beside the page heading, and again in the bottom bar once the page has an answer or session navigation. History shows it in one place, the bottom bar. A review hides that bar while it loads, and after its question or saved answer fails to load. On a failure, History's link moves beside the heading, so the page keeps its exit; while a review loads, History shows none (BUG-393).
+**Where the link sits.** Every origin but History shows it beside the page heading, and again in the bottom bar once the page has an answer or session navigation. History shows it in one place, the bottom bar. A review hides that bar while it loads, and after its question or saved answer fails to load. On a failure, History's link moves beside the heading, so the page keeps its exit, and it stays there through **Retry load** until the question is back. While a review first loads, History shows none (BUG-393).
 
 `historyHref` is validated by `parseHistoryHref()` (`app/(app)/app/questions/[slug]/question-page-client.tsx:35-47`) to prevent open-redirect attacks — only `/app/history?tab=sessions|questions` URLs are allowed.
 
@@ -229,7 +229,7 @@ QuestionPage (server)
                  - `session_unanswered` reveal: [Try Again] (then [Submit] after reset)
                  - `hydration_error`: explicit fallback card [Retry load] / [Answer as new]
                  - Hydrated review question: [Bookmark] after bookmark lookup resolves
-                 - Back link matches origin (`Back to Summary` or `Back to History`)
+                 - Back link matches origin (`Back to Summary` or `Back to History`); §3.5 says where it sits
 ```
 
 **State management:**
