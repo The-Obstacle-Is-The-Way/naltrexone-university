@@ -92,16 +92,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const refreshCookies = (token: string) =>
   `__session=${token}; __client_uat=${now() - 600}; ${REFRESH_COOKIE}=refresh_sdk`;
 
-// Runs the real Clerk middleware, with the key, on a page load carrying the
-// cookies and any other headers, and returns the Backend API paths it called
-// beside what BUG-323's limiter counted for the same request.
-async function clerkAndLimiterOn(
-  cookie: string,
-  method = 'GET',
-  headers: Record<string, string> = {},
-) {
-  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = PUBLISHABLE_KEY;
-  process.env.CLERK_SECRET_KEY = 'sk_live_sdk';
+function recordBackendCalls() {
   const paths: string[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     paths.push(
@@ -112,6 +103,20 @@ async function clerkAndLimiterOn(
       headers: { 'content-type': 'application/json' },
     });
   });
+  return paths;
+}
+
+// Runs the real Clerk middleware, with the key, on a page load carrying the
+// cookies and any other headers, and returns the Backend API paths it called
+// beside what BUG-323's limiter counted for the same request.
+async function clerkAndLimiterOn(
+  cookie: string,
+  method = 'GET',
+  headers: Record<string, string> = {},
+) {
+  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = PUBLISHABLE_KEY;
+  process.env.CLERK_SECRET_KEY = 'sk_live_sdk';
+  const paths = recordBackendCalls();
   const request = new NextRequest('https://example.com/app/dashboard', {
     method,
     headers: {
@@ -352,17 +357,74 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
       expect(counted).toEqual(SIGNED_IN);
     });
 
-    // Clerk also refreshes a token sent in an Authorization header. The proxy
-    // refuses that header before the limiter (BUG-369); the limiter does not
-    // rely on it.
-    it('counts a refresh of an expired token in an Authorization header', async () => {
-      const { paths, counted } = await clerkAndLimiterOn(returning(), 'GET', {
+    // BUG-392: a returning visitor with only the stale plain session.
+    const zeros = `__client_uat=0; __client_uat_${SUFFIX}=0`;
+    const stale = (clients = zeros) =>
+      `__session=${expiredSessionToken(clerkKey.privateKey)}; ${clients}; ${REFRESH_COOKIE}=refresh_sdk`;
+
+    // The proxy refuses Authorization before the limiter (BUG-369).
+    it.each([
+      ['a current suffixed session', () => returning()],
+      ['two zero client cookies', () => stale()],
+    ])('counts an expired Authorization token beside %s', async (_, cookie) => {
+      const { paths, counted } = await clerkAndLimiterOn(cookie(), 'GET', {
         authorization: `Bearer ${expiredSessionToken(clerkKey.privateKey)}`,
       });
 
       expect(paths).toEqual(['/v1/sessions/sess_sdk/refresh']);
       expect(counted).toEqual(SIGNED_IN);
     });
+
+    it('still counts a handshake beside two zero client cookies', async () => {
+      const { paths, counted } = await clerkAndLimiterOn(
+        `${stale()}; __clerk_handshake_nonce=nonce`,
+      );
+
+      expect(paths).toEqual(['/v1/clients/handshake_payload']);
+      expect(counted).toEqual([
+        'clerk-backend-call:203.0.113.7',
+        'clerk-backend-call:session:sess_sdk',
+        'clerk-backend-call:site',
+      ]);
+    });
+
+    it.each([
+      [
+        'an empty Authorization header',
+        zeros,
+        { authorization: '' },
+        SIGNED_IN,
+      ],
+      [
+        'a different suffix',
+        '__client_uat=0; __client_uat_decoy123=0',
+        {},
+        SIGNED_IN,
+      ],
+      [
+        'a numeric lookalike',
+        `__client_uat=0; __client_uat_${SUFFIX}=00`,
+        {},
+        SIGNED_IN,
+      ],
+      [
+        'percent-decoded zeros first',
+        `__client_uat=%30; __client_uat_${SUFFIX} = %30; __client_uat=${signedIn}`,
+        {},
+        [],
+      ],
+    ] as const)(
+      'matches the exact cookie rule with %s',
+      async (_, clients, headers, expected) => {
+        const { paths, counted } = await clerkAndLimiterOn(
+          stale(clients),
+          'GET',
+          headers,
+        );
+        expect(paths).toEqual([]);
+        expect(counted).toEqual(expected);
+      },
+    );
 
     // Against a Clerk upgrade that changes which cookie it reads: across the
     // shapes each condition turns on, wherever Clerk calls its Backend API,
@@ -397,6 +459,7 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
       };
       const clientUats = [undefined, '', '0', signedIn];
       const uncounted: string[] = [];
+      const unexpectedActivity: string[] = [];
       let skipped = 0;
 
       for (const [plainKind, plain] of Object.entries(plains))
@@ -426,6 +489,16 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
                     `plain ${plainKind} (${plainUat}), suffixed ${suffixedKind} (${suffixedUat}) under ${suffix}`,
                   );
                 if (
+                  suffix === SUFFIX &&
+                  plainUat === '0' &&
+                  suffixedUat === '0' &&
+                  (paths.length > 0 || counted.length > 0)
+                )
+                  unexpectedActivity.push(
+                    `plain ${plainKind}, suffixed ${suffixedKind}`,
+                  );
+                if (
+                  plainUat === signedIn &&
                   plain &&
                   plainKind.startsWith('expired') &&
                   counted.length === 0
@@ -434,7 +507,8 @@ describe("BUG-323's limiter and Clerk's middleware, with Clerk's key", () => {
               }
 
       expect(uncounted).toEqual([]);
-      // The exception does apply somewhere in the table.
+      expect(unexpectedActivity).toEqual([]);
+      // The current-session exception still applies with a nonzero client time.
       expect(skipped).toBeGreaterThan(0);
     });
   });
@@ -502,16 +576,7 @@ describe("Clerk's middleware, handed a GET without its refresh cookies", () => {
   ) {
     process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = PUBLISHABLE_KEY;
     process.env.CLERK_SECRET_KEY = 'sk_live_sdk';
-    const paths: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      paths.push(
-        new URL(input instanceof Request ? input.url : String(input)).pathname,
-      );
-      return new Response(JSON.stringify({ errors: [] }), {
-        status: 500,
-        headers: { 'content-type': 'application/json' },
-      });
-    });
+    const paths = recordBackendCalls();
     const sent = new NextRequest('https://example.com/app/dashboard', {
       headers: {
         cookie,
@@ -663,16 +728,7 @@ describe("a session token that expires between the limiter's check and Clerk's",
         'x-vercel-forwarded-for': '203.0.113.7',
       },
     });
-    const paths: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      paths.push(
-        new URL(input instanceof Request ? input.url : String(input)).pathname,
-      );
-      return new Response(JSON.stringify({ errors: [] }), {
-        status: 500,
-        headers: { 'content-type': 'application/json' },
-      });
-    });
+    const paths = recordBackendCalls();
     const boundary = exp * 1000 + CLERK_CLOCK_SKEW_MS;
     const limiter = new FakeRateLimiter();
 
