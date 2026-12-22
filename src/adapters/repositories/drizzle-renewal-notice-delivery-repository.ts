@@ -2,13 +2,16 @@ import {
   and,
   asc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
   lte,
   not,
+  notExists,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from 'drizzle-orm';
 import { renewalNoticeDeliveries } from '@/db/schema';
@@ -327,6 +330,9 @@ export class DrizzleRenewalNoticeDeliveryRepository
           // Reports can return it there too, with an email ID the audit entry
           // above does not have.
           sql`${renewalNoticeDeliveries.providerEventId} is not distinct from ${existing.providerEventId}`,
+          // A second failure can add evidence without changing the status,
+          // attempt or first email ID. Never overwrite it with a stale copy.
+          eq(renewalNoticeDeliveries.requeueAudit, existing.requeueAudit),
         ),
       )
       .returning();
@@ -346,18 +352,65 @@ export class DrizzleRenewalNoticeDeliveryRepository
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult> {
     const { providerEventId, deliveryId, outcome, observedAt } = input;
-    const { status, requeueAudit } = renewalNoticeDeliveries;
-    const hasEmailId = eq(
-      renewalNoticeDeliveries.providerEventId,
-      providerEventId,
-    );
+    const {
+      status,
+      requeueAudit,
+      providerEventId: storedId,
+    } = renewalNoticeDeliveries;
+    const hasEmailId = eq(storedId, providerEventId);
     const isTagged =
       deliveryId === undefined
         ? undefined
         : eq(renewalNoticeDeliveries.id, deliveryId);
-    const replacedSend = JSON.stringify([
-      { priorProviderEventId: providerEventId },
-    ]);
+    const audited = sql`(
+      ${requeueAudit} @> ${JSON.stringify([{ priorProviderEventId: providerEventId }])}::jsonb
+      or ${requeueAudit} @> ${JSON.stringify([{ otherFailedProviderEventIds: [providerEventId] }])}::jsonb
+    )`;
+    // Two emails can exist after a wrong no-send confirmation. If another
+    // email settled the row, or the latest request was refused, keep that
+    // outcome and any scheduled retry. Remember this failure so neither a
+    // late delivery nor an idempotent replay can count that email as sent.
+    const otherFailure =
+      outcome.kind === 'failed' && isTagged
+        ? and(
+            sql`${storedId} is distinct from ${providerEventId}`,
+            or(
+              isNotNull(storedId),
+              inArray(status, ['terminal_failure', 'transient_failure']),
+            ),
+          )
+        : undefined;
+    const settle = (column: SQLWrapper, value: string | null | SQLWrapper) =>
+      otherFailure
+        ? sql`case when ${otherFailure} then ${column} else ${value} end`
+        : sql`${value}`;
+
+    // A known email ID outranks a conflicting tag. The subquery sees the
+    // statement's snapshot. Recheck the row's own audit too, since another
+    // report or requeue may have committed while we waited for the row.
+    const byTag =
+      isTagged &&
+      and(
+        isTagged,
+        gt(renewalNoticeDeliveries.attemptCount, 0),
+        not(audited),
+        notExists(
+          this.db
+            .select({ id: renewalNoticeDeliveries.id })
+            .from(renewalNoticeDeliveries)
+            .where(or(hasEmailId, audited)),
+        ),
+        or(
+          and(
+            isNull(storedId),
+            outcome.kind === 'delivered'
+              ? undefined
+              : inArray(status, ['queued', 'processing', 'outcome_unknown']),
+          ),
+          otherFailure &&
+            and(otherFailure, sql`jsonb_array_length(${requeueAudit}) > 0`),
+        ),
+      );
 
     // DEBT-414 F21: both ways to match are in one statement. Dispatch can
     // store the email ID at any moment: between a look by ID and a look by
@@ -366,12 +419,31 @@ export class DrizzleRenewalNoticeDeliveryRepository
     const updated = await this.db
       .update(renewalNoticeDeliveries)
       .set({
-        status: outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
-        providerEventId,
-        failureClass: outcome.kind === 'failed' ? outcome.failureClass : null,
-        failureCode: outcome.kind === 'failed' ? outcome.failureCode : null,
-        nextAttemptAt: null,
-        updatedAt: observedAt,
+        status: settle(
+          status,
+          outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
+        ),
+        providerEventId: settle(storedId, providerEventId),
+        failureClass: settle(
+          renewalNoticeDeliveries.failureClass,
+          outcome.kind === 'failed' ? outcome.failureClass : null,
+        ),
+        failureCode: settle(
+          renewalNoticeDeliveries.failureCode,
+          outcome.kind === 'failed' ? outcome.failureCode : null,
+        ),
+        nextAttemptAt: settle(renewalNoticeDeliveries.nextAttemptAt, null),
+        updatedAt: settle(
+          renewalNoticeDeliveries.updatedAt,
+          sql.param(observedAt, renewalNoticeDeliveries.updatedAt),
+        ),
+        requeueAudit: otherFailure
+          ? sql`case when ${otherFailure} then jsonb_set(
+              ${requeueAudit}, '{-1,otherFailedProviderEventIds}',
+              coalesce(${requeueAudit} -> -1 -> 'otherFailedProviderEventIds', '[]'::jsonb)
+                || ${JSON.stringify([providerEventId])}::jsonb
+            ) else ${requeueAudit} end`
+          : undefined,
       })
       .where(
         or(
@@ -381,19 +453,15 @@ export class DrizzleRenewalNoticeDeliveryRepository
               ? eq(status, 'accepted')
               : inArray(status, ['accepted', 'delivered']),
           ),
-          isTagged &&
-            and(
-              isTagged,
-              isNull(renewalNoticeDeliveries.providerEventId),
-              not(sql`${requeueAudit} @> ${replacedSend}::jsonb`),
-              outcome.kind === 'delivered'
-                ? undefined
-                : inArray(status, ['queued', 'processing', 'outcome_unknown']),
-            ),
+          byTag,
         ),
       )
-      .returning({ id: renewalNoticeDeliveries.id });
-    if (updated.length > 0) return 'recorded';
+      .returning({ storedId });
+    if (updated.length > 0) {
+      return updated.some((row) => row.storedId === providerEventId)
+        ? 'recorded'
+        : 'unchanged';
+    }
 
     const [existing] = await this.db
       .select({ id: renewalNoticeDeliveries.id })

@@ -204,37 +204,49 @@ export class FakeRenewalNoticeDeliveryRepository
     const { providerEventId, deliveryId, outcome, observedAt } = input;
     const from: readonly RenewalNoticeDelivery['status'][] =
       outcome.kind === 'delivered' ? ['accepted'] : ['accepted', 'delivered'];
-    const changing = this.records.filter(
-      (record) =>
-        (record.providerEventId === providerEventId &&
-          from.includes(record.status)) ||
-        (record.id === deliveryId &&
-          record.providerEventId === null &&
-          (outcome.kind === 'delivered' ||
-            record.status === 'queued' ||
-            record.status === 'processing' ||
-            record.status === 'outcome_unknown') &&
-          !record.requeueAudit.some(
-            (entry) => entry.priorProviderEventId === providerEventId,
-          )),
+    const owner = this.records.find(
+      (record) => record.providerEventId === providerEventId,
     );
-    for (const record of changing) {
-      Object.assign(record, {
-        status: outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
-        providerEventId,
-        failureClass: outcome.kind === 'failed' ? outcome.failureClass : null,
-        failureCode: outcome.kind === 'failed' ? outcome.failureCode : null,
-        nextAttemptAt: null,
-        updatedAt: observedAt,
-      });
+    const record = owner ?? this.records.find((row) => row.id === deliveryId);
+    if (!record) return 'unknown';
+    if (owner) {
+      if (!from.includes(owner.status)) return 'unchanged';
+    } else {
+      if (
+        record.attemptCount === 0 ||
+        this.records.some((row) =>
+          row.requeueAudit.some(
+            (entry) =>
+              entry.priorProviderEventId === providerEventId ||
+              entry.otherFailedProviderEventIds?.includes(providerEventId),
+          ),
+        )
+      ) {
+        return 'unchanged';
+      }
+      if (
+        record.providerEventId !== null ||
+        (outcome.kind === 'failed' &&
+          (record.status === 'terminal_failure' ||
+            record.status === 'transient_failure'))
+      ) {
+        const entry = record.requeueAudit.at(-1);
+        if (entry && outcome.kind === 'failed') {
+          entry.otherFailedProviderEventIds ??= [];
+          entry.otherFailedProviderEventIds.push(providerEventId);
+        }
+        return 'unchanged';
+      }
     }
-    if (changing.length > 0) return 'recorded';
-    return this.records.some(
-      (record) =>
-        record.providerEventId === providerEventId || record.id === deliveryId,
-    )
-      ? 'unchanged'
-      : 'unknown';
+    Object.assign(record, {
+      status: outcome.kind === 'delivered' ? 'delivered' : 'terminal_failure',
+      providerEventId,
+      failureClass: outcome.kind === 'failed' ? outcome.failureClass : null,
+      failureCode: outcome.kind === 'failed' ? outcome.failureCode : null,
+      nextAttemptAt: null,
+      updatedAt: observedAt,
+    });
+    return 'recorded';
   }
 
   markTransientFailure(

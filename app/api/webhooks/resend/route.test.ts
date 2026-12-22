@@ -88,6 +88,7 @@ async function setup({
         },
   );
   const deliveries = await notice({ accepted });
+  const alerts = new FakeOperationalAlerts();
   const container: ResendWebhookRouteContainer = {
     logger,
     createRateLimiter: () => rateLimiter,
@@ -103,12 +104,13 @@ async function setup({
       : new RecordRenewalNoticeProviderOutcomeUseCase(
           deliveries,
           logger,
-          new FakeOperationalAlerts(),
+          alerts,
         ),
   };
   return {
     POST: createResendWebhookHandler(() => container),
     deliveries,
+    alerts,
     logger,
   };
 }
@@ -193,6 +195,30 @@ describe('POST /api/webhooks/resend', () => {
       status: 'delivered',
       providerEventId: 'email_123',
     });
+  });
+
+  it('alerts once for a signed early bounce even when it is replayed', async () => {
+    const { POST, deliveries, alerts } = await setup({ accepted: false });
+    const bounce = {
+      ...delivered,
+      type: 'email.bounced',
+      data: {
+        ...delivered.data,
+        tags: { renewal_notice_delivery_id: deliveryId },
+        bounce: { type: 'Permanent' },
+      },
+    };
+
+    expect((await POST(signedRequest(bounce))).status).toBe(200);
+    expect((await POST(signedRequest(bounce))).status).toBe(200);
+    await expect(deliveries.findById(deliveryId)).resolves.toMatchObject({
+      status: 'terminal_failure',
+      providerEventId: 'email_123',
+      failureClass: 'provider_bounced',
+    });
+    expect(alerts.raised).toEqual([
+      { kind: 'renewal_notice_terminal_failure', count: 1 },
+    ]);
   });
 
   it('refuses a report signed with another secret, and changes nothing', async () => {

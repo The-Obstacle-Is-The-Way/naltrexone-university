@@ -376,8 +376,8 @@ export class DispatchRenewalNoticeDeliveryUseCase {
 }
 
 // For 24 hours Resend answers a key it has seen with the earlier email's ID,
-// and sends nothing. When a requeue replaced that email because it failed, the
-// notice still has not arrived, and no further report will say so.
+// and sends nothing. The failure may have settled the notice or arrived
+// when another email's report had already settled it.
 function isReplayOfReplacedSend(
   claimed: RenewalNoticeDelivery,
   result: TransactionalEmailSendResult,
@@ -385,7 +385,9 @@ function isReplayOfReplacedSend(
   return (
     result.status === 'accepted' &&
     claimed.requeueAudit.some(
-      (entry) => entry.priorProviderEventId === result.providerEventId,
+      (entry) =>
+        entry.priorProviderEventId === result.providerEventId ||
+        entry.otherFailedProviderEventIds?.includes(result.providerEventId),
     )
   );
 }

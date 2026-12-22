@@ -28,6 +28,8 @@ export type RenewalNoticeRequeueAuditEntry = {
    * email is not about any later send. Older audit entries lack it.
    */
   priorProviderEventId?: string | null;
+  /** Failures reported after this requeue that could not settle the row. */
+  otherFailedProviderEventIds?: string[];
 };
 
 export type NewRenewalNoticeDelivery = {

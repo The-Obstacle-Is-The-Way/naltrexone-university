@@ -35,7 +35,8 @@ export type RenewalNoticeProviderOutcome =
       failureCode: string;
     };
 
-// 'unknown': neither the email ID nor the tag names a notice.
+// 'unknown' means neither the current email ID nor the tag names a notice.
+// 'unchanged' means the outcome stands, even if we saved another failed ID.
 export type RecordRenewalNoticeProviderOutcomeResult =
   | 'recorded'
   | 'unchanged'
@@ -88,12 +89,11 @@ export interface RenewalNoticeDeliveryRepository {
    * Anything else, including a delivery report after a failure, is unchanged,
    * so redelivered or reordered reports are harmless.
    *
-   * `deliveryId` is the notice the email's tag names, if it has one. It finds
-   * a notice that has no email ID stored, settles it and stores the ID. A
-   * delivery is true of the notice whatever its status. A failure is not taken
-   * where the provider refused the latest request (`transient_failure`,
-   * `terminal_failure`), which sent nothing. A report on a send that a requeue
-   * replaced, whose email ID the audit keeps, changes nothing.
+   * A tag can settle a previously claimed notice with no stored email ID.
+   * Current and audited email IDs take precedence over a conflicting tag.
+   * After a requeue, a failure on a different email or following a refusal
+   * leaves the outcome and any retry intact. Its ID joins the audit so that a
+   * delayed delivery or a replay cannot count the failed email as sent.
    */
   recordProviderOutcome(input: {
     providerEventId: string;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { inArray, TransactionRollbackError } from 'drizzle-orm';
+import { afterAll, afterEach, aroundEach, describe, expect, it } from 'vitest';
 import { renewalNoticeDeliveries } from '@/db/schema';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
 import { DrizzleRenewalNoticeDeliveryRepository } from '@/src/adapters/repositories/drizzle-renewal-notice-delivery-repository';
@@ -46,10 +46,27 @@ afterAll(async () => {
   await closeConnection(sql);
 });
 
-runRenewalNoticeProviderReportContract(
-  'DrizzleRenewalNoticeDeliveryRepository',
-  async () => ({ repository, hasher }),
-);
+// The stale-claim sweep is table-wide. Roll back its changes to other local
+// notices along with each fixture. The two-session tests below need commits.
+describe('provider reports on Postgres', () => {
+  let isolated: DrizzleRenewalNoticeDeliveryRepository;
+  aroundEach(async (runTest) => {
+    try {
+      await db.transaction(async (tx) => {
+        isolated = new DrizzleRenewalNoticeDeliveryRepository(tx, hasher);
+        await runTest();
+        tx.rollback();
+      });
+    } catch (error) {
+      if (!(error instanceof TransactionRollbackError)) throw error;
+    }
+  });
+
+  runRenewalNoticeProviderReportContract(
+    'DrizzleRenewalNoticeDeliveryRepository',
+    async () => ({ repository: isolated, hasher }),
+  );
+});
 
 async function backendPid(session: IntegrationSql): Promise<number> {
   const [backend] = await session<{ pid: number }[]>`
@@ -93,7 +110,7 @@ describe('a report that meets the write of the send it is about', () => {
         .poll(
           async () => {
             const [row] = await tx.execute<{ waiting: boolean }>(
-              `select cardinality(pg_blocking_pids(${waiterPid})) > 0 as waiting`,
+              `select pg_backend_pid() = any(pg_blocking_pids(${waiterPid})) as waiting`,
             );
             return row?.waiting;
           },
@@ -104,6 +121,99 @@ describe('a report that meets the write of the send it is about', () => {
     });
     return outcome;
   }
+
+  async function requeueMeetsSecondBounce() {
+    const { id, emailId } = await noticeInFlight();
+    await repository.markOutcomeUnknown({
+      id,
+      attemptId: 'attempt-1',
+      failureClass: 'provider_outcome_unknown',
+      failureCode: 'provider_timeout',
+      failedAt: finishedAt,
+    });
+    const retry = {
+      id,
+      requeuedBy: 'operator@example.com',
+      requeuedAt: new Date('2026-12-24T09:00:00Z'),
+      reason: 'No send found',
+      expectedAttemptCount: 1,
+      confirmedNoSend: true,
+    };
+    await repository.requeue(retry);
+    await repository.claim({
+      id,
+      attemptId: 'attempt-2',
+      startedAt: retry.requeuedAt,
+    });
+    const bounce = {
+      deliveryId: id,
+      providerEventId: emailId,
+      outcome: {
+        kind: 'failed',
+        failureClass: 'provider_bounced',
+        failureCode: 'Permanent',
+      },
+      observedAt: retry.requeuedAt,
+    } as const;
+    await repository.recordProviderOutcome(bounce);
+    const second = `email_${randomUUID()}`;
+    return {
+      id,
+      emailId,
+      second,
+      report: (store: RenewalNoticeDeliveryRepository) =>
+        store.recordProviderOutcome({ ...bounce, providerEventId: second }),
+      requeue: (store: RenewalNoticeDeliveryRepository) =>
+        store.requeue({
+          ...retry,
+          confirmedNoSend: false,
+          expectedAttemptCount: 2,
+          reason: 'Mailbox fixed',
+        }),
+    };
+  }
+
+  it('refuses a requeue that would overwrite a concurrent second bounce', async () => {
+    const { id, emailId, second, report, requeue } =
+      await requeueMeetsSecondBounce();
+
+    await expect(whileUncommitted(report, requeue)).resolves.toMatchObject({
+      error: { code: 'CONFLICT' },
+    });
+    await expect(repository.findById(id)).resolves.toMatchObject({
+      status: 'terminal_failure',
+      providerEventId: emailId,
+      requeueAudit: [{ otherFailedProviderEventIds: [second] }],
+    });
+  });
+
+  it('remembers a concurrently repeated second bounce only once', async () => {
+    const { id, second, report } = await requeueMeetsSecondBounce();
+
+    await expect(whileUncommitted(report, report)).resolves.toEqual({
+      value: 'unchanged',
+    });
+    await expect(repository.findById(id)).resolves.toMatchObject({
+      requeueAudit: [{ otherFailedProviderEventIds: [second] }],
+    });
+  });
+
+  it('takes the second bounce if requeue commits while the report waits', async () => {
+    const { id, emailId, second, report, requeue } =
+      await requeueMeetsSecondBounce();
+
+    await expect(whileUncommitted(requeue, report)).resolves.toEqual({
+      value: 'recorded',
+    });
+    await expect(repository.findById(id)).resolves.toMatchObject({
+      status: 'terminal_failure',
+      providerEventId: second,
+      requeueAudit: [
+        { priorProviderEventId: null },
+        { priorProviderEventId: emailId },
+      ],
+    });
+  });
 
   it('records the report when dispatch was storing the email ID first', async () => {
     const { id, emailId } = await noticeInFlight();

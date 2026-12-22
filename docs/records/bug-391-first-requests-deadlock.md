@@ -67,6 +67,7 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 - **The 2,226 ms run had the fix** (2026-12-14, a pull request's branch), and its whole integration step was no slower than usual. Whether it held a deadlock cannot be told: the retry hides one, and the log keeps only the duration.
 - **A duration is not proof either way.** On 2026-12-22 a temporary test ran 418 six-request rounds through the session gateway, on this Mac under a load average near 30. No transaction aborted, and Postgres counted no deadlock. Yet 93 rounds took over 0.5 seconds, 10 took a second or more, and the longest took 2,071 ms. So the inference above, that a run at 1.6 seconds or more held a deadlock, can be wrong for a slow machine.
 - **So the test now watches for the abort itself.** It fails on any transaction or savepoint that aborts, and names its SQLSTATE; 40P01 is the deadlock. With the old upsert put back, it failed in 3 of 3 runs, on 23505. With the fix it passes.
+- **Negative controls on local Postgres, 2026-12-22.** A temporary copy of the six-request test forced two provisioning transactions to take advisory locks in opposite orders. The gateway retried successfully, all six requests succeeded and one row remained, yet the abort assertion failed on 40P01. A separate statement timeout failed the test on 57014. Neither control counts toward the 100 CI runs.
 
 ## Impact
 

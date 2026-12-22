@@ -474,6 +474,7 @@ export const renewalNoticeDeliveries = pgTable(
           priorStatus: 'terminal_failure' | 'outcome_unknown';
           priorAttemptCount?: number;
           priorProviderEventId?: string | null;
+          otherFailedProviderEventIds?: string[];
         }>
       >()
       .notNull()

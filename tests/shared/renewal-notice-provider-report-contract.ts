@@ -9,6 +9,13 @@ import {
   createTransactionalEmailPayloadSnapshot,
   getRenewalNoticeProviderIdempotencyKey,
 } from '@/src/application/shared/transactional-email-payload';
+import {
+  FakeLogger,
+  FakeOperationalAlerts,
+  FakeTransactionalEmailGateway,
+} from '@/src/application/test-helpers/fakes';
+import { createMatchingRenewalNoticeTargets } from '@/src/application/test-helpers/renewal-notice-targets';
+import { DispatchRenewalNoticeDeliveryUseCase } from '@/src/application/use-cases/dispatch-renewal-notice-delivery';
 import type { RenewalNoticeDelivery } from '@/src/domain/entities';
 
 export type RenewalNoticeProviderReportHarness = {
@@ -98,7 +105,7 @@ export function runRenewalNoticeProviderReportContract(
       attemptId: 'attempt-1',
       startedAt: claimedAt,
     });
-    return { repository: harness.repository, id };
+    return { ...harness, id };
   }
 
   async function read(
@@ -463,7 +470,7 @@ export function runRenewalNoticeProviderReportContract(
     // send never happened. Its email ID was never stored, so no audit lists it.
     describe('a report on a lost send that an operator requeued', () => {
       async function wronglyRequeued() {
-        const { repository, id } = await noticeInFlight();
+        const { repository, id, hasher } = await noticeInFlight();
         const lostEmailId = newEmailId();
         await repository.markOutcomeUnknown({
           ...failure,
@@ -494,7 +501,7 @@ export function runRenewalNoticeProviderReportContract(
             outcome,
             observedAt: quarantinedAt,
           });
-        return { repository, id, lostEmailId, claimAgain, report };
+        return { repository, id, hasher, lostEmailId, claimAgain, report };
       }
 
       it.each(outcomes)(
@@ -510,24 +517,23 @@ export function runRenewalNoticeProviderReportContract(
         },
       );
 
-      // A bounce here may be the lost email's or the new one's, and the store
-      // cannot tell. Were an accepted send to replace the lost email's bounce,
-      // a bounce of its own that came before would be gone unseen.
+      // The first report stands. The new email's own bounce can arrive
+      // before its acceptance, and must survive that response too.
       it.each(outcomes)(
-        'keeps its $report report when the new email is accepted, and takes none on that one',
+        'keeps its $report report when the new email bounces before acceptance returns',
         async ({ outcome, recorded }) => {
           const { repository, id, lostEmailId, claimAgain, report } =
             await wronglyRequeued();
           const newEmail = newEmailId();
           await claimAgain();
           await expect(report(outcome)).resolves.toBe('recorded');
+          await expect(report(bounced, newEmail)).resolves.toBe('unchanged');
           const reported = await read(repository, id);
           expect(reported).toMatchObject({
             ...recorded,
             providerEventId: lostEmailId,
+            requeueAudit: [{ otherFailedProviderEventIds: [newEmail] }],
           });
-          await expect(report(bounced, newEmail)).resolves.toBe('unchanged');
-
           await expect(
             repository.markAccepted({
               id,
@@ -540,9 +546,96 @@ export function runRenewalNoticeProviderReportContract(
         },
       );
 
-      // The provider refused the latest request, so that attempt sent nothing.
-      // A delivery is still true of the notice. A failure says no more than
-      // the refusal does, and must not stop a retry already scheduled.
+      async function requeueAfterBothBounced() {
+        const { repository, id, hasher, lostEmailId, claimAgain, report } =
+          await wronglyRequeued();
+        const second = newEmailId();
+        await claimAgain();
+        await report(bounced);
+        await repository.markAccepted({
+          id,
+          attemptId: 'attempt-2',
+          providerEventId: second,
+          completedAt: quarantinedAt,
+        });
+        await report(bounced, second);
+        const queued = await repository.requeue({
+          id,
+          expectedAttemptCount: 2,
+          reason: 'Both emails failed',
+          requeuedBy: 'operator@example.com',
+          requeuedAt: quarantinedAt,
+          confirmedNoSend: false,
+        });
+        return { repository, id, hasher, lostEmailId, second, report, queued };
+      }
+
+      it('ignores repeated reports on both failed emails and lets a fresh one through', async () => {
+        const { repository, id, lostEmailId, second, report, queued } =
+          await requeueAfterBothBounced();
+        for (const emailId of [lostEmailId, second]) {
+          await expect(report(delivered, emailId)).resolves.toBe('unchanged');
+          await expect(report(bounced, emailId)).resolves.toBe('unchanged');
+        }
+        expect(await read(repository, id)).toEqual(queued);
+        await repository.claim({
+          id,
+          attemptId: 'attempt-3',
+          startedAt: quarantinedAt,
+        });
+        const third = newEmailId();
+        await expect(report(delivered, third)).resolves.toBe('recorded');
+        expect(await read(repository, id)).toMatchObject({
+          status: 'delivered',
+          providerEventId: third,
+        });
+      });
+
+      it('fails and alerts when a requeue replays the second failed email', {
+        meta: {
+          ruleProof: {
+            file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+            title:
+              'fails and alerts when a requeue replays the second failed email',
+          },
+        },
+      }, async () => {
+        const { repository, id, hasher, second, queued } =
+          await requeueAfterBothBounced();
+        if (!queued.externalSubscriptionId || !queued.applicableAt) {
+          throw new Error('Expected a scheduled reminder');
+        }
+        const alerts = new FakeOperationalAlerts();
+        const dispatch = new DispatchRenewalNoticeDeliveryUseCase(
+          repository,
+          new FakeTransactionalEmailGateway({
+            configured: true,
+            results: [{ status: 'accepted', providerEventId: second }],
+          }),
+          await createMatchingRenewalNoticeTargets({
+            externalSubscriptionIds: [queued.externalSubscriptionId],
+            renewalAt: queued.applicableAt,
+            destination: queued.destination,
+          }),
+          hasher,
+          new FakeLogger(),
+          alerts,
+          () => quarantinedAt,
+        );
+        await dispatch.execute({ deliveryId: id });
+        expect(await read(repository, id)).toMatchObject({
+          status: 'terminal_failure',
+          failureCode: 'idempotent_replay_of_failed_send',
+          providerEventId: null,
+        });
+        expect(alerts.raised).toEqual([
+          { kind: 'renewal_notice_terminal_failure', count: 1 },
+        ]);
+      });
+
+      // After a refusal, a lost email can still have arrived. Its failure
+      // must not cancel an automatic retry or allow a delayed delivery for
+      // that same email to cancel one.
       it.each([
         {
           state: 'waiting to retry a refused request',
@@ -566,7 +659,16 @@ export function runRenewalNoticeProviderReportContract(
             }),
         },
       ])(
-        'takes a delivery but not a failure for a notice $state',
+        "keeps a notice $state when a bounce beats the same email's delivery",
+        {
+          meta: {
+            ruleProof: {
+              file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+              title:
+                "keeps a notice $state when a bounce beats the same email's delivery",
+            },
+          },
+        },
         async ({ refuse }) => {
           const { repository, id, claimAgain, report } =
             await wronglyRequeued();
@@ -574,10 +676,19 @@ export function runRenewalNoticeProviderReportContract(
           await refuse(repository, id);
           const refused = await read(repository, id);
 
-          await expect(report(bounced)).resolves.toBe('unchanged');
-          await expect(read(repository, id)).resolves.toEqual(refused);
+          await report(bounced);
+          await expect(report(delivered)).resolves.toBe('unchanged');
+          await expect(read(repository, id)).resolves.toMatchObject({
+            status: refused.status,
+            failureClass: refused.failureClass,
+            failureCode: refused.failureCode,
+            nextAttemptAt: refused.nextAttemptAt,
+            providerEventId: null,
+          });
 
-          await expect(report(delivered)).resolves.toBe('recorded');
+          await expect(report(delivered, newEmailId())).resolves.toBe(
+            'recorded',
+          );
           await expect(read(repository, id)).resolves.toMatchObject({
             status: 'delivered',
             failureClass: null,
@@ -627,6 +738,74 @@ export function runRenewalNoticeProviderReportContract(
           'Renewal notice has a provider email ID, so it was sent; inspect that email before requeue',
       });
       await expect(read(repository, id)).resolves.toEqual(reported);
+    });
+
+    it('never settles a notice that has not been claimed', async () => {
+      const harness = await createHarness();
+      const id = await queueReminder(harness);
+      const before = await read(harness.repository, id);
+      for (const { outcome } of outcomes) {
+        await harness.repository.recordProviderOutcome({
+          providerEventId: newEmailId(),
+          deliveryId: id,
+          outcome,
+          observedAt: reportedAt,
+        });
+      }
+      expect(await read(harness.repository, id)).toEqual(before);
+    });
+
+    it('uses the stored email ID when the tag names a different in-flight notice', {
+      meta: {
+        ruleProof: {
+          file: 'tests/shared/renewal-notice-provider-report-contract.ts',
+          title:
+            'uses the stored email ID when the tag names a different in-flight notice',
+        },
+      },
+    }, async () => {
+      const harness = await noticeInFlight();
+      const { repository, id } = harness;
+      const other = await queueReminder(harness);
+      const before = await repository.claim({
+        id: other,
+        attemptId: 'other',
+        startedAt: claimedAt,
+      });
+      const providerEventId = newEmailId();
+      await repository.markAccepted({
+        id,
+        attemptId: 'attempt-1',
+        providerEventId,
+        completedAt: finishedAt,
+      });
+      for (const { outcome, recorded } of outcomes) {
+        await expect(
+          repository.recordProviderOutcome({
+            providerEventId,
+            deliveryId: other,
+            outcome,
+            observedAt: reportedAt,
+          }),
+        ).resolves.toBe('recorded');
+        expect(await read(repository, id)).toMatchObject(recorded);
+        expect(await read(repository, other)).toEqual(before);
+      }
+      await repository.requeue({
+        id,
+        expectedAttemptCount: 1,
+        reason: 'Mailbox fixed',
+        requeuedBy: 'operator@example.com',
+        requeuedAt,
+        confirmedNoSend: false,
+      });
+      await repository.recordProviderOutcome({
+        providerEventId,
+        deliveryId: other,
+        outcome: delivered,
+        observedAt: requeuedAt,
+      });
+      expect(await read(repository, other)).toEqual(before);
     });
 
     it('ignores a report that no tag or email ID ties to a notice', async () => {
