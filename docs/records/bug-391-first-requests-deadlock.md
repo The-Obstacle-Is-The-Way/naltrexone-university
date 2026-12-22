@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Open — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22
+**Status:** Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -62,6 +62,12 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 - The upsert under the Clerk tombstone advisory lock, in one transaction: no deadlock and no `users_email_uq` error.
 - `INSERT … ON CONFLICT DO NOTHING` first, then the old upsert: no deadlock and no `users_email_uq` error. The challenging agent's median round took 6 ms this way, against 8 to 9 ms for the old path.
 
+**CI since the fix, read 2026-12-22.** The fix reached `dev` on 2026-12-12 at 05:05 UTC. Since then 68 CI run attempts had completed, not the 100 the first check asked for. The logs of 56 show the test's duration: 40 took under 1.3 seconds, 15 took 1.3 to 1.6 seconds, and one took 2,226 ms. The other 12 failed or were canceled and show none.
+
+- **The 2,226 ms run had the fix** (2026-12-14, a pull request's branch), and its whole integration step was no slower than usual. Whether it held a deadlock cannot be told: the retry hides one, and the log keeps only the duration.
+- **A duration is not proof either way.** On 2026-12-22 a temporary test ran 418 six-request rounds through the session gateway, on this Mac under a load average near 30. No transaction aborted, and Postgres counted no deadlock. Yet 93 rounds took over 0.5 seconds, 10 took a second or more, and the longest took 2,071 ms. So the inference above, that a run at 1.6 seconds or more held a deadlock, can be wrong for a slow machine.
+- **So the test now watches for the abort itself.** It fails on any transaction or savepoint that aborts, and names its SQLSTATE; 40P01 is the deadlock. With the old upsert put back, it failed in 3 of 3 runs, on 23505. With the fix it passes.
+
 ## Impact
 
 - **A new user's first visit.** When three or more first requests run together and deadlock, one of them waits a second or more for each attempt it loses, and the page waits with it. A request that loses three times fails, and the user sees an error. A reload succeeds, because the row exists by then. Nothing is lost or corrupted: an aborted attempt rolls back.
@@ -110,6 +116,8 @@ Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an 
 
 Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BUG-332's reading ended. Sentry keeps 30 days, so those weeks were out of reach when this record was filed. The box now asks for what Sentry holds, and the gap is stated in Impact. With that count recorded, the status is Open, not Verifying: what remains, the CI count, needs neither promotion nor production.
 
+Corrected 2026-12-22: the CI check counted durations, which cannot tell a deadlock from a slow machine. Its result is recorded, and the test now fails on the aborted transaction itself, which the remaining check counts.
+
 ## Verification
 
 - [x] Two integration tests, each red first, as above.
@@ -117,7 +125,9 @@ Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BU
 - [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the three-statement upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
 - [x] Promoted to `main`: #1840, merged 2026-12-12, after the gated billing run passed on the dev preview. Its first page load provisioned one row for the run's new account. Production served it from 20:46 UTC.
-- [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
+- [x] The six-request test's CI durations since the fix, as Evidence records: one of 56 at 1.6 seconds or more, against 43 of 247 before. The check asked for none in 100, so it was not met, and a duration cannot say why.
+- [x] The six-request test fails on any aborted transaction, red first against the old upsert.
+- [ ] 100 CI runs of that test after this change reaches `dev`, with no aborted transaction, are recorded here. A run that has one fails, and names its SQLSTATE; a 40P01 reopens the search for the cause.
 - [x] Sentry, read-only: the count of "Failed to ensure user row" events over what Sentry still holds after 2026-10-23 is recorded here. Read 2026-12-13: none, in either project, from 2026-11-13 to 2026-12-13. Sentry keeps 30 days, and the oldest event it returned was from 2026-11-13.
 
 ## Related

@@ -330,10 +330,20 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `requeues an unknown outcome only with no-send confirmation and preserves an audit entry`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `rejects missing operator evidence and accepted rows`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `rejects an unknown outcome without no-send confirmation`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `refuses to requeue on a no-send confirmation once a report has proved the send`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `refuses confirmation for an older attempt before the command starts`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `refuses evidence inspected before a newer %s attempt existed (%s)`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `preserves an audit entry written before inspected attempt counts existed`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `rejects a stale requeue after another operator leaves the notice %s`
+
+## Renewal delivery evidence
+
+### R35. The email provider's report on a renewal notice settles that notice, even when it arrives before the send has returned or after the send's response was lost. A report on a send that a requeue replaced changes nothing, and a replaced email the provider returns again is not a new send.
+
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `is matched by its tag and stores the email ID`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider replays the send a requeue replaced`
 
 ## Renewal scheduling
 

@@ -1,6 +1,6 @@
 # DEBT-414: Renewal-Law Gaps and Legal Review Before Paid Launch
 
-**Status:** Open — F21's notice tagging, F19b's trial dates, F19a's annual reminder; F07 waits on Resend's first real report; owner, counsel and tax items remain
+**Status:** Open — F19b's trial dates, F19a's annual reminder; F07 and F21's tag wait on Resend's first real report; owner, counsel and tax items remain
 **Priority:** P1
 **Date:** 2026-06-10
 
@@ -11,8 +11,8 @@
 ## Summary
 
 The Privacy Policy and Terms are public, and the owner adopted the New York SHIELD program on 2026-08-27. The renewal-consent and notice work the owner authorized on 2026-09-27 has shipped (ADR-027). What remains:
-- engineering: F21's gap, and the F19a and F19b builds decided on 2026-11-21;
-- one production check (F07's first real delivery report);
+- engineering: the F19a and F19b builds decided on 2026-11-21;
+- one production check (F07's first real delivery report, which also shows F21's tag come back);
 - Massachusetts' other notice rules (F19c, F19d);
 - the owner's evidence tasks;
 - counsel's questions Q1–Q6 and Q8, and the tax question Q7.
@@ -22,7 +22,7 @@ Existing subscribers' prices stay frozen until the parked price-change machinery
 ## Evidence
 
 - **Shipped, in production.** F01, F02, F03a and F03b, F04, F05, F06, F07's three parts (revalidation, the `accepted` status, the signed Resend webhook), F15a–c and F23. The 2026-09-16 copy and procedure fixes covered F08, F09, F11–F14, F16 and F18. The revised Privacy copy was verified in production on 2026-09-17.
-- **F21 is not built.** Dispatch claims the row, sends, and only then stores Resend's email ID (`execute`, then `persistOutcome`, in `src/application/use-cases/dispatch-renewal-notice-delivery.ts`). `recordProviderOutcome` finds a row only by that ID (`src/adapters/repositories/drizzle-renewal-notice-delivery-repository.ts`), so it answers `'unknown'` to a report that arrives first. The controller discards that answer (`src/adapters/controllers/resend-webhook-controller.ts`) and the route answers 200 (`app/api/webhooks/resend/handler.ts`), so Resend does not retry. When the send's response is lost, the ID is never stored, and no report on that email can match, however late it comes. Neither the gateway, the controller nor dispatch sends or reads Resend tags.
+- **F21, before its fix.** Dispatch claims the row, sends, and only then stores Resend's email ID (`execute`, then `persistOutcome`, in `src/application/use-cases/dispatch-renewal-notice-delivery.ts`). `recordProviderOutcome` found a row only by that ID (`src/adapters/repositories/drizzle-renewal-notice-delivery-repository.ts`), so it answered `'unknown'` to a report that arrived first. The controller discards that answer and the route answers 200, so Resend does not retry. When the send's response was lost, the ID was never stored, and no report on that email could match, however late it came.
 - **Resend's reports carry the tags** (checked 2026-12-22). Its pages for [`email.delivered`](https://resend.com/docs/webhooks/emails/delivered), `email.bounced`, `email.failed` and `email.suppressed` each show `data.tags` as an object of name to value, as the installed SDK types it (`BaseEmailEventData`, `resend` 6.43.0). A tag's name and value each take up to 256 ASCII letters, digits, underscores or dashes, so a row ID fits. The docs say nothing about the order of a report and the send's own response.
 - **F07's webhook.** On 2026-10-24 the owner created the Resend webhook with the four events the controller maps, and set `RESEND_WEBHOOK_SECRET` for Production. An unsigned POST then answered 400, not 503. No real report is recorded yet. A no-card trial start records consent and queues an acknowledgment (`src/adapters/controllers/stripe-webhook-controller.ts:686-696`). So BUG-364's no-card live trial check, or the first live sale, sends the first real email.
 - **Massachusetts, 940 CMR 38.05, enforced since 2025-09-02.**
@@ -38,7 +38,7 @@ The full history is in git at `34d9aea0`: the implementation spec, the stage rev
 
 ## Impact
 
-- **F21.** A failure report that beats the email-ID write leaves a notice `accepted`. It counts as sent, so the missed-deadline alert never fires. An early delivery report is lost the same way, leaving the row `accepted` rather than `delivered`. That window is normally milliseconds, and no case has been seen. After a lost response it never closes: the notice sits in `outcome_unknown`, the report that says what happened is dropped, and an operator has to work it out in Resend's dashboard before the send-by cutoff.
+- **F21, before its fix.** A failure report that beat the email-ID write left a notice `accepted`. It counted as sent, so a reminder's missed-deadline alert never fired. An early delivery report was lost the same way, leaving the row `accepted` rather than `delivered`. That window is normally milliseconds, and no case has been seen. After a lost response it never closed: the notice sat in `outcome_unknown`, and an operator had to work out in Resend's dashboard what the dropped report had said. For a reminder that had in fact arrived, the missed-deadline alert was then false.
 - **F07.** Until a real report arrives, the delivery-evidence path is proven only by tests and an unsigned probe.
 - **Massachusetts.** No annual notice lands in the 5–30-day window. Monthly plans rely on an unchecked Stripe receipt. The trial copy lacks calendar dates.
 - **Counsel and tax.** Without answers first, paid acquisition and the first taxable sale go ahead on non-lawyer analysis.
@@ -53,18 +53,20 @@ For F21, the early failure report:
 
 ## Resolution (decided)
 
-**Engineering: F21 (P4).** Option 1. Ship it before the first live sale. The design, settled 2026-12-22:
-- **One tag, the same on every attempt.** The gateway sends the row's ID as the tag `renewal_notice_delivery_id`, beside the stored payload, whose snapshot and hash do not change. A tag per attempt would name the attempt, but it would change the request under the row's idempotency key, which every attempt shares (`getRenewalNoticeProviderIdempotencyKey`). For 24 hours Resend answers a key reused with a changed request with 409 `invalid_idempotent_request`, which the gateway treats as terminal, and its docs do not say whether a refused request holds its key.
-- **A requeue keeps the email ID it clears,** as `priorProviderEventId` in its audit entry. The row's tag also matches a superseded send, whose report can arrive after the next claim and before the next ID is stored. The audit tells the two apart. `requeue_audit` is JSON, so there is no migration.
-- **One statement matches a report.** By email ID, as today. Otherwise by tag, only while the row holds a send whose ID is not stored (`processing` or `outcome_unknown`, with no `provider_event_id`), and only when its audit does not list the report's ID. Two statements would leave a gap for dispatch to store the ID between them, which is this defect again. In one, a report that meets dispatch's uncommitted write waits for it, and Postgres checks the row again as committed.
-- **A tag match stores the email ID with the outcome,** so later reports on that email match by ID. It settles an `outcome_unknown` notice too: the report proves the send, which is what an operator would otherwise look up. Requeue then refuses a delivered notice.
-- **Dispatch keeps a report that came first.** Its write needs the row in `processing`, so today it would throw `CONFLICT`, uncaught in dispatch. When this attempt's row already carries a report, the write returns the row as it stands, and dispatch raises no unknown-outcome or refusal alert for it. Any other lost claim still throws. The quarantine moves only `processing` rows, so it leaves a recorded report alone.
-- **Unchanged.** An untagged report whose email ID is unknown is acknowledged and ignored; one whose ID is stored matches by it. A tag that is not a row ID counts as no tag, and never makes a report invalid.
-- **Accepted limits.** A notice sent before this ships carries no tag. If an operator wrongly confirms that an unknown send did not happen, its email ID was never stored, so a report on it that arrives during the next attempt is taken as that attempt's. A delivery is still true of the notice, and a failure alerts.
-- **Red tests first.** One contract, run on the fake and on real Postgres: early delivery and failure reports, then an accepted send, a lost response, a refusal and the quarantine; a report after the quarantine; a superseded send's late report while the next send is unclaimed, in flight, unknown and accepted; the next send's own early report; duplicates; and untagged and unknown reports. On Postgres alone: a report that meets dispatch's uncommitted write, and the reverse. Through dispatch and the signed webhook route: the report stands, and dispatch returns the row.
+**Engineering: F21 (P4).** Option 1, built 2026-12-22 in the pull request that settled its design. ADR-027's decision 8 has the lasting rules. The reasons and limits:
+- **One tag, the same on every attempt.** A tag per attempt would name the attempt, but it would change the request under the row's idempotency key, which every attempt shares (`getRenewalNoticeProviderIdempotencyKey`). For 24 hours Resend answers a key reused with a changed request with 409 `invalid_idempotent_request`, which the gateway treats as terminal, and its docs do not say whether a refused request holds its key.
+- **The requeue audit tells a replaced send apart.** The row's tag also matches a send that a requeue replaced. Each new audit entry keeps the email ID the requeue cleared, so a late report on that email changes nothing. `requeue_audit` is JSON, so there is no migration.
+- **One statement matches by email ID or by tag.** Two would leave a gap for dispatch to store the ID between them, which is this defect again. In one, a report that meets dispatch's uncommitted write waits for it, and Postgres checks the row again as committed.
+- **What a tagged report settles.** Only a row with no email ID stored. A delivery is true of the notice whatever the row's status. A failure is not taken where the provider refused the latest request: that attempt sent nothing, and the refusal already stopped the notice or scheduled its retry.
+- **Two gaps the challenge found, closed here.** A requeue less than 24 hours after a failed send got the failed email back from Resend, which sent nothing, and the notice counted as sent. Dispatch now recognizes the ID in the audit, records a failure and alerts. And a requeue whose operator had checked before the report arrived could record a no-send confirmation on a proven send; it is now refused.
+- **Accepted limits.** Each needs a rare order of events, and each raises an alert:
+  - *The release itself.* A notice sent before it carries no tag. One refused in the 24 hours before it is retried with a changed request, which Resend may answer with the 409, so an operator requeues it. A rollback does the same in reverse.
+  - *A wrong no-send confirmation.* The first email's ID was never stored. If its failure report arrives while the second attempt is in flight, it is taken as that attempt's: the notice reads `terminal_failure`, and the second email's ID is not stored. The requeue guide has the operator check every matching email before a retry.
+  - *A quota refusal.* Resend's `email.failed` page lists quota limits among its causes, and its docs do not say whether a refused request also sends that report. If one does and arrives before the refusal, the notice stops with an alert instead of retrying by itself.
+- **Tests, red first.** One contract runs on the fake and on real Postgres (`tests/shared/renewal-notice-provider-report-contract.ts`). Postgres alone runs the two meetings of a report and dispatch's uncommitted write. Dispatch, the gateway, the controller and the signed webhook route have their own.
 
 **Owner, counsel and tax.** Each item names who decides, when, and what closes it.
-- **F07, the first real report.** Owner. When the first acknowledgment is sent in production, at BUG-364's live trial check or the first live sale. Done when Resend's webhook log shows a 200 for a real report, and that notice's row reads `delivered` or `terminal_failure`. *2026-11-24:* the owner's account recorded the first production consents, for a live trial at about 19:56Z and a paid purchase at about 20:17Z, so each queued an acknowledgment. Read Resend's webhook log and those rows next.
+- **F07, the first real report.** Owner. When the first acknowledgment is sent in production, at BUG-364's live trial check or the first live sale. Done when Resend's webhook log shows a 200 for a real report, that notice's row reads `delivered` or `terminal_failure`, and, for an email sent after F21's release, the report's `tags` hold the row's ID as `renewal_notice_delivery_id`. *2026-11-24:* the owner's account recorded the first production consents, for a live trial at about 19:56Z and a paid purchase at about 20:17Z, so each queued an acknowledgment. Read Resend's webhook log and those rows next.
 - **F19a, Massachusetts' annual notice.** **Decided 2026-11-21 at the owner's delegation: build it, whatever counsel's Q1 answers,** before 39 days ahead of the first live annual renewal. [940 CMR 38.05(4)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) requires a written notice no more than 30 and no fewer than 5 calendar days before the cancellation deadline for a negative option over 31 days. The existing reminder is queued once a renewal is within 39 days (`src/adapters/jobs/send-due-renewal-notices.ts:64`), normally before that window opens. The fix: our own reminder about 25 days before the cancellation deadline (the renewal instant), with its own send-by constant beside `RENEWAL_NOTICE_MINIMUM_DAYS` (`src/application/shared/renewal-notice-schedule.ts:6`) and its own missed-deadline alert. The 39-to-30-day reminder stays. The new reminder needs a new `renewal_notice_kind` value, which is a migration: the scheduled-notice unique index keys on kind, subscription, renewal instant, disclosure version and destination (`db/schema.ts:494-507`), and `anniversary_reminder` is the monthly plan's yearly reminder.
 - **F19b, calendar dates in the trial copy.** **Decided 2026-11-21 at the owner's delegation: build it before the first live sale,** with the time zone, as a new disclosure version. 940 CMR 38.05(1)(d)–(e) require, before a trial offer is accepted, the calendar date by which to cancel and the date of the first charge. It changes consent evidence, so its pull request merges only on the owner's explicit instruction (DEBT-478, ADR-027); the owner approved building it on 2026-11-22, after seeing this decision summarized. Done when it ships.
 - **F19c, Massachusetts' per-charge notice.** The owner, with counsel's Q1. Before the first live sale (set 2026-10-19). Check DEBT-501 item 7's live receipt for the amount charged and how to cancel. Then the owner accepts it as the notice, or our own per-charge notice ships before the first live monthly charge. *2026-11-24:* the specimen exists. DEBT-501 item 7's live receipt shows the amount ("$29.00 … Amount paid $29.00") and how to cancel ("Manage your subscription … if you would like to update or cancel"). The owner decides with counsel's Q1.
@@ -117,8 +119,9 @@ For F21, the early failure report:
 
 ## Verification
 
-- [ ] F21 ships with its red tests.
-- [ ] F07: Resend's log shows a 200 for a real report, and its notice's row reads `delivered` or `terminal_failure`.
+- [x] F21 is built, with its red tests.
+- [ ] F21 is promoted to `main`.
+- [ ] F07: Resend's log shows a 200 for a real report, and its notice's row reads `delivered` or `terminal_failure`. The first report on an email sent after F21's release carries the row's ID in its `tags`.
 - [ ] F19a and F19b are built. F19c is decided, and built if decided. F19d is answered.
 - [ ] The support address and phone are replaced.
 - [ ] F08's specimens and F14's facts are recorded.
@@ -148,4 +151,4 @@ Corrected 2026-11-22: F19b cites the owner's 2026-11-22 approval to build it, an
 
 Corrected 2026-11-28: Link is off in live mode (DEBT-501 item 7), so Q1's Link question applies only if it is turned back on.
 
-Corrected 2026-12-22: F21's design is settled, after checking its claims against the code and Resend's docs. The loss is not only milliseconds wide: after a lost response no report can ever match. The superseded-send case is solved by keeping the cleared email ID in the requeue audit, not by a per-attempt tag. Line numbers in F21's text became names.
+Corrected 2026-12-22: F21's claims were checked against the code and Resend's docs, its design settled, challenged by a second agent, and built. The loss was not only milliseconds wide: after a lost response no report could ever match. A replaced send is told apart by the email ID kept in the requeue audit, not by a per-attempt tag. The challenge added the requeue cases, the replay of a failed email and the limits. Line numbers in F21's text became names.

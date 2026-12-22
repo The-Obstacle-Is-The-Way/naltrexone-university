@@ -11,6 +11,7 @@ Scope:
 - The Clerk credential shapes that E2E console redaction removes and the CI failure-output scan refuses (`clerk-credential-shapes`)
 - The guard `vitest.unit.setup.ts` runs after each unit-lane file's last test: it fails the file when anything writes to the console while the file's pending dynamic imports settle (`late-console-output`)
 - The rejections among settled results, each with the SQLSTATE its cause chain carries, so a failed concurrency test names its cause (`describe-rejections`)
+- A database session that reports the SQLSTATE of each transaction that aborts on it, including those a retry hides (`reporting-aborted-transactions`)
 - Helpers that are suite-agnostic and can be used by unit, browser, integration, or E2E tests
 
 Rules:
