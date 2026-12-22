@@ -8,24 +8,28 @@
 
 ## Summary
 
-A review address that names an attempt and also has an empty `sessionId` (`mode=review&sessionId=&attemptId=<id>`) ignores the attempt and shows the learner's latest one, without saying so. No link the app builds has that form.
+A review address that names an attempt and also has an empty `sessionId` (`mode=review&sessionId=&attemptId=<id>`) ignores the attempt and shows the learner's latest one, without saying so. An empty ID of either kind can also make the page's ratings and reports fail. No link the app builds has that form.
 
 ## Evidence
 
-- `normalizeReviewIdentifiers` (`app/(app)/app/questions/[slug]/question-page-logic.ts`) drops the attempt when both IDs are strings, and an empty string is one. The page model then leaves the empty session ID out of its request, so the server receives neither and answers with the latest attempt, its rule for a review that names neither (`get-question-for-view.ts`).
-- The server component (`page.tsx`) gives the session precedence only when both values are non-empty. It passes empty strings through to the client.
-- **Reproduced on 2026-12-17** with a temporary browser test, not in the tree: with `sessionId=""` the question request carried `review: {}`, and without `sessionId` it carried the attempt.
-- In any review with an empty `sessionId`, with or without an attempt ID, the empty ID also goes out with a rating or a report as `practiceSessionId`, which the controller's schema (`zUuid.nullish()`) rejects.
-- Corrected 2026-12-17: an empty `attemptId` alone can also break feedback. With no saved answer, a component check sent a rating with `attemptId: ""`. Reports use the same fallback in `use-question-page-model.ts`, and both schemas reject that value.
-- `toQuestionRoute` (`lib/routes.ts`) leaves an empty ID out, so only an edited address reaches this.
+A review names the learner's answer by its session or its attempt, and a session wins over an attempt. `normalizeReviewIdentifiers` (`app/(app)/app/questions/[slug]/question-page-logic.ts`) applies that rule by asking whether each ID is a string. An empty string is one, so an empty ID counts as a named one.
+
+**The wrong attempt.** With both IDs present and the session's empty, the function drops the attempt. `useQuestionPageModel` and `loadPreviousAttempt` then leave the empty session out of their requests. The server receives neither ID and answers with the latest attempt, its rule for a review that names neither (`get-question-for-view.ts`). Reproduced on 2026-12-17: with `sessionId=""` the question request carried `review: {}`, and without `sessionId` it carried the attempt.
+
+**The refused rating or report.** The page model passes the IDs on with `??`, which keeps an empty string, and the feedback schemas accept only a UUID or nothing (`zUuid.nullish()` in `question-feedback-controller.ts`):
+
+- an empty `sessionId` goes out as `practiceSessionId`, with or without an attempt ID;
+- an empty `attemptId` goes out as `attemptId` when the review has no saved answer to supply one.
+
+**How a learner gets there.** `toQuestionRoute` (`lib/routes.ts`) leaves an empty ID out, so only an edited address has one. `page.tsx` passes it through to the client. Its own test for a session beside an attempt already ignores empty values.
 
 ## Impact
 
-A learner who edits a review address can read one attempt as another. It is always their own. They also cannot rate or report the question.
+A learner who edits a review address can read one attempt as another. It is always their own. They may also be unable to rate or report the question.
 
 ## Options
 
-1. **Treat each empty ID as absent in `normalizeReviewIdentifiers` before applying session precedence.** Convert each empty string to `undefined` so neither can reach a rating or a report.
+1. **Treat an empty ID as absent in `normalizeReviewIdentifiers`,** before the session's precedence is applied. Every request the page makes takes its IDs from there.
 2. **Leave it.** Rejected: the fix is one function and its tests.
 
 ## Resolution (decided)
@@ -35,11 +39,12 @@ Option 1, decided by the filing session on 2026-12-17 after a second agent's cha
 ## Verification
 
 - [ ] Red first: in a review with an empty `sessionId` and an attempt ID, `normalizeReviewIdentifiers` keeps the attempt and returns no session ID.
-- [ ] With an empty `sessionId` and no attempt ID, it returns no session ID.
-- [ ] With an empty `attemptId` alone and no saved answer, it returns neither ID.
-- [ ] An empty `attemptId` beside a real session ID keeps the session. When both IDs are non-empty, the session still wins.
-- [ ] Check the question and saved-answer requests use the named attempt with an empty session ID. Ratings and reports carry no empty IDs, including when only `attemptId` was empty and there is no saved answer.
+- [ ] Red first: an empty `sessionId` alone, an empty `attemptId` alone, and both empty each return neither ID.
+- [ ] An empty `attemptId` beside a real session ID keeps the session. When both IDs are real, the session still wins.
+- [ ] Red first, through the page model: with an empty session ID, the question and saved-answer requests name the attempt, and a rating and a report carry no empty ID. With only an empty `attemptId` and no saved answer, a rating and a report carry none either.
 
 ## Related
 
 `docs/product/practice/retries.md` §4, for what a review with neither ID shows. BUG-393, the same page.
+
+Corrected 2026-12-22: no claim changed. The evidence is ordered by its two effects, and names `loadPreviousAttempt` as the function's second caller.
