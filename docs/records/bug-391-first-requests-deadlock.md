@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Open — 100 CI runs with the six-request test under 1.6 s; due 2026-12-22
+**Status:** Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -37,7 +37,7 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 
 - 197 of the 247 took under 1.3 seconds, and 7 took 1.3 to 1.6 seconds.
 - 43 took 1.6 seconds or more. Of those, 15 took 2.6 seconds or more, 5 took 3.6 seconds or more, and 2 took 4.6 seconds or more; the longest was 4,892 ms.
-- The longer durations sit about a second apart, which is the deadlock wait. So the reading is that a run at 1.6 seconds or more held at least one deadlock: about one run in six. This too is inferred from durations.
+- The longer durations cluster about a second apart, consistent with the deadlock wait. The logs do not say which runs, if any, had a deadlock.
 
 **An earlier failure.** A local full gate on 2026-10-15 failed on this test with "Test timed out in 10000ms". BUG-332's retry, written on 2026-10-08, was in that tree. BUG-332's record, closed eight days after the failure, does not mention it. The log is the session's own saved gate output, which is not in the repository.
 
@@ -55,18 +55,25 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
 - **Six requests, every run that day:** 24,000 rounds, 642 deadlocks, no failed round. In the 9,000 rounds that counted losses for each request, 140 requests lost once, 6 lost twice and none lost three times.
 - **Chains.** Within one round the deadlocks come one after another, about a second apart. Up to five were seen in one round, and one request was the victim twice in such a chain.
 - **Two requests** produced 1,144 `users_email_uq` errors in their 3,000 rounds, which is BUG-320's race and its retry at work, and no deadlock.
-- **The local rate is higher than CI's:** about 2.7 deadlocks in 100 rounds here, against about 0.2 by the durations above. The table here held the dead rows of long runs, which is what the cause above needs.
+- **Local rate.** Postgres logged about 2.7 deadlocks per 100 rounds here. The CI logs contain no comparable count.
 
 **Two candidate fixes, measured the same way before building,** with six requests and 3,000 rounds each:
 
 - The upsert under the Clerk tombstone advisory lock, in one transaction: no deadlock and no `users_email_uq` error.
 - `INSERT … ON CONFLICT DO NOTHING` first, then the old upsert: no deadlock and no `users_email_uq` error. The challenging agent's median round took 6 ms this way, against 8 to 9 ms for the old path.
 
+**CI since the fix, read 2026-12-22.** The fix reached `dev` on 2026-12-12 at 05:05 UTC. Since then 68 CI run attempts had completed, not the 100 the first check asked for. The logs of 56 show the test's duration: 40 took under 1.3 seconds, 15 took 1.3 to 1.6 seconds, and one took 2,226 ms. The other 12 failed or were canceled and show none.
+
+- **The 2,226 ms run had the fix** (2026-12-14, a pull request's branch), and its whole integration step was no slower than usual. Whether it held a deadlock cannot be told: the retry hides one, and the log keeps only the duration.
+- **A duration is not proof either way.** On 2026-12-22 a temporary test ran 418 six-request rounds through the session gateway, on this Mac under a load average near 30. No transaction aborted, and Postgres counted no deadlock. Yet 93 rounds took over 0.5 seconds, 10 took a second or more, and the longest took 2,071 ms.
+- **So the test now watches for the abort itself.** It fails on any transaction or savepoint that aborts, and names its SQLSTATE; 40P01 is the deadlock. With the old upsert put back, it failed in 3 of 3 runs, on 23505. With the fix it passes.
+- **Negative controls on local Postgres, 2026-12-22.** A temporary copy of the six-request test forced two provisioning transactions to take advisory locks in opposite orders. The gateway retried successfully, all six requests succeeded and one row remained, yet the abort assertion failed on 40P01. A separate statement timeout failed the test on 57014. Neither control counts toward the 100 CI runs.
+
 ## Impact
 
 - **A new user's first visit.** When three or more first requests run together and deadlock, one of them waits a second or more for each attempt it loses, and the page waits with it. A request that loses three times fails, and the user sees an error. A reload succeeds, because the row exists by then. Nothing is lost or corrupted: an aborted attempt rolls back.
 - **How often this happened in production is not known.** Two first requests at once have probably happened there: BUG-320 came from two production errors that such a race best explained. Two alone did not deadlock in 3,000 local rounds. Sentry, read on 2026-12-13, holds none from 2026-11-13, where its 30-day retention starts; the weeks from 2026-10-23 to then are out of reach (Verification). BUG-332's last reading, to 2026-10-23, counted no "Failed to ensure user row" event, and traffic is light. A stall that ends in success reports nothing.
-- **CI and the local gate.** About one CI run in six carried the stall. One of the 248 CI runs of the test in the history above failed, counting the failed attempt, and one local gate failed in October. Each failure costs a re-run, and the re-run rule asks for the cause on the pull request first.
+- **CI and the local gate.** Before the fix, 43 of 247 passing CI runs took at least 1.6 seconds. The cause of those delays is unknown. One other CI attempt failed, and one local gate failed in October. Each failure costs a rerun, and the rerun rule asks for the cause on the pull request first.
 
 ## Options
 
@@ -83,7 +90,7 @@ This is BUG-332 again. That record said to reopen it if the error recurred. A cl
      - A deletion that commits between a losing request's insert and its upsert: the upsert inserts the row again. The old statement could do the same within itself, between finding the row and locking it; here the gap is one round trip wide, and only for a request that lost the insert. It takes a user deleted during their own first requests, and DEBT-502 item 2's lock closes it. With a deletion injected at the same point of the first build, 4 of 2,000 rounds ended in "User could not be upserted due to a uniqueness constraint", BUG-320's no-owner case, which is not retried by design.
      - A deadlock the old statement already had: a request moving the email off a stale row holds that row and waits on a new identity's unfinished insert in the upsert, which waits on the request. The reviewing agent reasoned it from the code; it was not run. The session gateway's retry covers it.
    - BUG-320's record weighed a nearby shape, the same insert followed by an explicit update and ownership check, and passed over it as "a larger restructure of a guarded path". This option keeps that path: the old upsert and its error handling are untouched, and the update is the upsert's own.
-4. **Leave it,** and re-run CI when the test fails. The first-visit stall stays, and so does about one failed CI run in 250.
+4. **Leave it,** and rerun CI when the test fails. The risk of a first-visit stall remains.
 
 ## Resolution (decided)
 
@@ -110,6 +117,8 @@ Corrected 2026-12-12, after CodeRabbit's review: the insert-first build left an 
 
 Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BUG-332's reading ended. Sentry keeps 30 days, so those weeks were out of reach when this record was filed. The box now asks for what Sentry holds, and the gap is stated in Impact. With that count recorded, the status is Open, not Verifying: what remains, the CI count, needs neither promotion nor production.
 
+Corrected 2026-12-22: the CI check counted durations, which cannot tell a deadlock from a slow machine. The record now separates slow CI runs from locally logged deadlocks. The test fails on the aborted transaction itself, which the remaining check counts.
+
 ## Verification
 
 - [x] Two integration tests, each red first, as above.
@@ -117,7 +126,9 @@ Corrected 2026-12-13: the Sentry box asked for a count from 2026-10-23, where BU
 - [x] The fake's register covers the change: `docs/guides/testing/fake-contracts.md` lists the three-statement upsert under the unique-index concurrency that `FakeUserRepository`'s waiver excludes.
 - [x] The built fix, measured under the load that deadlocked the old code, as above.
 - [x] Promoted to `main`: #1840, merged 2026-12-12, after the gated billing run passed on the dev preview. Its first page load provisioned one row for the run's new account. Production served it from 20:46 UTC.
-- [ ] After the fix reaches `dev`, the six-request test's duration in the next 100 CI runs is recorded here, with none at 1.6 seconds or more. Before the fix 43 of 247 were.
+- [x] The six-request test's CI durations since the fix, as Evidence records: one of 56 at 1.6 seconds or more, against 43 of 247 before. The check asked for none in 100, so it was not met, and a duration cannot say why.
+- [x] The six-request test fails on any aborted transaction, red first against the old upsert.
+- [ ] 100 CI runs of that test after this change reaches `dev`, with no aborted transaction, are recorded here. A run that has one fails, and names its SQLSTATE; a 40P01 reopens the search for the cause.
 - [x] Sentry, read-only: the count of "Failed to ensure user row" events over what Sentry still holds after 2026-10-23 is recorded here. Read 2026-12-13: none, in either project, from 2026-11-13 to 2026-12-13. Sentry keeps 30 days, and the oldest event it returned was from 2026-11-13.
 
 ## Related

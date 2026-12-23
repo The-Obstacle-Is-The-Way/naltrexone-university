@@ -117,9 +117,16 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     let result: TransactionalEmailSendResult;
     try {
       result = await this.emailGateway.send({
+        deliveryId: claimed.id,
         idempotencyKey: expectedProviderKey,
         payload,
       });
+      if (isReplayOfReplacedSend(claimed, result)) {
+        result = {
+          status: 'terminal_failure',
+          failureCode: 'idempotent_replay_of_failed_send',
+        };
+      }
     } catch {
       result = {
         // Stryker disable next-line StringLiteral: persistOutcome treats every status but accepted, transient and terminal as unknown
@@ -258,15 +265,23 @@ export class DispatchRenewalNoticeDeliveryUseCase {
   private async alertTerminalFailure(
     delivery: RenewalNoticeDelivery,
   ): Promise<void> {
+    if (reportCameFirst(delivery)) return;
+    await this.raiseTerminalFailure(
+      {
+        deliveryId: delivery.id,
+        failureClass: delivery.failureClass,
+        failureCode: delivery.failureCode,
+      },
+      'Renewal notice delivery requires operator recovery',
+    );
+  }
+
+  private async raiseTerminalFailure(
+    context: Record<string, string | null>,
+    message: string,
+  ): Promise<void> {
     try {
-      this.logger.error(
-        {
-          deliveryId: delivery.id,
-          failureClass: delivery.failureClass,
-          failureCode: delivery.failureCode,
-        },
-        'Renewal notice delivery requires operator recovery',
-      );
+      this.logger.error(context, message);
     } catch {
       // A diagnostic failure must not suppress the durable quarantine's alert.
     }
@@ -290,12 +305,29 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     }
 
     if (result.status === 'accepted') {
-      return this.deliveryRepository.markAccepted({
+      const delivery = await this.deliveryRepository.markAccepted({
         id: claimed.id,
         attemptId,
         providerEventId: result.providerEventId,
         completedAt,
       });
+      // The report that came first was on another email, for example a lost
+      // send that an operator wrongly confirmed as never sent. No report on the
+      // accepted one can settle the notice now, so an operator checks both.
+      if (
+        delivery.status === 'terminal_failure' &&
+        delivery.providerEventId !== result.providerEventId
+      ) {
+        await this.raiseTerminalFailure(
+          {
+            deliveryId: delivery.id,
+            providerEventId: delivery.providerEventId,
+            acceptedProviderEventId: result.providerEventId,
+          },
+          'Renewal notice failed on another email than the one accepted',
+        );
+      }
+      return delivery;
     }
 
     const failure = {
@@ -326,6 +358,7 @@ export class DispatchRenewalNoticeDeliveryUseCase {
       ...failure,
       failureClass: 'provider_outcome_unknown',
     });
+    if (reportCameFirst(delivery)) return delivery;
     try {
       this.logger.error(
         { deliveryId: claimed.id, failureCode: result.failureCode },
@@ -340,6 +373,30 @@ export class DispatchRenewalNoticeDeliveryUseCase {
     });
     return delivery;
   }
+}
+
+// For 24 hours Resend answers a key it has seen with the earlier email's ID,
+// and sends nothing. The failure may have settled the notice or arrived
+// when another email's report had already settled it.
+function isReplayOfReplacedSend(
+  claimed: RenewalNoticeDelivery,
+  result: TransactionalEmailSendResult,
+): boolean {
+  return (
+    result.status === 'accepted' &&
+    claimed.requeueAudit.some(
+      (entry) =>
+        entry.priorProviderEventId === result.providerEventId ||
+        entry.otherFailedProviderEventIds?.includes(result.providerEventId),
+    )
+  );
+}
+
+// DEBT-414 F21: a claim starts with no email ID and a failed send stores none,
+// so a failed attempt's notice has one only when the provider's report reached
+// it first. That report settled the notice, and alerted if it was a failure.
+function reportCameFirst(delivery: RenewalNoticeDelivery): boolean {
+  return delivery.providerEventId !== null;
 }
 
 // The key shape (renewal_notice_deliveries_key_shape_chk) gives every

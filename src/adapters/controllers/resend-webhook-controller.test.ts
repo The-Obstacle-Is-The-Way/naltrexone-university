@@ -5,6 +5,7 @@ import { processResendWebhook } from './resend-webhook-controller';
 
 type Recorded = {
   providerEventId: string;
+  deliveryId?: string | undefined;
   outcome: RenewalNoticeProviderOutcome;
   observedAt: Date;
 };
@@ -86,6 +87,59 @@ describe('processResendWebhook', () => {
       },
     ]);
   });
+
+  // DEBT-414 F21: the tag names the notice, for a report that arrives before
+  // the email's own ID is stored.
+  it.each([
+    ['email.delivered', {}],
+    ['email.bounced', { bounce: { type: 'Permanent' } }],
+    ['email.failed', {}],
+    ['email.suppressed', { suppressed: { type: 'OnAccountSuppressionList' } }],
+  ])('reads the notice a tagged %s names', async (type, data) => {
+    const { deps, recorded } = createDeps();
+    const deliveryId = crypto.randomUUID();
+
+    await processResendWebhook(
+      deps,
+      emailEvent(type, {
+        ...data,
+        tags: { category: 'notice', renewal_notice_delivery_id: deliveryId },
+      }),
+    );
+
+    expect(recorded).toEqual([
+      expect.objectContaining({ providerEventId: 'email_123', deliveryId }),
+    ]);
+  });
+
+  // Reports on every email the account sends arrive here, whoever tagged it.
+  it.each([
+    ['no tags', undefined],
+    ['only other tags', { category: 'confirm_email' }],
+    ['a tag that is not a row ID', { renewal_notice_delivery_id: 'notice-1' }],
+    ['a tag of another type', { renewal_notice_delivery_id: 7 }],
+    [
+      'tags in the shape a send takes',
+      [{ name: 'renewal_notice_delivery_id', value: 'x' }],
+    ],
+    ['tags that are not an object', 'renewal_notice_delivery_id'],
+  ])(
+    'still records a report with %s, naming no notice',
+    async (_label, tags) => {
+      const { deps, recorded } = createDeps();
+
+      await processResendWebhook(deps, emailEvent('email.delivered', { tags }));
+
+      expect(recorded).toEqual([
+        {
+          providerEventId: 'email_123',
+          deliveryId: undefined,
+          outcome: { kind: 'delivered' },
+          observedAt: new Date('2026-09-30T12:05:00.000Z'),
+        },
+      ]);
+    },
+  );
 
   it.each([
     'email.sent',

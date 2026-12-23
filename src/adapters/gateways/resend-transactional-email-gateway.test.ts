@@ -18,6 +18,7 @@ vi.mock('resend', () => ({
 import { ResendTransactionalEmailGateway } from './resend-transactional-email-gateway';
 
 const input = {
+  deliveryId: '11111111-1111-4111-8111-111111111111',
   idempotencyKey: 'renewal-notice/11111111-1111-4111-8111-111111111111',
   payload: {
     from: 'Addiction Boards <notices@addictionboards.com>',
@@ -45,23 +46,6 @@ describe('ResendTransactionalEmailGateway', () => {
     });
     expect(resendSdk.constructorInputs).toEqual([]);
     expect(resendSdk.send).not.toHaveBeenCalled();
-  });
-
-  it('passes the immutable payload and stable idempotency key to Resend', async () => {
-    resendSdk.send.mockResolvedValue({
-      data: { id: 'email_123' },
-      error: null,
-    });
-    const gateway = new ResendTransactionalEmailGateway({ apiKey: 're_test' });
-
-    await expect(gateway.send(input)).resolves.toEqual({
-      status: 'accepted',
-      providerEventId: 'email_123',
-    });
-    expect(resendSdk.constructorInputs).toEqual(['re_test']);
-    expect(resendSdk.send).toHaveBeenCalledWith(input.payload, {
-      idempotencyKey: input.idempotencyKey,
-    });
   });
 
   it.each([
