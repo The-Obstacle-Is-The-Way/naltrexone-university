@@ -3,7 +3,7 @@
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md).
 
 **Now** — 2026-12-23.
-- **Verifying, by due date.** BUG-360, BUG-385 12-29.
+- **Verifying, by due date.** BUG-360, BUG-385 12-29. DEBT-548 12-30.
 - **Next.** BUG-396. DEBT-512's Hobby re-check. DEBT-540's first mutation wave.
 - **Before the first live sale.** DEBT-414 F19b's trial dates. DEBT-539: the owner's content bootstrap. The owner buys Neon Launch (DEBT-534). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** DEBT-512's five decisions. DEBT-502's Clerk verify-at-sign-up check. DEBT-414's F08 specimens and F14 entity facts before counsel's review. At each queue review, say from Stripe's Dashboard whether any live subscription has been created since 2026-11-29 (BUG-385). Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
