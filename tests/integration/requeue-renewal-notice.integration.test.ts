@@ -102,6 +102,27 @@ async function quarantinedDelivery(
   return id;
 }
 
+// Holds the next requeue between reading the row and updating it.
+function pauseAfterNextRead() {
+  const read = createDeferred<void>();
+  const resume = createDeferred<void>();
+  const originalRead =
+    DrizzleRenewalNoticeDeliveryRepository.prototype.findById;
+  vi.spyOn(
+    DrizzleRenewalNoticeDeliveryRepository.prototype,
+    'findById',
+  ).mockImplementationOnce(async function (
+    this: DrizzleRenewalNoticeDeliveryRepository,
+    deliveryId,
+  ) {
+    const snapshot = await originalRead.call(this, deliveryId);
+    read.resolve(undefined);
+    await resume.promise;
+    return snapshot;
+  });
+  return { read, resume };
+}
+
 function runScript(argv: string[]) {
   const output = new PassThrough();
   return runRequeueRenewalNotice({
@@ -346,6 +367,64 @@ describe('requeue-renewal-notice script', () => {
     });
   });
 
+  // Two reports can return the notice to the status and attempt that were read,
+  // now with an email ID. Clearing one unseen would lose it from the audit.
+  it('rejects a stale requeue after reports store an email ID', {
+    meta: {
+      ruleProof: {
+        file: 'tests/integration/requeue-renewal-notice.integration.test.ts',
+        title: 'rejects a stale requeue after reports store an email ID',
+      },
+    },
+  }, async () => {
+    const id = await quarantinedDelivery('terminal_failure');
+    const emailId = `email_${randomUUID()}`;
+    const { read, resume } = pauseAfterNextRead();
+    // Attach rejection handling before allowing either operation to finish.
+    const result = runScript([
+      '--delivery-id',
+      id,
+      '--expected-attempt-count',
+      '1',
+      '--reason',
+      'Sender fixed',
+    ]).then(
+      () => ({ code: 'unexpected_success' }),
+      (error: unknown) => error,
+    );
+    await read.promise;
+    try {
+      for (const outcome of [
+        { kind: 'delivered' as const },
+        {
+          kind: 'failed' as const,
+          failureClass: 'provider_bounced' as const,
+          failureCode: 'Permanent',
+        },
+      ]) {
+        await expect(
+          repository.recordProviderOutcome({
+            providerEventId: emailId,
+            deliveryId: id,
+            outcome,
+            observedAt: now,
+          }),
+        ).resolves.toBe('recorded');
+      }
+    } finally {
+      resume.resolve(undefined);
+    }
+
+    await expect(result).resolves.toMatchObject({ code: 'CONFLICT' });
+    await expect(repository.findById(id)).resolves.toMatchObject({
+      status: 'terminal_failure',
+      failureClass: 'provider_bounced',
+      attemptCount: 1,
+      providerEventId: emailId,
+      requeueAudit: [],
+    });
+  });
+
   it.each(['queued', 'outcome_unknown'] as const)(
     'rejects a stale requeue after another operator leaves the notice %s',
     {
@@ -359,22 +438,7 @@ describe('requeue-renewal-notice script', () => {
     },
     async (newStatus) => {
       const id = await quarantinedDelivery('outcome_unknown');
-      const read = createDeferred<void>();
-      const resume = createDeferred<void>();
-      const originalRead =
-        DrizzleRenewalNoticeDeliveryRepository.prototype.findById;
-      vi.spyOn(
-        DrizzleRenewalNoticeDeliveryRepository.prototype,
-        'findById',
-      ).mockImplementationOnce(async function (
-        this: DrizzleRenewalNoticeDeliveryRepository,
-        deliveryId,
-      ) {
-        const snapshot = await originalRead.call(this, deliveryId);
-        read.resolve(undefined);
-        await resume.promise;
-        return snapshot;
-      });
+      const { read, resume } = pauseAfterNextRead();
       const staleAttempt = runScript([
         '--delivery-id',
         id,

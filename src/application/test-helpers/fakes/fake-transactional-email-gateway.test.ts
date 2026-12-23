@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeTransactionalEmailGateway } from './fake-transactional-email-gateway';
 
 const input = {
+  deliveryId: '11111111-1111-4111-8111-111111111111',
   idempotencyKey: 'renewal-notice/11111111-1111-4111-8111-111111111111',
   payload: {
     from: 'Addiction Boards <notices@addictionboards.com>',

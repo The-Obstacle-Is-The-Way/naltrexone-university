@@ -6,6 +6,7 @@ import { DrizzleDeletedClerkUserRepository } from '@/src/adapters/repositories/d
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import { describeRejections } from '@/tests/shared/describe-rejections';
+import { reportingAbortedTransactions } from '@/tests/shared/reporting-aborted-transactions';
 import { runSessionIdentityContract } from '@/tests/shared/session-identity-contract';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
@@ -56,7 +57,10 @@ runSessionIdentityContract('Postgres repositories', async () => ({
 // of the time, so the test runs a hundred. When it was written, it failed in
 // each of five runs with BUG-320's retry removed. Since BUG-391 the first
 // requests no longer collide in the upsert, so removing a retry does not
-// fail it; the unit tests with scripted faults hold both retries.
+// fail it; the unit tests with scripted faults hold both retries. A retry
+// hides a deadlock from the request, so the test also fails on any aborted
+// transaction, and names its SQLSTATE. Its duration cannot tell: a slow
+// machine takes as long as a one-second deadlock wait.
 describe('session identity on Postgres', () => {
   it('provisions one row for six concurrent first requests on separate connections', async () => {
     const requests = 6;
@@ -81,10 +85,13 @@ describe('session identity on Postgres', () => {
           };
         };
 
+        const aborted: string[] = [];
         const results = await Promise.allSettled(
           sessions.map((session) =>
             new ClerkAuthGateway({
-              userRepository: new DrizzleUserRepository(session.db),
+              userRepository: new DrizzleUserRepository(
+                reportingAbortedTransactions(session.db, aborted),
+              ),
               deletedClerkUsers: new DrizzleDeletedClerkUserRepository(
                 session.db,
               ),
@@ -101,6 +108,7 @@ describe('session identity on Postgres', () => {
         cleanup.userIds.push(...rows.map(({ id }) => id));
 
         expect(describeRejections(results)).toEqual([]);
+        expect(aborted).toEqual([]);
         expect(rows).toHaveLength(1);
       }
     } finally {

@@ -1,4 +1,5 @@
 import { type ErrorResponse, Resend } from 'resend';
+import { RENEWAL_NOTICE_DELIVERY_TAG } from '@/src/adapters/shared/resend-tags';
 import { ApplicationError } from '@/src/application/errors';
 import type {
   TransactionalEmailGateway,
@@ -76,9 +77,18 @@ export class ResendTransactionalEmailGateway
     }
 
     try {
-      const providerCall = this.client.emails.send(input.payload, {
-        idempotencyKey: input.idempotencyKey,
-      });
+      // The request must be the same on every attempt: for 24 hours Resend
+      // refuses an idempotency key it has seen with a different one. So the
+      // tag names the notice, never the attempt.
+      const providerCall = this.client.emails.send(
+        {
+          ...input.payload,
+          tags: [
+            { name: RENEWAL_NOTICE_DELIVERY_TAG, value: input.deliveryId },
+          ],
+        },
+        { idempotencyKey: input.idempotencyKey },
+      );
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const timeoutResult = new Promise<never>((_, reject) => {
         timeout = setTimeout(
