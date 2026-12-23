@@ -20,7 +20,7 @@ The Playwright suite (`tests/e2e/`) is deterministic regression coverage for cri
 - **Deployed-target verification.** Playwright boots its own local server (`reuseExistingServer: false`); it does not point at Vercel previews or production. QA procedures do.
 - **Pre-automation staging.** A flow becomes a procedure first; once its steps are stable and mechanizable, it is *promoted* to a Playwright spec and the procedure records the handoff (see Lifecycle).
 
-The practice procedure has absorbed Flows A–D of the former stabilization checklist's manual "Core Flow Verification" scripts, and the checklist is gone. The billing procedure supplies the draft procedure that can give `docs/architecture/environments.md` → "Operator Verification Checklist" item 8 ("Auth and payment flows have been smoke-tested on the target environment after changes") a concrete, executable form once DEBT-465 Part 4 activates it and links the checklist to the register.
+The practice procedure has absorbed Flows A–D of the former stabilization checklist's manual "Core Flow Verification" scripts, and the checklist is gone. The billing procedure supplies the draft procedure that can give `docs/architecture/environments.md` → "Operator Verification Checklist" item 8 ("Auth and payment flows have been smoke-tested on the target environment after changes") a concrete, executable form once the [two billing runs](../../business/README.md#before-the-first-live-sale) support activation and the checklist links to the register (DEBT-465 Part 4).
 
 ---
 

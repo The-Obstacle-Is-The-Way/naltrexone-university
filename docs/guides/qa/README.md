@@ -13,7 +13,7 @@ Scripts that test the app **at the UI**, run by a person, by an agent (Chrome MC
 - **Active:** validated by runs, and part of a run rotation.
 - **Superseded:** replaced by a Playwright spec, or retired. Delete the procedure and say so in the PR.
 
-The practice procedure became Active on 2026-12-22. With no step edited between the runs, all 25 steps passed on the dev preview in #1815, #1880 and #1886, and the visual checks in #1880 and #1886. The billing procedure still needs its two evidenced runs, in test mode, before the first live sale: they are on the [records index](../../records/README.md#waiting) (DEBT-465). The live purchase is not this procedure's: it is the owner's own check (DEBT-501 item 7).
+The practice procedure became Active on 2026-12-22. With no step edited between the runs, all 25 steps passed on the dev preview in #1815, #1880 and #1886, and the visual checks in #1880 and #1886. The [owner checklist](../../business/README.md#before-the-first-live-sale) tracks the two evidenced billing runs in test mode before the first live sale (DEBT-465). The live purchase is not this procedure's: it is the owner's own check (DEBT-501 item 7).
 
 ## Not Yet Covered
 

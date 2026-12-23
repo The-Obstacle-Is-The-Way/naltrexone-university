@@ -174,3 +174,16 @@ The current technical policies are:
 - **Conditional incident-data providers:** Apple (Notes/iCloud) and Bitwarden (secure-note backup), as designated by the adopted incident procedure § 1, are now listed in § 1 scope and the § 2 inventory as conditional stores and are in scope for the access, secret-rotation, retention, and incident reviews above. Potential data comprises limited incident facts, affected identifiers, notification records and decision evidence. The incident note is created at first use. Provider terms, access/recovery, encryption, retention and disposal review for this use are still to be recorded before affected-person data is stored. This entry is not a claim that the existing eight production providers were the complete possible data-flow inventory.
 - **Retention:** include incident evidence and its backup in the annual necessity/disposal review. Preserve a qualifying New York inadvertent-disclosure no-notice determination for at least five years; do not turn that minimum into a universal retention period for every incident artifact.
 - **Exercise:** the [incident procedure's September 16 supplement](./incident-response-and-breach-notification.md#2026-09-16-delivery-channel-supplement) adds the direct-electronic and substitute-notice channel decision missing from the prior exercise. Adoption is recorded; completeness of this new exercise is not.
+
+## State-law review
+
+The owner adopted these rules from DEBT-414 on 2026-12-23.
+
+- **Privacy copy.** A change to any practice the Privacy Policy states needs a Privacy Policy review in the same change. Never publish an absolute claim, such as "CCPA compliant" or "all state laws covered", that practice could contradict.
+- **Annual state-law checklist (the old § 10).** At each annual review, and before a material data, pricing or geographic change, record:
+  - revenue and state-consumer counts;
+  - sale, share and targeted-advertising status;
+  - sensitive and health data;
+  - automated-decision use;
+  - provider and cookie changes;
+  - which notices, opt-outs or assessments are now required.

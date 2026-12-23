@@ -1,6 +1,6 @@
 # ADR-023: Documentation Organisation
 
-**Status:** Accepted (amended 2026-10-11)
+**Status:** Accepted (amended 2026-12-23)
 **Date:** 2026-10-11
 **Decision Makers:** On 2026-10-11 the owner approved records as working files, deleted on close (DEBT-518, option G). The owner widened the revamp to every document, "with clean namespaces and names", and delegated the layout. This ADR records that layout; the owner reviews it in its pull request.
 **Executed by:** DEBT-518, in pull requests: records first, then the agent instructions, the layout, and the archive's removal.
@@ -140,3 +140,12 @@ The independent review clarifies the layout without changing the owner's preserv
 - The records index owns a weekly human queue review. Automation can detect its due date and dated record actions; humans evaluate Waiting triggers and pending owner decisions. The index defines accountability and the evidence for completing that review.
 - Closed IDs remain stable. Concurrent candidate IDs are resolved after integrating the target branch, and a newly fired Waiting item gets a new ID or joins an already-open record. Closure verifies that final evidence is retrievable at the ledger's pinned commit before deletion.
 - Legal and security files remain in their current folders pending the owner's decision. An exploitable finding stays private through deployment and owner-approved disclosure, including its Git history and reproducer.
+
+## Amendment — 2026-12-23
+
+Add [business/](../business/README.md) for open work the owner, an adviser or a provider must do outside the repository. The placement test in decision 1 now puts this after adopted commitments (step 2) and before engineering records. Replace step 3 with these two steps and advance the remaining numbers by one.
+
+3. Put legal and tax research, vendor-plan changes, owner decisions and other outside steps in `business/`. Keep advice and private evidence out of the repository.
+4. Put a bug or debt that requires a change to code, tests, scripts or CI in `records/`. Split mixed work. Move any remaining outside step with its trigger, deadline and completion test to the business checklist before closing the record.
+
+The weekly review covers both lists. The automated due check reads only the records index. An adopted commitment still belongs in `policies/`. A research brief cannot change one.

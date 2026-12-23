@@ -56,6 +56,15 @@ Keep these notes for as long as renewal-consent evidence is kept (at least three
 - An always-on auto-reply, turned on before the first live sale (DEBT-414), acknowledges every message and links the Billing page, where a learner can cancel at once.
 - While the coordinator is away, § 1's one-business-day step waits for their return. § 3 still dates a verified request from when it was received.
 
+## Support log and refunds
+
+The owner adopted this rule from DEBT-414 on 2026-12-23.
+
+- **Support log and refunds (F04, F14, F16).**
+  - Keep a private log of each cancellation, privacy or refund request: when it arrived, the account match, the action, its basis and cutoff, and the confirmation.
+  - Where the person has lost access to the account's email, accept proportionate alternative proof. Account recovery must not become an obstacle to cancelling.
+  - On discontinuing the service, or terminating a subscriber without cause, refund the unused paid period from the actual end time. Apply any more favorable mandatory remedy, such as Delaware § 2735(c), and escalate a disputed tax or partial-day calculation.
+
 ## Related
 
 - [DEBT-414 F04](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md): completed-cancellation evidence for the Billing portal and this email path.

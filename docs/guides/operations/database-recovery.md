@@ -24,7 +24,8 @@ Treat schema rollback as incident response work, not a routine deploy step.
 
 Point-in-time restore reaches back only as far as the project's history window:
 6 hours on Neon's Free plan, and 1 day by default on paid plans, which Launch
-can raise to 7 days (DEBT-534 records production's plan). A damaging change
+can raise to 7 days. Check the [owner’s Launch and history-window verification](../../business/README.md#before-the-first-live-sale)
+(DEBT-534). A damaging change
 found after the window has passed cannot be undone that way. So before any
 production change that writes data in bulk, such as the content bootstrap, a
 production seed or a data fix, the owner takes a restore point:
