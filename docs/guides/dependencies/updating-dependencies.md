@@ -203,7 +203,7 @@ The rule is not "avoid dev-tooling majors." The rule is "isolate them so their f
 
 ## Packages That Move Together
 
-- **TypeScript 7 and 6.** Advance `typescript` and `@typescript/typescript6` together. Keep the Stryker `packageExtensions` TypeScript range in `pnpm-workspace.yaml` on TypeScript 6; Dependabot does not update it. One package can go once TypeScript 7 has a stable compiler API and every compiler-API consumer is ported.
+- **TypeScript 7 and 6.** Advance `typescript` and `@typescript/typescript6` together. Keep the Stryker `packageExtensions` TypeScript range in `pnpm-workspace.yaml` on TypeScript 6; Dependabot does not update it. TypeScript 7.1.2 exports a compiler API outside `unstable/`, so one package can go once every compiler-API consumer is ported (DEBT-460).
 - **Clerk.** Move `proxy.ts` off `createRouteMatcher` before any `@clerk/nextjs` major.
 
 ## Schema-Validation Majors
@@ -297,7 +297,7 @@ BUG-352 puts both CI images through `scripts/ci/pull-image.sh`. PgBouncer tries 
 
 The helper writes the serving repository to `GITHUB_ENV`. Compose uses that repository with its literal digest and `--pull never` at startup. A mirror pull need not create the Docker Hub reference locally, and Docker cannot tag a digest target. Local `pnpm db:test:up` retains the Docker Hub default and its normal cache behavior.
 
-- **When.** Refresh on a PgBouncer security release, a behavior change affecting transaction pooling or ignored startup parameters, or an image advisory. BUG-367 made the first refresh, to `v1.26.1-p0`, and holds the watch for the next until it closes. Check PgBouncer's releases and the [image's tags](https://hub.docker.com/r/edoburu/pgbouncer/tags) during the weekly queue review; verify the executable version, not only the tag name.
+- **When.** Refresh on a PgBouncer security release, a behavior change affecting transaction pooling or ignored startup parameters, or an image advisory. BUG-367 made the first refresh, to `v1.26.1-p0`, and BUG-397 holds the second, to `v1.26.2-p0`. The weekly queue review keeps the watch: check PgBouncer's releases and the [image's tags](https://hub.docker.com/r/edoburu/pgbouncer/tags), and verify the executable version, not only the tag name.
 - **How.** Resolve the index digest from Docker Hub's versioned tag only. Inspect the release notes and run the version command without network access:
 
   ```sh

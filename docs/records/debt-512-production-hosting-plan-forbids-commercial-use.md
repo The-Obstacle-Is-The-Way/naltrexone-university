@@ -38,7 +38,7 @@ Engineering now re-checks each Hobby workaround and corrects its record or code 
 - the start window of 09:00 to 10:00 UTC in the alert table (`docs/architecture/observability.md:359`) and in the requeue command's output (`scripts/operations/requeue-renewal-notice.ts:154`), the Hobby note on the cron receipt (`docs/architecture/environments.md:256`), and the DEBT-501 Waiting row's one-hour log note;
 - the same hour-wide windows and one-hour log limits in the observability guide (`:334`, `:375`, `:378`) and in the requeue guide's steps on timing and the manual run (`:39`, `:70`);
 - the comment on the reconcile watch (`src/adapters/jobs/stripe-reconcile-watch.ts`), which gives Hobby's cron timing as its reason;
-- the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits, and the SPEC-017 Waiting row's one-day traffic read;
+- the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits (the SPEC-017 Waiting row's traffic read now covers seven days, checked 2026-12-23);
 - what used the CPU time: 3.99 of Hobby's 4 hours from 2026-11-18 to 2026-12-17. Find whether production or the previews spent it, and whether any of it is waste.
 
 The owner has five decisions, taken one at a time. The move fires the first four:
