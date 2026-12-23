@@ -35,7 +35,8 @@ export type RenewalNoticeProviderOutcome =
       failureCode: string;
     };
 
-// 'unknown': no notice has that provider id, so the email was not a notice.
+// 'unknown' means neither the current email ID nor the tag names a notice.
+// 'unchanged' means the outcome stands, even if we saved another failed ID.
 export type RecordRenewalNoticeProviderOutcomeResult =
   | 'recorded'
   | 'unchanged'
@@ -59,6 +60,12 @@ export interface RenewalNoticeDeliveryRepository {
   claim(
     input: ClaimRenewalNoticeDeliveryInput,
   ): Promise<RenewalNoticeDelivery | null>;
+  /**
+   * Ends an attempt that holds the notice's claim, as the other three marks
+   * do. The provider's report can arrive first (DEBT-414 F21): it is the
+   * stronger evidence, so it stands, and the notice is returned as reported,
+   * with its `providerEventId`. Any other lost claim is a `CONFLICT`.
+   */
   markAccepted(input: {
     id: string;
     attemptId: string;
@@ -75,15 +82,22 @@ export interface RenewalNoticeDeliveryRepository {
     input: MarkRenewalNoticeDeliveryFailureInput,
   ): Promise<RenewalNoticeDelivery>;
   /**
-   * Records the provider's later report on an accepted notice, found by the
-   * id the provider returned on acceptance. Delivery moves `accepted` to
+   * Records the provider's report on a notice, found by the email ID the
+   * provider returned on acceptance. Delivery moves `accepted` to
    * `delivered`. A failure moves `accepted` or `delivered` to
    * `terminal_failure`, because a late bounce means the notice did not arrive.
    * Anything else, including a delivery report after a failure, is unchanged,
    * so redelivered or reordered reports are harmless.
+   *
+   * A tag can settle a previously claimed notice with no stored email ID.
+   * Current and audited email IDs take precedence over a conflicting tag.
+   * After a requeue, a failure on a different email or following a refusal
+   * leaves the outcome and any retry intact. Its ID joins the audit so that a
+   * delayed delivery or a replay cannot count the failed email as sent.
    */
   recordProviderOutcome(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult>;

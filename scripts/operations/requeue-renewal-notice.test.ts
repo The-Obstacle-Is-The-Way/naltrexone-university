@@ -203,7 +203,7 @@ describe('runRequeueRenewalNotice', () => {
     expect(harness.output.text()).toBe(
       [
         `Requeued renewal notice ${deliveryId}; its status is now queued.`,
-        `Audit entry: {"reason":"Resend shows no email for this notice","requeuedAt":"${now.toISOString()}","requeuedBy":"${OPERATOR}","confirmedNoSend":true,"priorStatus":"outcome_unknown","priorAttemptCount":1}`,
+        `Audit entry: {"reason":"Resend shows no email for this notice","requeuedAt":"${now.toISOString()}","requeuedBy":"${OPERATOR}","confirmedNoSend":true,"priorStatus":"outcome_unknown","priorAttemptCount":1,"priorProviderEventId":null}`,
         'The next daily renewal-notice run, which starts between 09:00 and 10:00 UTC, rechecks it before sending it.',
         '',
       ].join('\n'),
@@ -281,7 +281,7 @@ describe('runRequeueRenewalNotice', () => {
     });
 
     expect(harness.output.text()).toContain(
-      `Audit entry: {"reason":"Mailbox fixed","requeuedAt":"${now.toISOString()}","requeuedBy":"${OPERATOR}","confirmedNoSend":false,"priorStatus":"terminal_failure","priorAttemptCount":2}`,
+      `Audit entry: {"reason":"Mailbox fixed","requeuedAt":"${now.toISOString()}","requeuedBy":"${OPERATOR}","confirmedNoSend":false,"priorStatus":"terminal_failure","priorAttemptCount":2,"priorProviderEventId":null}`,
     );
   });
 

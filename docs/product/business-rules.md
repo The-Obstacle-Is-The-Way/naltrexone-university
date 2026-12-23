@@ -330,10 +330,28 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `requeues an unknown outcome only with no-send confirmation and preserves an audit entry`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `rejects missing operator evidence and accepted rows`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `rejects an unknown outcome without no-send confirmation`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `refuses to requeue on a no-send confirmation once a report has proved the send`
 - `src/application/use-cases/requeue-renewal-notice-delivery.test.ts`: `refuses confirmation for an older attempt before the command starts`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `refuses evidence inspected before a newer %s attempt existed (%s)`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `preserves an audit entry written before inspected attempt counts existed`
 - `tests/integration/requeue-renewal-notice.integration.test.ts`: `rejects a stale requeue after another operator leaves the notice %s`
+- `tests/integration/requeue-renewal-notice.integration.test.ts`: `rejects a stale requeue after reports store an email ID`
+
+## Renewal delivery evidence
+
+### R35. A report can settle a notice before the send returns or after its response is lost. A known email ID takes precedence over a conflicting tag. An earlier email whose ID was lost can still stop the notice and alert the operator. After requeue, the audit keeps the replaced ID and additional failed IDs that could not settle the notice. A late delivery cannot reverse a recorded failure on that email. A replay of either failed email counts as a failure and alerts the operator.
+
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `keeps the $report report when the provider then $ending`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `settles a quarantined send whose $report report arrives later`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `changes nothing while the notice is $state`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `$action while the new one is accepted`
+- `src/application/use-cases/dispatch-renewal-notice-delivery.test.ts`: `fails and alerts when the provider returns the failed email again`
+- `app/api/webhooks/resend/route.test.ts`: `alerts once for a signed early bounce even when it is replayed`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `uses the stored email ID when the tag names a different in-flight notice`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `keeps a notice $state when a bounce beats the same email's delivery`
+- `tests/shared/renewal-notice-provider-report-contract.ts`: `fails and alerts when a requeue replays the second failed email`
+- `tests/integration/renewal-notice-provider-report-contract.integration.test.ts`: `refuses a requeue that would overwrite a concurrent second bounce`
+- `tests/integration/renewal-notice-provider-report-contract.integration.test.ts`: `takes the second bounce if requeue commits while the report waits`
 
 ## Renewal scheduling
 
