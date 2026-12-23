@@ -379,6 +379,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-392 · A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit · Resolved · 2026-12-22 · docs/records/bug-392-stale-session-cookie-trips-sign-in-limit.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
 - BUG-393 · A History Review That Fails to Load Has No Back Link · Resolved · 2026-12-22 · docs/records/bug-393-failed-history-review-has-no-back-link.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-394 · An Empty Session ID Makes a Review Show the Latest Attempt · Resolved · 2026-12-22 · docs/records/bug-394-empty-session-id-drops-the-attempt.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
+- BUG-395 · A Resubmitted Practice Answer Shows the Old Result · Resolved · 2026-12-23 · docs/records/bug-395-resubmitted-answer-shows-the-old-result.md · #1893 · 6296070d6afe48bd8009c790d84d39d03a73f9f9
 
 ## Debt
 

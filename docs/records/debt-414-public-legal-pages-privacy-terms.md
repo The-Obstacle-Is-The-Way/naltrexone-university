@@ -21,7 +21,7 @@ Existing subscribers' prices stay frozen until the parked price-change machinery
 
 ## Evidence
 
-- **Shipped, in production.** F01, F02, F03a and F03b, F04, F05, F06, F07's three parts (revalidation, the `accepted` status, the signed Resend webhook), F15a–c and F23. The 2026-09-16 copy and procedure fixes covered F08, F09, F11–F14, F16 and F18. The revised Privacy copy was verified in production on 2026-09-17.
+- **Shipped, in production.** F01, F02, F03a and F03b, F04, F05, F06, F07's three parts (revalidation, the `accepted` status, the signed Resend webhook), F15a–c, F21 and F23. The 2026-09-16 copy and procedure fixes covered F08, F09, F11–F14, F16 and F18. The revised Privacy copy was verified in production on 2026-09-17.
 - **F21, before its fix.** Dispatch claims the row, sends, and only then stores Resend's email ID (`execute`, then `persistOutcome`, in `src/application/use-cases/dispatch-renewal-notice-delivery.ts`). `recordProviderOutcome` found a row only by that ID (`src/adapters/repositories/drizzle-renewal-notice-delivery-repository.ts`), so it answered `'unknown'` to a report that arrived first. The controller discards that answer and the route answers 200, so Resend does not retry. When the send's response was lost, the ID was never stored, and no report on that email could match, however late it came.
 - **F21, found on the branch.** After a wrong no-send confirmation, the first email's bounce could win while the second was in flight. The second bounce then got a 200 but its ID was forgotten. Requeue within 24 hours returned the second failed email as `accepted`. A refusal on the retry exposed the same loss in another order. The first email's bounce was ignored and an out-of-order delivery on that email canceled the retry. Both cases reproduced on Postgres. A constructed report with one notice's email ID and another's tag also changed both rows. No normal send was found that generates such a mismatch.
 - **Resend's reports carry the tags** (checked 2026-12-22). Its pages for [`email.delivered`](https://resend.com/docs/webhooks/emails/delivered), `email.bounced`, `email.failed` and `email.suppressed` each show `data.tags` as an object of name to value, as the installed SDK types it (`BaseEmailEventData`, `resend` 6.43.0). A tag's name and value each take up to 256 ASCII letters, digits, underscores or dashes, so a row ID fits. The docs say nothing about the order of a report and the send's own response.
@@ -121,7 +121,7 @@ For F21, the early failure report:
 ## Verification
 
 - [x] F21 is built, with its red tests.
-- [ ] F21 is promoted to `main`.
+- [x] F21 is promoted to `main`: #1883, in #1890 on 2026-12-23.
 - [x] F07: Resend's log shows a 200 for a real report, and its notice's row reads `delivered`. Read 2026-12-22 for three emails, as Evidence records.
 - [ ] The first report on an email sent after F21's release carries the row's ID in its `tags`, and that notice's row is settled.
 - [ ] F19a and F19b are built. F19c is decided, and built if decided. F19d is answered.
@@ -138,7 +138,7 @@ For F21, the early failure report:
 - BUG-377 and DEBT-505: an operational alert reaching the owner. Before 2026-11-15 this record held that as an open limit.
 - DEBT-501 item 7: the live purchase. It supplies F19c's specimen.
 - DEBT-511: notices go to the address Clerk verifies.
-- GitHub issues: #902 (counsel), #903 (engineering and evidence), #1543 (the Resend webhook), #1544 (F19a and F19b), #772 (marketing email).
+- GitHub issues: #902 (counsel), #903 (engineering and evidence), #1543 (the Resend webhook, closed), #1544 (F19a and F19b), #772 (marketing email).
 - [Support cancellation procedure](../policies/security/support-cancellation-procedure.md) and the [requeue guide](../guides/operations/requeue-renewal-notice.md).
 
 Corrected 2026-11-15: rewritten as a live record of the open items. The finished build history is in git at `34d9aea0`: the spec, the stage reviews, the 2026-09-16 review tables, the remediation log and the earlier Corrected lines. Retitled from "Public Legal Pages, Renewal Consent, and Security-Program Closure". F22 moves to BUG-364, and the operator-alert limit to BUG-377 and DEBT-505. F23 is done, and so is the Georgia retrieval: ADR-027 cites the official code PDF (288ba0cf). F21's line references are updated, and its option to accept the gap is rejected. The Stripe public-details and out-of-band Session rules move to the Stripe integration doc. ADR-027's citations of this record's § 5 and § 7 refer to the text at `34d9aea0`.
