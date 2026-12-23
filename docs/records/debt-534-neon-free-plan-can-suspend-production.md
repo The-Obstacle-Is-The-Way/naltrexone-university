@@ -47,7 +47,7 @@ The move is made in Vercel: Storage → `naltrexone-db` → Settings → Change 
 - [ ] Owner: the history window reads 7 days.
 - [ ] Owner: a spend alert covers the Neon charge, on Neon's Billing page if the Vercel-managed organization shows one, otherwise in Vercel; this record names which.
 - [ ] Engineering: `/api/health` returns 200 after the change. The plan lines in `docs/architecture/environments.md:29,40` and the windows and one-snapshot limit in `docs/guides/operations/database-recovery.md:25-36` are updated. DEBT-445's Waiting row is re-read, since this move clears its first prerequisite.
-- [ ] Owner: the owner-adopted security program's exceptions (2) and (3), audit logs and the 6-hour restore window, are revisited (`docs/policies/security/information-security-program.md:162`).
+- [ ] Owner: the owner-adopted security program's exceptions (2) and (3), audit logs and the 6-hour restore window, are revisited (`docs/policies/security/information-security-program.md`, § 9's adoption line).
 
 ## Related
 
