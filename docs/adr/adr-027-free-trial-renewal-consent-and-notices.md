@@ -118,7 +118,7 @@ Rejected alternatives: retain 35 (valid within the reviewed overlap, but sacrifi
 
 ## Open Questions (counsel review)
 
-See the [brief](../business/legal-review.md) for Q1–Q8 and the [owner checklist](../business/README.md) for the decision makers and deadlines.
+The [brief](../business/legal-review.md) covers Q1–Q8. The [owner checklist](../business/README.md) says who decides each question and when.
 
 ## Alternatives Rejected
 

@@ -25,14 +25,15 @@ A `From` header can be forged, so a matching address alone is not proof (#1179 r
 
 ## 2. Locked-out request from another address
 
-When the request comes from an address other than the account's, verify before acting. Never disclose account details while doing so.
+The owner approved the no-charge trial route on 2026-12-23 (DEBT-414 F04). Verification here authorizes cancellation only. It never grants access, changes an address or redirects a refund. Do not disclose account details, the applicable route or a partial match to an unverified sender.
 
-1. Ask for **both** of the following, and check each against the Stripe customer. Facts about the account alone (its email address, when it started) do not prove control of it and are not accepted (#1179 review).
-   - the card brand and last four digits of the payment method;
-   - the date and amount of the most recent charge.
-2. If both match, cancel as in § 1 (steps 3–4), and send the confirmation to **both** the requesting address and the account's address. The account's owner therefore learns of it even if the request was not theirs, and can undo it from the Billing page.
-3. If they do not match, do not cancel. Explain which facts are needed, and keep the request open.
-4. A trial with no payment method needs no cancellation, because it ends without a charge. Tell the learner so, and send the same note to the account's address.
+1. Use the subscription and payment history **when the request arrived** (§ 3). If the trial had no card then, check for an unfinished setup or a later attachment before closing the request. Escalate either case or any uncertainty under step 5. If Stripe confirms there is no payment method and no setup is pending, email the account address to explain that the trial ends unpaid unless a card is added. Give an unverified sender only that general rule.
+2. For a payment method on file, verify **two payment facts**. Ask for the card brand and last four digits plus the applicable event below. Explain both options without hints. Never request a full card number, security code, password or login code. An account address or signup date alone proves nothing (#1179 review).
+   - **Prior charge.** Match the card and the date and amount of the latest charge against the Stripe customer.
+   - **Trial with a saved card and no prior charge.** Match the card and the date, local hour and time zone when the learner finished adding it. A saved add-card acknowledgment gives the acceptance time in UTC if available. Do not require mailbox access or wait for a charge.
+3. For the no-charge card check, match the completed add-card operation and `stripe_setup` consent by setup Session ID, customer and subscription. Match its payment method to the subscription’s renewal card in Stripe. Compare the supplied hour in the stated zone with the creation time of Stripe’s `checkout.session.completed` event for that setup Session. The consent stores that time as `accepted_at`. Signup, an attempted setup and the time the webhook ran cannot substitute.
+4. On one clear match of both facts, cancel as in § 1 steps 3–4. Send confirmation to **both** the requesting address and the account address. If verification ran past trial end, apply § 1 step 3 to the first charge too. Keep the original receipt time.
+5. If proof is missing, ambiguous, disputed or mismatched, keep the request open and escalate immediately to the owner with the original receipt time. This includes uncertain wallet digits, a repeated clock hour and missing setup evidence. Do not cancel until verified. Do not require account recovery. Once verified, follow step 4 and § 3.
 
 ## 3. Timing and charges
 

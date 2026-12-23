@@ -145,7 +145,11 @@ The independent review clarifies the layout without changing the owner's preserv
 
 Add [business/](../business/README.md) for open work the owner, an adviser or a provider must do outside the repository. The placement test in decision 1 now puts this after adopted commitments (step 2) and before engineering records. Replace step 3 with these two steps and advance the remaining numbers by one.
 
-3. Put legal and tax research, vendor-plan changes, owner decisions and other outside steps in `business/`. Keep advice and private evidence out of the repository.
-4. Put a bug or debt that requires a change to code, tests, scripts or CI in `records/`. Split mixed work. Move any remaining outside step with its trigger, deadline and completion test to the business checklist before closing the record.
+| # | If the document… | it goes in |
+|---|---|---|
+| 3 | tracks legal or tax research, a vendor-plan change, an owner decision or another outside step | `business/` |
+| 4 | tracks a bug or debt that requires a change to code, tests, scripts or CI | `records/` |
+
+Split mixed work. Move any remaining outside step with its trigger, deadline and completion test to the business checklist before closing the record. Keep advice and private evidence out of the repository.
 
 The weekly review covers both lists. The automated due check reads dates only in `docs/records/`, from live statuses and the index’s queue review date. An adopted commitment still belongs in `policies/`. A research brief cannot change one.

@@ -14,11 +14,11 @@ Billing and renewal emails point to subscription management. The app has no dedi
 
 - `app/(app)/app/billing/page.tsx` submits “Manage in Stripe” (`billing-client.tsx`). `src/adapters/gateways/stripe/stripe-portal.ts` passes customer, configuration and return URL. It does not select a cancellation flow. Both profiles enable cancellation at period end with reason collection (`stripe-portal-configurations.ts`).
 - The [billing procedure](../guides/qa/billing-and-entitlement.md) walks through management and Cancel plan. The acknowledgment and reminders in `src/application/use-cases/send-renewal-acknowledgment.ts` and `send-due-renewal-notices.ts` link Billing and offer a support email address. A bare address does not supply a ready-to-send termination request.
-- [Support](../policies/security/support-cancellation-procedure.md) confirms mailbox control. The locked-out procedure asks for the last charge. A trial with a saved card can have none. The owner and counsel settle alternative proof (F04).
+- [Support](../policies/security/support-cancellation-procedure.md) confirms mailbox control. For a locked-out trial with a saved card and no prior charge, § 2 uses the card and add-card completion hour, with owner escalation on unresolved evidence (F04, approved 2026-12-23).
 
 ## Impact
 
-A learner must find the cancellation action after entering the portal. `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` covers paid and trial cancellations in Stripe test mode. Email cancellation depends on the owner following the procedure and still needs a way to verify a locked-out learner with no prior charge. Whether they satisfy each applicable direct-link, same-site, delay and offline-alternative rule needs a separate answer.
+A learner must find the cancellation action after entering the portal. `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` covers paid and trial cancellations in Stripe test mode. Email cancellation is manual. The [owner checklist](../business/README.md#before-the-first-live-sale) tracks the exercise of the no-charge route. Counsel must still assess each applicable direct-link, same-site, delay and offline-alternative rule.
 
 ## Options
 
@@ -37,3 +37,5 @@ Open. Compare the rendered steps with [Q6](../business/legal-review.md), includi
 ## Related
 
 ADR-027, R11, DEBT-414 F04 and F16, BUG-364.
+
+Corrected 2026-12-23: distinguished the tested portal from manual support and recorded the owner’s trial verification decision.

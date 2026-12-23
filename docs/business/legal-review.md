@@ -16,7 +16,7 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 ### F20 · Does Wisconsin require a signature?
 
-**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check (1)(a)7’s personal-use and (1)(a)11’s termination exclusions. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. Our opt-in omits the renewal deadline date. If covered, supply and capture the signed form at contracting or renewal can be unenforceable. [Electronic signatures][wi15] can work if [both agree to transact electronically][wi13]. Does the checkbox evidence [intent to sign that form][wi11]? The (3) reminder requires both terms to exceed a year.
+**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check (1)(a)7’s personal-use and (1)(a)11’s termination exclusions. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. Our opt-in omits the renewal deadline date. If covered, supply and capture the signed form at contracting or renewal can be unenforceable. [Electronic signatures][wi15] can work if [both parties agree to transact electronically][wi13]. Does the checkbox evidence [intent to sign that form][wi11]? The (3) reminder requires both terms to exceed a year.
 
 ### Massachusetts notices
 
@@ -46,7 +46,7 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 **No blanket nationwide answer.** Apply § 4’s period-end cancellation and no-refund default subject to mandatory remedies. Ask whether another renewal statute triggers [Minnesota’s exemption][mnex]. If covered, [§ 325G.59][mn] distinguishes automatic renewal from continuous service’s 31-day limit. Deletion ends access immediately. Verify the hosted warning, offer cancellation instead and confirm lost access, refund effects and retained records before deletion.
 
-[Billing](../../app/(app)/app/billing/billing-client.tsx) opens a general portal. Test a direct cancellation action under [Massachusetts (3)][ma] (same site), [Maryland (b)][md], [California (d)][ca], [Connecticut (e)][ct], [Colorado (2)(d)][co] and [Minnesota][mnterm] [§ 325G.60][mnbutton]. Preserve offline alternatives where buyers cannot or will not log in. **F04 · When does email count?** Keep [receipt dating and refunds of intervening renewals](../policies/security/support-cancellation-procedure.md). Check verification and absence delays under [NY (1)(d)–(e)][ny]. Specify proof for locked-out trials with a card but no charge history.
+[Billing](../../app/(app)/app/billing/billing-client.tsx) opens a general portal. Test a direct cancellation action under [Massachusetts (3)][ma] (same site), [Maryland (b)][md], [California (d)][ca], [Connecticut (e)][ct], [Colorado (2)(d)][co] and [Minnesota][mnterm] [§ 325G.60][mnbutton]. Preserve offline alternatives where buyers cannot or will not log in. **F04 · When does email count?** Keep [receipt dating and refunds of intervening renewals](../policies/security/support-cancellation-procedure.md). For locked-out trials with a card but no prior charge, support checks the card and add-card completion hour. Missing or disputed proof goes to the owner. Could that check or coordinator absence delay cancellation under [NY (1)(d)–(e)][ny]?
 
 **F01, F07 · Missed deadline?** Escalate before charging. [North Carolina][nc] can invalidate renewal. [Delaware § 2735(c)][de] lets a covered buyer void a nonconforming renewal with unused balance due within 30 days. **F02 · Which monthly renewal?** Use the renewal extending service beyond each continuous twelve months under [Colorado (4)][co]. Confirm the trial anchor. Test [Connecticut (d)][ct] and [California (h)][ca] annual reminders for channel, product, frequency, amount and cancellation steps. Ask whether [Maryland (c)][md] also needs monthly notice.
 
@@ -56,7 +56,10 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 § 4 promises tax display. [Checkout](../../src/adapters/gateways/stripe/stripe-checkout-sessions.ts) requests no automatic tax. Confirm user location, exemptions, [separate statement][taxshow] and collection before charging. Check earlier activity against [§ 1134][taxreg] now. Ordinarily, [apply at least 20 days before commencing business][register] and obtain authority before taxable sales.
 
-[Wayfair][wayfair] removed the physical-presence prerequisite. Track physical and economic nexus, sourcing, classification and filings by state. Check Washington’s [digital automated services][wasale], [education exclusions][wadig], [over $100,000 of current or prior calendar-year Washington receipts][wanexus] and [collection][wacollect]. [Texas’s remote-seller safe harbor][texas] uses less than $500,000 in Texas sales, taxable and nontaxable, over the preceding 12 calendar months.
+[Wayfair][wayfair] removed the physical-presence prerequisite. Track physical and economic nexus, sourcing, classification and filings by state.
+
+- **Washington.** Check [digital automated services][wasale], [education exclusions][wadig] and [collection][wacollect]. The [economic nexus threshold][wanexus] is more than $100,000 in Washington receipts in the current or prior calendar year.
+- **Texas.** The [remote-seller safe harbor][texas] uses less than $500,000 in Texas sales, taxable and nontaxable, over the preceding 12 calendar months.
 
 ## Q8 What rights should we protect or register?
 
@@ -191,7 +194,7 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 | Verified address and production delivery evidence | Gap | DEBT-502, DEBT-511, DEBT-414 F21 |
 | Per-charge notice and medium | Unknown | F19c, F19d |
 | Direct online cancellation | Gap | DEBT-549, hosted equivalence open |
-| Locked-out card trial with no charge history | Gap | F04, owner and counsel |
+| Locked-out card trial with no charge history | Unknown | F04, test the new procedure and review delay |
 | Refunds, missed notices and deletion warning | Unknown | Q6, F16 |
 | Disclaimer, warranties, cap and forum | Unknown | Q2–Q4 |
 | Notice and assent for changes | Gap | Q5, DEBT-414 Waiting, prices frozen |
