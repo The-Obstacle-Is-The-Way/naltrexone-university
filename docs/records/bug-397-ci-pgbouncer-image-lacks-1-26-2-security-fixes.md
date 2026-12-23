@@ -29,7 +29,7 @@ The pooler is a test service, not a production one: its host port binds to `127.
 
 ## Resolution (decided)
 
-Option 1. `PGBOUNCER_IMAGE_DIGEST` and the digest in `docker-compose.yml` change together, each with its version comment. The weekly queue review keeps the watch for the next release, as the dependency guide says; BUG-367 promised a Waiting row for it, and its closing change added none.
+Option 1. `PGBOUNCER_IMAGE_DIGEST` and the digest in `docker-compose.yml` change together, each with its version comment. BUG-367's Waiting row holds the watch for the next release. Its closing change left that row out, so this record's pull request adds it.
 
 ## Verification
 
