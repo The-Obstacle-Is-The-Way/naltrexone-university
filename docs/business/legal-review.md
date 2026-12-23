@@ -16,13 +16,13 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 ### F20 · Does Wisconsin require a signature?
 
-**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check purpose and (1)(a)11’s termination exclusion. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. If covered, capture that signed disclosure. Confirm whether the current opt-in qualifies. The (3) reminder requires both terms to exceed a year.
+**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check (1)(a)7’s personal-use and (1)(a)11’s termination exclusions. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. If covered, capture that signed disclosure. Confirm whether electronic assent suffices. Our opt-in omits the renewal deadline date. The (3) reminder requires both terms to exceed a year.
 
 ### Massachusetts notices
 
 [940 CMR 38.03 and 38.05][ma] limit “Product” to personal, family or household use, including subscriptions. Professional study may fall outside. Confirm purpose and Massachusetts targeting or sale. Measure duration from acceptance to the cancellation deadline under [AG guidance, p. 8][mag]. Separate conversion from renewals.
 
-- **F19b and F19a · Which dates?** Before trial acceptance, (1) requires clear, conspicuous written costs, products, cancellation method and calendar dates for cancellation and incurring the obligation. Replace relative timing in both dialogs. The zone is a product choice. For periods over 31 days, (4) requires corresponding notice 5–30 calendar days before the cancellation deadline. Add a second reminder around day 25. Both builds are decided regardless of coverage.
+- **F19b and F19a · Which dates?** Before trial acceptance, (1) requires clear, conspicuous written costs, products, cancellation method and calendar dates for cancellation and incurring the obligation. Replace relative timing in both dialogs. The zone is a product choice. For periods over 31 days, (4) requires corresponding notice 5–30 calendar days before the cancellation deadline. Add a second window about 25 days before cancellation is due. Both builds are decided regardless of coverage.
 - **F19c · Can a receipt suffice?** In principle, yes. For up to 31 days, (6) permits advance notice or conspicuous amount charged and cancellation instructions at least as often as charged, in a similar or commonly used effective medium. The 2026-11-24 receipt shows amount and a management link mentioning cancellation. Stripe’s editable address can diverge from the account. Verify routing, content, link and delivery on renewal or send our own.
 - **F19d · Is email enough?** For (4), (5) permits a substantially similar medium or a commonly used, reasonably effective one affirmatively preferred by the buyer. We email without recording channel choice. Confirm equivalence or record preference. Resolve [New York’s selected-channel rule][ny] separately. Check [E-SIGN § 7001(c)][esign] consent, paper options and access demonstration for required writings.
 
@@ -40,7 +40,7 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 ## Q5 Which changes need new assent? (F10)
 
-**Limit § 7 to ordinary updates.** § 13 relies on continued use. [Douglas][douglas] rejects posting alone. For material subscription changes honor § 4’s email window before renewal (at least seven calendar and five business days, at most 30 days) with cancellation instructions. Check [NY § 527-a][ny], [CA § 17602(g)][ca] and [NC § 75-41][nc] (changed renewal terms in at least 12-point bold). Keep prices frozen pending notice and affirmative consent machinery. Seek fresh assent for material reductions or new burdens pending advice.
+**Limit § 7 to ordinary updates.** § 13 relies on continued use. [Douglas][douglas] rejects posting alone. For material subscription changes honor § 4’s email window before renewal (at least seven calendar and five business days, at most 30 days) with cancellation instructions. Check [NY § 527-a][ny], [CA § 17602(g)][ca] and [NC § 75-41][nc] (changed renewal terms in at least 12-point bold). Keep prices frozen until we can notify and obtain affirmative consent before increases. Seek fresh assent for material reductions or new burdens pending advice.
 
 ## Q6 Can cancellation or deletion end paid access without refund? (F04, F16)
 
