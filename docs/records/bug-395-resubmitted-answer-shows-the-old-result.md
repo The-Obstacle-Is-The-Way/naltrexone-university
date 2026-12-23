@@ -1,6 +1,6 @@
 # BUG-395: A Resubmitted Practice Answer Shows the Old Result
 
-**Status:** Verifying — the dev preview check, then promotion; due 2026-12-29
+**Status:** Verifying — every check is recorded; ready to close
 **Priority:** P3
 **Date:** 2026-12-22
 
@@ -62,7 +62,8 @@ For the second way, a new submit clears the last error as it starts, so **Try ag
 - [x] **Try again** after a failed submit still reloads the question and its saved answer, tested with a new question object for each response, as the server sends. **Retry load** still recovers a failed review.
 - [x] BUG-393's Back link and BUG-394's empty-ID tests pass unchanged.
 - [x] On a local production build, 2026-12-22, a temporary Playwright spec aborted one submit after **Practice Again** and sent it again. With `main`'s hook the page loaded the saved answer again and showed the old "Correct". With the fix it showed the new "Incorrect" and did not load it. **Try again** brought the saved answer back, and a submit the server never answered showed its timeout.
-- [ ] On the dev preview, before promotion: a submit that fails and is sent again shows the new result.
+- [x] On the dev preview, 2026-12-23, before promotion: one submit was made to fail in the browser, then sent again. After **Practice Again**, a wrong answer showed "Incorrect", and the page did not load the saved "Correct" again. After **Answer as new**, the new answer and its result stayed. **Try again** and **Retry load** still brought the saved answer back.
+- [x] Released on 2026-12-23: the fix is #1888, promoted in #1892, and production serves that release. No failed submit was forced in production, because that would record test answers there.
 
 ## Related
 
