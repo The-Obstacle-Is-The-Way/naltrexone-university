@@ -16,7 +16,7 @@ What remains is the re-check. The workarounds for Hobby's limits (one-hour runti
 
 - **The plan.** Vercel's API reported the team's billing plan as `hobby`, active, on 2026-10-08 and again on 2026-11-15, and as `pro`, active, on 2026-12-22. The Pro period starts 2026-12-22T01:53:20Z.
 - **The pause.** Vercel paused the team at 2026-12-17T19:17:44Z, naming function CPU time as the exceeded limit. The home page answered 402 when a session loaded it on 2026-12-21. The upgrade lifted the pause within minutes. DEBT-548 covers why no alarm named it.
-- **Pro's limits,** from Vercel's docs on 2026-12-22: [runtime logs](https://vercel.com/docs/logs/runtime) kept for a day; [cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) precise to the minute, and as often as every minute; [40 custom firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing), any of them a rate limit. On 2026-12-22 the two crons started 34 and 20 seconds into their minute, and a log read at 10:13Z still held the 08:00Z run.
+- **Pro's limits,** from Vercel's docs on 2026-12-22: [runtime logs](https://vercel.com/docs/logs/runtime) kept for a day, or 30 days with Observability Plus, which the team has (a read on 2026-12-23 returned entries 42 hours old); [cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) precise to the minute, and as often as every minute; [40 custom firewall rules](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing), any of them a rate limit. On 2026-12-22 the two crons started 34 and 20 seconds into their minute, and a log read at 10:13Z still held the 08:00Z run.
 - **Past the credit,** Pro bills usage on demand and pauses production only if a [spend budget](https://vercel.com/docs/spend-management) is set to.
 - **The terms.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4: "You shall only use the Services under a Hobby plan for your personal or non-commercial use." Its [fair-use guidelines](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage) count requesting or processing payment, and advertising the sale of a product or service, as commercial.
 - **Earlier ruling.** DEBT-464 recorded the same terms on 2026-08-10, and the owner's 2026-08-11 ruling accepted the Hobby risk until the first real users.
@@ -25,7 +25,7 @@ What remains is the re-check. The workarounds for Hobby's limits (one-hour runti
 ## Impact
 
 - **Terms.** Ended by the move.
-- **Operations.** Text and constants that describe Hobby are now wrong. The windows sized for it are safe, since each allows for a looser schedule than Pro's. The log-retention text is not merely stale: logs are now kept for a day, longer than the adopted security program says.
+- **Operations.** Text and constants that describe Hobby are now wrong. The windows sized for it are safe, since each allows for a looser schedule than Pro's. The log-retention text is not merely stale: logs are now kept for up to 30 days, longer than the adopted security program says.
 - **Cost.** The CPU use that paused Hobby is billed on Pro, and nothing yet explains that use.
 
 ## Resolution (decided)
