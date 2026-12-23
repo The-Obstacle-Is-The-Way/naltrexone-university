@@ -1,6 +1,6 @@
 # DEBT-548: Nothing Checks That the Live Site Answers
 
-**Status:** Verifying — a scheduled watcher run from `main` reads the uptime monitor without a finding; due 2026-12-30
+**Status:** Verifying — the uptime workflow's own email is confirmed, and a scheduled watcher run from `main` reads the monitor without a finding; due 2026-12-30
 **Priority:** P2
 **Date:** 2026-12-22
 
@@ -41,7 +41,8 @@ A check that meets a server error can also record one: at most 288 a day, so an 
 ## Verification
 
 - [x] The monitor and its email alert are on, and `docs/architecture/observability.md` records both.
-- [x] A failure reaches the owner (2026-12-23). Pointed at a missing page, the monitor opened an issue, and Sentry's email reached the owner's inbox three seconds after the workflow fired. The default high-priority workflow had fired in the same second, and the email named that one. The issue resolved after one success. A second test reopened it after three failures, and only the new workflow fired.
+- [x] A failure opens an issue, and Sentry's email about it reaches the owner (2026-12-23). Pointed at a missing page, the monitor opened an issue, and the email arrived three seconds after the workflow fired. The default high-priority workflow had fired in the same second, and the email named that one. The issue resolved after one success.
+- [ ] The new workflow's own email reaches the owner. A second test reopened the issue after three failures, and only the new workflow fired, at 2026-12-23T17:50:05Z. The owner has not yet confirmed that email.
 - [x] The watcher's missed check-in finding says to load the site, test first.
 - [x] The watcher reports the monitor or its workflow missing, disabled or changed, test first. Run against the live account, it found nothing at the recorded settings, and it named the test's changed interval.
 - [ ] After promotion, a scheduled watcher run from `main` reads both without a finding.

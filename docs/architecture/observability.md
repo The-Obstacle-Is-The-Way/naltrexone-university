@@ -273,7 +273,7 @@ which would copy the scope's user past `scrubEvent`.
   in a row, so 10 to 15 minutes of outage, open an issue, and the workflow "Uptime
   monitor: email the owner when the live site is down (DEBT-548)" emails it the
   way the alerts' workflow does. One success resolves the issue. The next outage
-  reopens the same issue and emails again.
+  reopens the same issue and fires the workflow again.
   - First steps: load the site. If Vercel says that it is paused, open the
     team's usage and billing. If not, check the latest production deployment,
     then the domain in Vercel.

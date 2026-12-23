@@ -25,7 +25,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-534](./debt-534-neon-free-plan-can-suspend-production.md)|Neon's Free plan can suspend production's database until the month ends|P2|Blocked — the owner moves `naltrexone-db` to Neon Launch before the first live sale (decided 2026-10-21)|
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
-|[DEBT-548](./debt-548-nothing-checks-that-the-live-site-answers.md)|Nothing checks that the live site answers|P2|Verifying — a scheduled watcher run from `main` reads the uptime monitor without a finding; due 2026-12-30|
+|[DEBT-548](./debt-548-nothing-checks-that-the-live-site-answers.md)|Nothing checks that the live site answers|P2|Verifying — the uptime workflow's own email is confirmed, and a scheduled watcher run from `main` reads the monitor without a finding; due 2026-12-30|
 
 ## Waiting
 
