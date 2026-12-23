@@ -112,9 +112,7 @@ async function monitorProblems(api: SentryApi, now: Date): Promise<string[]> {
     );
   if (production.status !== 'ok')
     problems.push(
-      `The renewal job's last run's status is \`${String(production.status)}\` in Sentry.${
-        !late && production.status === 'missed_checkin' ? loadSiteFirst : ''
-      }`,
+      `The renewal job's last run's status is \`${String(production.status)}\` in Sentry.${late ? '' : loadSiteFirst}`,
     );
   return problems;
 }
@@ -220,9 +218,13 @@ const EXPECTED_UPTIME_WORKFLOW: ReturnType<typeof projectWorkflow> = {
 const EXPECTED_UPTIME_MONITOR = {
   url: WATCHED.siteUrl,
   method: 'GET',
+  body: null,
+  headers: [],
   intervalSeconds: 300,
   timeoutMs: 10_000,
   traceSampling: false,
+  assertion: null,
+  mode: 1,
   environment: 'production',
   downtimeThreshold: 3,
   recoveryThreshold: 1,
@@ -237,27 +239,44 @@ function changedParts<T extends object>(actual: T, expected: T): string[] {
     .map((key) => `\`${key}\``);
 }
 
-const describeChange = (what: string, changed: string[]) =>
-  `${what} changed (${changed.join(', ')}). If the change was intended, update what scripts/watchers/operational-alert-watcher.ts expects.`;
+const describeChange = (
+  what: string,
+  kind: 'monitor' | 'workflow',
+  changed: string[],
+) =>
+  `${what} changed (${changed.join(', ')}). If the change was intended, update the expected ${kind} in scripts/watchers/operational-alert-watcher.ts.`;
 
 // DEBT-548: this monitor is the one check that loads the live site.
 async function uptimeMonitorProblems(api: SentryApi): Promise<string[]> {
   const response = await api(`detectors/${WATCHED.uptimeMonitorId}/`);
   const unwatched = (what: string) => [
-    `The live site's Sentry uptime monitor ${what}, so nothing reports that the site is down.`,
+    `The live site's Sentry uptime monitor ${what}, so nothing promptly reports that the site is down.`,
   ];
   if (response.status === 404) return unwatched('no longer exists');
   if (response.status !== 200) throw new FailedRead(response.status);
   const monitor = record(response.body);
   if (monitor.enabled !== true) return unwatched('is disabled');
   const config = record(monitor.config);
-  const request = record(record(list(monitor.dataSources)[0]).queryObj);
+  // Null once Sentry no longer holds the subscription.
+  const source = list(monitor.dataSources ?? [])[0];
+  const request = source ? record(source).queryObj : null;
+  if (!request) return unwatched('has lost the address it checks');
   const changed = changedParts<Record<string, unknown>>(
-    { ...request, ...config, workflowIds: list(monitor.workflowIds) },
+    {
+      ...record(request),
+      ...config,
+      workflowIds: list(monitor.workflowIds),
+    },
     EXPECTED_UPTIME_MONITOR,
   );
   return changed.length > 0
-    ? [describeChange("The live site's Sentry uptime monitor", changed)]
+    ? [
+        describeChange(
+          "The live site's Sentry uptime monitor",
+          'monitor',
+          changed,
+        ),
+      ]
     : [];
 }
 
@@ -275,7 +294,13 @@ async function uptimeWorkflowProblems(api: SentryApi): Promise<string[]> {
     EXPECTED_UPTIME_WORKFLOW,
   );
   return changed.length > 0
-    ? [describeChange("The uptime monitor's Sentry workflow", changed)]
+    ? [
+        describeChange(
+          "The uptime monitor's Sentry workflow",
+          'workflow',
+          changed,
+        ),
+      ]
     : [];
 }
 
@@ -290,7 +315,9 @@ async function workflowProblems(api: SentryApi, now: Date): Promise<string[]> {
   const problems: string[] = [];
   const changed = changedParts(projectWorkflow(workflow), EXPECTED_WORKFLOW);
   if (changed.length > 0)
-    problems.push(describeChange("The alerts' Sentry workflow", changed));
+    problems.push(
+      describeChange("The alerts' Sentry workflow", 'workflow', changed),
+    );
   const lastTriggered = workflow.lastTriggered;
   if (
     lastTriggered !== null &&
@@ -518,7 +545,7 @@ export const NOT_CONFIGURED =
 
 function describeProblems(problems: string[]): string {
   return (
-    'The daily watcher found something that may keep operational alerts, including the legal-deadline renewal alerts, from reaching the owner:\n\n' +
+    'The daily watcher found something that may keep operational alerts, including the legal-deadline renewal alerts, or news of an outage from reaching the owner:\n\n' +
     problems.map((problem) => `- ${problem}\n`).join('') +
     '\nFix each one, then let the next daily run close this issue, or run the "Operational alert watcher" workflow by hand. ' +
     'What each check means: docs/architecture/observability.md, "Operational alerts".\n'

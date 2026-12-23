@@ -115,9 +115,12 @@ export function uptime(
         queryObj: {
           url: 'https://addictionboards.com/',
           method: 'GET',
+          body: null,
+          headers: [],
           intervalSeconds: 300,
           timeoutMs: 10_000,
           traceSampling: false,
+          responseCaptureEnabled: true,
           assertion: null,
           ...request,
         },
