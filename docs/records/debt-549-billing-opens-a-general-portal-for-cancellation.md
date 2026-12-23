@@ -18,7 +18,7 @@ Billing and renewal emails point to subscription management. The app has no dedi
 
 ## Impact
 
-A learner must find the cancellation action after entering the portal. Existing cancellation and support paths do work in the documented journeys. Whether they satisfy each applicable direct-link, same-site, delay and offline-alternative rule needs a separate answer.
+A learner must find the cancellation action after entering the portal. `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` covers paid and trial cancellations in Stripe test mode. Email cancellation depends on the owner following the procedure and still needs a way to verify a locked-out learner with no prior charge. Whether they satisfy each applicable direct-link, same-site, delay and offline-alternative rule needs a separate answer.
 
 ## Options
 

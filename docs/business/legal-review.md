@@ -4,19 +4,19 @@
 
 **Offer.** Adults use this question bank for board preparation. The [Terms](../policies/legal/terms-of-service.md) promise seven free days without a card. With a payment method, service converts at trial end to $29 monthly or $199 annually until canceled. Otherwise the trial ends unpaid.
 
-**Sources read 2026-12-23.** This review uses published texts and repository evidence. See the [US Code cutoff][currency] and [later classifications][tables]. Confirm intervening changes and buyer-specific coverage. Use [ADR-027’s state timing table](../adr/adr-027-free-trial-renewal-consent-and-notices.md#timing-refinement-39-days-approved-2026-10-19). The Illinois legislature’s site refused access. This review used [Midpage’s copy of 815 ILCS 601/10][mid] (effective January 2025).
+**Sources read 2026-12-23.** This review uses published texts and repository evidence. See the [US Code cutoff][currency] and [later classifications][tables]. Confirm intervening changes and buyer-specific coverage. Use [ADR-027’s state timing table](../adr/adr-027-free-trial-renewal-consent-and-notices.md#timing-refinement-39-days-approved-2026-10-19). Illinois’ statute page refused access. This review used [Midpage’s copy of 815 ILCS 601/10][mid] and the indexed [official amendment][ilpa].
 
 ## Q1 Does the buyer assent to renewal?
 
-**Keep the separate renewal opt-in and Terms acceptance.** [ROSCA][rosca] requires conspicuous material terms before collecting billing information, express informed consent before charging and a simple way to stop. [FTC Act § 5][ftc5] applies. The Eighth Circuit [vacated the entire 2024 negative-option rule][custom] in July 2025. The FTC [restored the prior text][restore] in February 2026. [Part 425][425] covers prenotified merchandise selections (eCFR through December 21, 2026). The [March inquiry][anpr] imposed no new rule.
+**Keep the separate renewal opt-in and Terms acceptance.** [ROSCA][rosca] requires conspicuous material terms before collecting billing information, express informed consent before charging and a simple way to stop. [FTC Act § 5][ftc5] prohibits unfair or deceptive practices. The Eighth Circuit [vacated the entire 2024 negative-option rule][custom] in July 2025. The FTC [restored the prior text][restore] in February 2026. [Part 425][425] covers prenotified merchandise selections (eCFR through December 21, 2026). The [March inquiry][anpr] imposed no new rule.
 
-Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can leave a subscription without that proof. Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][mid] starts at 15 days.
+Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can leave a subscription without that proof. Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][ilpa] starts at 15 days.
 
 [New York][nydef] and [California][cadef] test personal, family or household use. [Vermont][vtdef] reaches some business use and [Virginia][va] includes qualifying small businesses. For covered recurring debits check authenticated authorization and a copy under [Regulation E § 1005.10(b), (d)][rege]. A varying transfer may require ten days’ written notice of amount and date absent an applicable election. Ten days exceeds the free trial. Resolve this before a tax variation or restoring Link (off since 2026-11-28). Does “card” cover bank funding? Revise and test if necessary.
 
 ### F20 · Does Wisconsin require a signature?
 
-**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check (1)(a)7’s personal-use and (1)(a)11’s termination exclusions. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. If covered, capture that signed disclosure. Confirm whether electronic assent suffices. Our opt-in omits the renewal deadline date. The (3) reminder requires both terms to exceed a year.
+**Possibly for annual business use.** [Wis. Stat. § 134.49][wi] covers specified end-user services for customers conducting business there. Check (1)(a)7’s personal-use and (1)(a)11’s termination exclusions. Stopping renewal may differ from ending a renewed term on a month’s notice. For renewals over one month, (2) requires a signed form or initials on a conspicuous contract page covering renewal, duration, increases, how to decline and the deadline date. Our opt-in omits the renewal deadline date. If covered, supply and capture the signed form at contracting or renewal can be unenforceable. [Electronic signatures][wi15] can work if [both agree to transact electronically][wi13]. Does the checkbox evidence [intent to sign that form][wi11]? The (3) reminder requires both terms to exceed a year.
 
 ### Massachusetts notices
 
@@ -40,7 +40,7 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 ## Q5 Which changes need new assent? (F10)
 
-**Limit § 7 to ordinary updates.** § 13 relies on continued use. [Douglas][douglas] rejects posting alone. For material subscription changes honor § 4’s email window before renewal (at least seven calendar and five business days, at most 30 days) with cancellation instructions. Check [NY § 527-a][ny], [CA § 17602(g)][ca] and [NC § 75-41][nc] (changed renewal terms in at least 12-point bold). NY permits an alternative for increases. Give at least 14 days after the charge to cancel for a prorated refund. Our Terms promise affirmative consent before increases. Keep prices frozen until both notice and consent work. Seek fresh assent for material reductions or new burdens pending advice.
+**Limit § 7 to ordinary updates.** § 13 relies on continued use. [Douglas][douglas] rejects posting alone. For material subscription changes honor § 4’s email window before renewal (at least seven calendar and five business days, at most 30 days) with cancellation instructions. Check [California fee notices][ca]. [NY § 527-a][ny] allows a cancellation and prorated refund option for at least 14 days after an increase is charged. Our Terms choose prior affirmative consent instead. Keep prices frozen. [NC § 75-41][nc] requires changed terms in at least 12-point bold on the 15–45-day notice for covered renewals over 60 days. A combined notice must fit days 15–30 and the business-day minimum. Seek fresh assent for material reductions or new burdens pending advice.
 
 ## Q6 Can cancellation or deletion end paid access without refund? (F04, F16)
 
@@ -62,7 +62,7 @@ Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both 
 
 **Clear rights and document human authorship now.** The [license](../../LICENSE) reserves existing rights. Substantiate or qualify § 5’s ownership assertion. Check [signed transfers][transfer] and sources. AI agents wrote most of the code. The question workflow also addresses agents. Separate human expression, selection and arrangement from facts, methods and machine output under [§ 102][copy], [§ 103][comp] and [Thaler][thaler]. [Exclude more than minimal AI generation from registration claims][ai].
 
-Register eligible text or compilation contributions promptly, ideally before paid launch. Check [publication][pub] independently of paid launch and ask how [one-work damages][works] affect a compilation. For [§ 412][damages] remedies, aim for [effective registration][eff] before infringement or, for infringement beginning after publication, within three months of first publication. [§ 411][suit] generally requires [Office action][fourth] before suing on US works. [Search for similar marks][marks] and assess [descriptiveness and confusion][tm]. File for Addiction Boards if distinctive and clear.
+Register eligible text or compilation contributions promptly, ideally before paid launch. Check [publication][pub] independently of paid launch and ask how [one-work damages][works] affect a compilation. For [§ 412][damages] remedies, aim for [effective registration][eff] before infringement or, for infringement beginning after publication, within three months of first publication. For US works one generally must [wait for registration][fourth] before suing. After a proper filing and refusal, [§ 411(a)][suit] allows suit with notice and a copy of the complaint served on the Register. [Search for similar marks][marks] and assess [descriptiveness and confusion][tm]. File for Addiction Boards if distinctive and clear.
 
 ## Privacy and breach notice
 
@@ -80,6 +80,7 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 
 [currency]: https://uscode.house.gov/currency.html "Read 2026-12-23"
 [tables]: https://uscode.house.gov/classification/tbl119pl_2nd.html "Read 2026-12-23"
+[ilpa]: https://www.ilga.gov/Documents/Legislation/PublicActs/103/PDF/103-0919.pdf#page=2 "Read 2026-12-23"
 [mid]: https://app.midpage.ai/laws/il-statutes/business_and_employment/ch815/act601/s10-6f5589 "Read 2026-12-23"
 [ca]: https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=BPC&sectionNum=17602. "Read 2026-12-23"
 [rosca]: https://uscode.house.gov/us/usc/t15/s8403/ "Read 2026-12-23"
@@ -96,6 +97,9 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 [vtdef]: https://legislature.vermont.gov/statutes/section/09/063/02451a "Read 2026-12-23"
 [va]: https://law.lis.virginia.gov/vacodefull/title59.1/chapter17.8/ "Read 2026-12-23"
 [rege]: https://www.ecfr.gov/current/title-12/chapter-X/part-1005/subpart-A/section-1005.10 "Read 2026-12-23"
+[wi11]: https://docs.legis.wisconsin.gov/statutes/statutes/137/11 "Read 2026-12-23"
+[wi13]: https://docs.legis.wisconsin.gov/statutes/statutes/137/13 "Read 2026-12-23"
+[wi15]: https://docs.legis.wisconsin.gov/statutes/statutes/137/15 "Read 2026-12-23"
 [wi]: https://docs.legis.wisconsin.gov/statutes/statutes/134/49 "Read 2026-12-23"
 [ma]: https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download "Read 2026-12-23"
 [mag]: https://www.mass.gov/doc/guidance-with-respect-to-unfair-and-deceptive-fees-2026123/download "Read 2026-12-23"
@@ -179,7 +183,8 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 | Obligation or control | Assessment | Follow-up |
 |---|---|---|
 | Display renewal terms and require separate opt-in | Met | Q1 enforceability open |
-| Retain valid consent and queue acknowledgment | Met | Verify delivery and handle missing evidence in DEBT-414 F19b |
+| Retain valid consent and queue acknowledgment | Met | Verify delivery in DEBT-414 F21 |
+| Detect and resolve missing consent evidence | Gap | DEBT-552 and DEBT-414 F19b |
 | Debit authority and signed business disclosures | Unknown | Q1, F20 |
 | Trial dates and second annual notice | Gap | DEBT-414 F19b and F19a |
 | Schedule annual and crossing-renewal reminders | Met | Confirm F02 and Maryland scope |

@@ -8,12 +8,13 @@
 
 ## Summary
 
-A subscription can be recorded without a corresponding consent record or acknowledgment. The processor warns, and the webhook can finish successfully. Give the operator a reliable way to detect and resolve this case. This is a tested branch of the code. No production occurrence or legal conclusion is claimed.
+A subscription can be recorded without a corresponding consent record or acknowledgment. Some paths warn and the webhook can finish successfully. Give the operator a reliable way to detect and resolve this case. This is a tested branch of the code. No production occurrence or legal conclusion is claimed.
 
 ## Evidence
 
 - In `src/adapters/gateways/stripe/stripe-webhook-processor.ts`, `getInitialSubscriptionConsent` can return no evidence even when a subscription update is valid. The adjacent test “preserves subscription activation and warns” includes incomplete and mismatched evidence and a legacy Session.
-- In `src/adapters/controllers/stripe-webhook-controller.ts`, only a persisted update **with** initial consent records that consent and queues the acknowledgment. Processing can still be marked complete. Retrying a queued delivery cannot recover one that was never created.
+- In `src/adapters/controllers/stripe-webhook-controller.ts`, only a persisted update **with** initial consent records that consent and queues the acknowledgment. Processing can still be marked complete. Retrying a queued delivery cannot recover one that was never created. A rejected write can leave a valid completion marked processed without either record. Redelivery repeats cleanup and invoice checks but does not retry the consent write. The duplicate alert covers an entitled competitor.
+- The processor compares the supplied hash with the registered text’s hash. The processor copies amount, Terms and cancellation fields separately. Check those values against the accepted offer, including on paid Sessions.
 - The [Checkout rules](../architecture/integrations/stripe.md#checkout-rules) already prohibit out-of-band Sessions. This investigation concerns the app’s own completions, including standard paid offers. DEBT-414 F19b separately verifies newly dated trial offers and protects conversion.
 
 ## Impact
@@ -31,7 +32,8 @@ Open. Start with the current webhook and a missed-evidence test. Require an acti
 
 ## Verification
 
-- [ ] Test current paid and trial offers, legacy versions, missing or inconsistent evidence, failed verification, out-of-order events, duplicate delivery and retry after interruption. Prove the outcome against Postgres.
+- [ ] Test current paid and trial offers, legacy versions, missing or inconsistent evidence, failed verification, out-of-order events, duplicate delivery and retry after interruption. Include a valid disclosure hash with an inconsistent amount or Terms hash. Prove the outcome against Postgres.
+- [ ] Test a late canceled or expired completion rejected in favor of a different current subscription, including redelivery. Distinguish a missing or foreign user from a consent that belongs here. Check retention after termination.
 - [ ] Show that each valid completion has one correct consent and acknowledgment or a visible exception with an owner, a safe billing decision and a recovery procedure. Check no duplicate send or cross-account disclosure.
 
 ## Related
