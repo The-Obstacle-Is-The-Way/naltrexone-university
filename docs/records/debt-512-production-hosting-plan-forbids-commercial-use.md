@@ -68,4 +68,4 @@ Corrected 2026-12-06: DEBT-543's Waiting row joins the Pro re-check, the rows th
 
 Corrected 2026-12-22: the move happened before the first live sale, after Vercel paused the team, so the record is retitled, drops to P3 and is now active work. The DEBT-464 and DEBT-543 Waiting rows and BUG-319's plan trigger moved here.
 
-Corrected 2026-12-23: the SPEC-017 Waiting row's traffic read changed from one day to seven, which Pro returns.
+Corrected 2026-12-23: the SPEC-017 Waiting row's traffic read changed from one day to seven. That needs Observability Plus, which the team has.
