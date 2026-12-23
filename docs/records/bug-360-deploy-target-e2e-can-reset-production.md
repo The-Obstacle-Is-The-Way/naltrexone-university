@@ -1,6 +1,6 @@
 # BUG-360: Deploy-Target E2E Can Reset Production
 
-**Status:** Verifying — promotion, then the owner's pre-sale read for the E2E email; due 2026-12-29
+**Status:** Verifying — the owner's pre-sale read for the E2E email; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-10-18
 
@@ -68,7 +68,7 @@ Option 1, decided on 2026-11-15 by the reviewing session, at the owner's delegat
 - [x] Red first: the server check refuses an unset, malformed or remote `DATABASE_URL` and a remote `NEXT_PUBLIC_APP_URL`, never printing the URL's credentials. The passthrough refuses that address too. `playwright.config.test.ts` pins that the server command runs it first, in CI and locally.
 - [x] A direct `--no-deps` run with a refused database and a local server returning 503 then 200 ran a synthetic spec when the check shared the app command. With the separate check, it exited 1 before any probe, build or spec. An app address outside loopback was refused both from the shell and from `.env.local`.
 - [x] Both lanes failed their new ambiguous-address tests before the shared parser and passed afterward. The driver listed two hosts without connecting. A local Next environment check also confirmed the app can no longer take its fallback address from `.env.production.local`.
-- [ ] Local and CI E2E and integration still pass.
+- [x] Local and CI E2E and integration still pass (#1882). Promoted on 2026-12-22 (#1886).
 - [ ] The owner runs a read-only check in production for a `users` row with the E2E email, and for `stripe_customers` or `stripe_subscriptions` rows linked to it, and records the result here. It shows only whether such rows exist now, so it rides on the owner's pre-sale production reads and does not block the fix.
 - [x] Declined 2026-11-15 by the reviewing session, under the same delegation: a production check for the two fixture rows. Option 1 removes the remote mode.
 

@@ -52,6 +52,8 @@ function resolveRetryOrigin(input: {
   return 'other';
 }
 
+const READY: LoadState = { status: 'ready' };
+
 export type UseQuestionPageModelInput = {
   slug: string;
   mode?: QuestionMode | null | undefined;
@@ -100,9 +102,16 @@ export function useQuestionPageModel(
   const [questionLoadedAt, setQuestionLoadedAt] = useState<number | null>(null);
   const [submitRequestToken, setSubmitRequestToken] =
     useState<SubmitAnswerRequestToken | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>({
+  // The question's load and the submit each keep their own status, because a
+  // review loads its saved answer when the question's load ends. With one
+  // status, the end of a submit looked like the end of a load, and the saved
+  // answer replaced the new result (BUG-395). The page shows them as one.
+  const [questionLoadState, setQuestionLoadState] = useState<LoadState>({
     status: 'loading',
   });
+  const [submitState, setSubmitState] = useState<LoadState>(READY);
+  const loadState =
+    questionLoadState.status === 'ready' ? submitState : questionLoadState;
   const [isPending, startTransition] = useTransition();
   const isMounted = useIsMounted();
   const latestSlugRef = useRef(input.slug);
@@ -150,7 +159,11 @@ export function useQuestionPageModel(
         startTransition,
         getQuestionBySlugFn: getQuestionBySlug,
         nowMs: Date.now,
-        setLoadState,
+        // Whatever the load reports, the last submit's error is over.
+        setLoadState: (state) => {
+          setQuestionLoadState(state);
+          setSubmitState(READY);
+        },
         setSelectedChoiceId,
         setSubmitResult,
         setSubmitRequestToken,
@@ -221,7 +234,7 @@ export function useQuestionPageModel(
     mode: input.mode,
     attemptId: normalizedAttemptId,
     sessionId: normalizedSessionId,
-    loadState,
+    loadState: questionLoadState,
     question,
     setSelectedChoiceId,
     setSubmitResult,
@@ -267,6 +280,11 @@ export function useQuestionPageModel(
       const requestSlug = input.slug;
       const retryProvenance = pendingRetryProvenanceRef.current;
       submitInFlightRef.current = { requestId, slug: requestSlug };
+      // Clear the last error now, outside the transition, which React holds
+      // back. Its Try again would reload the question under this submit.
+      // Hiding the error on `isPending` would hide a timeout's too: Next.js
+      // keeps that true until the server answers.
+      setSubmitState(READY);
 
       const runSubmit = createSubmitSelectedAnswerAction({
         startTransition,
@@ -281,7 +299,7 @@ export function useQuestionPageModel(
         retryProvenance,
         submitAnswerFn: submitAnswer,
         nowMs: Date.now,
-        setLoadState,
+        setLoadState: setSubmitState,
         setSubmitResult,
         onSuccess: () => {
           if (

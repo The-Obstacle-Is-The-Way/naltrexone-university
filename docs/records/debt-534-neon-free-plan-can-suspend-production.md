@@ -51,7 +51,7 @@ The move is made in Vercel: Storage → `naltrexone-db` → Settings → Change 
 
 ## Related
 
-- DEBT-512: Vercel Pro, due at the same time.
+- DEBT-512: Vercel Pro, bought on 2026-12-22.
 - DEBT-445: per-Preview database branches, which wait for this move.
 - [Neon's Vercel-managed integration](https://neon.com/docs/guides/vercel-managed-integration): where its plan is changed.
 
