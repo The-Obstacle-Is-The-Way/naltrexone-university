@@ -53,7 +53,7 @@ Production database migrations run during the build, **before** the release gate
 
 These live in Vercel, not in this repository. The owner delegated the choices on 2026-12-23 (DEBT-512).
 
-- **Skew Protection is on, with a 12-hour maximum age.** The code already loaded in a browser keeps calling the release it came from until that release is 12 hours old, counted from its creation. A full page load always gets the current release.
+- **Skew Protection is on, with a 12-hour maximum age.** The code already loaded in a browser keeps calling the release it came from until that release is 12 hours old, counted from its creation. A full page load always gets the current release. Vercel extends the age to 60 days for Googlebot and Bingbot.
   - *Proven 2026-12-23 on production:* a request pinned to the previous release was answered by it, and one pinned to a 27-hour-old release was answered by the current one. To repeat it, request `/pricing` with the headers `RSC: 1` and `x-deployment-id: <deployment ID>`, and read `x-nextjs-deployment-id` in the answer.
   - *So a replaced release still runs.* A contracting migration waits for it ([deployed-code compatibility](../guides/database/migrations.md#deployed-code-compatibility)), and a security fix must cut it off ([after a security fix](../guides/release/promote-to-production.md#after-a-security-fix)).
 - **Web Analytics is on** for `/`, `/pricing`, `/privacy` and `/terms`. `components/marketing/web-analytics.tsx` holds the list, and the Privacy Policy names the same pages, so change both together. On Pro it costs $0.03 per 1,000 views, from the plan's credit first.

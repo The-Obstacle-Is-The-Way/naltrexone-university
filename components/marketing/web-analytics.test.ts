@@ -1,4 +1,4 @@
-import type { BeforeSendEvent } from '@vercel/analytics/next';
+import type { BeforeSendEvent } from '@vercel/analytics/react';
 import { describe, expect, it } from 'vitest';
 import { filterWebAnalyticsEvent } from '@/components/marketing/web-analytics';
 import { ROUTES } from '@/lib/routes';
@@ -40,9 +40,20 @@ describe('filterWebAnalyticsEvent', () => {
     '/pricing-lookalike',
     '/privacy/archive',
     '/a-page-added-later',
-  ])('sends nothing for %s', (path) => {
-    expect(filterWebAnalyticsEvent(pageview(`${ORIGIN}${path}`))).toBeNull();
-  });
+  ])(
+    'sends nothing for %s',
+    {
+      meta: {
+        ruleProof: {
+          file: 'components/marketing/web-analytics.test.ts',
+          title: 'sends nothing for %s',
+        },
+      },
+    },
+    (path) => {
+      expect(filterWebAnalyticsEvent(pageview(`${ORIGIN}${path}`))).toBeNull();
+    },
+  );
 
   it('sends nothing for an address it cannot read', () => {
     expect(filterWebAnalyticsEvent(pageview('not a url'))).toBeNull();

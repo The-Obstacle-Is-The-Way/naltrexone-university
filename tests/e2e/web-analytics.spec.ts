@@ -48,6 +48,16 @@ test('counts a public page without its query string, and stops on sign-in', asyn
   expect(queuedPaths).toEqual(['/pricing']);
 });
 
+test('keeps the query string out of everything queued for a counted page', async ({
+  page,
+}) => {
+  await page.goto('/?jane@example.com');
+  await expect.poll(() => sentPageViews(page)).toEqual(['/']);
+  expect(await page.evaluate(() => JSON.stringify(window.vaq))).not.toContain(
+    'jane',
+  );
+});
+
 test('does not load the analytics script on a page that is not counted', async ({
   page,
 }) => {

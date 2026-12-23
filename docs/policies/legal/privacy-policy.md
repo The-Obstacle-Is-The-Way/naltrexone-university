@@ -85,7 +85,7 @@ The following direct providers support the Service:
 
 Sentry session replay is disabled. Server tracing is sampled at 5%; client tracing is disabled. Those settings reduce collection but do not establish that an error event can never contain personal information.
 
-We use Vercel Web Analytics on four public pages: home, pricing, Terms of Service, and Privacy Policy. For each view, it records the page address without its query string, the time, the referring page, and the approximate location (such as city and region), browser, operating system, and device type. It tells visits apart with a hash made from the request, not with a cookie or an identifier stored on your device, and Vercel states that it discards the visitor session after 24 hours. We do not collect these statistics on sign-in, sign-up, checkout, or question-bank pages, and we do not use them to follow you across other sites or for advertising. Hosting and error-monitoring logs remain in use as described above.
+We use Vercel Web Analytics on four public pages: home, pricing, Terms of Service, and Privacy Policy. For each view, it records the page address without its query string, the time, the referring page as your browser reports it, and the approximate location (such as city and region), browser, operating system, and device type. It tells visitors apart with a hash made from the request, not with a cookie or an identifier stored on your device, and Vercel states that it discards the visitor session after 24 hours. We do not collect these statistics on sign-in, sign-up, checkout, or question-bank pages, and we do not use them to follow you across other sites or for advertising. Hosting and error-monitoring logs remain in use as described above.
 
 We may also disclose information when reasonably required by valid legal process, to protect the Service or its users, or as part of a business transfer subject to applicable notice and legal requirements.
 
@@ -116,7 +116,7 @@ The audited application code contains no first-party cookie-write call, and Verc
 | Clerk event records | Handled event records currently have no automatic terminal deletion policy. |
 | Deleted-account record | A Clerk account identifier and deletion timestamp are retained without a current terminal deletion period to prevent unsafe recreation or reprocessing. |
 | Pending Stripe-customer cleanup record | Retained until the external customer-cleanup obligation succeeds. |
-| Public-page view statistics | Vercel states that it discards the visitor session after 24 hours. Page-view statistics are available to us for up to 12 months on the current plan. They are not linked to an account, so deleting an account does not change them. |
+| Public-page view statistics | Vercel states that it discards the visitor session after 24 hours. Page-view statistics are available to us for up to 12 months on the current plan, and Vercel states that it may store them longer. They are not linked to an account, so deleting an account does not change them. |
 | Support email and provider-held information | Retained under the relevant provider settings and policies, and as needed to respond, secure the Service, resolve disputes, or comply with law. There is no single maximum period across these records. |
 | Incident-response evidence, if created | Limited records are retained as needed to investigate, provide required notices, and document legal decisions. A New York inadvertent-disclosure determination that individual notice is unnecessary must be retained for at least five years. Incident-record retention is reviewed at least annually. |
 
@@ -223,12 +223,13 @@ The owner decided on 2026-08-10 to use Vercel Web Analytics with matching notice
 
 | Claim | Evidence |
 |---|---|
-| Only four pages are counted, without query strings | `filterWebAnalyticsEvent` in `components/marketing/web-analytics.tsx` keeps exact matches of `/`, `/pricing`, `/privacy` and `/terms`, and drops every other address, every custom event, and every query string and fragment. `components/marketing/web-analytics.test.ts` and `tests/e2e/web-analytics.spec.ts` pin it. |
+| Only four pages are counted, without their query strings | `filterWebAnalyticsEvent` in `components/marketing/web-analytics.tsx` keeps exact matches of `/`, `/pricing`, `/privacy` and `/terms`, and drops every other address, every custom event, and every query string and fragment. The component names the page's route itself, because Vercel's Next.js component builds that name from the query string and sends it past the filter. `components/marketing/web-analytics.test.ts`, `components/marketing/web-analytics.browser.spec.tsx` and `tests/e2e/web-analytics.spec.ts` pin it. |
 | Nothing is counted while someone signs in, pays or studies | Only `MarketingLayout` renders the component, and those pages do not use that layout. The package sends a view only while the component is mounted. |
 | A notice appears wherever views are counted | The same layout renders the notice in its footer, so neither ships without the other. |
 | No cookie, and nothing stored on the device | Read from the script Vercel served on 2026-12-23. It writes a cookie or local storage only for calls the app never makes (`enableCookie`, `identify` and `group`). |
 | The data recorded, the hash, and the 24-hour session | [Vercel's privacy page](https://vercel.com/docs/analytics/privacy-policy), read 2026-12-23. These are the provider's statements, not measurements. |
 | Twelve months of statistics | [Vercel's pricing page](https://vercel.com/docs/analytics/limits-and-pricing), Pro plan, read 2026-12-23. |
-| Requests to the site no longer carry the page's path or query | `next.config.ts` sets `Referrer-Policy: strict-origin`. Vercel hosts the site, so it already receives the address of each page it serves. |
+| The referring page is sent as the browser reports it | The script sends `document.referrer` without passing it through the filter, and leaves it out when it is this site. The other site's own referrer policy decides how much of its address that holds. |
+| The `Referer` header no longer carries the page's path or query | `next.config.ts` sets `Referrer-Policy: strict-origin`. Vercel hosts the site, so it already receives the address of each page it serves. |
 
 The Terms, their version and their hash did not change.
