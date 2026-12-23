@@ -1,6 +1,6 @@
 # DEBT-512: The Move to Vercel Pro Leaves Hobby Workarounds and Decisions Open
 
-**Status:** Open — production moved to Vercel Pro on 2026-12-22; re-check each Hobby workaround, then the owner's five decisions
+**Status:** Open — production moved to Vercel Pro on 2026-12-22; re-check each Hobby workaround, then the owner's four open decisions
 **Priority:** P3
 **Date:** 2026-10-08
 
@@ -10,7 +10,7 @@
 
 Production ran on Vercel's Hobby plan, which [Vercel's terms](https://vercel.com/legal/terms) limit to personal or non-commercial use, although the live pricing page and checkout already counted as commercial under its [fair-use definition](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage). The owner had accepted that until the first live sale. Vercel paused the team for passing Hobby's CPU allowance first, and the owner moved it to Pro on 2026-12-22, before any live sale. The terms no longer bar the app.
 
-What remains is the re-check. The workarounds for Hobby's limits (one-hour runtime logs, a daily cron that can start anywhere in its hour, three custom firewall rules, no Skew Protection) are still in the code and the guides, and the owner has five decisions to make.
+What remains is the re-check. The workarounds for Hobby's limits (one-hour runtime logs, a daily cron that can start anywhere in its hour, three custom firewall rules, no Skew Protection) are still in the code and the guides, and the owner has four decisions left to make.
 
 ## Evidence
 
@@ -25,7 +25,7 @@ What remains is the re-check. The workarounds for Hobby's limits (one-hour runti
 ## Impact
 
 - **Terms.** Ended by the move.
-- **Operations.** Text and constants that describe Hobby are now wrong. The windows sized for it are safe, since each allows for a looser schedule than Pro's. The log-retention text is not merely stale: logs are now kept for up to 30 days, longer than the adopted security program says.
+- **Operations.** Text and constants that describe Hobby are now wrong. The windows sized for it are safe, since each allows for a looser schedule than Pro's. The security program's log-retention text was wrong too, not merely stale, and was corrected on 2026-12-23 (decision 4).
 - **Cost.** The CPU use that paused Hobby is billed on Pro, and nothing yet explains that use.
 
 ## Resolution (decided)
@@ -41,11 +41,11 @@ Engineering now re-checks each Hobby workaround and corrects its record or code 
 - the firewall's custom-rule table in `docs/architecture/security.md`, for Pro's rule limits (the SPEC-017 Waiting row's traffic read now covers seven days, checked 2026-12-23);
 - what used the CPU time: 3.99 of Hobby's 4 hours from 2026-11-18 to 2026-12-17. Find whether production or the previews spent it, and whether any of it is waste.
 
-The owner has five decisions, taken one at a time. The move fires the first four:
+The owner has five decisions, taken one at a time. The move fires the first four, and the fourth is made:
 1. **Skew Protection (BUG-319).** It keeps an old deployment serving its own server actions for a time, so a page loaded before a deploy meets no stale action. Vercel's docs say projects created after 2024-11-19 have it on by default, and this project, created 2026-01-31, carries a 12-hour maximum age (read 2026-12-22). So first confirm in its settings whether the move already turned it on, then the owner keeps it or turns it off.
 2. **Web Analytics (DEBT-464).** It is not in the app, and its privacy notice is unpublished. The owner's 2026-08-11 ruling and Hobby's commercial-use term kept it out; only the ruling is left. Re-plan the activation and the notice, or decline it. This record delegates no purchase or activation.
 3. **An hourly start of the release and advisory watches from outside GitHub (DEBT-543).** This is DEBT-523's option 7. An advisory can wait a day to be seen; the owner accepted that on 2026-12-06 until this move. A Vercel cron can now run hourly. It needs a workflow-starting token outside GitHub, and dispatched runs do not count for `scheduled_checks_stopped`. Done when it ships or the owner declines it, and `scheduled-checks.ts`'s comment that a working schedule does not trip the check is corrected.
-4. **The security program's adoption exception (2),** access and audit logs on Hobby, which the owner-adopted program reopens when the plan changes (`docs/policies/security/information-security-program.md:162`). Its log-retention text (`:104`, `:137`) says about an hour and needs the same revision.
+4. **The security program's adoption exception (2),** access and audit logs on Hobby, which the owner-adopted program reopens when the plan changes. **Decided 2026-12-23:** Observability Plus stays on, and the program now says that runtime logs are kept for up to 30 days (its § 7 update and § 9 row of that date). The add-on had cost $0.02 in the billing cycle so far. The exception stays open for Vercel's audit logs, which need Enterprise, and for Neon Free.
 5. **A spend budget.** Vercel can notify at 50%, 75% and 100% of an amount the owner picks, and pauses production at the limit only if told to. Its docs say that new Pro customers start with notifications at $200 a cycle, so first read what is set. The owner picks the amount and whether it may pause.
 
 **Adopted 2026-10-17 (DEBT-524 step 8):** at that Pro recheck, remove a workaround only after equivalent failure-detection evidence or the owner's explicit acceptance of the remaining risk. Longer log retention alone does not detect a stopped schedule, a missing deployment, an expired read token or a Sentry failure. Preserve AUDIT-015's independent alert/schedule detection and each record's positive verification; a quiet log window is not proof of delivery.
@@ -53,7 +53,7 @@ The owner has five decisions, taken one at a time. The move fires the first four
 ## Verification
 
 - [x] Owner: the team's plan reads Pro. Read `pro`, active, on 2026-12-22.
-- [ ] Owner: the five decisions above are recorded.
+- [ ] Owner: the five decisions above are recorded (decision 4 is).
 - [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the CPU use is explained. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
 
 ## Related
@@ -68,4 +68,4 @@ Corrected 2026-12-06: DEBT-543's Waiting row joins the Pro re-check, the rows th
 
 Corrected 2026-12-22: the move happened before the first live sale, after Vercel paused the team, so the record is retitled, drops to P3 and is now active work. The DEBT-464 and DEBT-543 Waiting rows and BUG-319's plan trigger moved here.
 
-Corrected 2026-12-23: the SPEC-017 Waiting row's traffic read changed from one day to seven, and runtime logs are kept for up to 30 days, not one. Both need Observability Plus, which the team has.
+Corrected 2026-12-23: the SPEC-017 Waiting row's traffic read changed from one day to seven, and runtime logs are kept for up to 30 days, not one. Both need Observability Plus, which the team has. Owner decision 4 is made, so four are open.
