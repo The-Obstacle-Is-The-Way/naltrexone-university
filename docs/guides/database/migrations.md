@@ -106,7 +106,10 @@ Use expand/contract across deployments for contracting changes:
 1. Expand with an additive schema that both N-1 and new code can use.
 2. Deploy code that reads/writes the expanded shape and stops depending on the
    old shape.
-3. Contract only in a later migration after N-1 code can no longer serve.
+3. Contract only in a later migration after N-1 code can no longer serve. With
+   Skew Protection, that is 12 hours after the last release that used the old
+   shape was created, not the moment it is replaced: pages loaded from it keep
+   calling it until then.
 
 Do not introduce a constraint that rejects writes the serving code can still
 produce. Common failure codes are `23514` for a CHECK violation, `23502` for a

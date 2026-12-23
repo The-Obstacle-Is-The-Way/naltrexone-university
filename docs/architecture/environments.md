@@ -49,6 +49,19 @@ Promotion-PR E2E precedes the merge to `main`, except for a promotion that chang
 
 Production database migrations run during the build, **before** the release gate. They must remain compatible with the live application under the existing [expand/contract authoring contract](../guides/database/migrations.md#deployed-code-compatibility), even if the check fails and the old release keeps serving.
 
+### Vercel Skew Protection, Analytics and Budgets
+
+These live in Vercel, not in this repository. The owner delegated the choices on 2026-12-23 (DEBT-512).
+
+- **Skew Protection is on, with a 12-hour maximum age.** The code already loaded in a browser keeps calling the release it came from until that release is 12 hours old, counted from its creation. A full page load always gets the current release.
+  - *Proven 2026-12-23 on production:* a request pinned to the previous release was answered by it, and one pinned to a 27-hour-old release was answered by the current one. To repeat it, request `/pricing` with the headers `RSC: 1` and `x-deployment-id: <deployment ID>`, and read `x-nextjs-deployment-id` in the answer.
+  - *So a replaced release still runs.* A contracting migration waits for it ([deployed-code compatibility](../guides/database/migrations.md#deployed-code-compatibility)), and a security fix must cut it off ([after a security fix](../guides/release/promote-to-production.md#after-a-security-fix)).
+- **Web Analytics is on** for `/`, `/pricing`, `/privacy` and `/terms`. `components/marketing/web-analytics.tsx` holds the list, and the Privacy Policy names the same pages, so change both together. On Pro it costs $0.03 per 1,000 views, from the plan's credit first.
+- **Two spend budgets.** `vercel billing budgets list` shows them.
+  - *The team's, $20, warns only.* It counts usage beyond the plan's $20 monthly credit, and emails the owner at 50%, 75% and 100% of it.
+  - *The project's, $200, pauses production.* It counts all of the project's usage in a billing cycle, the credit included. Usage was running at about $0.40 a day, so only a runaway reaches it.
+  - *A pause is an outage.* The site, online cancellation and both crons stop, and Vercel blocks every new deployment. Raising the budget does not resume it: use **Resume Project** on Vercel's Spend Management page, then redeploy whatever was blocked. The limit was set while no customer pays, so review it before the first live sale.
+
 ### CI Secret Standard
 
 Owner ruling 2026-09-19, recorded 2026-09-20:

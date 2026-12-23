@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { type ReactNode, Suspense } from 'react';
 import { AuthNav } from '@/components/auth-nav';
+import { WebAnalytics } from '@/components/marketing/web-analytics';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/lib/routes';
 
@@ -115,8 +116,18 @@ async function MarketingFooter({ featuresHref }: { featuresHref: string }) {
             </Link>
           </nav>
         </div>
-        <div className="mt-8 border-t border-border pt-8 text-sm text-muted-foreground">
+        <div className="mt-8 flex flex-wrap justify-between gap-x-8 gap-y-2 border-t border-border pt-8 text-sm text-muted-foreground">
           <p>&copy; {currentYear} Addiction Boards</p>
+          <p data-testid="analytics-notice">
+            We use cookieless analytics on our public pages. See our{' '}
+            <Link
+              href={ROUTES.PRIVACY}
+              className="rounded-sm font-medium underline ring-focus transition-colors hover:text-foreground"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </footer>
@@ -167,6 +178,7 @@ export async function MarketingLayout({
       </main>
 
       {footer}
+      <WebAnalytics />
     </div>
   );
 }

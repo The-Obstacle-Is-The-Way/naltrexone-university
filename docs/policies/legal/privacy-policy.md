@@ -1,5 +1,7 @@
 # Privacy Policy — publication copy
 
+> **2026-12-23 revision: production verification pending.** Web Analytics is now in use on four public pages (DEBT-512, owner decision 2). The [dated record](#2026-12-23-web-analytics-revision-record) below lists the changes and their evidence.
+>
 > **2026-09-16 revision: production-verified 2026-09-17.** Findings F11-F13 in [the non-lawyer adversarial review](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-16-non-lawyer-adversarial-pre-counsel-review) explain these copy corrections, and the [dated verification record](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-17-revised-privacy-production-verification) holds the signed-out production measurement. The following publication record describes the earlier baseline, not this revision.
 >
 > **STATUS: PUBLICATION COPY; production verified 2026-08-08.** Signed-out production evidence is recorded in [promotion PR #760](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/pull/760#issuecomment-5227563312). Its source was committed 2026-08-08.
@@ -11,11 +13,11 @@
 
 ## Privacy Policy
 
-**Last updated: September 16, 2026**
+**Last updated: December 23, 2026**
 
 ## The short version
 
-Addiction Boards is a board-exam question bank. We use account, subscription, practice, feedback, and technical information to provide and secure the Service. We do not sell personal information, share it for cross-context behavioural advertising, use advertising trackers, or use session replay. Full payment-card numbers are entered on Stripe-hosted pages and are not stored in the Addiction Boards application database.
+Addiction Boards is a board-exam question bank. We use account, subscription, practice, feedback, and technical information to provide and secure the Service. We do not sell personal information, share it for cross-context behavioural advertising, use advertising trackers, or use session replay. We count views of four public pages without cookies. Full payment-card numbers are entered on Stripe-hosted pages and are not stored in the Addiction Boards application database.
 
 Deleting your account removes the user record and the application records attached to it. Limited provider-event, deletion, security, support, payment, and legally required records can remain for the periods described below.
 
@@ -35,7 +37,7 @@ Contact for any privacy question or request: **support@addictionboards.com**
 | **Renewal communications** | Recipient address; immutable acknowledgment, annual-reminder, or renewal-notice contents; delivery and retry state; provider event identifier; and applicable subscription, consent, or renewal identifiers |
 | **Practice activity** | Practice mode and filters; questions shown; answers and correctness; marked-for-review state; time per question; bookmarks; and performance statistics derived from that activity |
 | **Feedback you choose to send** | Helpfulness rating; report category; and any free-text comment you write |
-| **Technical, security, and diagnostic information** | IP address and rate-limit keys; request and provider-event identifiers; route or page context; browser, device, and request information available to hosting or error-monitoring providers; error messages and stack traces; duplicate-operation records |
+| **Technical, security, and diagnostic information** | IP address and rate-limit keys; request and provider-event identifiers; route or page context; views of four public pages, with the time, referring page, and approximate location, browser, operating system, and device type; browser, device, and request information available to hosting or error-monitoring providers; error messages and stack traces; duplicate-operation records |
 | **Support correspondence** | The address, message, and other information you include when emailing support@addictionboards.com |
 
 The users table in the application database stores an email address and internal and Clerk identifiers, but it is only part of the data inventory. Other application tables store Stripe identifiers, activity, feedback, security records, and provider-event identifiers. Clerk, Stripe, Vercel, Sentry, Neon, ImprovMX, Google Workspace, and Resend can process additional information when providing their services.
@@ -58,6 +60,7 @@ Information comes directly from you; automatically from your use of the Service 
 - **Administer subscriptions:** start and manage subscriptions and trials, process payment status, and control access.
 - **Secure and operate the Service:** enforce rate limits, prevent duplicate operations, diagnose errors, respond to incidents, and maintain provider-event records.
 - **Improve the question bank:** review question feedback and correct errors.
+- **Understand how people find the Service:** count views of the public home, pricing, Terms of Service, and Privacy Policy pages.
 - **Communicate about the Service:** send account, security, billing, trial, renewal, and support messages through our providers.
 - **Comply with law and protect rights:** keep records or disclose information when reasonably necessary for a legal obligation, dispute, or enforcement matter.
 
@@ -72,7 +75,7 @@ The following direct providers support the Service:
 | **Clerk** | Authentication and account management | Account, authentication, session, device, and security information |
 | **Stripe** | Payments, subscriptions, billing, and hosted checkout/portal pages | Account, subscription, transaction, billing, payment-method, device, and fraud-prevention information |
 | **Neon** | Database hosting | Information stored in the application database |
-| **Vercel** | Application hosting, delivery, and platform request logs | Request, IP, route, user-agent, device, deployment, and diagnostic information |
+| **Vercel** | Application hosting, delivery, platform request logs, and cookieless analytics on four public pages | Request, IP, route, user-agent, device, deployment, and diagnostic information; public-page views as described below |
 | **Sentry** | Error monitoring and sampled server performance diagnostics | Errors, stack traces, page or route context, request context, browser/device information, and the narrow application attributes attached to sampled traces; submitted data can incidentally contain identifiers or content |
 | **ImprovMX** | Forwarding mail sent to support@addictionboards.com | Sender and recipient addresses, message contents, and attachments |
 | **Google Workspace (Google LLC)** | Receiving and storing mail forwarded by ImprovMX | Sender and recipient addresses, message contents, and attachments |
@@ -82,7 +85,7 @@ The following direct providers support the Service:
 
 Sentry session replay is disabled. Server tracing is sampled at 5%; client tracing is disabled. Those settings reduce collection but do not establish that an error event can never contain personal information.
 
-The application does not currently include Vercel Web Analytics or a product-analytics script. Hosting and error-monitoring logs remain in use as described above. We will update this policy and any required notice at the collection point before adding product analytics.
+We use Vercel Web Analytics on four public pages: home, pricing, Terms of Service, and Privacy Policy. For each view, it records the page address without its query string, the time, the referring page, and the approximate location (such as city and region), browser, operating system, and device type. It tells visits apart with a hash made from the request, not with a cookie or an identifier stored on your device, and Vercel states that it discards the visitor session after 24 hours. We do not collect these statistics on sign-in, sign-up, checkout, or question-bank pages, and we do not use them to follow you across other sites or for advertising. Hosting and error-monitoring logs remain in use as described above.
 
 We may also disclose information when reasonably required by valid legal process, to protect the Service or its users, or as part of a business transfer subject to applicable notice and legal requirements.
 
@@ -90,7 +93,7 @@ We may also disclose information when reasonably required by valid legal process
 
 - We do not sell personal information.
 - We do not share personal information for cross-context behavioural advertising and do not use advertising networks or advertising pixels.
-- The audited application build has no product-analytics or tag-manager integration. Hosting, security, payment, and error-monitoring providers still process the technical and diagnostic information described above.
+- We use Vercel Web Analytics for cookieless statistics on the four public pages described above. The application has no other product-analytics integration and no tag manager. Hosting, security, payment, and error-monitoring providers still process the technical and diagnostic information described above.
 - Session replay is disabled.
 - We do not use automated decision-making technology for legally or similarly significant decisions.
 
@@ -98,7 +101,7 @@ On Stripe-hosted checkout and billing pages, Stripe may associate device and tra
 
 ## Cookies and similar storage
 
-The audited application code contains no first-party cookie-write call. Clerk uses cookies and related storage needed for authentication, session security, and account protection. Stripe and other providers may use cookies or similar technologies on their hosted pages according to their own notices. The application also uses browser storage for limited interface preferences. Blocking authentication storage can prevent sign-in.
+The audited application code contains no first-party cookie-write call, and Vercel Web Analytics does not use cookies. Clerk uses cookies and related storage needed for authentication, session security, and account protection. Stripe and other providers may use cookies or similar technologies on their hosted pages according to their own notices. The application also uses browser storage for limited interface preferences. Blocking authentication storage can prevent sign-in.
 
 ## Retention
 
@@ -113,6 +116,7 @@ The audited application code contains no first-party cookie-write call. Clerk us
 | Clerk event records | Handled event records currently have no automatic terminal deletion policy. |
 | Deleted-account record | A Clerk account identifier and deletion timestamp are retained without a current terminal deletion period to prevent unsafe recreation or reprocessing. |
 | Pending Stripe-customer cleanup record | Retained until the external customer-cleanup obligation succeeds. |
+| Public-page view statistics | Vercel states that it discards the visitor session after 24 hours. Page-view statistics are available to us for up to 12 months on the current plan. They are not linked to an account, so deleting an account does not change them. |
 | Support email and provider-held information | Retained under the relevant provider settings and policies, and as needed to respond, secure the Service, resolve disputes, or comply with law. There is no single maximum period across these records. |
 | Incident-response evidence, if created | Limited records are retained as needed to investigate, provide required notices, and document legal decisions. A New York inadvertent-disclosure determination that individual notice is unnecessary must be retained for at least five years. Incident-record retention is reviewed at least annually. |
 
@@ -172,7 +176,7 @@ This appendix is an internal audit record, not public policy copy. It independen
 | Account deletion cascades | **REFUTED as “all data is deleted”; CONFIRMED for user-linked local rows.** | User references cascade from Stripe-customer, subscription, setup-operation, idempotency, practice-session, attempt, bookmark, and feedback rows at `db/schema.ts:202-204`, `223-225`, `260-262`, `581-583`, `713-715`, `862-864`, `939-941`, and `963-965`. The renewal-consent reference instead uses `onDelete: 'set null'` at `db/schema.ts:318-324`. Provider-event ledgers at `db/schema.ts:495-528` have no user foreign key, and the deletion tombstone at `db/schema.ts:531-542` intentionally survives. The controller deletes the local user and then creates the tombstone at `src/adapters/controllers/clerk-webhook-controller.ts:350-390`. |
 | A deletion record is retained | **CONFIRMED.** | `db/schema.ts:531-542` stores `clerkUserId` and `deletedAt`; `src/adapters/controllers/clerk-webhook-controller.ts:380` calls `markDeleted`. No terminal retention constant was found. |
 | Renewal-consent evidence survives deletion and is pruned after its legal-retention floor | **CONFIRMED as implemented.** | `db/schema.ts:318-401` stores the evidence, nullable user reference, termination time, and `retainUntil`; `src/adapters/repositories/drizzle-renewal-consent-record-repository.ts` enforces source replay and prunes only terminated records whose retention date is due; `tests/integration/renewal-consent-records.integration.test.ts` proves exact persistence, concurrent replay, cross-user rejection, `ON DELETE SET NULL`, retention pruning with its acknowledgment, and out-of-order termination replay. |
-| No analytics | **UNVERIFIABLE from the cited dependency check.** | The production source and `package.json` contain no product-analytics integration, but absence of a dependency does not prove a deployment setting or provider behaviour. The current Vercel Web Analytics dashboard setting is not exposed by the audited CLI path and remains an owner check; no production analytics event was sent to test transmission. The public copy therefore states only what the repository and that verification limit support. |
+| No analytics | **UNVERIFIABLE from the cited dependency check.** | The production source and `package.json` contain no product-analytics integration, but absence of a dependency does not prove a deployment setting or provider behaviour. The current Vercel Web Analytics dashboard setting is not exposed by the audited CLI path and remains an owner check; no production analytics event was sent to test transmission. The public copy therefore states only what the repository and that verification limit support. *(Superseded 2026-12-23 by the [Web Analytics revision](#2026-12-23-web-analytics-revision-record). Whether anything was collected before then remains unverifiable.)* |
 | No session replay; no personal information in Sentry | **CONFIRMED for replay; REFUTED for the no-personal-information inference.** | `sentry.client.config.ts:9-15` sets both replay rates and client trace sampling to zero. `instrumentation.ts:19-26` enables 5% server tracing and exports `Sentry.captureRequestError`; `lib/report-client-error.ts:50-65` sends the supplied error to `Sentry.captureException`. No scrubber proves an event can never contain personal information. |
 | No first-party cookies; only Clerk sets cookies | **CONFIRMED only for no application cookie-write call; otherwise UNVERIFIABLE.** | An exhaustive source search found no `cookies()`, `document.cookie`, or equivalent write in application code. Provider-hosted behaviour and dashboard settings are not established by that absence. |
 | Direct-provider list is Clerk, Stripe, Neon, Vercel, Sentry, and ImprovMX | **REFUTED as a complete six-provider inventory; corrected to eight named providers.** Google Workspace is the owner-verified destination inbox and Resend is the owner-selected transactional sender. | Runtime dependencies and imports establish Clerk, Stripe, Neon, Vercel, and Sentry. DEBT-414 and live DNS establish ImprovMX as the MX forwarder. The owner's 2026-08-04 provider record identifies Google Workspace (Google LLC) as the destination mailbox and Resend as the selected sender. End-to-end forwarding to the Google Workspace inbox was verified by owner external send on 2026-08-05 (the catch-all and outbound sending as the alias remain untested, and no published copy relies on either). The Resend adapter and durable queue are implemented; while `RESEND_API_KEY` is absent the gateway makes no provider call and delivery rows remain queued. Preview-only tooling and a direct provider's own downstream vendors are not direct additions. |
@@ -212,3 +216,19 @@ No fourth application source call to `getClientIp` was found, and the source/dep
 ### 2026-09-16 copy correction record
 
 Applied F11-F13 from the [non-lawyer adversarial review](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-16-non-lawyer-adversarial-pre-counsel-review): describe active Resend and its actual subscription-message scope; remove completed owner checks from public copy; disclose the incident procedure's conditional Apple/iCloud and Bitwarden stores and incident-record retention; explain Stripe's cross-business processing. The analytics statement describes the current build and does not assert that historical collection never occurred. Earlier dated evidence above is preserved. The public date and typed-page mirror changed together; Terms version and hash did not change. Production verification of this revision remains pending deployment. *(Closed 2026-09-17: see the [dated verification record](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-17-revised-privacy-production-verification).)*
+
+### 2026-12-23 Web Analytics revision record
+
+The owner decided on 2026-08-10 to use Vercel Web Analytics with matching notices, parked it on 2026-08-11 until the move to Vercel Pro, and on 2026-12-23 delegated the decision to a session, which turned it on (DEBT-512). The policy, the notice and the collection ship in one deployment.
+
+| Claim | Evidence |
+|---|---|
+| Only four pages are counted, without query strings | `filterWebAnalyticsEvent` in `components/marketing/web-analytics.tsx` keeps exact matches of `/`, `/pricing`, `/privacy` and `/terms`, and drops every other address, every custom event, and every query string and fragment. `components/marketing/web-analytics.test.ts` and `tests/e2e/web-analytics.spec.ts` pin it. |
+| Nothing is counted while someone signs in, pays or studies | Only `MarketingLayout` renders the component, and those pages do not use that layout. The package sends a view only while the component is mounted. |
+| A notice appears wherever views are counted | The same layout renders the notice in its footer, so neither ships without the other. |
+| No cookie, and nothing stored on the device | Read from the script Vercel served on 2026-12-23. It writes a cookie or local storage only for calls the app never makes (`enableCookie`, `identify` and `group`). |
+| The data recorded, the hash, and the 24-hour session | [Vercel's privacy page](https://vercel.com/docs/analytics/privacy-policy), read 2026-12-23. These are the provider's statements, not measurements. |
+| Twelve months of statistics | [Vercel's pricing page](https://vercel.com/docs/analytics/limits-and-pricing), Pro plan, read 2026-12-23. |
+| Requests to the site no longer carry the page's path or query | `next.config.ts` sets `Referrer-Policy: strict-origin`. Vercel hosts the site, so it already receives the address of each page it serves. |
+
+The Terms, their version and their hash did not change.

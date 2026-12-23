@@ -42,7 +42,8 @@ rollback inside that interval add to the supported parser/fixture set; they do
 not replace still-coexistable shapes.
 
 Retain each shape's replay support until its last writer has been absent from
-serving traffic for one full TTL. Unknown or corrupt shapes remain fail-loud,
+serving traffic for one full TTL. A replaced release still serves the pages
+loaded from it until it is 12 hours old (Skew Protection), so count from then. Unknown or corrupt shapes remain fail-loud,
 with the completed row preserved and no re-execution. Do not delete/reclaim the
 completed row, treat incompatibility as a cache miss, or return unvalidated
 JSON. This is a per-change release obligation, not a permanent versioned
@@ -219,6 +220,10 @@ If the commit has no `Vercel` commit status within about ten minutes, Vercel has
 Without the owner, the next promotion's merge commit releases the same code once its push is processed.
 
 **Database caveat:** the production migration runs during the Vercel build, **before** Deployment Checks permit promotion. The gate does not postpone or roll back that migration. The old application may therefore keep serving against the new schema throughout CI or indefinitely after a failed check. DEBT-445 Part 3 already established the [deployed-code compatibility contract](../database/migrations.md#deployed-code-compatibility): expand first, deploy compatible readers/writers, contract only after old code no longer needs the old shape. This gate preserves that obligation rather than replacing it.
+
+#### After a security fix
+
+Skew Protection lets pages already open keep calling the release they came from until it is 12 hours old, and anyone can ask for that release by its deployment ID. So once a release that fixes a security bug is live, cut the older ones off: in Vercel's deployment list, open the fixed deployment's menu, choose **Skew Protection Threshold**, then **Set**. Deployments created before it stop answering, and their open pages move to the current release. Then repeat [the production check](../../architecture/environments.md#vercel-skew-protection-analytics-and-budgets) with the replaced release's ID: the current release should answer.
 
 A manual Preview or Production reseed works only while no content release is
 active on that database; once one is, use the [release procedure](../../architecture/content-pipeline.md#releases-bootstrap-stage-activate-roll-back-and-hold)
