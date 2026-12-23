@@ -218,6 +218,8 @@ which would copy the scope's user past `scrubEvent`.
   - the job has not checked in for 25 hours, or its last run's status is not
     `ok`;
   - the monitor is disabled or muted;
+  - the uptime monitor or its workflow (Uptime, below) is missing, disabled or
+    differs from its recorded setup;
   - the alerts' workflow is disabled or differs from its recorded setup;
   - the workflow has sent nothing in 32 days, though the drill makes it send
     every 30 (Sentry keeps the drill's own event for 30 days only, so the
@@ -262,6 +264,30 @@ which would copy the scope's user past `scrubEvent`.
   rather than issue owners (BUG-377, option 2). That change is the owner's,
   made in Sentry; the watcher then reports the workflow as changed until
   `EXPECTED_WORKFLOW` in its script matches.
+- **Uptime.** Nothing above loads the site. In the December 2026 hosting pause,
+  the only alarm was a missed renewal check-in, so that finding now says to
+  load the site first. Sentry's uptime monitor, "Live site: home page answers
+  (DEBT-548)", is on the server project. It requests
+  `https://addictionboards.com/` every five minutes, and fails on any final
+  answer outside 200 to 299, on a DNS fault, or after 10 seconds. Three failures
+  in a row, so 10 to 15 minutes of outage, open an issue, and the workflow "Uptime
+  monitor: email the owner when the live site is down (DEBT-548)" emails it the
+  way the alerts' workflow does. One success resolves the issue. The next outage
+  reopens the same issue and fires the workflow again.
+  - First steps: load the site. If Vercel says that it is paused, open the
+    team's usage and billing. If not, check the latest production deployment,
+    then the domain in Vercel.
+  - A pass does not prove the database, sign-in, Checkout or a webhook: Vercel
+    can answer the home page from its cache.
+  - The email matches the Gmail filter above. The watcher makes no GitHub copy
+    of it.
+  - The Developer plan includes one uptime monitor, so change this one rather
+    than adding another, and then what the watcher expects. The watcher reads
+    the monitor's settings, not its results.
+  - To test it, point the monitor at a missing page, checked every minute, then
+    restore it. Tell the owner first: the email looks real. Allow a few minutes
+    after any change: on 2026-12-23 the first test took six failures to raise
+    the alarm and the next one three.
 - **Watching the watcher.** GitHub disables a public repository's scheduled
   workflows after 60 days without activity, without notice, and a watcher that
   stops looks like one with nothing to report. So the renewal job checks the

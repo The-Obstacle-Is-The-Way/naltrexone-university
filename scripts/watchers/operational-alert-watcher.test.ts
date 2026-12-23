@@ -16,141 +16,16 @@ import {
   WATCHER_ISSUE_TITLE,
   watchOperationalAlerts,
 } from './operational-alert-watcher';
-
-const NOW = new Date('2026-10-20T11:37:00Z');
-const DAY_MS = 24 * 60 * 60 * 1000;
-const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
-
-// The DEBT-505 workflow as Sentry returns it, ids included.
-function workflow(overrides: Record<string, unknown> = {}) {
-  return {
-    id: WATCHED.workflowId,
-    name: 'Operational alerts — email the owner (DEBT-505)',
-    enabled: true,
-    environment: 'production',
-    detectorIds: [WATCHED.errorDetectorId],
-    lastTriggered: ago(3 * DAY_MS),
-    config: { frequency: 0 },
-    triggers: {
-      id: '1',
-      logicType: 'any-short',
-      conditions: [
-        {
-          id: '2',
-          type: 'first_seen_event',
-          comparison: true,
-          conditionResult: true,
-        },
-        {
-          id: '3',
-          type: 'regression_event',
-          comparison: true,
-          conditionResult: true,
-        },
-        {
-          id: '4',
-          type: 'reappeared_event',
-          comparison: true,
-          conditionResult: true,
-        },
-      ],
-      actions: [],
-    },
-    actionFilters: [
-      {
-        id: '5',
-        logicType: 'all',
-        conditions: [
-          {
-            id: '6',
-            type: 'tagged_event',
-            comparison: { key: 'alert.kind', match: 'is' },
-            conditionResult: true,
-          },
-        ],
-        actions: [
-          {
-            id: '7',
-            type: 'email',
-            integrationId: null,
-            data: { fallthroughType: 'ActiveMembers' },
-            config: {
-              targetType: 'issue_owners',
-              targetDisplay: null,
-              targetIdentifier: null,
-            },
-            status: 'active',
-          },
-        ],
-      },
-    ],
-    ...overrides,
-  };
-}
-
-function monitor(environment: Record<string, unknown> = {}, overrides = {}) {
-  return {
-    slug: WATCHED.monitorSlug,
-    status: 'active',
-    isMuted: false,
-    environments: [
-      {
-        name: 'production',
-        status: 'ok',
-        isMuted: false,
-        lastCheckIn: ago(2 * 60 * 60 * 1000),
-        ...environment,
-      },
-    ],
-    ...overrides,
-  };
-}
-
-const outcome = (name: string, total: number) => ({
-  by: { outcome: name },
-  totals: { 'sum(quantity)': total },
-});
-
-// The organization's accepted errors over 30 days.
-const usage = (accepted: number) => ({
-  groups: [outcome('accepted', accepted), outcome('filtered', 4_000)],
-});
-
-// The server project's dropped errors over two days.
-const drops = (rateLimited: number) => ({
-  groups: [outcome('accepted', 12), outcome('rate_limited', rateLimited)],
-});
-
-type Responses = Partial<
-  Record<
-    'monitor' | 'workflow' | 'usage' | 'drops' | 'history',
-    { status: number; body: unknown }
-  >
->;
-
-// A Sentry API answering each watched read; any read is overridable.
-function sentry(overrides: Responses = {}) {
-  const reads: Array<{ path: string; query: Record<string, string> }> = [];
-  const responses = {
-    monitor: { status: 200, body: monitor() },
-    workflow: { status: 200, body: workflow() },
-    usage: { status: 200, body: usage(1_200) },
-    drops: { status: 200, body: drops(0) },
-    history: { status: 200, body: [] as unknown },
-    ...overrides,
-  };
-  const api: SentryApi = async (path, query = {}) => {
-    reads.push({ path, query });
-    if (path === `monitors/${WATCHED.monitorSlug}/`) return responses.monitor;
-    if (path === `workflows/${WATCHED.workflowId}/`) return responses.workflow;
-    if (path === `workflows/${WATCHED.workflowId}/group-history/`)
-      return responses.history;
-    if (path === 'stats_v2/')
-      return query.project ? responses.drops : responses.usage;
-    return { status: 404, body: null };
-  };
-  return { api, reads };
-}
+import {
+  ago,
+  DAY_MS,
+  drops,
+  monitor,
+  NOW,
+  sentry,
+  usage,
+  workflow,
+} from './operational-alert-watcher-test-helpers';
 
 describe('alert path problems', () => {
   it('finds none when the job checks in, the workflow is as set up and has sent lately, and quota remains', async () => {
@@ -367,7 +242,7 @@ describe('alert path problems', () => {
       expect.stringContaining('could not read the error usage'),
     ]);
     // A refusal or a malformed answer is not retried.
-    expect(reads).toHaveLength(4);
+    expect(reads).toHaveLength(6);
   });
 
   it('tries a read once more after a server error, so a passing outage opens no issue', async () => {
@@ -400,7 +275,7 @@ describe('alert path problems', () => {
     expect(fromStatus).toBe(
       "Sentry did not answer the watcher's read of the cron monitor, twice. If this persists, check Sentry's status page.",
     );
-    expect(fromThrow).toHaveLength(4);
+    expect(fromThrow).toHaveLength(6);
     expect(fromThrow[0]).toBe(fromStatus);
     expect(fromThrow.join('\n')).not.toContain('network down');
   });
@@ -696,11 +571,11 @@ describe('the Sentry API', () => {
 
     const problems = await findAlertPathProblems(api, NOW, 0);
 
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(6);
     for (const problem of problems) {
       expect(problem).toContain('not in the shape it expects');
     }
-    expect(requests).toBe(4);
+    expect(requests).toBe(6);
   });
 });
 
