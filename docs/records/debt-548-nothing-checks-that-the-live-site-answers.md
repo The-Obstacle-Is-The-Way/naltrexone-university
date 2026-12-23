@@ -1,6 +1,6 @@
 # DEBT-548: Nothing Checks That the Live Site Answers
 
-**Status:** Open — the owner decides on option 1
+**Status:** Verifying — a scheduled watcher run from `main` reads the uptime monitor without a finding; due 2026-12-30
 **Priority:** P2
 **Date:** 2026-12-22
 
@@ -32,14 +32,21 @@ Visitors, sign-ins, Checkout and webhooks can all fail while every alarm names s
 
 ## Resolution
 
-Recommended: option 1, with the home page every five minutes. The owner decides, because it changes Sentry's settings. With it, #1610's line about a missed check-in also says to load the site first (`scripts/watchers/operational-alert-watcher.ts:104`).
+**Decided by the owner on 2026-12-23:** option 1, and it was set up that day. Sentry requests the home page every five minutes and emails the owner after three failures in a row. It uses the plan's one included monitor, and pay-as-you-go is off. `docs/architecture/observability.md` ("Operational alerts", Uptime) describes it.
+
+The daily alert watcher now reads the monitor and its email workflow, and reports either one missing, disabled or changed. Its finding on a missed renewal check-in says to load the site first.
+
+A check that meets a server error can also record one: at most 288 a day, so an outage would need over two weeks to use up the plan's 5,000 a month.
 
 ## Verification
 
-- [ ] The monitor and its email alert are on, and `docs/architecture/observability.md` records both.
-- [ ] One failure is proved: the monitor points for a short time at an address that answers 404, and the email arrives.
-- [ ] The watcher's missed check-in line says to load the site, test first.
-- [ ] The operational alert watcher reads the monitor's state, so a disabled monitor is reported, or the owner declines that.
+- [x] The monitor and its email alert are on, and `docs/architecture/observability.md` records both.
+- [x] A failure reaches the owner (2026-12-23). Pointed at a missing page, the monitor opened an issue, and Sentry's email reached the owner's inbox three seconds after the workflow fired. The default high-priority workflow had fired in the same second, and the email named that one. The issue resolved after one success. A second test reopened it after three failures, and only the new workflow fired.
+- [x] The watcher's missed check-in finding says to load the site, test first.
+- [x] The watcher reports the monitor or its workflow missing, disabled or changed, test first. Run against the live account, it found nothing at the recorded settings, and it named the test's changed interval.
+- [ ] After promotion, a scheduled watcher run from `main` reads both without a finding.
+
+Corrected 2026-12-23: Sentry gives a missed, failed or timed-out renewal run the same status, `error`, so the watcher's advice covers all three.
 
 ## Related
 

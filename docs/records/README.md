@@ -6,7 +6,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 - **Verifying, by due date.** BUG-360, BUG-385, BUG-395 12-29.
 - **Next.** BUG-396. DEBT-512's Hobby re-check. DEBT-540's first mutation wave.
 - **Before the first live sale.** DEBT-414 F19b's trial dates. DEBT-539: the owner's content bootstrap. The owner buys Neon Launch (DEBT-534). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
-- **Owner actions.** DEBT-548's uptime check in Sentry. DEBT-512's five decisions. DEBT-502's Clerk verify-at-sign-up check. DEBT-414's F08 specimens and F14 entity facts before counsel's review. At each queue review, say from Stripe's Dashboard whether any live subscription has been created since 2026-11-29 (BUG-385). Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
+- **Owner actions.** DEBT-512's five decisions. DEBT-502's Clerk verify-at-sign-up check. DEBT-414's F08 specimens and F14 entity facts before counsel's review. At each queue review, say from Stripe's Dashboard whether any live subscription has been created since 2026-11-29 (BUG-385). Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
 
 **Queue review due:** 2026-12-20
 
@@ -26,7 +26,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[DEBT-534](./debt-534-neon-free-plan-can-suspend-production.md)|Neon's Free plan can suspend production's database until the month ends|P2|Blocked — the owner moves `naltrexone-db` to Neon Launch before the first live sale (decided 2026-10-21)|
 |[DEBT-539](./debt-539-production-content-is-not-yet-release-one.md)|Production content is not yet bootstrapped as release one|P2|Blocked — the owner runs the content bootstrap, before the first live sale|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
-|[DEBT-548](./debt-548-nothing-checks-that-the-live-site-answers.md)|Nothing checks that the live site answers|P2|Open — the owner decides on option 1|
+|[DEBT-548](./debt-548-nothing-checks-that-the-live-site-answers.md)|Nothing checks that the live site answers|P2|Verifying — a scheduled watcher run from `main` reads the uptime monitor without a finding; due 2026-12-30|
 
 ## Waiting
 
