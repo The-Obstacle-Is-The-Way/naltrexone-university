@@ -23,11 +23,13 @@ export class RecordRenewalNoticeProviderOutcomeUseCase {
 
   async execute(input: {
     providerEventId: string;
+    deliveryId?: string | undefined;
     outcome: RenewalNoticeProviderOutcome;
     observedAt: Date;
   }): Promise<RecordRenewalNoticeProviderOutcomeResult> {
     const result = await this.deliveries.recordProviderOutcome(input);
-    // Only a change is logged, so a redelivered report is not logged twice.
+    // Only a change of outcome alerts. Another failed ID in the audit
+    // leaves the first report or the refusal in force.
     if (result !== 'recorded') return result;
     const { providerEventId, outcome } = input;
     if (outcome.kind === 'failed') {

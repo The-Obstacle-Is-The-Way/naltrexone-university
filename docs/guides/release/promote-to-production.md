@@ -63,6 +63,8 @@ A floor can also come from outside the code. Instant Rollback serves a deploymen
 | #1360 (2026-10-04) | End and finalize outputs without `totals.scored` (DEBT-493) | Any production deployment assigned before #1350's, at 2026-10-03 20:02:33Z |
 | 2026-11-13 00:46:25Z, when production's `STRIPE_WEBHOOK_SECRET` became the Endive endpoint's rolled secret | Stripe webhooks. The Dahlia endpoint `we_1Tejqg…` is disabled. The Endive endpoint `we_1UQ8O6…` stops signing with its pre-roll secret at about 2026-11-14 00:47Z | Any production deployment built before the secret update, including one promoted later: a deployment keeps the variables of its build. Verify the target's actual secret compatibility, not just its assignment or build date. Follow the Stripe doc's [rollback procedure](../../architecture/integrations/stripe.md#endive-migration-2026-10): establish that the target verifies Dahlia, enable that endpoint before switching traffic, recover the backlog in live mode, and confirm Endive delivery when rolling forward before disabling Dahlia. If the target's compatibility cannot be established, roll forward instead |
 
+For renewal notices, [check in-flight sends and pause requeues](../operations/requeue-renewal-notice.md#rollback-and-recovery) before rolling back across DEBT-414 F21 (#1883). The earlier webhook can acknowledge a failure without recording it, and the earlier requeue command loses the replaced email ID.
+
 ```text
 1. Promotion PR (dev → main): CI (GitHub Actions)
    └─ pnpm typecheck

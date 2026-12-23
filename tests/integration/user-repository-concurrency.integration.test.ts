@@ -4,8 +4,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import * as schema from '@/db/schema';
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
-import { getPostgresErrorCode } from '@/src/adapters/repositories/postgres-errors';
 import { describeRejections } from '@/tests/shared/describe-rejections';
+import { reportingAbortedTransactions } from '@/tests/shared/reporting-aborted-transactions';
 import {
   cleanupAfterEach,
   closeConnection,
@@ -18,31 +18,6 @@ const { db, sql } = createIntegrationDb();
 // connection.
 const lockProbe = createIntegrationDb();
 const cleanup = createCleanupState();
-
-// The session or transaction, reporting the SQLSTATE of each transaction or
-// savepoint that aborts on it. The repository retries some aborts itself, so
-// its callers never see them.
-function reportingAbortedTransactions<Session extends object>(
-  session: Session,
-  aborted: string[],
-): Session {
-  return new Proxy(session, {
-    get(target, property, receiver) {
-      const member: unknown = Reflect.get(target, property, receiver);
-      if (property !== 'transaction' || typeof member !== 'function') {
-        return member;
-      }
-      return async (...transactionArguments: unknown[]) => {
-        try {
-          return await Reflect.apply(member, target, transactionArguments);
-        } catch (error) {
-          aborted.push(getPostgresErrorCode(error) ?? String(error));
-          throw error;
-        }
-      };
-    },
-  });
-}
 
 const STATEMENT_BUILDERS = new Set<PropertyKey>([
   'insert',
