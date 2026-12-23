@@ -61,6 +61,7 @@ For the second way, a new submit clears the last error as it starts, so **Try ag
 - [x] Red first, with a stand-in for Next.js's router: a submit that times out shows its error while the server still holds the request.
 - [x] **Try again** after a failed submit still reloads the question and its saved answer, tested with a new question object for each response, as the server sends. **Retry load** still recovers a failed review.
 - [x] BUG-393's Back link and BUG-394's empty-ID tests pass unchanged.
+- [x] On a local production build, 2026-12-22, a temporary Playwright spec aborted one submit after **Practice Again** and sent it again. With `main`'s hook the page loaded the saved answer again and showed the old "Correct". With the fix it showed the new "Incorrect" and did not load it. **Try again** brought the saved answer back, and a submit the server never answered showed its timeout.
 - [ ] On the dev preview, before promotion: a submit that fails and is sent again shows the new result.
 
 ## Related
