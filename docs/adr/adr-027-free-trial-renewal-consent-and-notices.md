@@ -1,6 +1,6 @@
 # ADR-027: Free Trial, Renewal Consent and Renewal Notices
 
-**Status:** Proposed — until the licensed legal review in GitHub issue #902 (DEBT-414) ends. The decisions below are engineering, not legal sign-off, and this record claims no legal compliance.
+**Status:** Proposed (amended 2026-12-23) pending licensed review of the [brief for counsel and the tax adviser](../business/legal-review.md). These engineering decisions make no claim of legal compliance.
 **Date:** 2026-10-12, recording decisions of 2026-06-06 to 2026-10-19
 **Decision Makers:** The owner, who confirmed the no-card trial on 2026-06-06 (DEBT-410), chose Resend on 2026-08-04, deferred price-change machinery on 2026-08-06, authorized the DEBT-414 remediation (F01–F07, F15) on 2026-09-27, delegated the consent-copy and card-only decisions on 2026-09-28 and 2026-10-03, chose an operator script for requeueing a quarantined notice on 2026-10-17 (DEBT-414 F23), and approved the 39-day reminder start on 2026-10-19. ADR-023 moved decisions out of records, so they are recorded here.
 **Depends On:** ADR-005 (Payment Boundary), ADR-014 (Stripe Eager Sync on Checkout Success), ADR-017 (Webhook Processing Lifecycle), ADR-026 (Error Monitoring with Sentry)
@@ -23,7 +23,7 @@
 2. **No card to start, and no charge without one (2026-06-06).**
    - Trial sessions set `payment_method_collection: 'if_required'` and `trial_settings.end_behavior.missing_payment_method: 'cancel'` (`src/adapters/gateways/stripe/stripe-checkout-sessions.ts`).
    - Reasons (DEBT-410 D2, D4): a card wall cuts trial starts, and the owner chose "try free, enter a card only to continue". `cancel` is the value Stripe's Checkout guide shows in code, and it reuses the existing deletion handling.
-   - The app's acknowledgment is the trial notice, with the cancellation link the card networks ask for. The webhook queues it and dispatches it when the trial starts (decision 6), so for a 7-day trial it normally goes out seven days before the trial ends. Decision 8 says which failed sends are retried; a retried one arrives later. DEBT-410 D8 had left the notice to Stripe's trial-ending email. That email has been off since 2026-11-25, because its links let a trial add a card outside decision 3's flow (BUG-384). DEBT-414 records that the California and New York trial-reminder provisions cover only trials longer than a month.
+   - The app's acknowledgment is the trial notice, with the cancellation link the card networks ask for. The webhook queues it and dispatches it when the trial starts (decision 6), so for a 7-day trial it normally goes out seven days before the trial ends. Decision 8 says which failed sends are retried; a retried one arrives later. DEBT-410 D8 had left the notice to Stripe's trial-ending email. That email has been off since 2026-11-25, because its links let a trial add a card outside decision 3's flow (BUG-384). The [review of trial thresholds](../business/legal-review.md#q1-does-the-buyer-assent-to-renewal) covers California and New York.
 3. **A trial gains its first card only through the add-card flow (2026-08-06, #742; hardened 2026-09-28 and 2026-10-03).**
    - `CreateTrialPaymentMethodSetupSessionUseCase` opens a Stripe setup-mode Session for an unexpired trial. The Session requires Terms consent, offers only cards (`allowed_payment_method_types: ['card']`, BUG-310), carries signed metadata, and names no customer.
    - The webhook attaches the card and makes it the subscription's default only after the Session matches its pending operation and Stripe reports a succeeded card setup.
@@ -40,7 +40,7 @@
    - Retention runs to the later of the two dates. The webhook and the daily reconcile start the termination clock.
    - Each stamps the time it observes the termination (2026-12-10, BUG-386). It does not use the event's creation time: an older event processed after the cancellation would start the clock early, and a record could be deleted before its floor. Nor does it use Stripe's `ended_at`, which would add a field to move a floor counted in years by a delivery's lag. A late observation only keeps a record longer.
    - After each Stripe webhook, `PruneRenewalConsentsUseCase` deletes up to 100 terminated records whose retention has run out. Account deletion clears the user reference (`onDelete: 'set null'`) and keeps the record.
-   - Reason: DEBT-414's legal matrix reads California § 17602 as requiring verification for three years, or one year after termination, whichever is longer.
+   - Reason: DEBT-414's 2026-09-16 legal matrix read California § 17602 as requiring verification for three years, or one year after termination, whichever is longer.
 6. **An acknowledgment is queued with the consent (2026-08-07, #746; links 2026-10-01).**
    - The webhook queues the acknowledgment in the transaction that records consent, then dispatches it. The daily job retries a row that is still queued.
    - It states the accepted terms, the price, the trial end, the cancellation deadline and method, and the policy. It links Billing, support, Terms and Privacy (`send-renewal-acknowledgment.ts`).
@@ -85,7 +85,7 @@ The 30–40-day overlap is for the reviewed first annual reminder, not nationwid
 | [North Carolina § 75-41(a)(3)](https://www3.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_75/GS_75-41.html) | 15–45 days before renewal when the renewal exceeds sixty days. |
 | [Connecticut § 42-158ff(d), effective July 1, 2026](https://www.cga.ct.gov/2026/sup/chap_742d.htm) | An annual reminder for automatic renewal and continuous service, including monthly agreements; it does not supply the 30–40-day numerical window. |
 
-The application uses the renewal instant as its cancellation deadline. Different contractual deadlines would require changing that anchor. This timing proposal does not resolve applicability, notice content/medium or the separate Massachusetts obligation: [940 CMR 38.05(4)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) requires a notice 5–30 calendar days before the cancellation deadline for negative options longer than 31 days. DEBT-414 F19 retains that separate second-notice work.
+The application uses the renewal instant as its cancellation deadline. Different contractual deadlines would require changing that anchor. This timing proposal does not resolve applicability, notice content/medium or the separate Massachusetts obligation: [940 CMR 38.05(4)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) requires a notice 5–30 calendar days before the cancellation deadline for negative options longer than 31 days. DEBT-414 F19a retains that separate second-notice work.
 
 [Resend retains idempotency keys for 24 hours and replays the prior response](https://resend.com/docs/dashboard/emails/idempotency-keys). Extra recovery time helps an accepted-but-failed send wait for expiry and still be retried before cutoff. It does not authorize retrying an unknown outcome without no-send evidence. A 25-hour wait is a conservative operational buffer, not a provider requirement.
 
@@ -118,17 +118,7 @@ Rejected alternatives: retain 35 (valid within the reviewed overlap, but sacrifi
 
 ## Open Questions (counsel review)
 
-Issue #902 holds DEBT-414's questions Q1–Q7 for licensed review. The review is due before the first paid acquisition, or earlier if required.
-
-1. **Assent:** do the opt-in, bold terms, acknowledgment and ledger make assent enforceable for physicians buying their own exam preparation? Wisconsin (F20) joins this question.
-2. **Clinical disclaimer:** the wording of Terms §3.
-3. **Warranties and liability:** warranties, the liability cap, and refunds.
-4. **Forum:** the New York forum, and the 30-day wait before a claim.
-5. **Changes:** how to reconcile feature changes, change notices and assent by continued use.
-6. **Cancellation:** period-end, non-refundable cancellation nationwide, and a warning before a deletion that ends prepaid access.
-7. **Sales tax:** the subscription's New York sales-tax classification. A tax adviser may answer this one.
-
-DEBT-414 also leaves to counsel or the owner: the remedy for a missed statutory deadline (F01, F07); which renewal is the yearly one for a monthly plan (F02); Massachusetts' 5–30-day notice, per-charge notices and notice medium (F19a, F19c, F19d); and whether an emailed cancellation takes effect when received (F04).
+The [brief](../business/legal-review.md) covers Q1–Q8. The [owner checklist](../business/README.md) says who decides each question and when.
 
 ## Alternatives Rejected
 
@@ -151,3 +141,11 @@ DEBT-414 also leaves to counsel or the owner: the remedy for a missed statutory 
 - [Terms of Service](../policies/legal/terms-of-service.md) §4, and the [Privacy Policy](../policies/legal/privacy-policy.md) retention table
 - [Observability](../architecture/observability.md#operational-alerts) and the [Stripe integration](../architecture/integrations/stripe.md)
 - `src/application/use-cases/` (checkout, trial setup, consent, acknowledgment and notice use cases), `src/adapters/jobs/send-due-renewal-notices.ts`, `db/schema.ts`
+
+## Amendment — 2026-12-23
+
+The [legal and tax brief](../business/legal-review.md) takes over from issue #902. It includes Wisconsin business contracts (F20), the Massachusetts receipt and medium questions (F19c and F19d), missed notices (F01 and F07), the monthly anniversary (F02), email cancellation (F04) and intellectual property (Q8). The timing table above remains the engineering reference. Its windows do not decide who is covered.
+
+The owner already authorized the second annual notice and dated trial disclosures (DEBT-414 F19a and F19b). [940 CMR 38.05(1)(d)–(e)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) (read 2026-12-23) specifies calendar dates. The zone is a product choice. Neither build waits for a coverage opinion. Keep the price freeze in place and this ADR Proposed until licensed review.
+
+Two limits qualify the evidence described above. The Checkout webhook also accepts historical inline snapshots, and a missing or unverified disclosure can leave an activated subscription without consent evidence (`stripe-webhook-processor.test.ts`). Negative consequence 4 describes the intended cutoff. The setup controller can accept an already active subscription and store its current paid period (`stripe-webhook-controller-trial-setup.test.ts`, “tolerates subscription time drift”). That test does not establish when the buyer added the card. F19b must distinguish late reporting from late attachment.

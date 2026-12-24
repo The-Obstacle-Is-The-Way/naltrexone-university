@@ -1,6 +1,6 @@
 # DEBT-502: Rare Account States Can Lock a Person Out, and Payment Actions Expose Test Seams
 
-**Status:** Open — items 3, 1, 2 by 39 days before the first real renewal or anniversary (dated from DEBT-511's count); owner: Clerk's verify-at-sign-up setting
+**Status:** Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511
 **Priority:** P3
 **Date:** 2026-10-05
 
@@ -17,7 +17,7 @@ The same hunt (2026-10-05) found account-lifecycle states that can stop a person
 - `ensureClerkUser` (`src/adapters/gateways/clerk-user-provisioner.ts:296`), for provisioning and the billing refresh (`clerk-auth-gateway.ts:120`);
 - the `user.updated` webhook, which runs the provisioner's steps itself in two transactions. The first takes the tombstone lock (`src/adapters/controllers/clerk-webhook-controller.ts:257`) for `upsertByClerkId` (`:286`) and `validateClerkUserEmailOwnershipConflict` (`:307`). After it commits, `resolveClerkUserEmailOwnershipConflict` (`:400`) asks Clerk outside any lock, and a second transaction takes the lock again (`:423`) for `applyClerkUserEmailOwnershipResolution` (`:441`).
 
-None of the following is built. Both paths are to take only Clerk's verified primary email (item 3); provisioning is to run under the tombstone lock (item 2); and the shared validation is to move a conflicting row (item 1). DEBT-511 refreshes notice addresses through `ensureClerkUser`, and owns syncing Stripe's copy (DEBT-511 item 4). Ship in the order items 3, 1, 2, by 39 days before the earliest annual renewal, or a monthly subscription's first yearly anniversary, of a real live subscription, from the owner's read-only count; DEBT-501 item 7's refunded purchase does not count.
+None of the following is built. Both paths are to take only Clerk's verified primary email (item 3); provisioning is to run under the tombstone lock (item 2); and the shared validation is to move a conflicting row (item 1). DEBT-511 refreshes notice addresses through `ensureClerkUser`, and owns syncing Stripe's copy (DEBT-511 item 4). Ship items 3, 1, 2 in that order by DEBT-511’s deadline. It is 39 days before the first real annual renewal or monthly renewal extending service past twelve months, whichever comes first. Use the owner’s count. Exclude the refunded purchase in DEBT-501 item 7.
 
 **Adopted 2026-10-17 (DEBT-524 step 5):** keep this deadline and order. The resolver must preserve ADR-004: the verified Clerk session establishes identity; an email address does not. Retain BUG-320/BUG-332's retries as defense after consolidation. If implementation adds `user.created`, specify and test missing/delayed-webhook request fallback, concurrent requests and tombstone/deletion behavior before enabling it. A new webhook path does not remove those races.
 
@@ -42,7 +42,7 @@ None of the following is built. Both paths are to take only Clerk's verified pri
 
 - **Evidence.** With no address, the sign-in path throws `INTERNAL_ERROR` (`ClerkAuthGateway.provisionFromClerk`, "User has no email address", `clerk-auth-gateway.ts:104`), and the webhook skips the user (`clerk-webhook-controller.ts:264-272`). With only an unverified address, both selectors return it, since they fall back to the first address (`clerk-user-provisioner.ts:54-64`; the webhook's `getPrimaryEmailOrNull`, `clerk-webhook-controller.ts:125`), and the row is created with it.
 - **Decided.**
-  - The owner confirms in the Clerk dashboard that a verified email is required for every sign-up method, in both instances ("Verify at sign-up"), and the setting is recorded here.
+  - Use the owner’s [Clerk sign-up check](../business/README.md#dated-and-recurring-checks) for both instances and every method. Record the verified settings there and any engineering impact here.
   - Both selectors take only a verified primary address. Checkout and add-card refuse an unverified refreshed primary, and the Billing page tells the user to verify their address, which is their recovery path. A user with no row and no verified address cannot be provisioned, so that provisioning failure is a distinct error, not `INTERNAL_ERROR` (`clerk-auth-gateway.ts:103-105`), which the signed-in pages show as the same verify-address prompt; a test covers it.
 
 ### 4 and 5. Moved
@@ -60,7 +60,7 @@ Item 4, Clerk's rate limit, moved to DEBT-503 on 2026-10-05; item 5, payment act
 
 Criteria to meet before closing: each item shipped with red-first tests, or left as a Waiting row with its trigger in the records index.
 
-- [ ] Item 3: the owner's Clerk setting is recorded; both selectors refuse an unverified address; checkout and add-card refuse an unverified refreshed primary; and the Billing page tells the user to verify their address.
+- [ ] Item 3 checks both Clerk settings from the owner checklist. Both selectors refuse an unverified address. Checkout and add-card refuse an unverified refreshed primary and Billing tells the user to verify their address.
 - [ ] Item 1: a refresh, and a `user.updated`, whose address a stale owner held succeeds once Clerk confirms that owner moved, and still refuses when Clerk cannot.
 - [ ] Item 2: both interleavings of provisioning and deletion leave no row, for sign-in and for the billing refresh, proven against real Postgres; the operator command and its runbook ship, and the command leaves a pending Stripe customer cleanup that the drain completes.
 - [ ] Item 6: the add-card return path and the E2E seed ship. The sign-in URL moved to BUG-378.
@@ -75,3 +75,5 @@ Criteria to meet before closing: each item shipped with red-first tests, or left
 Corrected 2026-11-15: DEBT-503 item 1 shipped, so item 1's lockout narrows to checkout, trial card setup and the webhook; the webhook does not call `ensureClerkUser` but runs the provisioner's steps itself, and the resolver's three behaviors are work to do, not built; item 2's 2026-10-06 note described the decision, not code; the deadline counts real subscriptions only, not DEBT-501 item 7's refunded purchase; trial re-use is Won't Fix, decided by the reviewing session at the owner's delegation; item 3's checkout refusal and Billing prompt gained Verification lines; DEBT-511's former verified-only item moved into item 3; drifted lines corrected; moved items 4 and 5 and the finished `CONSENT_STATE_SECRET` item stripped (finished build history is in git at 34d9aea0).
 
 Corrected 2026-11-18 and 2026-11-19: item 2's operator command runs only on a tombstone for the ID or the owner's confirmation that production has served one Clerk instance since the row was created. An instance switch gives the same 404 for a person who may still be paying, a row's creation date cannot show which instance wrote it, and replaying the missed event works only while Clerk still holds it.
+
+Corrected 2026-12-23: linked the owner’s settings check and dated the monthly deadline from the renewal that crosses twelve months.

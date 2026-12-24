@@ -62,6 +62,8 @@ Option 2, decided 2026-11-25 by the building session, after the owner asked it t
 
 ## Related
 
-- DEBT-465 (closed): the waves that brought the domain and application layers to the weekly run. Its Waiting row covers the QA procedures, not this.
+- DEBT-465 introduced mutation testing in waves. Its [remaining billing QA](../business/README.md#before-the-first-live-sale) is separate.
 - BUG-343: the fix whose scoped run showed the gap.
 - ADR-019: mutation scores are reports and never gate.
+
+Corrected 2026-12-23: updated the location of DEBT-465’s QA work.

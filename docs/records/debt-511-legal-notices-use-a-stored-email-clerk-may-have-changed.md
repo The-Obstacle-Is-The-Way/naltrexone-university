@@ -1,6 +1,6 @@
 # DEBT-511: Legal Notices Go to a Stored Email That Clerk May Have Changed
 
-**Status:** Open — refresh before queuing (option B), after DEBT-502 items 3 and 2; ships 39 days before the first real renewal or anniversary; the owner's count due 2027-02-12
+**Status:** Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12
 **Priority:** P2
 **Date:** 2026-10-07
 
@@ -23,7 +23,7 @@ DEBT-503 item 1 (released 2026-10-08) widened the gap slightly. It stopped refre
   - It snapshots that address into `renewal_notice_deliveries.destination` and the payload (`src/application/use-cases/send-due-renewal-notices.ts`).
   - At send time, dispatch re-reads `users.email` and supersedes a notice whose address changed (`dispatch-renewal-notice-delivery.ts:194`, `destination_changed`). That is still our copy, not Clerk's.
 - **The acknowledgment** is queued from `users.email` inside the Stripe webhook's transaction, and always sent, without a recheck (`stripe-webhook-controller.ts:108-133`; `dispatch-renewal-notice-delivery.ts:137-139`). Both of its call sites, trial card setup (`:448`) and checkout (`:692`), complete a Stripe session whose creation refreshed the address from Clerk (`billing-controller.ts:161`, called at `:186` and `:236`).
-- **Which address the law wants.** DEBT-414 F07 decided that notices go to the account's *current* email, and nothing requires the address given at consent (DEBT-414). Counsel still holds F19d, whether email is "reasonably calculated to be seen".
+- **Address choice.** F07 uses the account’s current email. Counsel must assess reliance on it and channel choice under [F19d](../business/legal-review.md#massachusetts-notices).
 - **How the stored copy changes,** since DEBT-503 item 1. Before it, every signed-in request's `currentUser()` upsert also wrote it.
   - The `user.updated` webhook: Svix-verified, recorded on failure and reprocessed on redelivery (`clerk-webhook-controller.ts`).
   - The refresh when the user starts a checkout or trial card setup, through `ensureClerkUser` (`src/adapters/gateways/clerk-user-provisioner.ts:296`).
@@ -35,10 +35,10 @@ DEBT-503 item 1 (released 2026-10-08) widened the gap slightly. It stopped refre
 - **Stripe's copy.**
   - Set once, at `customers.create` (`stripe-customers.ts`), and never updated. There is no `customer.updated` handling.
   - The billing portal lets the customer edit it (`stripe-portal-configurations.ts:29`).
-  - Stripe's upcoming-renewal email goes to this copy. DEBT-414 F19a listed it as a candidate for Massachusetts' 5–30-day notice; that path closed on 2026-10-07 (Resolution, item 4).
+  - Stripe’s upcoming-renewal email uses this editable address. The decision on 2026-10-07 ruled it out for DEBT-414 F19a (item 4).
 - **Queue mechanics.**
   - **No second queuing.** The job's already-queued check ignores status and matches the destination to `users.email` (`send-due-renewal-notices.ts:121`, `:144`), and the scheduled unique index includes the destination (`db/schema.ts`). So a notice superseded while the stored address is unchanged is never queued again, while a changed stored address is queued afresh.
-  - **Few runs.** The window from renewal minus 39 days to renewal minus 30 days gets 8–10 runs of the daily cron (Vercel Hobby fires it within about ±59 minutes). A notice not queued by the last run before its send-by cutoff (`renewalNoticeSendByCutoff`, `src/application/shared/renewal-notice-schedule.ts:8`) is never sent.
+  - **Few runs.** The window from renewal minus 39 days to renewal minus 30 days gets 8–10 runs of the daily cron under the original Hobby timing allowance (DEBT-512 rechecks the Pro timing). A notice not queued by the last run before its send-by cutoff (`renewalNoticeSendByCutoff`, `src/application/shared/renewal-notice-schedule.ts:8`) is never sent.
   - **The email write can be refused.** The upsert's `updated_at` guard keeps the stored address when its observation is not older than the incoming one (`drizzle-user-repository.ts:190`).
 - **Cost.** Clerk's Backend API allows 1,000 requests per 10 seconds in production. One lookup per due subscriber per run is well under that, off the request path.
 
@@ -47,7 +47,7 @@ DEBT-503 item 1 (released 2026-10-08) widened the gap slightly. It stopped refre
 - **A stale address** can miss a legally required notice.
 - **A reassigned address** can disclose the subscription to another person.
 - **No one is told.** A misdirected notice is silent.
-- **Timing.** The owner states the product has no real subscribers yet; DEBT-501 item 7's live purchase is the owner's own check, refunded, with no renewal. A new subscriber's first scheduled notice is about eleven months away, and their acknowledgment uses the address checkout refreshes from Clerk. So the fix ships 39 days before the earliest annual renewal or monthly anniversary of a real live subscription, from the owner's read-only count. The portal-email item can ship earlier, but nothing makes it due before paid acquisition (AUDIT-015).
+- **Timing.** Ship 39 days before the earliest real annual renewal or monthly renewal that extends service beyond twelve months. Use `nextAnniversaryRenewalAt`. The [Jan 15 trial example](../../src/domain/services/subscription-anniversary.test.ts) has a Jan 22 billing anchor and a Dec 22 renewal. Its deadline is Nov 13. The acknowledgment uses the address refreshed at Checkout. The portal email change can ship earlier (AUDIT-015). Relying on Stripe receipts would require settling the address issue before the first live monthly charge.
 
 ## Options
 
@@ -74,7 +74,7 @@ DEBT-503 item 1 (released 2026-10-08) widened the gap slightly. It stopped refre
    - **Why accepted.** A late delivery needs our webhook to have failed first, and the address was refreshed from Clerk when the session was created. A refresh here would put a Clerk call inside, or after, the webhook's transaction and rewrite a queued row that is immutable by design, for that rare case.
 4. **Stripe's copy follows Clerk, and is never a legal channel.**
    - **One writable source.** Clerk's verified address is the only one the user maintains. Every write of it, through provisioning, the billing refresh, the webhook and the renewal job's refresh, pushes it to the Stripe customer, after the write commits, sending the stored address as it then reads. Once Stripe accepts it, the push reads the stored address again and, if it changed, pushes again, at most three times. So when an older push lands after a newer one, the older push's own re-read corrects Stripe. A push that fails, or whose last re-read still differs after three attempts, is a failed sync: it is logged, and Stripe stays stale until the next write or refresh; a stale Stripe copy affects only receipts and invoices. `email` leaves the portal's allowed updates, so receipts and invoices track the account address instead of the sign-up address.
-   - **No legal reliance.** No notice DEBT-414 requires relies on Stripe's emails. Their address is customer-editable until this item removes it from the portal, their content is not ours, and we get no per-delivery evidence. F19a's Stripe path closes, and its fallback is the recommendation: our own Massachusetts reminder about 25 days before the cancellation deadline, with a send-by limit and a missed-deadline alert. Whether the rule applies stays with the owner and counsel, as does F19c's per-charge notice.
+   - **No legal reliance.** Stripe mail uses an editable, unsynced address. We do not control its content or have per-delivery evidence. DEBT-414 F19a requires our own reminder, about 25 days before the cancellation deadline, with a send-by limit and missed-deadline alert. The [F19c receipt decision](../business/README.md#before-the-first-live-sale) stays with the owner and counsel, who weigh these address, content and delivery gaps before any reliance on Stripe.
    - The owner may instead choose a separate billing contact; that is a product decision.
 5. **The daily reconcile is declined** (the owner, 2026-11-15). The refresh before queuing covers the notices; a row left by a missed `user.deleted` stays DEBT-502 item 2's operator command.
 6. **Order.** DEBT-502 items 3 and 2 first: the refresh must take only a verified address and must not race a deletion. Ownership conflicts need no prerequisite: until DEBT-502 item 1 automates the repair, the owner replays the stale owner's `user.updated` from the Clerk Dashboard ([runbook](../architecture/environments.md#a-missed-clerk-webhook-leaves-a-stale-email-or-a-deleted-users-row)), which moves that owner's address, and the held notice goes out on the next run. Once DEBT-502 item 3 ships, that replay moves the address only when the stale owner's Clerk primary is verified. Otherwise the stale owner verifies it first and the owner then replays. Until then the notice stays held and its alert repeats each run, which no automatic repair covers before DEBT-502 item 1.
@@ -87,13 +87,13 @@ DEBT-503 item 1 (released 2026-10-08) widened the gap slightly. It stopped refre
 - [ ] DEBT-502 items 3 and 2 have shipped.
 - [ ] Clerk's address reaches the Stripe customer on every write, an older push landing after a newer one ends with Stripe holding the stored address, a push that fails or exhausts its three attempts is logged as a failed sync and corrected by the next write, and the portal no longer offers an email edit.
 - [x] DEBT-414 F19a no longer relies on Stripe's emails (2026-10-07: its Stripe path is recorded as closed).
-- [ ] The owner records a read-only count of real live subscriptions by the status's due date. With none, the count's due date moves up to 90 days on. With one or more, the earliest annual renewal or monthly subscription's yearly anniversary, minus 39 days, is the ship-by date; the status carries it as the due date once it is under 90 days away, and a count date before that. *Dated 2026-11-16 at the owner's request, so the weekly due check reminds the owner: an undated deadline reached only the weekly review.*
+- [ ] Date the engineering work from the owner’s [read-only count](../business/README.md#dated-and-recurring-checks), excluding the refunded DEBT-501 item 7 purchase. With none, set the next count within 90 days. Otherwise set the earliest ship-by date above as the status due date once under 90 days away. Until then set a count date within 90 days and in time to meet the deadline. Keep both lists current. The owner requested the weekly job’s reminder on 2026-11-16.
 
 ## Related
 
 - DEBT-502: the identity work this builds on, and verified-only addresses (item 3).
 - DEBT-505: the alert path a held notice uses.
-- DEBT-414: F07, F19a and F19d.
+- DEBT-414 F07 and F19a, and the [notice questions](../business/legal-review.md#massachusetts-notices).
 
 Corrected 2026-11-17: step 2 now refreshes every user a run may send to, then runs the job unchanged with held users skipped. That one rule replaces the case-by-case additions from this review's CodeRabbit rounds; no decision changed.
 
@@ -104,3 +104,5 @@ Corrected 2026-11-19: a changed-address retry's replacement is queued in the sam
 Corrected 2026-11-21: the owner accepted that a changed-address replacement left behind 40 earlier due subscriptions on its last eligible run goes unsent (2026-11-20), and that a last-run notice behind dispatch's 80-notice limit does too (2026-11-21); the deadline alerts report both, except a kind already sent for that renewal to an earlier address or under an earlier version, which they count as sent, and the 2026-11-18 acceptance had covered neither (#1704 and #1716 reviews). The job's limit counts subscriptions, not notices, so the 2026-11-18 acceptance is restated in subscriptions, and its revisit trigger now names monthly renewals, which the same limit covers. Held users' last-run notices are not skipped, so they can fill the limit. The annual alert names at most 40 missed renewals.
 
 Corrected 2026-11-22: `findDue` still takes acknowledgments, which stay off the refresh and which after the webhook's one attempt only it dispatches, with an integration test (#1716 review).
+
+Corrected 2026-12-23: clarified the monthly renewal deadline, the F19a decision and the evidence required before using Stripe receipts.

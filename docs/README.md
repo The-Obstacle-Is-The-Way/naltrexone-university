@@ -10,7 +10,8 @@ Each folder holds one kind of document; [ADR-023](./adr/adr-023-documentation-or
 | [`guides/`](./guides/README.md) | How to do a task | `testing/`, `release/`, `database/`, `operations/`, `dependencies/`, `content/`, `qa/` |
 | [`design-system/`](./design-system/README.md) | The UI standard | Standards, the pattern registry, typography, contrast, layout, bookmark surfaces |
 | [`policies/`](./policies/README.md) | Commitments the owner adopted | Supply chain; the Privacy Policy and Terms of Service in `legal/`; the security program in `security/` |
-| [`records/`](./records/README.md) | Open work | Bug and debt records, one index, and [the ledger](./records/closed.md) of closed ones |
+| [`business/`](./business/README.md) | Outside work | Owner checklist, deadlines and [legal and tax research](./business/legal-review.md) |
+| [`records/`](./records/README.md) | Engineering work | Bug and debt records, one index, and [the ledger](./records/closed.md) of closed ones |
 
 ## Where a New Document Goes
 
@@ -18,12 +19,13 @@ Apply the test to the document’s primary purpose. Colocated READMEs/contracts 
 
 1. A rule an agent obeys on every edit of some files: `AGENTS.md`, or `.claude/rules/<topic>.md`.
 2. A commitment the owner adopted: `policies/`.
-3. Open work on a defect or debt: `records/`.
-4. A decision between alternatives that must not change silently: `adr/`.
-5. What the product must do or never do for a user, including a proposed feature before code: `product/` ([specification workflow](./product/README.md)).
-6. The UI standard or the UI pattern catalog: `design-system/`.
-7. How a part is built, its boundaries, invariants and environments: `architecture/`.
-8. How to do a task: `guides/<subject>/`.
-9. A list the code can answer, a snapshot or a receipt: the code, a pull-request description, or nowhere.
+3. Put outside work, including legal and tax research, vendor plans and owner decisions, in `business/`.
+4. Put bugs and debt that require changes to code, tests, scripts or CI in `records/`. Split mixed work and move any remaining outside steps to `business/` before closing.
+5. A decision between alternatives that must not change silently: `adr/`.
+6. What the product must do or never do for a user, including a proposed feature before code: `product/` ([specification workflow](./product/README.md)).
+7. The UI standard or the UI pattern catalog: `design-system/`.
+8. How a part is built, its boundaries, invariants and environments: `architecture/`.
+9. How to do a task: `guides/<subject>/`.
+10. A list the code can answer, a snapshot or a receipt: the code, a pull-request description, or nowhere.
 
 **Names** are lowercase kebab-case. Only ADRs and records carry IDs. A living document has no dates or versions in its name or headings.

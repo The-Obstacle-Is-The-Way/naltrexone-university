@@ -25,14 +25,16 @@ A `From` header can be forged, so a matching address alone is not proof (#1179 r
 
 ## 2. Locked-out request from another address
 
-When the request comes from an address other than the account's, verify before acting. Never disclose account details while doing so.
+The owner approved the no-charge trial route on 2026-12-23 (DEBT-414 F04). Verification here authorizes cancellation only. It never grants access, changes an address or redirects a refund. Do not disclose account details, the applicable route or a partial match to an unverified sender. Send every unverified sender the same first reply, whatever the account shows: nothing is canceled until a request is verified, a trial without a card ends unpaid, and either set of facts in step 2 verifies a request.
 
-1. Ask for **both** of the following, and check each against the Stripe customer. Facts about the account alone (its email address, when it started) do not prove control of it and are not accepted (#1179 review).
-   - the card brand and last four digits of the payment method;
-   - the date and amount of the most recent charge.
-2. If both match, cancel as in § 1 (steps 3–4), and send the confirmation to **both** the requesting address and the account's address. The account's owner therefore learns of it even if the request was not theirs, and can undo it from the Billing page.
-3. If they do not match, do not cancel. Explain which facts are needed, and keep the request open.
-4. A trial with no payment method needs no cancellation, because it ends without a charge. Tell the learner so, and send the same note to the account's address.
+1. Use the subscription and payment history **when the request arrived** (§ 3). If the trial had no card then, check for an unfinished setup or a later attachment before closing the request. Read the setup Session’s ID and status from `trial_payment_method_setup_operations`, because that Session names no customer in Stripe. Escalate either case or any uncertainty under step 5. If Stripe confirms there is no payment method and no setup is pending, schedule nothing in Stripe, because the sender is unverified and nothing can be charged. Email the account address to say that the trial has **not** been canceled, that it ends unpaid, and that adding a card later starts a paid plan after a new renewal consent. If that mailbox replies asking to cancel, follow § 1 steps 3–5. Tell an unverified sender nothing beyond the standard first reply. If they still ask to cancel, escalate under step 5.
+2. For a payment method on file, verify **two payment facts**. Ask for the card brand and last four digits plus the applicable event below. Explain both options without hints. Never request a full card number, security code, password or login code. An account address or signup date alone proves nothing (#1179 review).
+   - **Prior charge.** Match the card and the date and amount of the latest charge against the Stripe customer.
+   - **Trial with a saved card and no prior charge.** Match the card and the date, local hour and time zone when the learner finished adding it. A saved add-card acknowledgment gives the acceptance time in UTC if available. Do not require mailbox access or wait for a charge.
+3. For the no-charge card check, match the completed add-card operation and `stripe_setup` consent by setup Session ID, customer and subscription. Match its payment method to the subscription’s renewal card in Stripe. Compare the supplied hour in the stated zone with the creation time of Stripe’s `checkout.session.completed` event for that setup Session. The consent stores that time as `accepted_at`. Signup, an attempted setup and the time the webhook ran cannot substitute.
+   - Use the same date and local hour, with no rounding or extra time on either side. A learner can finish just before the hour and Stripe can record completion just after it. That leaves the timing ambiguous. Keep the request open and escalate under step 5. The setup can still have succeeded.
+4. On one clear match of both facts, cancel as in § 1 steps 3–4. Send confirmation to **both** the requesting address and the account address. If verification ran past trial end, apply § 1 step 3 to the first charge too. Keep the original receipt time.
+5. If proof is missing, ambiguous, disputed or mismatched, keep the request open and escalate immediately to the owner with the original receipt time. This includes uncertain wallet digits, a repeated clock hour and missing setup evidence. Do not cancel until the account’s mailbox confirms or both facts in step 2 match. Those facts are the alternative proof that [the support rule](#support-log-and-refunds) accepts from someone who has lost the mailbox, so do not require account recovery. Accepting any other proof needs the owner to change this procedure and the [security program](./information-security-program.md) first. Once verified, follow step 4 and § 3.
 
 ## 3. Timing and charges
 
@@ -55,6 +57,15 @@ Keep these notes for as long as renewal-consent evidence is kept (at least three
 - The support coordinator covers the mailbox.
 - An always-on auto-reply, turned on before the first live sale (DEBT-414), acknowledges every message and links the Billing page, where a learner can cancel at once.
 - While the coordinator is away, § 1's one-business-day step waits for their return. § 3 still dates a verified request from when it was received.
+
+## Support log and refunds
+
+The owner adopted this rule from DEBT-414 on 2026-12-23.
+
+- **Support log and refunds (F04, F14, F16).**
+  - Keep a private log of each cancellation, privacy or refund request: when it arrived, the account match, the action, its basis and cutoff, and the confirmation.
+  - Where the person has lost access to the account's email, accept proportionate alternative proof. Account recovery must not become an obstacle to cancelling.
+  - On discontinuing the service, or terminating a subscriber without cause, refund the unused paid period from the actual end time. Apply any more favorable mandatory remedy, such as Delaware § 2735(c), and escalate a disputed tax or partial-day calculation.
 
 ## Related
 
