@@ -3,8 +3,8 @@
 Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.md`. A closed record is deleted and leaves one line in [the ledger](./closed.md).
 
 **Now** — 2026-12-23.
-- **Verifying, by due date.** BUG-360 12-29; BUG-385, DEBT-548 12-30.
-- **Next.** BUG-396. BUG-397's image refresh. DEBT-512's Hobby re-check. DEBT-540's first mutation wave.
+- **Verifying, by due date.** BUG-360 12-29; BUG-385, BUG-397, DEBT-548 12-30.
+- **Next.** BUG-396. DEBT-512's Hobby re-check. DEBT-540's first mutation wave.
 - **Before the first live sale.** Review the $200 Vercel pause (DEBT-512). DEBT-414 F19b's trial dates. DEBT-539: the owner's content bootstrap. The owner buys Neon Launch (DEBT-534). The owner's Stripe session: the new support address and phone in Stripe's public details, which receipts show; BUG-360's read-only E2E-email check. Accepting the live receipt as Massachusetts' notice is DEBT-414 F19c. The owner gets a mail-receiving address and a business line, turns on the support mailbox's auto-reply, and engages a New York sales-tax adviser for DEBT-414 Q7, counsel for Q1–Q6, and IP counsel for Q8. By 39 days before the first real renewal or anniversary: DEBT-502, DEBT-511, and F19a's annual reminder; the owner's count dates it (DEBT-511, due 2027-02-12).
 - **Owner actions.** DEBT-460's port, when wanted. DEBT-502's Clerk verify-at-sign-up check. DEBT-414's F08 specimens and F14 entity facts before counsel's review. At each queue review, say from Stripe's Dashboard whether any live subscription has been created since 2026-11-29 (BUG-385). Tell a session about a planned price-ID change or subscription outside the app's Checkout, the first real live subscription, a sign-in problem, Clerk's reply to the 2026-10-05 report, or a warning from Neon or its spend alert.
 
@@ -18,7 +18,7 @@ Open bug and debt records, one file each: `bug-NNN-slug.md` and `debt-NNN-slug.m
 |[BUG-385](./bug-385-paid-checkout-offers-untested-payment-methods.md)|Paid Checkout offers payment methods nothing has tested|P2|Verifying — the first live subscription paid by card after the release reads `payment_settings.payment_method_types` as `['card']`; none yet, each queue review checks; due 2026-12-30|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
 |[BUG-396](./bug-396-removing-a-bookmark-drops-focus.md)|Removing a bookmark drops keyboard focus, and only the first removal is announced|P3|Open|
-|[BUG-397](./bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md)|CI's PgBouncer image lacks 1.26.2's security fixes|P3|Open — move both pins to `v1.26.2-p0`|
+|[BUG-397](./bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md)|CI's PgBouncer image lacks 1.26.2's security fixes|P3|Verifying — after promotion, `main`'s CI pulls the new digest and the pooler suite passes; due 2026-12-30|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Renewal-law gaps and legal review before paid launch|P1|Open — F19b's trial dates, F19a's annual reminder; F21's tag on a real email, due 2027-01-12; owner, counsel and tax items remain|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — items 3, 1, 2 by 39 days before the first real renewal or anniversary (dated from DEBT-511's count); owner: Clerk's verify-at-sign-up setting|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B), after DEBT-502 items 3 and 2; ships 39 days before the first real renewal or anniversary; the owner's count due 2027-02-12|
