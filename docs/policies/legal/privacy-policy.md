@@ -1,6 +1,6 @@
 # Privacy Policy — publication copy
 
-> **2026-12-23 revision: production verification pending.** Web Analytics is now in use on four public pages (DEBT-512, owner decision 2). The [dated record](#2026-12-23-web-analytics-revision-record) below lists the changes and their evidence.
+> **2026-12-23 revision: production-verified the same day.** Web Analytics is now in use on four public pages (DEBT-512, owner decision 2). The [dated record](#2026-12-23-web-analytics-revision-record) below lists the changes and their evidence.
 >
 > **2026-09-16 revision: production-verified 2026-09-17.** Findings F11-F13 in [the non-lawyer adversarial review](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-16-non-lawyer-adversarial-pre-counsel-review) explain these copy corrections, and the [dated verification record](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/blob/63a8f220324b1b6b363913a4cf0865663c8dacc1/docs/debt/debt-414-public-legal-pages-privacy-terms.md#2026-09-17-revised-privacy-production-verification) holds the signed-out production measurement. The following publication record describes the earlier baseline, not this revision.
 >
@@ -233,3 +233,5 @@ The owner decided on 2026-08-10 to use Vercel Web Analytics with matching notice
 | The `Referer` header no longer carries the page's path or query | `next.config.ts` sets `Referrer-Policy: strict-origin`. Vercel hosts the site, so it already receives the address of each page it serves. |
 
 The Terms, their version and their hash did not change.
+
+**Production verification, 2026-12-23** (19:56 to 20:00 New York time, after promotion #1900). The four pages answered 200 with the new date, the footer notice and `Referrer-Policy: strict-origin`. In an ordinary browser, visits to `/?debt-512-check`, `/pricing?plan=annual` (twice) and `/terms` were recorded by Vercel as `/`, `/pricing` and `/terms`, in both the path and the route. The script's address and its collection address set no cookie, and the script left nothing in local or session storage. A signed-out visit to `/app/dashboard` went to sign-in, which loaded no analytics script. In a local build of the same app code, only the four counted pages include the component, so no question-bank or checkout page can load it.
