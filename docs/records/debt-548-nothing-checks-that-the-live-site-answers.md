@@ -38,6 +38,12 @@ The daily alert watcher now reads the monitor and its email workflow, and report
 
 A check that meets a server error can also record one: at most 288 a day, so an outage would need over two weeks to use up the plan's 5,000 a month.
 
+**After Neon Launch (DEBT-534).** The owner records the move on the [pre-sale checklist](../business/README.md#before-the-first-live-sale). That triggers DEBT-548 in [Waiting](./README.md#waiting). Retain the row if this record closes first. When Launch is confirmed, open a separate record for the work below. The December 30 checks here remain due regardless of the upgrade.
+
+- With authorization, engineering verifies production `GET /api/health` returns 200 with `ok` and `db` true. The [handler](../../app/api/health/handler.ts) runs `SELECT 1`. Neither the home page nor a clean watcher run proves that result. Record the date and outcome in that new record. Keep a failed or unavailable check open.
+- Update the plan and branch limits in [Environments](../architecture/environments.md#per-preview-database-branches) and the restore windows and single-snapshot limit in [Database recovery](../guides/operations/database-recovery.md). Revisit DEBT-445 before relying on a Preview with schema changes.
+- Once the health check passes, coordinate the monitor URL change with the watcher change and its tests. Check the scheduled watcher against the new settings. Update the [uptime instructions](../architecture/observability.md).
+
 ## Verification
 
 - [x] The monitor and its email alert are on, and `docs/architecture/observability.md` records both.
@@ -47,7 +53,7 @@ A check that meets a server error can also record one: at most 288 a day, so an 
 - [x] The watcher reports the monitor or its workflow missing, disabled or changed, test first. Run against the live account, it found nothing at the recorded settings, and it named the test's changed interval.
 - [ ] After promotion, a scheduled watcher run from `main` reads both without a finding.
 
-Corrected 2026-12-23: Sentry gives a missed, failed or timed-out renewal run the same status, `error`, so the watcher's advice covers all three.
+Corrected 2026-12-23: Sentry gives a missed, failed or timed-out renewal run the same status, `error`, so the watcher's advice covers all three. The separate post-Launch health check and monitor change are in Waiting.
 
 ## Related
 
