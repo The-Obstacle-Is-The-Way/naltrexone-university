@@ -48,7 +48,7 @@ describe('PrivacyPage', () => {
     );
 
     expect(source).toContain(
-      '**2026-12-23 revision: production verification pending.**',
+      '**2026-12-23 revision: production-verified the same day.**',
     );
     expect(source).toContain(
       '**2026-09-16 revision: production-verified 2026-09-17.**',

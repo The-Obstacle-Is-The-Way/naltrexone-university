@@ -1,6 +1,6 @@
 # DEBT-512: Recheck Hobby Workarounds After the Move to Vercel Pro
 
-**Status:** Open — recheck Hobby workarounds on Pro, explain CPU use and verify Web Analytics after promotion
+**Status:** Open — recheck Hobby workarounds on Pro and explain CPU use
 **Priority:** P3
 **Date:** 2026-10-08
 
@@ -10,7 +10,7 @@
 
 Production ran on Vercel's Hobby plan, which [Vercel's terms](https://vercel.com/legal/terms) limit to personal or non-commercial use, although the live pricing page and checkout already counted as commercial under its [fair-use definition](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage). The owner had accepted that until the first live sale. Vercel paused the team for passing Hobby's CPU allowance first, and the owner moved it to Pro on 2026-12-22, before any live sale. The terms no longer bar the app.
 
-Recheck the workarounds for Hobby’s limits in the code and guides. The [five decisions](../business/README.md#five-decisions-after-the-vercel-upgrade) were made on 2026-12-23. The owner will [review the project pause before the first live sale](../business/README.md#before-the-first-live-sale). Engineering verifies Web Analytics after promotion.
+Recheck the workarounds for Hobby’s limits in the code and guides. The [five decisions](../business/README.md#five-decisions-after-the-vercel-upgrade) were made on 2026-12-23. The owner will [review the project pause before the first live sale](../business/README.md#before-the-first-live-sale). Web Analytics passed its production check the same day.
 
 ## Evidence
 
@@ -48,7 +48,7 @@ Check each workaround against the Pro limits. Correct the relevant guide, consta
 - [x] Owner: the team's plan reads Pro. Read `pro`, active, on 2026-12-22.
 - [x] The owner’s delegate recorded all five decisions on 2026-12-23.
 - [x] Both budgets read back as active on 2026-12-23. The $20 team budget warns and the $200 project budget pauses.
-- [ ] After promotion, verify on production that a visit to a counted page sends one view without the page’s query string, the script sets no cookie, the question bank sends no view and the Privacy Policy shows the 2026-12-23 revision.
+- [x] After promotion #1900, on 2026-12-23: a visit to a counted page on production sent one view, without the page's query string, and the script set no cookie. Sign-in loaded no script, and in a local build of the same app code only the four counted pages include the component, so the question bank sends none. The Privacy Policy is live with its new date, and its dated record holds the receipt.
 - [ ] Each workaround above is rechecked against Pro's limits and corrected, and the CPU use is explained. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
 
 ## Related
