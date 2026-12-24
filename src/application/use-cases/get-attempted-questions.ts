@@ -69,8 +69,7 @@ export type UnavailableAttemptedQuestionRow = {
 };
 
 export type AttemptedQuestionRow =
-  | AvailableAttemptedQuestionRow
-  | UnavailableAttemptedQuestionRow;
+  AvailableAttemptedQuestionRow | UnavailableAttemptedQuestionRow;
 
 export type GetAttemptedQuestionsOutput = {
   rows: AttemptedQuestionRow[];

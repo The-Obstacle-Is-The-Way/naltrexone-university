@@ -148,10 +148,7 @@ export async function addCurrentRevision(
 }
 
 export type QuestionStateNow =
-  | 'available'
-  | 'retired'
-  | 'withdrawn'
-  | 'under_review';
+  'available' | 'retired' | 'withdrawn' | 'under_review';
 
 const DECISION = { reason: 'Integration test', authority: 'Test suite' };
 
@@ -201,11 +198,7 @@ export async function setQuestionState(
 }
 
 export type QuestionRevisionChange =
-  | 'key'
-  | 'key text'
-  | 'key normalization'
-  | 'stem'
-  | 'distractor';
+  'key' | 'key text' | 'key normalization' | 'stem' | 'distractor';
 
 // Gives a question a new current revision (ADR-021). `createQuestion`'s first
 // revision keys B, "Choice B". A change of key (another correct choice, or the

@@ -10,9 +10,7 @@ export type ActionOptions<TContainer> = {
 };
 
 export type DepsResolutionSource =
-  | 'injected'
-  | 'default_container'
-  | 'custom_container';
+  'injected' | 'default_container' | 'custom_container';
 
 export type ActionExecutionMeta = {
   depsSource: DepsResolutionSource;

@@ -7,10 +7,7 @@ import type { Logger, OperationalAlerts } from '@/src/application/ports';
 export const OPERATIONAL_ALERT_DRILL_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type OperationalAlertDrillOutcome =
-  | 'raised'
-  | 'not_sent'
-  | 'not_due'
-  | 'claim_unavailable';
+  'raised' | 'not_sent' | 'not_due' | 'claim_unavailable';
 
 /** The drill's once-per-cycle claims, kept in `operational_alert_drills`. */
 export type OperationalAlertDrillCycles = {

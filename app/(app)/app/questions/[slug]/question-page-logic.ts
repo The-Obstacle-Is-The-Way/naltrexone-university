@@ -71,10 +71,7 @@ export type SessionUnansweredReveal = {
 };
 
 export type ReviewHydrationState =
-  | 'attempt'
-  | 'session_unanswered'
-  | 'no_prior_attempt'
-  | 'hydration_error';
+  'attempt' | 'session_unanswered' | 'no_prior_attempt' | 'hydration_error';
 
 export type RetryProvenance = {
   retryOfAttemptId: string | null;
