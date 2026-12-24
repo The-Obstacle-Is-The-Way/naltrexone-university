@@ -926,6 +926,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-545 · Builds Without Clerk Print the Billing Page's Sign-In Error · Resolved · 2026-12-17 · docs/records/debt-545-billing-prerender-error.md · #1872 · 63116edba7f626736151218d885776fcae5e4474
 - DEBT-546 · Nothing Checks an Exact Override Against Its Consumers' Ranges · Resolved · 2026-12-17 · docs/records/debt-546-override-range-unchecked.md · #1872 · 95b4b97564e0baab0e6fb69f6e5940e6fb1fa04c
 - DEBT-547 · Next.js 16.5.2's Age-Gate Exceptions Are Temporary · Resolved · 2026-12-22 · docs/records/debt-547-next-age-gate-exceptions.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
+- DEBT-548 · Nothing Checks That the Live Site Answers · Resolved · 2026-12-24 · docs/records/debt-548-nothing-checks-that-the-live-site-answers.md · #1905 · 5884820b22a3944e58f981a78ec35604638bbd36
 
 ## Frontend (FE prefix, retired)
 
