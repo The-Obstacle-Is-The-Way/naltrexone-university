@@ -2,10 +2,10 @@ import type { LegalDocumentContent } from '@/components/legal/legal-document';
 
 export const privacyContent = {
   title: 'Privacy Policy',
-  effectiveDate: 'September 16, 2026',
+  effectiveDate: 'December 23, 2026',
   bodyMarkdown: `## The short version
 
-Addiction Boards is a board-exam question bank. We use account, subscription, practice, feedback, and technical information to provide and secure the Service. We do not sell personal information, share it for cross-context behavioural advertising, use advertising trackers, or use session replay. Full payment-card numbers are entered on Stripe-hosted pages and are not stored in the Addiction Boards application database.
+Addiction Boards is a board-exam question bank. We use account, subscription, practice, feedback, and technical information to provide and secure the Service. We do not sell personal information, share it for cross-context behavioural advertising, use advertising trackers, or use session replay. We count views of four public pages without cookies. Full payment-card numbers are entered on Stripe-hosted pages and are not stored in the Addiction Boards application database.
 
 Deleting your account removes the user record and the application records attached to it. Limited provider-event, deletion, security, support, payment, and legally required records can remain for the periods described below.
 
@@ -25,7 +25,7 @@ Contact for any privacy question or request: **support@addictionboards.com**
 | **Renewal communications** | Recipient address; immutable acknowledgment, annual-reminder, or renewal-notice contents; delivery and retry state; provider event identifier; and applicable subscription, consent, or renewal identifiers |
 | **Practice activity** | Practice mode and filters; questions shown; answers and correctness; marked-for-review state; time per question; bookmarks; and performance statistics derived from that activity |
 | **Feedback you choose to send** | Helpfulness rating; report category; and any free-text comment you write |
-| **Technical, security, and diagnostic information** | IP address and rate-limit keys; request and provider-event identifiers; route or page context; browser, device, and request information available to hosting or error-monitoring providers; error messages and stack traces; duplicate-operation records |
+| **Technical, security, and diagnostic information** | IP address and rate-limit keys; request and provider-event identifiers; route or page context; views of four public pages, with the time, referring page, and approximate location, browser, operating system, and device type; browser, device, and request information available to hosting or error-monitoring providers; error messages and stack traces; duplicate-operation records |
 | **Support correspondence** | The address, message, and other information you include when emailing support@addictionboards.com |
 
 The users table in the application database stores an email address and internal and Clerk identifiers, but it is only part of the data inventory. Other application tables store Stripe identifiers, activity, feedback, security records, and provider-event identifiers. Clerk, Stripe, Vercel, Sentry, Neon, ImprovMX, Google Workspace, and Resend can process additional information when providing their services.
@@ -48,6 +48,7 @@ Information comes directly from you; automatically from your use of the Service 
 - **Administer subscriptions:** start and manage subscriptions and trials, process payment status, and control access.
 - **Secure and operate the Service:** enforce rate limits, prevent duplicate operations, diagnose errors, respond to incidents, and maintain provider-event records.
 - **Improve the question bank:** review question feedback and correct errors.
+- **Understand how people find the Service:** count views of the public home, pricing, Terms of Service, and Privacy Policy pages.
 - **Communicate about the Service:** send account, security, billing, trial, renewal, and support messages through our providers.
 - **Comply with law and protect rights:** keep records or disclose information when reasonably necessary for a legal obligation, dispute, or enforcement matter.
 
@@ -62,7 +63,7 @@ The following direct providers support the Service:
 | **Clerk** | Authentication and account management | Account, authentication, session, device, and security information |
 | **Stripe** | Payments, subscriptions, billing, and hosted checkout/portal pages | Account, subscription, transaction, billing, payment-method, device, and fraud-prevention information |
 | **Neon** | Database hosting | Information stored in the application database |
-| **Vercel** | Application hosting, delivery, and platform request logs | Request, IP, route, user-agent, device, deployment, and diagnostic information |
+| **Vercel** | Application hosting, delivery, platform request logs, and cookieless analytics on four public pages | Request, IP, route, user-agent, device, deployment, and diagnostic information; public-page views as described below |
 | **Sentry** | Error monitoring and sampled server performance diagnostics | Errors, stack traces, page or route context, request context, browser/device information, and the narrow application attributes attached to sampled traces; submitted data can incidentally contain identifiers or content |
 | **ImprovMX** | Forwarding mail sent to support@addictionboards.com | Sender and recipient addresses, message contents, and attachments |
 | **Google Workspace (Google LLC)** | Receiving and storing mail forwarded by ImprovMX | Sender and recipient addresses, message contents, and attachments |
@@ -72,7 +73,7 @@ The following direct providers support the Service:
 
 Sentry session replay is disabled. Server tracing is sampled at 5%; client tracing is disabled. Those settings reduce collection but do not establish that an error event can never contain personal information.
 
-The application does not currently include Vercel Web Analytics or a product-analytics script. Hosting and error-monitoring logs remain in use as described above. We will update this policy and any required notice at the collection point before adding product analytics.
+We use Vercel Web Analytics on four public pages: home, pricing, Terms of Service, and Privacy Policy. For each view, it records the page address without its query string, the time, the referring page as your browser reports it, and the approximate location (such as city and region), browser, operating system, and device type. It tells visitors apart with a hash made from the request, not with a cookie or an identifier stored on your device, and Vercel states that it discards the visitor session after 24 hours. We do not collect these statistics on sign-in, sign-up, checkout, or question-bank pages, and we do not use them to follow you across other sites or for advertising. Hosting and error-monitoring logs remain in use as described above.
 
 We may also disclose information when reasonably required by valid legal process, to protect the Service or its users, or as part of a business transfer subject to applicable notice and legal requirements.
 
@@ -80,7 +81,7 @@ We may also disclose information when reasonably required by valid legal process
 
 - We do not sell personal information.
 - We do not share personal information for cross-context behavioural advertising and do not use advertising networks or advertising pixels.
-- The audited application build has no product-analytics or tag-manager integration. Hosting, security, payment, and error-monitoring providers still process the technical and diagnostic information described above.
+- We use Vercel Web Analytics for cookieless statistics on the four public pages described above. The application has no other product-analytics integration and no tag manager. Hosting, security, payment, and error-monitoring providers still process the technical and diagnostic information described above.
 - Session replay is disabled.
 - We do not use automated decision-making technology for legally or similarly significant decisions.
 
@@ -88,7 +89,7 @@ On Stripe-hosted checkout and billing pages, Stripe may associate device and tra
 
 ## Cookies and similar storage
 
-The audited application code contains no first-party cookie-write call. Clerk uses cookies and related storage needed for authentication, session security, and account protection. Stripe and other providers may use cookies or similar technologies on their hosted pages according to their own notices. The application also uses browser storage for limited interface preferences. Blocking authentication storage can prevent sign-in.
+The audited application code contains no first-party cookie-write call, and Vercel Web Analytics does not use cookies. Clerk uses cookies and related storage needed for authentication, session security, and account protection. Stripe and other providers may use cookies or similar technologies on their hosted pages according to their own notices. The application also uses browser storage for limited interface preferences. Blocking authentication storage can prevent sign-in.
 
 ## Retention
 
@@ -103,6 +104,7 @@ The audited application code contains no first-party cookie-write call. Clerk us
 | Clerk event records | Handled event records currently have no automatic terminal deletion policy. |
 | Deleted-account record | A Clerk account identifier and deletion timestamp are retained without a current terminal deletion period to prevent unsafe recreation or reprocessing. |
 | Pending Stripe-customer cleanup record | Retained until the external customer-cleanup obligation succeeds. |
+| Public-page view statistics | Vercel states that it discards the visitor session after 24 hours. Page-view statistics are available to us for up to 12 months on the current plan, and Vercel states that it may store them longer. They are not linked to an account, so deleting an account does not change them. |
 | Support email and provider-held information | Retained under the relevant provider settings and policies, and as needed to respond, secure the Service, resolve disputes, or comply with law. There is no single maximum period across these records. |
 | Incident-response evidence, if created | Limited records are retained as needed to investigate, provide required notices, and document legal decisions. A New York inadvertent-disclosure determination that individual notice is unnecessary must be retained for at least five years. Incident-record retention is reviewed at least annually. |
 

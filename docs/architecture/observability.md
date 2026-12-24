@@ -275,7 +275,9 @@ which would copy the scope's user past `scrubEvent`.
   way the alerts' workflow does. One success resolves the issue. The next outage
   reopens the same issue and fires the workflow again.
   - First steps: load the site. If Vercel says that it is paused, open the
-    team's usage and billing. If not, check the latest production deployment,
+    team's usage and billing: the project's $200 budget pauses production, and
+    [the environment guide](./environments.md#vercel-skew-protection-analytics-and-budgets)
+    says how to resume it. If not, check the latest production deployment,
     then the domain in Vercel.
   - A pass does not prove the database, sign-in, Checkout or a webhook: Vercel
     can answer the home page from its cache.

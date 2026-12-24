@@ -65,6 +65,7 @@
     "@sentry/nextjs": "^11.11.0",
     "@tailwindcss/postcss": "4.3.5",
     "@typescript/typescript6": "^6.0.2",
+    "@vercel/analytics": "2.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.2",
