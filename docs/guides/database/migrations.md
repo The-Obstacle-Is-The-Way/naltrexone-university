@@ -104,6 +104,13 @@ from the old release keep calling it until it is 12 hours old. So a release
 stops serving when it is replaced or 12 hours after it was created, whichever is
 later.
 
+Vercel keeps answering Googlebot and Bingbot from a release until it is 60 days
+old. Neither can sign in, so the only table an old release uses for them is
+`rate_limits`, which the public API routes check. Before
+contracting that table, or one a public route has since come to use, make the
+older releases stop answering by setting the
+[Skew Protection threshold](../release/promote-to-production.md#after-a-security-fix).
+
 Use expand/contract across deployments for contracting changes:
 
 1. Expand with an additive schema that both N-1 and new code can use.
