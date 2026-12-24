@@ -1,6 +1,6 @@
 # DEBT-512: The Move to Vercel Pro Leaves Hobby Workarounds and Decisions Open
 
-**Status:** Open — the owner's five decisions are made; re-check each Hobby workaround, and read the first page views in production
+**Status:** Open — the owner's five decisions are made and live; re-check each Hobby workaround
 **Priority:** P3
 **Date:** 2026-10-08
 
@@ -57,7 +57,7 @@ The owner had five decisions here. All five were made on 2026-12-23, at the owne
 - [x] Owner: the team's plan reads Pro. Read `pro`, active, on 2026-12-22.
 - [x] Owner: the five decisions above are recorded.
 - [x] Both budgets read back as active on 2026-12-23: $20 for the team without a pause, $200 for the project with one.
-- [ ] After promotion: a visit to a counted page on production sends one view, without the page's query string, the script sets no cookie, and the question bank sends none. The Privacy Policy is live with its new date.
+- [x] After promotion #1900, on 2026-12-23: a visit to a counted page on production sent one view, without the page's query string, and the script set no cookie. Sign-in loaded no script, and in a local build of the same app code only the four counted pages include the component, so the question bank sends none. The Privacy Policy is live with its new date, and its dated record holds the receipt.
 - [ ] Engineering: each workaround above is re-checked against Pro's limits and corrected, and the CPU use is explained. Any retired control has equivalent detection evidence or the owner's explicit risk acceptance, and positive-verification obligations stay covered.
 
 ## Related
