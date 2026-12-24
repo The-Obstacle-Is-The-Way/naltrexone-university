@@ -97,16 +97,27 @@ the migration ledger alone.
 
 Every migration PR must answer this N-1 question explicitly: **after the
 migration commits, can the currently serving deployment continue to read and
-write correctly until the new deployment is promoted?** The deploy pipeline
-migrates before it builds and promotes replacement code, so old code and the
-new schema necessarily overlap.
+write correctly until it stops serving?** The deploy pipeline migrates before it
+builds and promotes replacement code, so old code and the new schema necessarily
+overlap. Promotion does not end the overlap: with Skew Protection, pages loaded
+from the old release keep calling it until it is 12 hours old. So a release
+stops serving when it is replaced or 12 hours after it was created, whichever is
+later.
+
+Vercel keeps answering Googlebot and Bingbot from a release until it is 60 days
+old. Neither can sign in, so the only table an old release uses for them is
+`rate_limits`, which the public API routes check. Before
+contracting that table, or one a public route has since come to use, make the
+older releases stop answering by setting the
+[Skew Protection threshold](../release/promote-to-production.md#after-a-security-fix).
 
 Use expand/contract across deployments for contracting changes:
 
 1. Expand with an additive schema that both N-1 and new code can use.
 2. Deploy code that reads/writes the expanded shape and stops depending on the
    old shape.
-3. Contract only in a later migration after N-1 code can no longer serve.
+3. Contract only in a later migration, after every release that used the old
+   shape has stopped serving.
 
 Do not introduce a constraint that rejects writes the serving code can still
 produce. Common failure codes are `23514` for a CHECK violation, `23502` for a
@@ -116,7 +127,8 @@ One-shot backfills have the same compatibility window. A scan that runs during
 migration cannot see rows that N-1 code inserts or updates after that scan
 commits. When the serving code can still create the legacy shape, prefer a
 re-runnable bounded post-cutover backfill or schedule a deliberate follow-up
-sweep after promotion; do not describe the pre-build scan as complete coverage.
+sweep once the old release has stopped serving, not straight after promotion; do
+not describe the pre-build scan as complete coverage.
 
 ## Deployment Contract
 

@@ -39,6 +39,7 @@ export const DEPENDENCY_REPOSITORIES: Readonly<Record<string, string | null>> =
     '@types/react-dom': 'DefinitelyTyped/DefinitelyTyped',
     '@types/semver': 'DefinitelyTyped/DefinitelyTyped',
     '@typescript/typescript6': 'microsoft/TypeScript',
+    '@vercel/analytics': 'vercel/analytics',
     '@vitejs/plugin-react': 'vitejs/vite-plugin-react',
     '@vitest/browser-playwright': 'vitest-dev/vitest',
     '@vitest/coverage-v8': 'vitest-dev/vitest',

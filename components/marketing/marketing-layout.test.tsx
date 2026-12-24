@@ -105,6 +105,20 @@ describe('MarketingLayout', () => {
     ).toBe('Terms of Service');
   });
 
+  it('tells visitors about the analytics on every page that collects them', async () => {
+    const html = await renderLayout({ authNavSlot: <div>Auth</div> });
+    const notice = parseHtml(html).querySelector(
+      'footer [data-testid="analytics-notice"]',
+    );
+
+    expect(notice?.textContent).toBe(
+      'We use cookieless analytics on our public pages. See our Privacy Policy.',
+    );
+    expect(
+      notice ? findAnchorByHref(notice, ROUTES.PRIVACY)?.textContent : null,
+    ).toBe('Privacy Policy');
+  });
+
   it('renders footer links in two labeled groups', async () => {
     const html = await renderLayout({ authNavSlot: <div>Auth</div> });
     const doc = new DOMParser().parseFromString(html, 'text/html');

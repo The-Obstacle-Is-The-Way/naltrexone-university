@@ -33,8 +33,10 @@ const nextConfig: NextConfig = {
             value: 'nosniff',
           },
           {
+            // Requests name only the site they come from. The page's path and
+            // query can hold a session or Checkout ID.
             key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
+            value: 'strict-origin',
           },
           {
             key: 'X-Frame-Options',

@@ -21,11 +21,11 @@ export const SCHEDULED_WATCHES = [
 ] as const;
 export type ScheduledWatch = (typeof SCHEDULED_WATCHES)[number];
 
-// A day without a successful scheduled run means the watch is not watching:
-// its schedule stopped, or every run failed. From 2026-10-08 to 2026-10-16
-// the advisory watch's longest gap between scheduled runs was 10.4 hours,
-// so a working schedule does not trip it; its 47.5 hours of failed runs that
-// week (BUG-344) would have.
+// A day without a successful scheduled run means the schedule stopped, every
+// run failed, or GitHub is running it late. Late is rare but real: in the week
+// from 2026-11-29 both watches had one gap longer than a day (25.9 and 26.7
+// hours, DEBT-543). The runbook for `scheduled_checks_stopped` tells late from
+// stopped.
 const WATCH_SCHEDULE_STALE_MS = 24 * 60 * 60 * 1000;
 
 export type ScheduledWorkflow = {

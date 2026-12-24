@@ -29,7 +29,7 @@ function publicPrivacyMarkdown(): string {
     .split('## Privacy Policy\n\n')[1]
     ?.split('\n---\n\n## Provenance and adversarial verification')[0];
   const body = publicSection?.replace(
-    /^\*\*Last updated: September 16, 2026\*\*\n\n/,
+    /^\*\*Last updated: December 23, 2026\*\*\n\n/,
     '',
   );
 
@@ -48,6 +48,9 @@ describe('PrivacyPage', () => {
     );
 
     expect(source).toContain(
+      '**2026-12-23 revision: production verification pending.**',
+    );
+    expect(source).toContain(
       '**2026-09-16 revision: production-verified 2026-09-17.**',
     );
     expect(source).toContain(
@@ -60,7 +63,7 @@ describe('PrivacyPage', () => {
 
   it('keeps the typed page content verbatim with the committed public copy', () => {
     expect(privacyContent.title).toBe('Privacy Policy');
-    expect(privacyContent.effectiveDate).toBe('September 16, 2026');
+    expect(privacyContent.effectiveDate).toBe('December 23, 2026');
     expect(privacyContent.bodyMarkdown).toBe(publicPrivacyMarkdown());
   });
 
@@ -121,6 +124,19 @@ describe('PrivacyPage', () => {
     );
     expect(text).toContain(
       'renewal-consent, related acknowledgment-delivery, or scheduled-notice delivery records',
+    );
+    expect(text).toContain(
+      'We use Vercel Web Analytics on four public pages: home, pricing, Terms of Service, and Privacy Policy.',
+    );
+    expect(text).toContain(
+      'We do not collect these statistics on sign-in, sign-up, checkout, or question-bank pages, and we do not use them to follow you across other sites or for advertising.',
+    );
+    expect(text).toContain('Vercel Web Analytics does not use cookies');
+    expect(text).toContain(
+      'Page-view statistics are available to us for up to 12 months on the current plan',
+    );
+    expect(text).not.toContain(
+      'does not currently include Vercel Web Analytics',
     );
     expect(text).not.toContain('Provenance and adversarial verification');
     expect(text).not.toContain('OWNER TO IDENTIFY');
