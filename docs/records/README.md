@@ -31,7 +31,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 ## Waiting
 
-Each trigger names its source ID. A split record may still be Active. Find closed sources in [the ledger](./closed.md). When a trigger fires, open a record or add to an Active one. Cite the source ID. Never reuse a closed ID.
+Each trigger names its source ID. A split record may still be Active. Find closed sources in [the ledger](./closed.md). When a trigger fires, do what its row says. Engineering work opens a record or joins an Active one. Cite the source ID. Never reuse a closed ID.
 
 |ID|What waits|Priority|Revive when|
 |----|------------|----------|-------------|
@@ -87,7 +87,7 @@ Unscheduled product ideas are in [the ideas list](../product/ideas.md).
 - **Audits.** A sweep files each confirmed finding that needs a record by the rule above as its own record, with links to its independent fix PRs. It does not create a second audit register. Its method and coverage go in the pull request's description. A candidate found invalid closes with the source-level reason it cannot happen.
 - **Links.** Only this index links records. Elsewhere, cite a record by its ID: look up an open ID in this index and a closed ID in the ledger. The guard rejects a link into the deleted archive unless it pins a commit, as the ledger's header does. A path link would break when the record closes. A code comment keeps the lasting reason beside the code; an ID alone is not the explanation. Never invent a replacement for a deleted link target just to turn the guard green: find where the content went, or cite the ID. Owner-adopted legal and security text keeps its links until the owner revises it; arrange that revision before closing a record it links, rather than leaving a broken policy link.
 - **Closing.** Once the last check is recorded, the next pull request that touches this folder:
-  1. moves lasting knowledge home. Rules go to `AGENTS.md` or `.claude/rules/`, decisions to ADRs, adopted commitments to policies and reasons to code comments. Put triggered engineering work in Waiting and outside work on the business checklist.
+  1. moves lasting knowledge home. Rules go to `AGENTS.md` or `.claude/rules/`, decisions to ADRs, adopted commitments to policies and reasons to code comments. Put engineering work whose trigger has not fired in Waiting, work already due in Active and Now, and outside work on the business checklist.
   2. verifies every item is complete, explicitly declined by its decision maker or preserved with its trigger and acceptance criteria in Waiting or on the checklist before deleting the record.
   3. adds its ledger line in ID order: `ID · title · disposition · date · path · #PR · commit`, the full 40-character commit being a reachable commit that held the final record. Before deletion, verify `git show <commit>:<path>` retrieves its final evidence and that the commit will remain reachable after the merge. Verify the closing PR is real. The guard checks receipt shape, not GitHub existence or the meaning of the evidence. The disposition is Resolved, Won't Fix, Invalidated, Superseded, Reclassified, Accepted or Decomposed, as the record shows; never relabel an invalidated record as fixed;
   4. removes its row, and updates Now.
