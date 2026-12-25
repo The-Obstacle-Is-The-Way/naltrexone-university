@@ -23,11 +23,7 @@ export type RequestKeySlotClaim = Readonly<{
 }>;
 
 type RequestFingerprintPart =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly RequestFingerprintPart[];
+  string | number | boolean | null | readonly RequestFingerprintPart[];
 
 export function createRequestKeySlotStore(): RequestKeySlotStore {
   return new Map();

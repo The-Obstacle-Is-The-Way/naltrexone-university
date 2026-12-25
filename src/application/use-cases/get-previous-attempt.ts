@@ -47,8 +47,7 @@ export type SessionUnansweredPreviousAttemptOutput = {
 };
 
 export type GetPreviousAttemptOutput =
-  | AttemptPreviousAttemptOutput
-  | SessionUnansweredPreviousAttemptOutput;
+  AttemptPreviousAttemptOutput | SessionUnansweredPreviousAttemptOutput;
 
 type PracticeSessionReader = Pick<
   PracticeSessionRepository,

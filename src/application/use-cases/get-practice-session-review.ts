@@ -69,8 +69,7 @@ export type UnavailablePracticeSessionReviewRow = {
 };
 
 export type PracticeSessionReviewRow =
-  | AvailablePracticeSessionReviewRow
-  | UnavailablePracticeSessionReviewRow;
+  AvailablePracticeSessionReviewRow | UnavailablePracticeSessionReviewRow;
 
 export type GetPracticeSessionReviewOutput = {
   sessionId: string;

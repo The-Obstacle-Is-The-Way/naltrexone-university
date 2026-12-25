@@ -27,11 +27,7 @@ import type {
 const QUESTION_RATING_LOOKUP_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 
 export type PracticeQuestionFeedbackStatus =
-  | 'idle'
-  | 'loading'
-  | 'saving'
-  | 'saved'
-  | 'error';
+  'idle' | 'loading' | 'saving' | 'saved' | 'error';
 
 export type UsePracticeQuestionFeedbackInput = {
   question: FeedbackQuestionContext | null;
