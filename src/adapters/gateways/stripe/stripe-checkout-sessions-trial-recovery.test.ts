@@ -6,8 +6,13 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { createStripeCheckoutSession } from './stripe-checkout-sessions';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
+
+const fixedNowMs = 1_700_000_000_000;
+const TRIAL_ENDS_AT = quoteTrialEnd(new Date(fixedNowMs));
+const TRIAL_END_SECONDS = TRIAL_ENDS_AT.getTime() / 1_000;
 
 function sessionUrl(id: string): string {
   return `https://checkout.stripe.test/${id}`;
@@ -21,12 +26,18 @@ describe('createStripeCheckoutSession trial replacement idempotency', () => {
     ...createTestRenewalTerms('monthly', true),
     successUrl: 'https://app/success',
     cancelUrl: 'https://app/cancel',
-    trialPeriodDays: 7,
+    trialEndsAt: TRIAL_ENDS_AT,
   };
   const priceIds = { monthly: 'price_m', annual: 'price_a' } as const;
   // The fake and the adapter share one frozen clock so the seeded Session
   // stays open (the fake expires it 24h after creation).
-  const nowMs = () => 1_700_000_000_000;
+  const nowMs = () => fixedNowMs;
+
+  function createFake(): FakeStripeCheckoutClient {
+    const stripe = new FakeStripeCheckoutClient(nowMs);
+    stripe.seedCustomer({}, { id: 'cus_123' });
+    return stripe;
+  }
 
   function createCheckout(
     stripe: FakeStripeCheckoutClient,
@@ -63,7 +74,7 @@ describe('createStripeCheckoutSession trial replacement idempotency', () => {
   }
 
   function trialRecoveryKey(sessionId: string): string {
-    return `checkout_session_recovery:${appUserId}:monthly:${sessionId}:trial:7`;
+    return `checkout_session_recovery:${appUserId}:monthly:${sessionId}:trial:${TRIAL_END_SECONDS}`;
   }
 
   function expireCall(sessionId: string) {
@@ -71,7 +82,7 @@ describe('createStripeCheckoutSession trial replacement idempotency', () => {
   }
 
   it('uses a trial recovery key when expiring a mismatched trial checkout session', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, 'price_a');
     const seededCreates = stripe.createCalls.length;
 
@@ -91,7 +102,7 @@ describe('createStripeCheckoutSession trial replacement idempotency', () => {
   });
 
   it('uses a trial recovery key when the existing checkout session price cannot be inspected', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, 'price_m');
     const seededCreates = stripe.createCalls.length;
     stripe.setRetrieveOverride((session) =>
@@ -110,7 +121,7 @@ describe('createStripeCheckoutSession trial replacement idempotency', () => {
   });
 
   it('uses a trial recovery key when existing trial session inspection fails', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, 'price_m');
     const seededCreates = stripe.createCalls.length;
     const seededRetrieves = stripe.retrieveCalls.length;

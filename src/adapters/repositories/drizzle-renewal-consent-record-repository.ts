@@ -149,6 +149,24 @@ export class DrizzleRenewalConsentRecordRepository
     return row ? toRecord(row) : null;
   }
 
+  async hasTrialCheckoutConsent(input: {
+    externalSubscriptionId: string;
+    trialEndsAt: Date;
+  }): Promise<boolean> {
+    const row = await this.db.query.renewalConsentRecords.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(
+          renewalConsentRecords.stripeSubscriptionId,
+          input.externalSubscriptionId,
+        ),
+        eq(renewalConsentRecords.consentSource, 'stripe_checkout'),
+        eq(renewalConsentRecords.trialEndsAt, input.trialEndsAt),
+      ),
+    });
+    return row !== undefined;
+  }
+
   async markSubscriptionTerminated(input: {
     externalSubscriptionId: string;
     terminatedAt: Date;

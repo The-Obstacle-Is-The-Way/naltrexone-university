@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, and R37 with DEBT-414 F19b.
 
 ## Practice sessions
 
@@ -208,10 +208,13 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/domain/services/entitlement.test.ts`: `returns false when currentPeriodEnd is exactly now`
 - `src/domain/services/entitlement.test.ts`: `returns false for pastDue with expired period`
 
-### R10. A first checkout carries a 7-day trial; anyone who has had a subscription gets none; a subscription still current refuses a second checkout.
+### R10. A first checkout carries a free trial that ends at the exact time shown before the buyer agrees to it, and never sooner than seven full days after it starts, however long checkout takes. A buyer who finishes at once gets a little over eight days. An offer too old to keep that promise is refused and shown again. Anyone who has had a subscription gets no trial; a subscription still current refuses a second checkout.
 
-- `src/application/use-cases/create-checkout-session.test.ts`: `passes a 7-day trial to the gateway for a first-time user`
-- `src/application/use-cases/create-checkout-session.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`
+- `src/domain/services/trial-offer.test.ts`: `leaves seven full days after the last moment a checkout may stay open`
+- `src/application/use-cases/create-checkout-session-offers.test.ts`: `passes the displayed trial end to the gateway for a first-time user`
+- `src/application/use-cases/create-checkout-session-offers.test.ts`: `accepts a displayed trial offer until its last moment and not after`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `creates a page at the last moment that leaves seven full days, and none after it`
+- `src/application/use-cases/create-checkout-session-offers.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`
 - `src/application/use-cases/create-checkout-session.test.ts`: `returns ALREADY_SUBSCRIBED when a subscription is still current`
 
 ### R11. A scheduled cancellation keeps access until the paid period ends, and stops renewal notices. In the app, a trial with a scheduled cancellation promises no renewal and offers no card, and a card added through a setup records no renewal consent if the app recorded the cancellation first, even when the setup began before it. Billing and email state the cutoff in UTC, Eastern and Pacific time, naming a different local date or year.
@@ -229,6 +232,15 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup.test.ts`: `detaches the card and records no renewal consent once the trial has a scheduled cancellation`
 - `tests/integration/trial-payment-method-setup-operations.integration.test.ts`: `persists the %s terminal reason and time for the holding claim`
 - `tests/integration/stripe-webhook-trial-setup-cancellation.integration.test.ts`: `records no consent and detaches the card when the cancellation lands while Stripe is called`
+
+### R37. A card is saved only on a trial that still ends at the time the learner agreed to, and only if saving starts at least one minute before it. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. A card saved in time keeps its agreement even when the report of it arrives after the trial has become a paid plan at that time.
+
+- `src/domain/services/trial-card.test.ts`: `allows a card until one minute before the trial ends`
+- `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses before Stripe when the displayed trial end is not the current one`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup.test.ts`: `saves the card on the running trial and records consent to its exact end`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `saves no card and records no consent when %s`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `records the consent of a card saved in time, without saving it again`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup-refusal.test.ts`: `keeps a refusal whose card could not be removed, and finishes it on the next delivery`
 
 ### R12. A repeated or out-of-order billing event never applies twice and never moves a subscription back to an older state.
 
@@ -257,7 +269,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/domain/services/subscription-canonicalization.test.ts`: `sorts by later period end within the same entitlement tier`
 - `src/adapters/jobs/reconcile-stripe-subscriptions-duplicates.test.ts`: `cancels duplicate blocking subscriptions when dryRun is disabled`
 
-### R32. A checkout hands back the page it ranks newest among the customer's open subscription Checkout pages, whether it created that page or found it open. First it ends the customer's other open pages among the ten it lists, and it refuses when it cannot list them, cannot end one, or when the only page it holds has passed its expiry during the request. A failed attempt to end a page does not carry over: the next request that has to end it tries afresh. It ranks the pages as it last read them, so a page another request ended in the meantime can still be handed back: that link no longer completes, and no two pages stay open. A page another request creates after the listing stays open until a later request hands it back, after ending the older ones, or ends it (BUG-343).
+### R32. A checkout hands back only the page it ranks newest among the customer's open subscription Checkout pages, whether it created that page or found it open, and only when that page sells the plan, the terms and the trial end this buyer accepted. A newer page for another offer stays open for the request that made it, and this buyer is shown the current offer. First it ends the customer's other open pages among the ten it lists, and it refuses when it cannot list them, cannot end one, or when the only page it holds has passed its expiry during the request. A failed attempt to end a page does not carry over: the next request that has to end it tries afresh. It ranks the pages as it last read them, so a page another request ended in the meantime can still be handed back: that link no longer completes, and no two pages stay open. A page another request creates after the listing stays open until a later request hands it back, after ending the older ones, or ends it (BUG-343).
 
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `leaves one open Session when a trial checkout that could neither read nor expire the earlier page is retried`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `leaves one open Session when a checkout that could not expire the other plan's page is retried`
@@ -266,7 +278,9 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `refuses to hand back a page it created when the open Sessions cannot be listed`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `serves a buyer switching plans on the next press although Stripe answered the first expire with a server error`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `leaves a concurrent create's Session open and unreturned beside the one a reuse handed back, until a later request expires the first`
-- `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `hands back a newer Session a concurrent request created for the other plan, and expires the one it found`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `refuses, and leaves open, a newer Session a concurrent request created for the other plan`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `replaces an open page whose trial would end at another time`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `refuses a newer page for the same plan whose trial ends at another time, and leaves it open`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `hands back a dead link, and leaves no page open, when another request expired the Session a reuse found`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `refuses a reuse whose found Session expires before the reconcile, with no other Session open`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `reuses the only open Session after one more open-Session listing and no expire`

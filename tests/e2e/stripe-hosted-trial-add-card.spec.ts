@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import {
+  expectE2ECheckoutConsent,
   expectE2ETrialPaymentConsent,
   readDisplayedPlanConsent,
 } from './helpers/checkout-consent';
@@ -70,6 +71,7 @@ test.describe('trial add-card', () => {
       .getByRole('button', { name: 'Start 7-day free trial' })
       .first()
       .click();
+    const trialConsent = await readDisplayedPlanConsent(page);
     const trialDialog = page.getByRole('dialog');
     await trialDialog.getByRole('checkbox').check();
     await trialDialog
@@ -77,6 +79,9 @@ test.describe('trial add-card', () => {
       .click();
     await completeNoCardTrialCheckout(page);
     await expect(page).toHaveURL(/\/app\//, { timeout: 30_000 });
+    // DEBT-414 F19b: a card is added only to a trial whose own consent is on
+    // record. Stripe cannot reach this server, so deliver the event it sent.
+    await expectE2ECheckoutConsent(page, { plan: 'monthly', ...trialConsent });
 
     await page
       .getByRole('button', { name: 'Add a card to keep access' })

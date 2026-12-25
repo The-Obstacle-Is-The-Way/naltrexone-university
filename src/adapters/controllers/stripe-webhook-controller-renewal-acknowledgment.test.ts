@@ -162,6 +162,8 @@ function createHarness(input?: {
             },
             findById: renewalConsents.findById.bind(renewalConsents),
             findBySource: renewalConsents.findBySource.bind(renewalConsents),
+            hasTrialCheckoutConsent:
+              renewalConsents.hasTrialCheckoutConsent.bind(renewalConsents),
             markSubscriptionTerminated:
               renewalConsents.markSubscriptionTerminated.bind(renewalConsents),
             pruneExpired: renewalConsents.pruneExpired.bind(renewalConsents),

@@ -10,6 +10,7 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { createStripeCheckoutSession } from './stripe-checkout-sessions';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
 
@@ -17,6 +18,10 @@ const PRICE_IDS: StripePriceIds = {
   monthly: 'price_monthly',
   annual: 'price_annual',
 };
+
+const START_MS = Date.UTC(2026, 7, 17, 12, 0, 0);
+const TRIAL_ENDS_AT = quoteTrialEnd(new Date(START_MS));
+const TRIAL_END_SECONDS = TRIAL_ENDS_AT.getTime() / 1_000;
 
 type TailJumpHarness = {
   stripe: FakeStripeCheckoutClient;
@@ -27,16 +32,18 @@ type TailJumpHarness = {
 };
 
 function createHarness(): TailJumpHarness {
-  let currentNowMs = Date.UTC(2026, 7, 17, 12, 0, 0);
+  let currentNowMs = START_MS;
+  const stripe = new FakeStripeCheckoutClient(() => currentNowMs);
+  stripe.seedCustomer({}, { id: 'cus_tail_jump' });
   return {
-    stripe: new FakeStripeCheckoutClient(() => currentNowMs),
+    stripe,
     input: {
       userId: crypto.randomUUID(),
       externalCustomerId: 'cus_tail_jump',
       ...createTestRenewalTerms('monthly'),
       successUrl: 'https://app.example.com/success',
       cancelUrl: 'https://app.example.com/cancel',
-      trialPeriodDays: 7,
+      trialEndsAt: TRIAL_ENDS_AT,
     },
     logger: new FakeLogger(),
     nowMs: () => currentNowMs,
@@ -47,11 +54,7 @@ function createHarness(): TailJumpHarness {
 }
 
 function recoveryKey(input: CheckoutSessionInput, sessionId: string): string {
-  const variantSuffix =
-    input.trialPeriodDays === undefined
-      ? ''
-      : `:trial:${input.trialPeriodDays}`;
-  return `checkout_session_recovery:${input.userId}:${input.plan}:${sessionId}${variantSuffix}`;
+  return `checkout_session_recovery:${input.userId}:${input.plan}:${sessionId}:trial:${TRIAL_END_SECONDS}`;
 }
 
 async function createCheckout(
@@ -224,7 +227,7 @@ describe('createStripeCheckoutSession replay tail jump', () => {
     expect(
       invocationCreateCalls.map((call) => call.options?.idempotencyKey),
     ).toEqual([
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
       recoveryKey(harness.input, 'cs_fake_1'),
       recoveryKey(harness.input, causalTail.id),
     ]);
@@ -348,7 +351,7 @@ describe('createStripeCheckoutSession replay tail jump', () => {
     expect(
       invocationCreateCalls.map((call) => call.options?.idempotencyKey),
     ).toEqual([
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
       recoveryKey(harness.input, 'cs_fake_1'),
       recoveryKey(harness.input, 'cs_fake_2'),
     ]);
@@ -384,7 +387,7 @@ describe('createStripeCheckoutSession replay tail jump', () => {
         .slice(createCallsBefore)
         .map((call) => call.options?.idempotencyKey),
     ).toEqual([
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
       recoveryKey(harness.input, 'cs_fake_1'),
       recoveryKey(harness.input, 'cs_fake_2'),
     ]);
@@ -420,7 +423,7 @@ describe('createStripeCheckoutSession replay tail jump', () => {
         .slice(createCallsBefore)
         .map((call) => call.options?.idempotencyKey),
     ).toEqual([
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
       recoveryKey(harness.input, 'cs_fake_1'),
       recoveryKey(harness.input, 'cs_fake_2'),
     ]);
@@ -525,8 +528,8 @@ describe('createStripeCheckoutSession replay tail jump', () => {
       .slice(createCallsBefore)
       .map((call) => call.options?.idempotencyKey);
     expect(invocationKeys).toEqual([
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
-      `checkout_session:${harness.input.userId}:monthly:trial:7`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
+      `checkout_session:${harness.input.userId}:monthly:trial:${TRIAL_END_SECONDS}`,
       recoveryKey(harness.input, tail.id),
       recoveryKey(harness.input, tail.id),
     ]);

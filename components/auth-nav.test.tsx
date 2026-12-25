@@ -2,6 +2,10 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+} from '@/app/pricing/pricing-test-helpers';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes/fake-gateways';
 import { FakeCheckEntitlementUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
 import { createUser } from '@/src/domain/test-helpers/factories';
@@ -204,7 +208,12 @@ describe('AuthNav', () => {
 
     const element = await PricingPage({
       searchParams: Promise.resolve({}),
-      deps: { authGateway, checkEntitlementUseCase },
+      deps: {
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+      },
       authNavFn: () =>
         AuthNav({ deps: { authGateway, checkEntitlementUseCase } }),
     });
@@ -368,7 +377,12 @@ describe('AuthNav', () => {
 
     const element = await PricingPage({
       searchParams: Promise.resolve({}),
-      deps: { authGateway, checkEntitlementUseCase },
+      deps: {
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+      },
       authNavFn: () =>
         AuthNav({ deps: { authGateway, checkEntitlementUseCase } }),
     });

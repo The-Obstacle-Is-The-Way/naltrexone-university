@@ -38,7 +38,8 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
-    form.set('disclosureVersion', '2026-09-28.2');
+    form.set('disclosureVersion', '2026-12-24');
+    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
@@ -61,7 +62,7 @@ describe('billing result diagnostics', () => {
     const actionLogger = new FakeLogger();
     await expect(
       runSubscribeAction(
-        { plan: 'monthly', idempotencyKey: 'idem_1', renewalOptIn: true },
+        { plan: 'monthly', renewalOptIn: true },
         {
           createCheckoutSessionFn: async () =>
             handleError(new ApplicationError('CONFLICT', 'private'), {
@@ -77,11 +78,7 @@ describe('billing result diagnostics', () => {
     expect(serialized.lines).toHaveLength(0);
     expect(actionLogger.errorCalls).toEqual([
       {
-        context: {
-          plan: 'monthly',
-          idempotencyKeyLength: 6,
-          errorCode: 'CONFLICT',
-        },
+        context: { plan: 'monthly', errorCode: 'CONFLICT' },
         msg: 'Stripe checkout failed',
       },
     ]);
@@ -90,7 +87,8 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
-    form.set('disclosureVersion', '2026-09-28.2');
+    form.set('disclosureVersion', '2026-12-24');
+    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {

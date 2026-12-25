@@ -26,6 +26,7 @@ export { FakeStripeReconcileRunRepository } from './fake-stripe-reconcile-run-re
 export { FakeSubscriptionRepository } from './fake-subscription-repository';
 export { FakeTagRepository } from './fake-tag-repository';
 export { FakeTransactionalEmailGateway } from './fake-transactional-email-gateway';
+export { FakeTrialOfferSigner } from './fake-trial-offer-signer';
 export { FakeTrialPaymentMethodSetupOperationRepository } from './fake-trial-payment-method-setup-operation-repository';
 export {
   FakeCheckEntitlementUseCase,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { PRICING_DATA } from '@/lib/pricing-data';
+import { createTrialPaymentConsent } from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
 import {
   findAnchorByHref,
@@ -261,7 +261,7 @@ describe('app/(app)/app/layout (shell)', () => {
       : null;
 
     expect(
-      banner ? findElementByText(banner, 'span', '4 days left in trial') : null,
+      banner ? findElementByText(banner, 'span', '3 days left in trial') : null,
     ).not.toBeNull();
     expect(summary).not.toBeNull();
     expect(actionButton).not.toBeNull();
@@ -271,7 +271,8 @@ describe('app/(app)/app/layout (shell)', () => {
     // DEBT-414 F03b: the terms, legal links and form live in the consent
     // dialog the button opens, not in the banner.
     expect(banner?.textContent).not.toContain(
-      PRICING_DATA.annual.trialPaymentConsent.optIn,
+      createTrialPaymentConsent('annual', new Date('2026-02-08T00:00:00Z'))
+        .optIn,
     );
     expect(banner ? findAnchorByHref(banner, ROUTES.TERMS) : null).toBeNull();
     expect(banner?.querySelector('form')).toBeNull();
@@ -312,7 +313,7 @@ describe('app/(app)/app/layout (shell)', () => {
       : null;
 
     expect(
-      banner ? findElementByText(banner, 'span', '4 days left in trial') : null,
+      banner ? findElementByText(banner, 'span', '3 days left in trial') : null,
     ).not.toBeNull();
     expect(renewal).not.toBeNull();
     expect(billingLink?.textContent).toBe('Manage billing');
@@ -350,7 +351,7 @@ describe('app/(app)/app/layout (shell)', () => {
       : null;
 
     expect(
-      banner ? findElementByText(banner, 'span', '4 days left in trial') : null,
+      banner ? findElementByText(banner, 'span', '3 days left in trial') : null,
     ).not.toBeNull();
     expect(accessEnd).not.toBeNull();
     expect(
@@ -363,7 +364,14 @@ describe('app/(app)/app/layout (shell)', () => {
     expect(banner?.textContent).not.toContain('Add a card');
   });
 
-  it('renders singular trial countdown copy within the final day', async () => {
+  it.each([
+    ['the last full day', '2026-02-07T00:00:00Z', '1 day left in trial'],
+    [
+      'the final hours',
+      '2026-02-07T21:00:00Z',
+      'Less than 1 day left in trial',
+    ],
+  ])('names %s of a trial', async (_case, now, countdown) => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
@@ -375,13 +383,14 @@ describe('app/(app)/app/layout (shell)', () => {
       authNavFn: vi.fn(async () => <div>AuthNav</div>),
       mobileNav: <div>MobileNav</div>,
       createTrialPaymentMethodActionFn: vi.fn(async () => undefined),
-      nowFn: () => new Date('2026-02-07T21:00:00Z'),
+      nowFn: () => new Date(now),
     });
 
-    const html = renderToStaticMarkup(element);
-
-    expect(html).toContain('1 day left in trial');
-    expect(html).not.toContain('1 days left in trial');
+    const banner = parseHtml(renderToStaticMarkup(element)).body
+      .firstElementChild?.children[0];
+    expect(
+      banner ? findElementByText(banner, 'span', countdown) : null,
+    ).not.toBeNull();
   });
 
   it('renders no trial banner for active subscribers', async () => {

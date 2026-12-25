@@ -8,14 +8,27 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+  PRICING_NOW,
+} from '@/app/pricing/pricing-test-helpers';
+import {
+  createCheckoutRenewalTerms,
+  createTrialConsent,
+} from '@/lib/pricing-data';
 import { toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import type { AuthGateway } from '@/src/application/ports/gateways';
-import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
+import {
+  FakeAuthGateway,
+  FakeTrialOfferSigner,
+} from '@/src/application/test-helpers/fakes';
 import { FakeUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
 import type {
   CheckEntitlementInput,
   CheckEntitlementOutput,
 } from '@/src/application/use-cases/check-entitlement';
+import { quoteTrialEnd } from '@/src/domain/services';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -197,6 +210,60 @@ describe('app/pricing', () => {
     });
   });
 
+  // DEBT-414 F19b: the app no longer opens for a learner whose trial has
+  // ended, so its Billing page cannot tell them about a card that came late.
+  it.each(['canceled', 'inTrial'] as const)(
+    'says what became of a card refused after the trial (%s)',
+    async (subscriptionStatus) => {
+      expect(
+        getPricingBanner(
+          { reason: 'subscription_required' },
+          { subscriptionStatus, refusedTrialCard: 'trial_ended' },
+        ),
+      ).toEqual({
+        tone: 'info',
+        message:
+          'Your trial ended before your card could be saved, so that card was not saved or charged. Choose a plan to continue.',
+      });
+    },
+  );
+
+  it.each([
+    [
+      'trial_end_changed',
+      "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help. Choose a plan to continue.",
+    ],
+    [
+      'billing_ownership_mismatch',
+      "We couldn't match the card to your subscription, so it was not saved. Email support@addictionboards.com. Choose a plan to continue.",
+    ],
+  ] as const)(
+    'still sends a learner to support once their access has ended (%s)',
+    async (refusedTrialCard, message) => {
+      expect(
+        getPricingBanner(
+          { reason: 'subscription_required' },
+          { subscriptionStatus: 'canceled', refusedTrialCard },
+        ),
+      ).toMatchObject({ message });
+    },
+  );
+
+  // Billing said so while the trial still ran; what is new is that it ended.
+  it('says the access ended when the card was refused earlier for a scheduled cancellation', async () => {
+    expect(
+      getPricingBanner(
+        { reason: 'subscription_required' },
+        {
+          subscriptionStatus: 'canceled',
+          refusedTrialCard: 'trial_cancellation_scheduled',
+        },
+      ),
+    ).toMatchObject({
+      message: 'Your access ended — choose a plan to continue.',
+    });
+  });
+
   it('keeps the subscription-required banner for other prior statuses', async () => {
     expect(
       getPricingBanner(
@@ -230,6 +297,8 @@ describe('app/pricing', () => {
     await expect(
       loadPricingData({
         authGateway: new FakeAuthGateway(null),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       }),
     ).resolves.toEqual({
@@ -237,6 +306,8 @@ describe('app/pricing', () => {
       isEntitled: false,
       reason: null,
       subscriptionStatus: null,
+      trialOffers: null,
+      refusedTrialCard: null,
     });
     expect(checkEntitlementUseCase.inputs).toHaveLength(0);
   });
@@ -259,12 +330,19 @@ describe('app/pricing', () => {
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+      }),
     ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: true,
       reason: null,
       subscriptionStatus: null,
+      trialOffers: null,
+      refusedTrialCard: null,
     });
   });
 
@@ -285,16 +363,24 @@ describe('app/pricing', () => {
       execute: vi.fn(async () => ({
         isEntitled: false,
         reason: 'manage_billing' as const,
+        subscriptionStatus: 'unpaid' as const,
       })),
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+      }),
     ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: false,
       reason: 'manage_billing',
-      subscriptionStatus: null,
+      subscriptionStatus: 'unpaid',
+      trialOffers: null,
+      refusedTrialCard: null,
     });
   });
 
@@ -317,13 +403,110 @@ describe('app/pricing', () => {
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+      }),
     ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: false,
       reason: 'subscription_required',
       subscriptionStatus: 'canceled',
+      trialOffers: null,
+      refusedTrialCard: null,
     });
+  });
+
+  it('loadPricingData reads why a lapsed learner’s card was refused', async () => {
+    const checkTrialCardSetupUseCase = createTestTrialCardCheck({
+      status: 'refused',
+      reason: 'trial_ended',
+    });
+
+    await expect(
+      loadPricingData({
+        authGateway: new FakeAuthGateway(pricingTestUser),
+        checkEntitlementUseCase: new FakeUseCase<
+          CheckEntitlementInput,
+          CheckEntitlementOutput
+        >({
+          isEntitled: false,
+          reason: 'subscription_required',
+          subscriptionStatus: 'canceled',
+        }),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase,
+      }),
+    ).resolves.toMatchObject({ refusedTrialCard: 'trial_ended' });
+    expect(checkTrialCardSetupUseCase.inputs).toEqual([
+      { userId: pricingTestUser.id },
+    ]);
+  });
+
+  // DEBT-414 F19b: each plan's offer names its exact trial end, signed for
+  // this learner; the browser only shows and returns what it is given.
+  it('loadPricingData quotes both plans to a signed-in learner with no subscription record', async () => {
+    const { trialOffers } = await loadPricingData({
+      authGateway: new FakeAuthGateway(pricingTestUser),
+      checkEntitlementUseCase: new FakeUseCase<
+        CheckEntitlementInput,
+        CheckEntitlementOutput
+      >({ isEntitled: false, reason: 'subscription_required' }),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
+    });
+
+    const trialEndsAt = quoteTrialEnd(PRICING_NOW);
+    for (const plan of ['monthly', 'annual'] as const) {
+      const terms = createCheckoutRenewalTerms(plan, trialEndsAt);
+      expect(trialOffers?.[plan]).toEqual({
+        trialEndsAt: trialEndsAt.toISOString(),
+        signature: new FakeTrialOfferSigner().sign({
+          ...terms,
+          userId: pricingTestUser.id,
+          trialEndsAt,
+        }),
+        disclosureVersion: terms.disclosureVersion,
+        consent: createTrialConsent(plan, trialEndsAt),
+      });
+    }
+  });
+
+  it('builds the changed-offer banner when checkout=offer_changed', async () => {
+    expect(getPricingBanner({ checkout: 'offer_changed' })).toEqual({
+      tone: 'info',
+      message:
+        'This offer was updated after you opened the page, so nothing was started. Review the current terms, then try again.',
+    });
+  });
+
+  // DEBT-414 F19b: a page left open too long offers a trial that would now be
+  // too short, so the learner returns to the plan's dialog with a new one.
+  it('runSubscribeAction reopens the plan when the displayed offer changed', async () => {
+    const logWarn = vi.fn();
+
+    await expect(
+      runSubscribeAction(
+        { plan: 'annual', renewalOptIn: true },
+        {
+          createCheckoutSessionFn: async () => ({
+            ok: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'The displayed subscription offer has changed.',
+              details: { reason: 'subscription_offer_changed' },
+            },
+          }),
+          redirectFn: (url) => {
+            throw new Error(url);
+          },
+          logWarn,
+        },
+      ),
+    ).rejects.toThrow('/pricing?checkout=offer_changed&plan=annual');
+    expect(logWarn).toHaveBeenCalledTimes(1);
   });
 
   it('runSubscribeAction redirects to checkout url on success', async () => {

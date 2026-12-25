@@ -36,6 +36,7 @@ import {
 } from '@/src/application/test-helpers/fakes';
 import {
   CheckEntitlementUseCase,
+  CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
@@ -56,6 +57,7 @@ import {
   GetQuestionRatingUseCase,
   GetUserStatsUseCase,
   PruneRenewalConsentsUseCase,
+  QuoteTrialOfferUseCase,
   RateQuestionUseCase,
   RecordRenewalConsentUseCase,
   RecordRenewalNoticeProviderOutcomeUseCase,
@@ -307,8 +309,14 @@ describe('container factories', () => {
     expect(container.createCheckEntitlementUseCase()).toBeInstanceOf(
       CheckEntitlementUseCase,
     );
+    expect(container.createCheckTrialCardSetupUseCase()).toBeInstanceOf(
+      CheckTrialCardSetupUseCase,
+    );
     expect(container.createCheckTrialSavedCardUseCase()).toBeInstanceOf(
       CheckTrialSavedCardUseCase,
+    );
+    expect(container.createQuoteTrialOfferUseCase()).toBeInstanceOf(
+      QuoteTrialOfferUseCase,
     );
     expect(container.createGetNextQuestionUseCase()).toBeInstanceOf(
       GetNextQuestionUseCase,
@@ -542,6 +550,7 @@ describe('container factories', () => {
           NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: 'price_m',
           NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: 'price_a',
           STRIPE_WEBHOOK_SECRET: 'whsec',
+          CONSENT_STATE_SECRET: 'a-test-only-consent-secret-of-32-chars',
           NEXT_PUBLIC_APP_URL: 'https://app.example.com',
         } as unknown as typeof import('./env').env,
         logger: new FakeLogger() as unknown as typeof import('./logger').logger,
@@ -558,12 +567,22 @@ describe('container factories', () => {
       },
     });
 
+    // DEBT-414 F19b: checkout accepts exactly the offer the page was quoted.
+    const { trialEndsAt, signature, disclosureVersion } = container
+      .createQuoteTrialOfferUseCase()
+      .execute({ userId: 'user-1', plan: 'monthly' });
+
     await expect(
       container.createCheckoutSessionUseCase().execute({
         userId: 'user-1',
         clerkUserId: 'clerk-1',
         email: 'user@example.com',
         plan: 'monthly',
+        expectedOffer: {
+          hasTrial: true,
+          disclosureVersion,
+          trialOffer: { trialEndsAt, signature },
+        },
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
@@ -574,7 +593,7 @@ describe('container factories', () => {
       expect.objectContaining({
         userId: 'user-1',
         externalCustomerId: 'cus_existing',
-        trialPeriodDays: 7,
+        trialEndsAt,
       }),
     ]);
   });

@@ -1,19 +1,31 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import {
-  PRICING_DATA,
+  createTrialPaymentConsent,
   TRIAL_PAYMENT_DISCLOSURE_VERSION,
 } from '@/lib/pricing-data';
 import { TrialPaymentConsentDialog } from './trial-payment-consent-dialog';
+
+const TRIAL_ENDS_AT = new Date('2027-01-02T14:07:31.000Z');
+
+// The terms as the layout builds them on the server.
+function termsFor(plan: 'monthly' | 'annual', trialEndsAt = TRIAL_ENDS_AT) {
+  return {
+    consent: createTrialPaymentConsent(plan, trialEndsAt),
+    disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
+    trialEndsAt: trialEndsAt.toISOString(),
+  };
+}
 
 // DEBT-414 F03b: the trial add-card offer uses the same consent dialog as
 // checkout, with its own separate renewal opt-in.
 test.each(['monthly', 'annual'] as const)(
   'shows the %s add-card terms and opt-in before Stripe',
   async (plan) => {
+    const terms = termsFor(plan);
     const screen = await render(
       <TrialPaymentConsentDialog
-        plan={plan}
+        terms={terms}
         createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
       />,
     );
@@ -24,7 +36,7 @@ test.each(['monthly', 'annual'] as const)(
 
     const dialog = screen.getByRole('dialog');
     await expect.element(dialog).toBeVisible();
-    for (const { value } of PRICING_DATA[plan].trialPaymentConsent.rows) {
+    for (const { value } of terms.consent.rows) {
       await expect
         .element(dialog.getByText(value, { exact: true }))
         .toBeVisible();
@@ -32,7 +44,7 @@ test.each(['monthly', 'annual'] as const)(
     await expect
       .element(
         dialog.getByRole('checkbox', {
-          name: PRICING_DATA[plan].trialPaymentConsent.optIn,
+          name: terms.consent.optIn,
         }),
       )
       .not.toBeChecked();
@@ -43,7 +55,7 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <TrialPaymentConsentDialog
-      plan="monthly"
+      terms={termsFor('monthly')}
       createTrialPaymentMethodActionFn={submit}
     />,
   );
@@ -67,5 +79,29 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
   expect(posted?.get('disclosureVersion')).toBe(
     TRIAL_PAYMENT_DISCLOSURE_VERSION,
   );
+  // DEBT-414 F19b: the server compares this with the trial's current end.
+  expect(posted?.get('trialEndsAt')).toBe('2027-01-02T14:07:31.000Z');
   expect(posted?.get('idempotencyKey')).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+// DEBT-414 F19b: an opt-in accepts one exact text, so it never carries over
+// to terms with another trial end.
+test('asks for the renewal opt-in again when the terms change under an open dialog', async () => {
+  const dialogFor = (trialEndsAt: Date) => (
+    <TrialPaymentConsentDialog
+      terms={termsFor('monthly', trialEndsAt)}
+      createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
+    />
+  );
+  const screen = await render(dialogFor(TRIAL_ENDS_AT));
+  await screen
+    .getByRole('button', { name: 'Add a card to keep access' })
+    .click();
+  const optIn = screen.getByRole('dialog').getByRole('checkbox');
+  await optIn.click();
+  await expect.element(optIn).toBeChecked();
+
+  await screen.rerender(dialogFor(new Date('2027-01-05T14:07:31.000Z')));
+
+  await expect.element(optIn).not.toBeChecked();
 });

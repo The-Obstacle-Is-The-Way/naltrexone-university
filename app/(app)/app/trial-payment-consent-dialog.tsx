@@ -15,24 +15,33 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import {
-  PRICING_DATA,
-  TRIAL_PAYMENT_DISCLOSURE_VERSION,
-} from '@/lib/pricing-data';
-import type { SubscriptionPlan } from '@/src/domain/value-objects';
+import type { CheckoutConsent } from '@/lib/pricing-data';
+
+/**
+ * The add-card terms as the server built them (DEBT-414 F19b): they name the
+ * trial's exact end, so the browser shows these strings and formats no date.
+ */
+export type TrialPaymentTerms = {
+  consent: CheckoutConsent;
+  disclosureVersion: string;
+  /** ISO 8601: the end the terms name. */
+  trialEndsAt: string;
+};
 
 // DEBT-414 F03b: the trial add-card offer, in the same S-4 consent dialog as
 // checkout: bold terms, a separate unchecked renewal opt-in, and the displayed
-// version, which the server compares with the current one before Stripe.
+// version and trial end, which the server compares with the current ones
+// before Stripe. They need no signature, unlike a new trial's offer: the
+// trial already exists, so its end is on record to compare with.
 export function TrialPaymentConsentDialog({
-  plan,
+  terms,
   createTrialPaymentMethodActionFn,
 }: {
-  plan: SubscriptionPlan;
+  terms: TrialPaymentTerms;
   createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const consent = PRICING_DATA[plan].trialPaymentConsent;
+  const { consent, disclosureVersion, trialEndsAt } = terms;
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -65,6 +74,8 @@ export function TrialPaymentConsentDialog({
           </DialogDescription>
         </DialogHeader>
         <form
+          // An opt-in accepts one exact text: other terms start unchecked.
+          key={`${disclosureVersion}:${trialEndsAt}`}
           action={createTrialPaymentMethodActionFn}
           aria-label="Add a card"
           className="space-y-4"
@@ -73,8 +84,9 @@ export function TrialPaymentConsentDialog({
           <input
             type="hidden"
             name="disclosureVersion"
-            value={TRIAL_PAYMENT_DISCLOSURE_VERSION}
+            value={disclosureVersion}
           />
+          <input type="hidden" name="trialEndsAt" value={trialEndsAt} />
           <ConsentTerms consent={consent} />
           <DialogFooter>
             <DialogClose asChild>

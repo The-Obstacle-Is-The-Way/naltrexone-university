@@ -1,4 +1,14 @@
-import { and, asc, eq, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+} from 'drizzle-orm';
 import { trialPaymentMethodSetupOperations } from '@/db/schema';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import { ApplicationError } from '@/src/application/errors';
@@ -13,6 +23,7 @@ import type {
   TrialPaymentMethodSetupOperation,
   TrialPaymentMethodSetupOperationInput,
   TrialPaymentMethodSetupOperationRepository,
+  TrialPaymentMethodSetupOutcome,
   TrialPaymentMethodSetupTerminalReason,
   TrialSubscriptionDefaultQuery,
 } from '@/src/application/ports/repositories';
@@ -24,6 +35,8 @@ const TERMINAL_REASONS: Record<TrialPaymentMethodSetupTerminalReason, true> = {
   billing_ownership_mismatch: true,
   subscription_inactive: true,
   trial_cancellation_scheduled: true,
+  trial_end_changed: true,
+  trial_ended: true,
 };
 
 function isTerminalReason(
@@ -163,6 +176,30 @@ export class DrizzleTrialPaymentMethodSetupOperationRepository
       },
     );
     return row !== undefined;
+  }
+
+  async findLatestOutcome({
+    userId,
+    stripeSubscriptionId,
+  }: TrialSubscriptionDefaultQuery): Promise<TrialPaymentMethodSetupOutcome | null> {
+    const row = await this.db.query.trialPaymentMethodSetupOperations.findFirst(
+      {
+        where: and(
+          eq(trialPaymentMethodSetupOperations.userId, userId),
+          eq(
+            trialPaymentMethodSetupOperations.stripeSubscriptionId,
+            stripeSubscriptionId,
+          ),
+        ),
+        orderBy: [
+          desc(trialPaymentMethodSetupOperations.updatedAt),
+          desc(trialPaymentMethodSetupOperations.createdAt),
+        ],
+      },
+    );
+    if (!row) return null;
+    const { status, terminalReason } = toOperation(row);
+    return { status, terminalReason };
   }
 
   async claim({

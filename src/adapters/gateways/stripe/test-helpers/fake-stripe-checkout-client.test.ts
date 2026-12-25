@@ -232,8 +232,22 @@ describe('FakeStripeCheckoutClient', () => {
     await expect(stripe.customers.retrieve(id)).resolves.toEqual({
       id,
       metadata: { e2e_owner: 'owner-a' },
+      invoice_settings: { default_payment_method: null },
+      default_source: null,
     });
     expect(stripe.customers.retrieveCalls).toEqual([id]);
+  });
+
+  it("retrieves a seeded Customer's invoice default by id", async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const id = stripe.seedCustomer(
+      {},
+      { invoiceDefaultPaymentMethod: 'pm_default' },
+    );
+
+    await expect(stripe.customers.retrieve(id)).resolves.toMatchObject({
+      invoice_settings: { default_payment_method: 'pm_default' },
+    });
   });
 
   it("refuses a Customer it does not hold with Stripe's 404 resource_missing", async () => {

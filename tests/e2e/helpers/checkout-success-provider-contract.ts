@@ -4,7 +4,9 @@ import { syncCheckoutSuccess } from '@/app/(marketing)/checkout/success/checkout
 import * as schema from '@/db/schema';
 import { resolveCheckoutDisclosure } from '@/lib/checkout-disclosures';
 import { createCheckoutRenewalTerms, PRICING_DATA } from '@/lib/pricing-data';
+import { HmacTrialOfferSigner } from '@/src/adapters/gateways/hmac-trial-offer-signer';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
+import { stripeSeconds } from '@/src/adapters/gateways/stripe/stripe-dated-trial';
 import { StripePaymentGateway } from '@/src/adapters/gateways/stripe-payment-gateway';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
 import { DrizzleSubscriptionRepository } from '@/src/adapters/repositories/drizzle-subscription-repository';
@@ -17,6 +19,7 @@ import {
 import {
   CheckEntitlementUseCase,
   CreateCheckoutSessionUseCase,
+  QuoteTrialOfferUseCase,
 } from '@/src/application/use-cases';
 import {
   assertOpenSessionRejected,
@@ -36,6 +39,8 @@ import {
 import { connectE2EDatabase } from './e2e-database-target';
 import { triggerStripeCompletedCheckout } from './stripe-cli-checkout';
 import { createStripeTestClient } from './stripe-test-client';
+
+const TRIAL_OFFER_SECRET = 'e2e-only-checkout-contract-offer-secret';
 
 type ProviderContractEvidence = {
   applicationSession: {
@@ -70,7 +75,8 @@ type ProviderContractEvidence = {
     isTestMode: boolean;
     paidInvoiceStatus: string | null;
     paidInvoiceAmount: number | null;
-    trialPeriodDays: number | null;
+    /** DEBT-414 F19b: null when the checkout sold no trial. */
+    trialEndsAsOffered: boolean | null;
     defaultPaymentMethodAbsent: boolean | null;
     customerCardCount: number | null;
   };
@@ -144,6 +150,7 @@ export async function runCheckoutSuccessProviderContract(
       resolveCheckoutDisclosure,
       sha256Hasher: new NobleSha256Hasher(),
     });
+    const trialOfferSigner = new HmacTrialOfferSigner(TRIAL_OFFER_SECRET);
     const createCheckout = new CreateCheckoutSessionUseCase(
       stripeCustomers,
       subscriptions,
@@ -152,14 +159,37 @@ export async function runCheckoutSuccessProviderContract(
       new FakeOperationalAlerts(),
       () => new Date(),
       createCheckoutRenewalTerms,
+      trialOfferSigner,
     );
+    const plan = shape === 'annual' ? 'annual' : 'monthly';
+    // DEBT-414 F19b: the first-time buyer accepts the trial the page quotes.
+    const trialOffer =
+      shape === 'monthly-trial'
+        ? new QuoteTrialOfferUseCase(
+            trialOfferSigner,
+            () => new Date(),
+            createCheckoutRenewalTerms,
+          ).execute({ userId: user.id, plan })
+        : null;
     const successUrl = `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${appUrl}/pricing?checkout=cancel`;
     await createCheckout.execute({
       userId: user.id,
       clerkUserId: user.clerkUserId,
       email: user.email,
-      plan: shape === 'annual' ? 'annual' : 'monthly',
+      plan,
+      ...(trialOffer
+        ? {
+            expectedOffer: {
+              hasTrial: true,
+              disclosureVersion: trialOffer.disclosureVersion,
+              trialOffer: {
+                trialEndsAt: trialOffer.trialEndsAt,
+                signature: trialOffer.signature,
+              },
+            },
+          }
+        : {}),
       successUrl,
       cancelUrl,
     });
@@ -191,7 +221,9 @@ export async function runCheckoutSuccessProviderContract(
 
     const triggerStartedAt = Math.floor(Date.now() / 1000) - 5;
     await triggerStripeCompletedCheckout({
-      plan: shape,
+      ...(trialOffer
+        ? { plan: 'monthly-trial', trialEndsAt: trialOffer.trialEndsAt }
+        : { plan: 'annual' }),
       userId: user.id,
       marker,
       email: user.email,
@@ -292,11 +324,10 @@ export async function runCheckoutSuccessProviderContract(
           getStripeId(appSession.customer) === mapping.stripeCustomerId,
         usesSuccessUrl: appSession.success_url === successUrl,
         usesCancelUrl: appSession.cancel_url === cancelUrl,
-        usesRenewalTerms: sessionHasExpectedRenewalTerms(
-          appSession,
-          user.id,
-          shape,
-        ),
+        usesRenewalTerms: sessionHasExpectedRenewalTerms(appSession, user.id, {
+          plan,
+          trialEndsAt: trialOffer?.trialEndsAt ?? null,
+        }),
         requiresTerms:
           appSession.consent_collection?.terms_of_service === 'required',
         allowsPromotionCodes: appSession.allow_promotion_codes === true,
@@ -322,12 +353,10 @@ export async function runCheckoutSuccessProviderContract(
         isTestMode: providerSubscription.livemode === false,
         paidInvoiceStatus: invoiceStatus,
         paidInvoiceAmount: invoiceAmount,
-        trialPeriodDays:
-          providerSubscription.trial_start && providerSubscription.trial_end
-            ? (providerSubscription.trial_end -
-                providerSubscription.trial_start) /
-              86_400
-            : null,
+        trialEndsAsOffered: trialOffer
+          ? providerSubscription.trial_end ===
+            stripeSeconds(trialOffer.trialEndsAt)
+          : null,
         defaultPaymentMethodAbsent,
         customerCardCount: cardCount,
       },

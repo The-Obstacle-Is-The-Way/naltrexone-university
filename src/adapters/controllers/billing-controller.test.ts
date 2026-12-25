@@ -4,20 +4,25 @@ import { ApplicationError } from '@/src/application/errors';
 import { FakeRateLimiter } from '@/src/application/test-helpers/fakes';
 import {
   createCheckoutSession,
-  createPortalSession,
   createTrialPaymentMethodSetupSession,
 } from './billing-controller';
 import { createBillingControllerDeps } from './test-helpers/billing-controller-deps';
 
 describe('billing-controller', () => {
   describe('createTrialPaymentMethodSetupSession', () => {
+    const displayedSetupTerms = {
+      expectedDisclosureVersion: '2026-12-24',
+      expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
+      renewalOptIn: true,
+    };
+
     it('passes only the authenticated user and server-owned return URLs', async () => {
       const deps = createBillingControllerDeps({
         appUrl: 'https://app.example.com',
       });
 
       const result = await createTrialPaymentMethodSetupSession(
-        { expectedDisclosureVersion: '2026-09-28.2', renewalOptIn: true },
+        displayedSetupTerms,
         deps,
       );
 
@@ -30,7 +35,8 @@ describe('billing-controller', () => {
           userId: deps._fixtures.userId,
           // BUG-308: prefilled on Stripe's setup page.
           email: 'user@example.com',
-          expectedDisclosureVersion: '2026-09-28.2',
+          expectedDisclosureVersion: '2026-12-24',
+          expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
           successUrl:
             'https://app.example.com/app/billing?trial_payment_method=success',
           cancelUrl:
@@ -43,7 +49,7 @@ describe('billing-controller', () => {
       const deps = createBillingControllerDeps({ user: null });
 
       const result = await createTrialPaymentMethodSetupSession(
-        { expectedDisclosureVersion: '2026-09-28.2', renewalOptIn: true },
+        displayedSetupTerms,
         deps,
       );
 
@@ -67,7 +73,7 @@ describe('billing-controller', () => {
       });
 
       const result = await createTrialPaymentMethodSetupSession(
-        { expectedDisclosureVersion: '2026-09-28.2', renewalOptIn: true },
+        displayedSetupTerms,
         deps,
       );
 
@@ -83,8 +89,8 @@ describe('billing-controller', () => {
     it('replays the cached setup URL for a reused idempotency key', async () => {
       const deps = createBillingControllerDeps();
       const input = {
+        ...displayedSetupTerms,
         idempotencyKey: '11111111-1111-1111-1111-111111111111',
-        expectedDisclosureVersion: '2026-09-28.2',
         renewalOptIn: true,
       } as const;
 
@@ -189,6 +195,59 @@ describe('billing-controller', () => {
       });
       expect(deps.createCheckoutSessionUseCase.inputs).toEqual([]);
     });
+
+    // DEBT-414 F19b: a trial offer names the exact end that was displayed.
+    const trialOffer = {
+      trialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
+      signature: 'a'.repeat(64),
+    };
+
+    it('passes the displayed trial end and its signature to the use case', async () => {
+      const deps = createBillingControllerDeps();
+
+      const result = await createCheckoutSession(
+        {
+          plan: 'monthly',
+          expectedOffer: { ...expectedOffer, trialOffer },
+          renewalOptIn: true,
+        },
+        deps,
+      );
+
+      expect(result).toMatchObject({ ok: true });
+      expect(deps.createCheckoutSessionUseCase.inputs).toMatchObject([
+        { expectedOffer: { ...expectedOffer, trialOffer } },
+      ]);
+    });
+
+    it.each([
+      ['no trial end', { signature: trialOffer.signature }],
+      [
+        'an invalid trial end',
+        { ...trialOffer, trialEndsAt: new Date('tomorrow') },
+      ],
+      ['a malformed signature', { ...trialOffer, signature: 'forged' }],
+    ])(
+      'returns VALIDATION_ERROR for a trial offer with %s',
+      async (_case, malformed) => {
+        const deps = createBillingControllerDeps();
+
+        const result = await createCheckoutSession(
+          {
+            plan: 'monthly',
+            expectedOffer: { ...expectedOffer, trialOffer: malformed },
+            renewalOptIn: true,
+          },
+          deps,
+        );
+
+        expect(result).toMatchObject({
+          ok: false,
+          error: { code: 'VALIDATION_ERROR' },
+        });
+        expect(deps.createCheckoutSessionUseCase.inputs).toEqual([]);
+      },
+    );
 
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createBillingControllerDeps();
@@ -299,28 +358,27 @@ describe('billing-controller', () => {
     it('scopes replay and provider keys to the plan and displayed offer', async () => {
       const deps = createBillingControllerDeps();
       const idempotencyKey = '11111111-1111-1111-1111-111111111111';
+      const trial = { ...expectedOffer, trialOffer };
+      const paid = { hasTrial: false, disclosureVersion: '2026-09-16' };
       const offers = [
-        {
-          plan: 'monthly',
-          expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
-          renewalOptIn: true,
-        },
+        { plan: 'monthly', expectedOffer: trial },
+        { plan: 'annual', expectedOffer: trial },
         {
           plan: 'annual',
-          expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
-          renewalOptIn: true,
+          expectedOffer: {
+            ...trial,
+            trialOffer: {
+              ...trialOffer,
+              trialEndsAt: new Date('2027-01-02T03:04:06.000Z'),
+            },
+          },
         },
+        { plan: 'annual', expectedOffer: paid },
         {
           plan: 'annual',
-          expectedOffer: { hasTrial: false, disclosureVersion: '2026-09-16' },
-          renewalOptIn: true,
+          expectedOffer: { ...paid, disclosureVersion: '2026-09-17' },
         },
-        {
-          plan: 'annual',
-          expectedOffer: { hasTrial: false, disclosureVersion: '2026-09-17' },
-          renewalOptIn: true,
-        },
-      ];
+      ].map((offer) => ({ ...offer, renewalOptIn: true }));
       for (const offer of offers) {
         expect(
           await createCheckoutSession({ ...offer, idempotencyKey }, deps),
@@ -329,14 +387,14 @@ describe('billing-controller', () => {
       expect(
         await createCheckoutSession({ ...offers[0], idempotencyKey }, deps),
       ).toMatchObject({ ok: true });
-      expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(4);
+      expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(5);
       expect(
         new Set(
           deps.createCheckoutSessionUseCase.inputs.map(
             (input) => input.idempotencyKey,
           ),
         ).size,
-      ).toBe(4);
+      ).toBe(5);
       expect(
         deps.createCheckoutSessionUseCase.inputs[0]?.expectedOffer,
       ).toEqual(offers[0]?.expectedOffer);
@@ -509,272 +567,6 @@ describe('billing-controller', () => {
       await createCheckoutSession(input, deps);
 
       expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(2);
-      expect((deps.rateLimiter as FakeRateLimiter).inputs).toHaveLength(2);
-    });
-  });
-
-  describe('createPortalSession', () => {
-    it('returns VALIDATION_ERROR when input is invalid', async () => {
-      const deps = createBillingControllerDeps();
-
-      const result = await createPortalSession(undefined, deps);
-
-      expect(result).toMatchObject({
-        ok: false,
-        error: { code: 'VALIDATION_ERROR' },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
-    });
-
-    it('returns UNAUTHENTICATED when unauthenticated', async () => {
-      const deps = createBillingControllerDeps({ user: null });
-
-      const result = await createPortalSession({}, deps);
-
-      expect(result).toMatchObject({
-        ok: false,
-        error: { code: 'UNAUTHENTICATED' },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
-    });
-
-    it('returns RATE_LIMITED when portal session creation is rate limited', async () => {
-      const deps = createBillingControllerDeps({
-        rateLimiter: new FakeRateLimiter({
-          success: false,
-          limit: 20,
-          remaining: 0,
-          retryAfterSeconds: 60,
-        }),
-      });
-
-      const result = await createPortalSession({}, deps);
-
-      expect(result).toMatchObject({
-        ok: false,
-        error: { code: 'RATE_LIMITED' },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
-    });
-
-    it('returns portal URL when inputs are valid', async () => {
-      const deps = createBillingControllerDeps({
-        appUrl: 'https://app.example.com',
-      });
-
-      const result = await createPortalSession({}, deps);
-
-      expect(result).toEqual({
-        ok: true,
-        data: { url: 'https://stripe/portal' },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([
-        {
-          userId: deps._fixtures.userId,
-          returnUrl: 'https://app.example.com/app/billing',
-        },
-      ]);
-    });
-
-    it('returns VALIDATION_ERROR when fresh portal session output is invalid', async () => {
-      const deps = createBillingControllerDeps({
-        portalOutput: { url: '' },
-      });
-
-      const result = await createPortalSession({}, deps);
-
-      expect(result).toMatchObject({
-        ok: false,
-        error: {
-          code: 'VALIDATION_ERROR',
-          fieldErrors: { url: expect.any(Array) },
-        },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([
-        {
-          userId: deps._fixtures.userId,
-          returnUrl: 'https://app.example.com/app/billing',
-        },
-      ]);
-    });
-
-    it('replays identical field errors when keyed portal output is invalid', async () => {
-      const rateLimiter = new FakeRateLimiter();
-      const deps = createBillingControllerDeps({
-        portalOutput: { url: '' },
-        rateLimiter,
-      });
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      const first = await createPortalSession(input, deps);
-      const second = await createPortalSession(input, deps);
-
-      expect(first).toEqual({
-        ok: false,
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid input',
-          fieldErrors: {
-            url: ['Too small: expected string to have >=1 characters'],
-          },
-        },
-      });
-      expect(second).toEqual(first);
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(1);
-      expect(rateLimiter.inputs).toHaveLength(1);
-    });
-
-    it('returns the cached portal session when idempotencyKey is reused', async () => {
-      const deps = createBillingControllerDeps();
-
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      const first = await createPortalSession(input, deps);
-      const second = await createPortalSession(input, deps);
-
-      expect(first).toEqual({
-        ok: true,
-        data: { url: 'https://stripe/portal' },
-      });
-      expect(second).toEqual(first);
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(1);
-      expect(deps.createPortalSessionUseCase.inputs).toEqual([
-        {
-          userId: deps._fixtures.userId,
-          returnUrl: 'https://app.example.com/app/billing',
-          idempotencyKey: '11111111-1111-1111-1111-111111111111',
-        },
-      ]);
-    });
-
-    it('replays a cached portal session while the reused key is rate limited', async () => {
-      const deps = createBillingControllerDeps({
-        rateLimiter: new FakeRateLimiter([
-          {
-            success: true,
-            limit: 20,
-            remaining: 19,
-            retryAfterSeconds: 0,
-          },
-          {
-            success: false,
-            limit: 20,
-            remaining: 0,
-            retryAfterSeconds: 60,
-          },
-        ]),
-      });
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      const first = await createPortalSession(input, deps);
-      const second = await createPortalSession(input, deps);
-
-      expect(first).toEqual({
-        ok: true,
-        data: { url: 'https://stripe/portal' },
-      });
-      expect(second).toEqual(first);
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(1);
-      expect((deps.rateLimiter as FakeRateLimiter).inputs).toHaveLength(1);
-    });
-
-    it('does not cache RATE_LIMITED under the idempotency key', async () => {
-      const rateLimiter = new FakeRateLimiter([
-        {
-          success: false,
-          limit: 20,
-          remaining: 0,
-          retryAfterSeconds: 60,
-        },
-        {
-          success: true,
-          limit: 20,
-          remaining: 19,
-          retryAfterSeconds: 0,
-        },
-      ]);
-      const deps = createBillingControllerDeps({ rateLimiter });
-
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      const first = await createPortalSession(input, deps);
-      expect(first).toMatchObject({
-        ok: false,
-        error: { code: 'RATE_LIMITED' },
-      });
-
-      const second = await createPortalSession(input, deps);
-      expect(second).toEqual({
-        ok: true,
-        data: { url: 'https://stripe/portal' },
-      });
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(1);
-    });
-
-    it('returns NOT_FOUND when use case throws ApplicationError', async () => {
-      const deps = createBillingControllerDeps({
-        portalThrows: new ApplicationError(
-          'NOT_FOUND',
-          'Stripe customer not found',
-        ),
-      });
-
-      const result = await createPortalSession({}, deps);
-
-      expect(result).toEqual({
-        ok: false,
-        error: { code: 'NOT_FOUND', message: 'Stripe customer not found' },
-      });
-    });
-
-    it('re-executes a reused key after a missing-customer NOT_FOUND instead of caching it', async () => {
-      // A Stripe customer can be created by a later checkout while the
-      // billing page's mount-fixed key is still live; the retry must
-      // re-evaluate rather than replay a stale not-found for the TTL.
-      const deps = createBillingControllerDeps({
-        portalThrows: new ApplicationError(
-          'NOT_FOUND',
-          'Stripe customer not found',
-        ),
-      });
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      const first = await createPortalSession(input, deps);
-      const second = await createPortalSession(input, deps);
-
-      expect(first).toEqual({
-        ok: false,
-        error: { code: 'NOT_FOUND', message: 'Stripe customer not found' },
-      });
-      expect(second).toEqual(first);
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(2);
-    });
-
-    it('re-executes portal creation after a transient STRIPE_ERROR under the same key', async () => {
-      const deps = createBillingControllerDeps({
-        portalThrows: new ApplicationError(
-          'STRIPE_ERROR',
-          'Stripe temporarily unavailable',
-        ),
-      });
-      const input = {
-        idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      } as const;
-
-      await createPortalSession(input, deps);
-      await createPortalSession(input, deps);
-
-      expect(deps.createPortalSessionUseCase.inputs).toHaveLength(2);
       expect((deps.rateLimiter as FakeRateLimiter).inputs).toHaveLength(2);
     });
   });

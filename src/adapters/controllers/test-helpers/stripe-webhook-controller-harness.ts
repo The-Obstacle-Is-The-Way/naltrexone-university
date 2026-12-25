@@ -216,3 +216,38 @@ export async function seedPendingTrialSetupOperation(
   await setupOperations.createPending(input);
   return input;
 }
+
+export type TrialSetupCompletion = NonNullable<
+  WebhookEventResult['trialPaymentMethodSetupCompletion']
+>;
+
+// The trial the setup Session adds a card to: the user's in-trial row and
+// their Stripe customer mapping, as the controller's ownership check reads them.
+export async function seedTrialOwnership(
+  harness: StripeWebhookTestHarness,
+  completion: TrialSetupCompletion,
+  input: {
+    status?: 'inTrial' | 'active' | 'canceled';
+    currentPeriodEnd?: Date;
+    cancelAtPeriodEnd?: boolean;
+    stripeCustomerId?: string;
+    /** The stored row's version, to change a trial already seeded. */
+    expectedVersion?: number | null;
+  } = {},
+) {
+  await harness.subscriptions.upsert({
+    userId: completion.userId,
+    externalSubscriptionId: completion.externalSubscriptionId,
+    plan: completion.plan,
+    status: input.status ?? 'inTrial',
+    currentPeriodEnd: input.currentPeriodEnd ?? completion.trialEndsAt,
+    cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
+    startedAt: new Date('2026-01-22T00:00:00.000Z'),
+    billingCycleAnchor: new Date('2026-02-01T00:00:00.000Z'),
+    expectedVersion: input.expectedVersion ?? null,
+  });
+  await harness.stripeCustomers.insert(
+    completion.userId,
+    input.stripeCustomerId ?? completion.externalCustomerId,
+  );
+}

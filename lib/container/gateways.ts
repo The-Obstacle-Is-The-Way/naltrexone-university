@@ -7,6 +7,7 @@ import {
   createResendWebhookVerifier,
   createSignedOutReader,
   DrizzleRateLimiter,
+  HmacTrialOfferSigner,
   LocalAlertCooldown,
   OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX,
   ResendTransactionalEmailGateway,
@@ -90,6 +91,8 @@ export function createGatewayFactories(input: {
     createRateLimiter: () =>
       new DrizzleRateLimiter(primitives.db, primitives.now, primitives.logger),
     createSha256Hasher: () => primitives.sha256Hasher,
+    createTrialOfferSigner: () =>
+      new HmacTrialOfferSigner(primitives.env.CONSENT_STATE_SECRET),
     createTransactionalEmailGateway: () =>
       new ResendTransactionalEmailGateway({
         apiKey: primitives.env.RESEND_API_KEY,

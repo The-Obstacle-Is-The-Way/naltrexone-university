@@ -26,6 +26,11 @@ export type StripeRetrievedCustomer = {
   id: string;
   deleted?: unknown;
   metadata?: Record<string, string>;
+  // The payment methods Stripe charges for a Subscription that names none.
+  invoice_settings?: {
+    default_payment_method?: string | { id: string } | null;
+  } | null;
+  default_source?: string | { id: string } | null;
 };
 
 // The only payment method type the app asks Stripe to offer (BUG-310,
@@ -55,7 +60,8 @@ export type CheckoutSessionCreateParams =
       payment_method_collection?: 'always' | 'if_required';
       subscription_data?: {
         metadata?: Record<string, string>;
-        trial_period_days?: number;
+        // The exact instant the trial ends, in Unix seconds.
+        trial_end?: number;
         trial_settings?: {
           end_behavior: {
             missing_payment_method: 'cancel' | 'pause' | 'create_invoice';
@@ -394,8 +400,9 @@ export type StripeClient = {
 /** The Subscriptions API alone, for consumers that must not reach customers, Checkout or the portal. */
 export type StripeSubscriptionsClient = Pick<StripeClient, 'subscriptions'>;
 
-/** Checkout Sessions and Subscriptions alone: all the checkout adapter calls. */
-export type StripeCheckoutSessionsClient = Pick<
-  StripeClient,
-  'checkout' | 'subscriptions'
->;
+/** Checkout Sessions, Subscriptions and a Customer read: all the checkout adapter calls. */
+export type StripeCheckoutSessionsClient = {
+  checkout: StripeClient['checkout'];
+  subscriptions: StripeClient['subscriptions'];
+  customers: Pick<StripeClient['customers'], 'retrieve'>;
+};

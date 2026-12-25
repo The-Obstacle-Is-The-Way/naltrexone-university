@@ -1,6 +1,6 @@
 # ADR-027: Free Trial, Renewal Consent and Renewal Notices
 
-**Status:** Proposed (amended 2026-12-23) pending licensed review of the [brief for counsel and the tax adviser](../business/legal-review.md). These engineering decisions make no claim of legal compliance.
+**Status:** Proposed (amended 2026-12-24) pending licensed review of the [brief for counsel and the tax adviser](../business/legal-review.md). These engineering decisions make no claim of legal compliance.
 **Date:** 2026-10-12, recording decisions of 2026-06-06 to 2026-10-19
 **Decision Makers:** The owner, who confirmed the no-card trial on 2026-06-06 (DEBT-410), chose Resend on 2026-08-04, deferred price-change machinery on 2026-08-06, authorized the DEBT-414 remediation (F01–F07, F15) on 2026-09-27, delegated the consent-copy and card-only decisions on 2026-09-28 and 2026-10-03, chose an operator script for requeueing a quarantined notice on 2026-10-17 (DEBT-414 F23), and approved the 39-day reminder start on 2026-10-19. ADR-023 moved decisions out of records, so they are recorded here.
 **Depends On:** ADR-005 (Payment Boundary), ADR-014 (Stripe Eager Sync on Checkout Success), ADR-017 (Webhook Processing Lifecycle), ADR-026 (Error Monitoring with Sentry)
@@ -11,22 +11,23 @@
 
 - **The offer.** Pro Monthly costs $29 a month and Pro Annual $199 a year. Both renew automatically until cancelled ([Terms](../policies/legal/terms-of-service.md) §4). Stripe hosted Checkout takes payment, and the Stripe billing portal handles cancellation (ADR-005).
 - **Automatic renewal is regulated.** DEBT-414's non-lawyer review (2026-09-16) cites ROSCA and state automatic-renewal statutes, among them California, New York, Vermont and Colorado. It lists their duties: disclosure before billing, express consent, a retainable acknowledgment, evidence retention, annual notices inside set windows, and simple online cancellation. That record states it is not legal advice.
-- **Stripe fixes some mechanics.** Hosted Checkout supports only legacy free trials (`subscription_data.trial_period_days` or `trial_end`), and this app uses the day count. Stripe's newer trial offers cannot be used with Checkout (DEBT-410, quoting Stripe's documentation). The portal schedules a cancellation by setting `cancel_at`, and leaves `cancel_at_period_end` false (DEBT-414 F04).
+- **Stripe fixes some mechanics.** Hosted Checkout supports only legacy free trials (`subscription_data.trial_period_days` or `trial_end`). This app used the day count until DEBT-414 F19b and now sends the exact end. Stripe's newer trial offers cannot be used with Checkout (DEBT-410, quoting Stripe's documentation). The portal schedules a cancellation by setting `cancel_at`, and leaves `cancel_at_period_end` false (DEBT-414 F04).
 - **A missed notice must reach a person.** The owner runs the product alone, and a log line reaches nobody (ADR-026).
 
 ## Decision
 
-1. **A 7-day trial on a first checkout only (decided 2026-06-06; built behind a flag 2026-06-09, #409; flag removed 2026-06-11, #418).**
-   - `CreateCheckoutSessionUseCase` passes `FREE_TRIAL_DAYS = 7` only when the user has no subscription row (`src/application/use-cases/create-checkout-session.ts`). A lapsed trial leaves a row, so it blocks a second trial. An unexpired blocking subscription refuses checkout with `ALREADY_SUBSCRIBED` ([R10](../product/business-rules.md)).
-   - Checkout also refuses an offer whose displayed trial or disclosure version no longer matches (`expectedOffer`).
+1. **A trial of at least seven full days on a first checkout only (decided 2026-06-06; built behind a flag 2026-06-09, #409; flag removed 2026-06-11, #418; exact end 2026-12-24, DEBT-414 F19b).**
+   - The buyer sees the exact time the trial ends before agreeing, and Stripe is given that same time. The [2026-12-24 amendment](#amendment--2026-12-24-the-trials-exact-end) says how the end is chosen and proven.
+   - `CreateCheckoutSessionUseCase` offers a trial only when the user has no subscription row (`src/application/use-cases/create-checkout-session.ts`). A lapsed trial leaves a row, so it blocks a second trial. An unexpired blocking subscription refuses checkout with `ALREADY_SUBSCRIBED` ([R10](../product/business-rules.md)).
+   - Checkout also refuses an offer whose displayed trial, trial end or disclosure version no longer matches (`expectedOffer`). The buyer is shown the current offer and asked again.
    - Reasons (DEBT-410 D1, D9): seven days suits buyers working to an exam deadline, and the existing per-user subscription row already enforces one trial.
 2. **No card to start, and no charge without one (2026-06-06).**
    - Trial sessions set `payment_method_collection: 'if_required'` and `trial_settings.end_behavior.missing_payment_method: 'cancel'` (`src/adapters/gateways/stripe/stripe-checkout-sessions.ts`).
    - Reasons (DEBT-410 D2, D4): a card wall cuts trial starts, and the owner chose "try free, enter a card only to continue". `cancel` is the value Stripe's Checkout guide shows in code, and it reuses the existing deletion handling.
-   - The app's acknowledgment is the trial notice, with the cancellation link the card networks ask for. The webhook queues it and dispatches it when the trial starts (decision 6), so for a 7-day trial it normally goes out seven days before the trial ends. Decision 8 says which failed sends are retried; a retried one arrives later. DEBT-410 D8 had left the notice to Stripe's trial-ending email. That email has been off since 2026-11-25, because its links let a trial add a card outside decision 3's flow (BUG-384). The [review of trial thresholds](../business/legal-review.md#q1-does-the-buyer-assent-to-renewal) covers California and New York.
+   - The app's acknowledgment is the trial notice, with the cancellation link the card networks ask for. The webhook queues it and dispatches it when the trial starts (decision 6), so it normally goes out at least seven days before the trial ends. Decision 8 says which failed sends are retried; a retried one arrives later. DEBT-410 D8 had left the notice to Stripe's trial-ending email. That email has been off since 2026-11-25, because its links let a trial add a card outside decision 3's flow (BUG-384). The [review of trial thresholds](../business/legal-review.md#q1-does-the-buyer-assent-to-renewal) covers California and New York.
 3. **A trial gains its first card only through the add-card flow (2026-08-06, #742; hardened 2026-09-28 and 2026-10-03).**
    - `CreateTrialPaymentMethodSetupSessionUseCase` opens a Stripe setup-mode Session for an unexpired trial. The Session requires Terms consent, offers only cards (`allowed_payment_method_types: ['card']`, BUG-310), carries signed metadata, and names no customer.
-   - The webhook attaches the card and makes it the subscription's default only after the Session matches its pending operation and Stripe reports a succeeded card setup.
+   - The webhook attaches the card and makes it the subscription's default only after the Session matches its pending operation, Stripe reports a succeeded card setup, and Stripe still holds the trial the learner agreed to ([amendment](#amendment--2026-12-24-the-trials-exact-end)).
    - The portal's trial profile turns payment-method updates off (`stripe-portal-configurations.ts`, F05). `CheckTrialSavedCardUseCase` then knows a trial has a card exactly when this flow saved one (BUG-308).
    - The daily job prunes abandoned setup operations 30 days after they expire.
    - Reasons: DEBT-414 §5 at `34d9aea0` rejected the generic portal as the consent step. A Session that names the customer lets Stripe attach the card before our checks run. F05 found that the portal let a trial convert to paid without a consent record. BUG-310 found non-card methods on a flow whose consent says "card".
@@ -106,7 +107,7 @@ Rejected alternatives: retain 35 (valid within the reviewed overlap, but sacrifi
 1. Trial eligibility is per account, because deleting an account deletes its subscription row. The Terms' one-trial-per-person limit is therefore contractual, not technical, and §4 says so: it forbids a second account for a second trial as a breach of §2.
 2. Notices and the acknowledgment go to our stored copy of the account email, which can lag Clerk (DEBT-511).
 3. Notices state the configured plan amount and select subscriptions by the configured price ID. A price change would therefore misstate or skip notices (DEBT-501).
-4. A card added at or after trial end is never applied. Once its setup completes, it is detached and nothing is charged; bounding the setup's expiry was declined (DEBT-501 item 4, 2026-11-15).
+4. A card added in the trial's last minute or later is never applied. Once its setup completes, it is detached and nothing is charged; bounding the setup's expiry was declined (DEBT-501 item 4, 2026-11-15).
 5. Delivery evidence depends on the signed Resend webhook; a notice stays `accepted` until its report arrives (DEBT-414 F07).
 6. Requeueing a quarantined notice is a manual operator step: `pnpm notice:requeue`, run against production behind the explicit database-target check, after checking Resend ([the requeue guide](../guides/operations/requeue-renewal-notice.md); DEBT-414 F23, 2026-10-18). There is no in-app surface for it.
 
@@ -131,13 +132,13 @@ The [brief](../business/legal-review.md) covers Q1–Q8. The [owner checklist](.
 
 ## Compliance
 
-- R10 and R11 in [the business rules](../product/business-rules.md) name the tests that prove them, and `tests/rule-to-test-register.test.ts` fails when a named test is missing.
-- The webhook records consent only when the Session's disclosure hash matches the text registered for its version.
+- R10, R11, R32 and R37 in [the business rules](../product/business-rules.md) name the tests that prove them, and `tests/rule-to-test-register.test.ts` fails when a named test is missing.
+- The webhook records consent only when the Session's disclosure hash matches the text registered for its version and, for a trial, the end Stripe ran it to.
 - A missed notice deadline, a refused late notice, an unknown outcome or an actionable terminal failure raises an operational alert, and the daily job re-checks deadlines after every dispatch.
 
 ## References
 
-- [Business rules](../product/business-rules.md): R10, R11
+- [Business rules](../product/business-rules.md): R10, R11, R32, R37
 - [Terms of Service](../policies/legal/terms-of-service.md) §4, and the [Privacy Policy](../policies/legal/privacy-policy.md) retention table
 - [Observability](../architecture/observability.md#operational-alerts) and the [Stripe integration](../architecture/integrations/stripe.md)
 - `src/application/use-cases/` (checkout, trial setup, consent, acknowledgment and notice use cases), `src/adapters/jobs/send-due-renewal-notices.ts`, `db/schema.ts`
@@ -148,4 +149,25 @@ The [legal and tax brief](../business/legal-review.md) takes over from issue #90
 
 The owner already authorized the second annual notice and dated trial disclosures (DEBT-414 F19a and F19b). [940 CMR 38.05(1)(d)–(e)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) (read 2026-12-23) specifies calendar dates. The zone is a product choice. Neither build waits for a coverage opinion. Keep the price freeze in place and this ADR Proposed until licensed review.
 
-Two limits qualify the evidence described above. The Checkout webhook also accepts historical inline snapshots, and a missing or unverified disclosure can leave an activated subscription without consent evidence (`stripe-webhook-processor.test.ts`). Negative consequence 4 describes the intended cutoff. The setup controller can accept an already active subscription and store its current paid period (`stripe-webhook-controller-trial-setup.test.ts`, “tolerates subscription time drift”). That test does not establish when the buyer added the card. F19b must distinguish late reporting from late attachment.
+One limit qualifies the evidence described above. The Checkout webhook also accepts historical inline snapshots, and a missing or unverified disclosure can leave an activated subscription without consent evidence (`stripe-webhook-processor.test.ts`). The second limit named here, a card accepted after the trial had already turned into a paid plan, ended with the next amendment.
+
+## Amendment — 2026-12-24: the trial's exact end
+
+The owner agreed on 2026-12-24 that a trial may run a little over eight days so that every buyer gets seven full ones. This amends decisions 1, 3, 4 and 5 (DEBT-414 F19b). A change to it changes consent evidence, so decision 4's merge rule applies.
+
+1. **The end is fixed when the offer is shown.** `quoteTrialEnd` (`src/domain/services/trial-offer.ts`) adds seven days, Stripe's 24-hour checkout lifetime, two five-minute allowances and 50 minutes for reading the page, then rounds up to a whole minute. It is never on the hour, so it is never midnight in a zone we show. A checkout finished at once gives about eight days and an hour. One finished in its last second still gives more than seven full days.
+2. **The copy.** The consent text says “At least 7 full days free, until” that time, in UTC, Eastern and Pacific. The button, the headings and the Terms still say “7-day free trial”, which promises less than the buyer gets.
+3. **The server trusts only its own offer.** The page carries the end and an HMAC signature of the whole offer: buyer, plan, price, texts, versions and end. Checkout verifies the signature, requires that the end still leaves seven full days, and otherwise refuses and shows the current offer.
+4. **A page belongs to one offer.** An open checkout page is reused only for the same plan, terms and end. When a concurrent request opens a newer page for another offer, this request refuses rather than hand it back ([R32](../product/business-rules.md)).
+5. **No trial for a customer Stripe would already charge.** Trial checkout refuses a customer who has a default payment method, since that trial could turn into a paid plan with no card consent.
+6. **The evidence names the end and is checked against the trial that ran.** The Session carries the end in its metadata and in the hashed text; the subscription carries it too. The webhook records consent only when Stripe's trial has that same end and lasted at least seven days. Otherwise the trial still starts, no consent is recorded, `trial_consent_unusable` alerts, and no card can be added until support settles it. Without a card the trial ends unpaid.
+7. **A card needs the same trial, in time.** The add-card dialog names the end. The setup is refused unless checkout's consent for that end is on record, and in the trial's last minute. When the card arrives, the webhook reads the trial from Stripe. It saves nothing if the trial has ended, been canceled or changed its end, and tells the learner on the Billing page, or on Pricing once their access has ended. A card saved in time keeps its consent even if the report comes after the trial has become a paid plan, as long as the plan started at the accepted end and still runs. A refusal is recorded before the card is removed, so a later delivery finishes it and cannot reverse it. If a refused card had been saved on a subscription now past its trial, it may have been charged without consent on record, so `trial_consent_unusable` alerts, even when the learner has replaced that card since. One gap is accepted: the server stops between Stripe setting the card and our note of it, the trial becomes a paid plan before Stripe delivers the event again, and the learner has replaced the card by then. That setup is refused without an alert, though checkout's own consent to the same charge stays on record.
+8. **Why the add-card end has no signature.** That end is already on record for the subscription, so the server compares the posted time with its own.
+
+**Proof of the seven days** (Stripe test mode, 2026-12-24). A checkout page lasted 86,399 seconds. Trials finished at once and 60, 5 and 1 seconds before the page expired each started at the moment of the click, and each ended exactly at the time sent. The shortest ran 8.02 days. Attempts 2 and 30 seconds after expiry were refused. Stripe documents no guarantee about a start after expiry, which is why the end includes an allowance and the webhook checks the trial that ran.
+
+**Rejected.**
+- *Seven days counted from the click on our page:* checkout time would eat into the promise.
+- *A shorter checkout page:* it can expire while a person is filling it in (BUG-343).
+- *An offer stored in the database, or a reuse token per open page:* the signature needs neither a table nor a cleanup job.
+- *A non-converting trial with a separate paid start:* only needed if the start could not be bounded, and it can.

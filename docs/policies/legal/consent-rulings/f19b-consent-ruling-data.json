@@ -1,0 +1,126 @@
+{
+  "status": "Decided under DEBT-414 F19b (2026-12-24): the owner approved a trial a little over eight days that gives everyone seven full ones, and left the wording to the build. It replaces the trial cases and add-card texts of f03-consent-ruling-data.json; that file's paid-checkout cases stay current.",
+  "disclosureVersion": "2026-12-24",
+  "trialPaymentDisclosureVersion": "2026-12-24",
+  "trialEndPlaceholder": "{trialEnd}",
+  "trialEndExample": {
+    "instant": "2027-01-02T21:15:00.000Z",
+    "text": "January 2, 2027 at 9:15 PM UTC (4:15 PM EST, 1:15 PM PST)"
+  },
+  "trialConsents": {
+    "monthly": {
+      "button": "Start free trial",
+      "rows": [
+        {
+          "label": "Plan",
+          "value": "Pro Monthly"
+        },
+        {
+          "label": "Trial",
+          "value": "At least 7 full days free, until {trialEnd}. No payment method required. Without one, trial ends with no charge."
+        },
+        {
+          "label": "After trial",
+          "value": "If you add a payment method before trial end: $29 per month starting {trialEnd}, renewing automatically every month until canceled."
+        },
+        {
+          "label": "Cancel",
+          "value": "Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com."
+        },
+        {
+          "label": "Cancellation and refunds",
+          "value": "Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable."
+        }
+      ],
+      "optIn": "I agree that, if I add a payment method, Pro Monthly renews automatically at $29 per month after my trial until I cancel.",
+      "sentence": "By selecting \"Start free trial\", you agree to these renewal terms. Review our Terms of Service and Privacy Policy.",
+      "snapshot": "Plan: Pro Monthly\nTrial: At least 7 full days free, until {trialEnd}. No payment method required. Without one, trial ends with no charge.\nAfter trial: If you add a payment method before trial end: $29 per month starting {trialEnd}, renewing automatically every month until canceled.\nCancel: Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com.\nCancellation and refunds: Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable.\nI agree that, if I add a payment method, Pro Monthly renews automatically at $29 per month after my trial until I cancel.\nBy selecting \"Start free trial\", you agree to these renewal terms. Review our Terms of Service and Privacy Policy."
+    },
+    "annual": {
+      "button": "Start free trial",
+      "rows": [
+        {
+          "label": "Plan",
+          "value": "Pro Annual"
+        },
+        {
+          "label": "Trial",
+          "value": "At least 7 full days free, until {trialEnd}. No payment method required. Without one, trial ends with no charge."
+        },
+        {
+          "label": "After trial",
+          "value": "If you add a payment method before trial end: $199 per year starting {trialEnd}, renewing automatically every year until canceled."
+        },
+        {
+          "label": "Cancel",
+          "value": "Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com."
+        },
+        {
+          "label": "Cancellation and refunds",
+          "value": "Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable."
+        }
+      ],
+      "optIn": "I agree that, if I add a payment method, Pro Annual renews automatically at $199 per year after my trial until I cancel.",
+      "sentence": "By selecting \"Start free trial\", you agree to these renewal terms. Review our Terms of Service and Privacy Policy.",
+      "snapshot": "Plan: Pro Annual\nTrial: At least 7 full days free, until {trialEnd}. No payment method required. Without one, trial ends with no charge.\nAfter trial: If you add a payment method before trial end: $199 per year starting {trialEnd}, renewing automatically every year until canceled.\nCancel: Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com.\nCancellation and refunds: Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable.\nI agree that, if I add a payment method, Pro Annual renews automatically at $199 per year after my trial until I cancel.\nBy selecting \"Start free trial\", you agree to these renewal terms. Review our Terms of Service and Privacy Policy."
+    }
+  },
+  "trialPaymentConsents": {
+    "monthly": {
+      "button": "Add a card",
+      "rows": [
+        {
+          "label": "Plan",
+          "value": "Pro Monthly"
+        },
+        {
+          "label": "After trial",
+          "value": "$29 per month starting {trialEnd}, renewing automatically every month until canceled."
+        },
+        {
+          "label": "Without a card",
+          "value": "Your trial ends and you are not charged."
+        },
+        {
+          "label": "Cancel",
+          "value": "Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com."
+        },
+        {
+          "label": "Cancellation and refunds",
+          "value": "Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable."
+        }
+      ],
+      "optIn": "I agree that Pro Monthly renews automatically at $29 per month when my trial ends, until I cancel.",
+      "sentence": "By selecting \"Add a card\" and completing Stripe, you authorize recurring monthly charges after the trial. Review our Terms of Service and Privacy Policy.",
+      "snapshot": "Plan: Pro Monthly\nAfter trial: $29 per month starting {trialEnd}, renewing automatically every month until canceled.\nWithout a card: Your trial ends and you are not charged.\nCancel: Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com.\nCancellation and refunds: Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable.\nI agree that Pro Monthly renews automatically at $29 per month when my trial ends, until I cancel.\nBy selecting \"Add a card\" and completing Stripe, you authorize recurring monthly charges after the trial. Review our Terms of Service and Privacy Policy."
+    },
+    "annual": {
+      "button": "Add a card",
+      "rows": [
+        {
+          "label": "Plan",
+          "value": "Pro Annual"
+        },
+        {
+          "label": "After trial",
+          "value": "$199 per year starting {trialEnd}, renewing automatically every year until canceled."
+        },
+        {
+          "label": "Without a card",
+          "value": "Your trial ends and you are not charged."
+        },
+        {
+          "label": "Cancel",
+          "value": "Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com."
+        },
+        {
+          "label": "Cancellation and refunds",
+          "value": "Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable."
+        }
+      ],
+      "optIn": "I agree that Pro Annual renews automatically at $199 per year when my trial ends, until I cancel.",
+      "sentence": "By selecting \"Add a card\" and completing Stripe, you authorize recurring annual charges after the trial. Review our Terms of Service and Privacy Policy.",
+      "snapshot": "Plan: Pro Annual\nAfter trial: $199 per year starting {trialEnd}, renewing automatically every year until canceled.\nWithout a card: Your trial ends and you are not charged.\nCancel: Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com.\nCancellation and refunds: Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable.\nI agree that Pro Annual renews automatically at $199 per year when my trial ends, until I cancel.\nBy selecting \"Add a card\" and completing Stripe, you authorize recurring annual charges after the trial. Review our Terms of Service and Privacy Policy."
+    }
+  }
+}

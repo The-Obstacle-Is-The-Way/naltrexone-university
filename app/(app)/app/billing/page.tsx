@@ -6,10 +6,14 @@ import { ErrorCard } from '@/components/error-card';
 import { IdempotencyKeyField } from '@/components/idempotency-key-field';
 import { Card } from '@/components/ui/card';
 import { PRICING_DATA } from '@/lib/pricing-data';
+import { REFUSED_TRIAL_CARD_NOTICES } from '@/lib/refused-trial-card-notices';
 import { normalizeSearchParam } from '@/lib/search-params';
 import type { AuthGateway } from '@/src/application/ports/gateways';
 import type { SubscriptionRepository } from '@/src/application/ports/repositories';
-import type { CheckTrialSavedCardUseCase } from '@/src/application/ports/use-cases';
+import type {
+  CheckTrialCardSetupUseCase,
+  CheckTrialSavedCardUseCase,
+} from '@/src/application/ports/use-cases';
 import { formatRenewalNoticeCutoff } from '@/src/application/shared/renewal-notice-email-format';
 import type { Subscription } from '@/src/domain/entities';
 import { classifyTrialEnding, type TrialEnding } from '@/src/domain/services';
@@ -37,6 +41,7 @@ export type BillingPageDeps = {
   authGateway: AuthGateway;
   subscriptionRepository: SubscriptionRepository;
   checkTrialSavedCardUseCase: CheckTrialSavedCardUseCase;
+  checkTrialCardSetupUseCase: CheckTrialCardSetupUseCase;
 };
 
 async function getDeps(deps?: BillingPageDeps): Promise<BillingPageDeps> {
@@ -49,6 +54,7 @@ async function getDeps(deps?: BillingPageDeps): Promise<BillingPageDeps> {
     authGateway: container.createAuthGateway(),
     subscriptionRepository: container.createSubscriptionRepository(),
     checkTrialSavedCardUseCase: container.createCheckTrialSavedCardUseCase(),
+    checkTrialCardSetupUseCase: container.createCheckTrialCardSetupUseCase(),
   };
 }
 
@@ -179,20 +185,38 @@ type BillingPageErrorCode = 'portal_failed' | 'trial_payment_method_failed';
 type BillingBanner = { tone: 'error'; message: string };
 
 // BUG-308: the add-card flow returns here with its outcome.
-function getTrialPaymentMethodNotice(
-  outcome: string | string[] | undefined,
-  trialCardSaved: boolean,
-  trialCancellationScheduled: boolean,
-): string | null {
-  switch (normalizeSearchParam(outcome)) {
-    case 'success':
-      if (trialCardSaved) return 'Your card is saved.';
-      // BUG-364: completion after the cancellation keeps no card.
-      return trialCancellationScheduled
-        ? "Your trial's cancellation is scheduled, so the card was not saved."
-        : 'Stripe is confirming your card. Refresh this page in a moment.';
+async function getTrialPaymentMethodNotice(input: {
+  returned: string | string[] | undefined;
+  subscription: Subscription;
+  trialCancellationScheduled: boolean;
+  deps: BillingPageDeps | undefined;
+}): Promise<string | null> {
+  const { subscription } = input;
+  switch (normalizeSearchParam(input.returned)) {
+    case 'success': {
+      const { checkTrialCardSetupUseCase } = await getDeps(input.deps);
+      const setup = await checkTrialCardSetupUseCase.execute({
+        userId: subscription.userId,
+      });
+      switch (setup.status) {
+        case 'saved':
+          return 'Your card is saved.';
+        case 'refused':
+          return REFUSED_TRIAL_CARD_NOTICES[setup.reason];
+        case 'confirming':
+          // BUG-364: completion after the cancellation keeps no card.
+          return input.trialCancellationScheduled
+            ? REFUSED_TRIAL_CARD_NOTICES.trial_cancellation_scheduled
+            : 'Stripe is confirming your card. Refresh this page in a moment.';
+        case 'none':
+          return null;
+      }
+      return null;
+    }
     case 'cancel':
-      return 'No card was added. Your trial continues.';
+      return subscription.status === 'inTrial'
+        ? 'No card was added. Your trial continues.'
+        : 'No card was added.';
     default:
       return null;
   }
@@ -229,7 +253,7 @@ function getBillingBanner(
         tone: 'error',
         message: trialCancellationScheduled
           ? "We couldn't add your card because your trial's cancellation is scheduled."
-          : "We couldn't start adding your card. Review the current terms from the trial banner and try again.",
+          : "We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email support@addictionboards.com.",
       };
   }
 
@@ -302,11 +326,14 @@ export default async function BillingPage(props?: BillingPageProps) {
       manageBillingAction={manageBillingAction}
       trialCardSaved={trialCardSaved}
       banner={banner}
-      notice={getTrialPaymentMethodNotice(
-        resolvedSearchParams?.trial_payment_method,
-        trialCardSaved,
-        trialCancellationScheduled,
-      )}
+      notice={
+        await getTrialPaymentMethodNotice({
+          returned: resolvedSearchParams?.trial_payment_method,
+          subscription,
+          trialCancellationScheduled,
+          deps: props?.deps,
+        })
+      }
     />
   );
 }

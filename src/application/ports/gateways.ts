@@ -54,7 +54,12 @@ export type CheckoutSessionInput = RenewalTermsSnapshot & {
   externalCustomerId: string; // opaque external id
   successUrl: string;
   cancelUrl: string;
-  trialPeriodDays?: number;
+  /**
+   * DEBT-414 F19b: the exact instant the trial ends, as the buyer was shown.
+   * Absent for a paid checkout. The adapter creates nothing, and hands back no
+   * page, that would leave less than seven full days before it.
+   */
+  trialEndsAt?: Date;
 };
 
 export type CheckoutSessionOutput = { url: string };
@@ -93,6 +98,15 @@ export type SetTrialSubscriptionDefaultPaymentMethodInput = {
   sessionId: string;
   externalPaymentMethodId: string;
   externalSubscriptionId: string;
+};
+
+// DEBT-414 F19b: the subscription a finished add-card page would save its card
+// on, as the provider holds it now.
+export type TrialCardSubscription = {
+  status: SubscriptionStatus;
+  trialEndsAt: Date | null;
+  cancelAtPeriodEnd: boolean;
+  externalDefaultPaymentMethodId: string | null;
 };
 
 // DEBT-414 F05: which self-service features the billing portal offers. A
@@ -152,7 +166,15 @@ export type WebhookEventResult = {
     externalCustomerId: string;
     externalSubscriptionId: string;
     acceptedAt: Date;
+    // DEBT-414 F19b: the exact trial end the accepted text named, which the
+    // provider confirmed. Absent for a paid checkout and for a trial sold
+    // before offers named one.
+    trialEndsAt?: Date;
   };
+  // DEBT-414 F19b: a trial sold with an exact end, whose evidence is missing
+  // or does not match the trial the provider ran. A person must look, and no
+  // card can be added to it.
+  unusableTrialConsent?: true;
   trialPaymentMethodSetupCompletion?: {
     sessionId: string;
     userId: string;
@@ -209,6 +231,15 @@ export interface PaymentGateway {
   createTrialPaymentMethodSetupSession(
     input: TrialPaymentMethodSetupSessionInput,
   ): Promise<TrialPaymentMethodSetupSessionOutput>;
+
+  /**
+   * DEBT-414 F19b: reads the subscription afresh, so a trial that has ended or
+   * changed since the learner accepted its terms is seen before a card is
+   * saved on it, whatever our database has recorded.
+   */
+  readTrialCardSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<TrialCardSubscription>;
 
   attachTrialPaymentMethod(input: AttachTrialPaymentMethodInput): Promise<void>;
 

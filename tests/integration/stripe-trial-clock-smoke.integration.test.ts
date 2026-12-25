@@ -1,6 +1,8 @@
 import Stripe from 'stripe';
 import { afterEach, describe, expect, it } from 'vitest';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
+import { stripeSeconds } from '@/src/adapters/gateways/stripe/stripe-dated-trial';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { resolveStripeProviderGate } from '@/tests/shared/stripe-provider-gate';
 import {
   createStripeProviderPollDeadline,
@@ -17,6 +19,7 @@ const providerGate = resolveStripeProviderGate(process.env, {
 });
 const describeStripeSmoke =
   providerGate.mode === 'skip' ? describe.skip : describe;
+const CLOCK_START = new Date('2026-06-01T00:00:00Z');
 const createdCustomerIds: string[] = [];
 const createdTestClockIds: string[] = [];
 
@@ -33,10 +36,6 @@ function getStripe(): Stripe {
   return new Stripe(stripeSecretKey, {
     apiVersion: STRIPE_API_VERSION,
   });
-}
-
-function secondsFromIso(value: string): number {
-  return Math.floor(new Date(value).getTime() / 1000);
 }
 
 async function waitForTestClockReady(
@@ -69,6 +68,7 @@ async function waitForSubscriptionStatus(
   });
 }
 
+// DEBT-414 F19b: a trial ends at an exact instant, as checkout sells it.
 async function createTrialingSubscription(input: {
   stripe: Stripe;
   customerId: string;
@@ -77,7 +77,7 @@ async function createTrialingSubscription(input: {
   return input.stripe.subscriptions.create({
     customer: input.customerId,
     items: [{ price: stripePriceId }],
-    trial_period_days: 7,
+    trial_end: stripeSeconds(quoteTrialEnd(CLOCK_START)),
     trial_settings: {
       end_behavior: {
         missing_payment_method: 'cancel',
@@ -91,7 +91,7 @@ async function createTestClockCustomer(input: {
   label: string;
 }) {
   const clock = await input.stripe.testHelpers.testClocks.create({
-    frozen_time: secondsFromIso('2026-06-01T00:00:00Z'),
+    frozen_time: stripeSeconds(CLOCK_START),
     name: `DEBT-410 ${input.label}`,
   });
   createdTestClockIds.push(clock.id);
@@ -161,7 +161,9 @@ describeStripeSmoke(
       });
 
       expect(subscription.status).toBe('trialing');
-      expect(subscription.trial_end).toBeTypeOf('number');
+      expect(subscription.trial_end).toBe(
+        stripeSeconds(quoteTrialEnd(CLOCK_START)),
+      );
 
       await stripe.testHelpers.testClocks.advance(clock.id, {
         frozen_time: (subscription.trial_end ?? clock.frozen_time) + 60,
@@ -201,7 +203,9 @@ describeStripeSmoke(
       });
 
       expect(subscription.status).toBe('trialing');
-      expect(subscription.trial_end).toBeTypeOf('number');
+      expect(subscription.trial_end).toBe(
+        stripeSeconds(quoteTrialEnd(CLOCK_START)),
+      );
 
       await stripe.testHelpers.testClocks.advance(clock.id, {
         frozen_time: (subscription.trial_end ?? clock.frozen_time) + 60,

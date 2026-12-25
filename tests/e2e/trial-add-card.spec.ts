@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
+import { formatRenewalNoticeCutoff } from '@/src/application/shared/renewal-notice-email-format';
+import { quoteTrialEnd } from '@/src/domain/services';
 import {
   E2E_CLERK_AUTH_STATE_PATH,
   signInWithClerkPassword,
@@ -13,10 +15,13 @@ import {
   removeE2EUserEntitlement,
   restoreE2EUserEntitlement,
 } from './helpers/subscription';
+import {
+  deleteE2ETrialCheckoutConsent,
+  seedE2ETrialCheckoutConsent,
+} from './helpers/trial-checkout-consent';
 
 test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 
-const TRIAL_DAYS_LEFT_MS = 7 * 24 * 60 * 60 * 1000;
 const CHECKOUT_SESSION_ID_PATTERN = /\/(cs_test_[A-Za-z0-9]+)/;
 
 // DEBT-468: the trial banner's add-card button starts a setup-mode Checkout
@@ -29,25 +34,34 @@ test.describe('trial add-card', () => {
 
   let entitlementSnapshot: E2EEntitlementSnapshot | null = null;
   let setupSessionId: string | null = null;
+  let consentRecordId: string | null = null;
 
   test.beforeEach(async () => {
     entitlementSnapshot = null;
     setupSessionId = null;
+    consentRecordId = null;
     await runE2EUserStateReset();
   });
 
   // The shared user's row matters to every later test; an open Session only
-  // lapses on its own. Restore first, and expire the Session even if that fails.
+  // lapses on its own. Restore first, and run the other cleanups even if that
+  // fails.
   test.afterEach(async () => {
     const snapshot = entitlementSnapshot;
     const sessionId = setupSessionId;
+    const consentId = consentRecordId;
     entitlementSnapshot = null;
     setupSessionId = null;
+    consentRecordId = null;
     try {
       if (snapshot) await restoreE2EUserEntitlement(snapshot);
     } finally {
-      if (sessionId) {
-        await createStripeTestClient().checkout.sessions.expire(sessionId);
+      try {
+        if (consentId) await deleteE2ETrialCheckoutConsent(consentId);
+      } finally {
+        if (sessionId) {
+          await createStripeTestClient().checkout.sessions.expire(sessionId);
+        }
       }
     }
   });
@@ -61,11 +75,18 @@ test.describe('trial add-card', () => {
     entitlementSnapshot = snapshot;
     // A fresh Subscription id keys a fresh Checkout idempotency key, so runs
     // never replay each other's Sessions on the shared customer.
+    const stripeSubscriptionId = `sub_e2e_add_card_${randomUUID().replaceAll('-', '')}`;
+    const trialEndsAt = quoteTrialEnd(new Date());
     await restoreE2EUserEntitlement({
       ...snapshot,
-      stripeSubscriptionId: `sub_e2e_add_card_${randomUUID().replaceAll('-', '')}`,
+      stripeSubscriptionId,
       status: 'trialing',
-      currentPeriodEnd: new Date(Date.now() + TRIAL_DAYS_LEFT_MS),
+      currentPeriodEnd: trialEndsAt,
+    });
+    consentRecordId = await seedE2ETrialCheckoutConsent({
+      userId: snapshot.userId,
+      stripeSubscriptionId,
+      trialEndsAt,
     });
 
     await page.goto('/app/dashboard');
@@ -77,6 +98,13 @@ test.describe('trial add-card', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+    // DEBT-414 F19b: the terms name the exact instant the first charge is due.
+    await expect(
+      dialog.getByText(
+        `$29 per month starting ${formatRenewalNoticeCutoff(trialEndsAt)}`,
+        { exact: false },
+      ),
+    ).toBeVisible();
     await dialog.getByRole('checkbox').check();
     await dialog
       .getByRole('button', { name: 'Add a card', exact: true })

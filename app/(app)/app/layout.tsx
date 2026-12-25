@@ -8,7 +8,11 @@ import { AuthNav } from '@/components/auth-nav';
 import { MobileNav } from '@/components/mobile-nav';
 import { getRequestAuthState } from '@/lib/auth-request-cache';
 import { createDepsResolver, loadAppContainer } from '@/lib/controller-helpers';
-import { PRICING_DATA } from '@/lib/pricing-data';
+import {
+  createTrialPaymentConsent,
+  PRICING_DATA,
+  TRIAL_PAYMENT_DISCLOSURE_VERSION,
+} from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
 import { ApplicationError } from '@/src/application/errors';
 import type { AuthGateway } from '@/src/application/ports/gateways';
@@ -93,16 +97,21 @@ export async function enforceEntitledAppUser(
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
- * Whole days remaining before the trial ends; any partial day counts as a
- * full day so a trial that ends tomorrow morning still reads "1 day left".
- * Clamped to 1: render-time `now` can drift past `trialEndsAt` after the
- * entitlement check, and "0 days left" is never valid banner copy.
+ * Full days remaining before the trial ends. A trial runs a little over eight
+ * days (DEBT-414 F19b), so rounding up would show a day the learner does not
+ * have. Never negative: render-time `now` can drift past `trialEndsAt` after
+ * the entitlement check.
  */
 export function getTrialDaysLeft(trialEndsAt: Date, now: Date): number {
   return Math.max(
-    1,
-    Math.ceil((trialEndsAt.getTime() - now.getTime()) / MS_PER_DAY),
+    0,
+    Math.floor((trialEndsAt.getTime() - now.getTime()) / MS_PER_DAY),
   );
+}
+
+function formatTrialCountdown(daysLeft: number): string {
+  if (daysLeft === 0) return 'Less than 1 day left in trial';
+  return `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in trial`;
 }
 
 export type AppLayoutShellProps = {
@@ -186,14 +195,14 @@ export function TrialCountdownBanner({
   ending: TrialEnding;
   createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
 }) {
-  const countdown =
-    daysLeft === 1 ? '1 day left in trial' : `${daysLeft} days left in trial`;
   const pricing = PRICING_DATA[plan];
   return (
     // Server-rendered at page load; no live-region role needed.
     <div className="block border-b border-border bg-card px-4 py-3 text-sm text-muted-foreground">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3">
-        <span className="font-medium text-foreground">{countdown}</span>
+        <span className="font-medium text-foreground">
+          {formatTrialCountdown(daysLeft)}
+        </span>
         {ending === 'cancellationScheduled' ? (
           <>
             {/* BUG-364: the trial ends as scheduled, so no card is offered. */}
@@ -217,7 +226,11 @@ export function TrialCountdownBanner({
             </span>
             {/* DEBT-414 F03b: the add-card terms and opt-in live in this dialog. */}
             <TrialPaymentConsentDialog
-              plan={plan}
+              terms={{
+                consent: createTrialPaymentConsent(plan, trialEndsAt),
+                disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
+                trialEndsAt: trialEndsAt.toISOString(),
+              }}
               createTrialPaymentMethodActionFn={
                 createTrialPaymentMethodActionFn
               }

@@ -22,7 +22,7 @@ Board-relevant questions with detailed explanations, fast practice workflows, an
 
 * **Pro Monthly:** **$29/month** (recurring subscription)
 * **Pro Annual:** **$199/year** (recurring subscription)
-* **Free trial:** a first checkout on either plan starts with 7 days free and needs no payment method; without one, the trial ends with no charge (`lib/pricing-data.ts`). Anyone who has had a subscription gets no trial (business rule R10).
+* **Free trial:** a first checkout on either plan starts with at least 7 full days free, ending at an exact time shown before the buyer agrees, and needs no payment method; without one, the trial ends with no charge (`lib/pricing-data.ts`, ADR-027). Anyone who has had a subscription gets no trial (business rule R10).
 
 ---
 
@@ -406,11 +406,16 @@ remain separate protections; a rate limit is not an authorization mechanism.
 const CreateCheckoutSessionInputSchema = z.object({
   plan: zSubscriptionPlan,
   idempotencyKey: zUuid.optional(),
-  // The offer the learner was shown: whether it included the free trial, and
-  // the version of the renewal disclosure displayed with it.
+  // The offer the learner was shown: whether it included the free trial, the
+  // version of the renewal disclosure displayed with it and, for a trial, its
+  // exact end with the server's signature of the whole offer (DEBT-414 F19b).
   expectedOffer: z.object({
     hasTrial: z.boolean(),
     disclosureVersion: zDisclosureVersion,
+    trialOffer: z.object({
+      trialEndsAt: z.date(),
+      signature: zTrialOfferSignature,
+    }).strict().optional(),
   }).strict(),
   // DEBT-414 F03: the separate, affirmative renewal opt-in.
   renewalOptIn: z.literal(true),
@@ -442,7 +447,7 @@ export type CreateCheckoutSessionOutput = {
 3. Check the user's recorded subscription and the displayed offer:
 
    * If the user's `stripe_subscriptions` row is in a blocking status (`active`, `inTrial`, `pastDue`, `unpaid`, `paymentProcessing`, `paused`) and `current_period_end > now()`, return `ALREADY_SUBSCRIBED`.
-   * The offer includes the 7-day free trial only when the user has no subscription row. If `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms, return `VALIDATION_ERROR`.
+   * The offer includes the free trial only when the user has no subscription row. Return `VALIDATION_ERROR` if `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms, or if a trial offer is missing, its signature does not match, or its end no longer leaves seven full days ([ADR-027](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end)).
 4. Ensure `stripe_customers` exists:
 
    * If none: reuse the Stripe Customer whose `metadata.user_id` is the user (more than one => `STRIPE_ERROR`), else create a Stripe Customer with the current email and metadata `{ user_id, clerk_user_id }`.
@@ -471,9 +476,9 @@ export type CreateCheckoutSessionOutput = {
    * `client_reference_id: <users.id>` (internal uuid)
    * `metadata`: the renewal-consent evidence, `checkout_variant` and the `renewal_*` fields (user, plan, amount, currency, frequency, disclosure version and SHA-256 of its text, terms version and hash, cancellation method; DEBT-414 F15)
    * `subscription_data.metadata.user_id = <users.id>`
-   * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_period_days: 7`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`
+   * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_end: <the exact end the buyer agreed to, in Unix seconds>`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`, `metadata.renewal_trial_end` and `subscription_data.metadata.offered_trial_end`
 8. Return `{ url: session.url }` (must be non-null; if null => STRIPE_ERROR)
-9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant and the disclosure version, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again.
+9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again. The pricing form sends no key, because a replayed URL can lead to a page that a later checkout expired; the gateway gives repeated submits of one offer the same live page ([ADR-015](../adr/adr-015-idempotency-strategy.md)).
 
 ---
 
@@ -2308,7 +2313,7 @@ release. An echo-only deployment job is not a gate.
 | NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY  | Stripe publishable key (public). `lib/env.ts` requires it, but no app code reads it: Checkout and the portal are Stripe-hosted redirects. |               ✅ |            ✅ |                   ✅ |                ✅ |
 | STRIPE_WEBHOOK_SECRET               | Stripe webhook signing secret                                                                                               |               ✅ |            ✅ |                   ✅ |                ✅ |
 | STRIPE_WEBHOOK_SECRET_NEXT          | The next webhook endpoint's signing secret, set only while a major-release migration overlaps two endpoints                 |               — |            — |                   — |                — |
-| CONSENT_STATE_SECRET                | HMAC key (at least 32 characters) that signs the trial add-card consent state. `lib/env.ts` requires it on Vercel production and preview builds (`VERCEL_ENV`); locally it stays unset (add-card fails closed) and the E2E server gets a test-only value. |               — |            — |                   ✅ |                ✅ |
+| CONSENT_STATE_SECRET                | HMAC key (at least 32 characters) that signs trial offers on `/pricing` and the trial add-card consent state. `lib/env.ts` requires it on Vercel production and preview builds (`VERCEL_ENV`); locally it is optional (without it, trial offers and add-card fail closed) and the E2E server gets a test-only value. |               — |            — |                   ✅ |                ✅ |
 | NEXT_PUBLIC_APP_URL                 | Canonical base URL (e.g., [http://localhost:3000](http://localhost:3000), [https://yourdomain.com](https://yourdomain.com)) |               ✅ |            ✅ |                   ✅ |                ✅ |
 | CRON_SECRET                         | Shared bearer secret for `/api/cron/reconcile-stripe-subscriptions` and `/api/cron/send-renewal-notices`. Not checked at startup (`lib/env.ts` leaves it optional): each cron route refuses every request (401) while it is unset or not header-safe. |               — |            — |                   — |                ✅ |
 | GITHUB_READ_TOKEN                   | Read-only GitHub token for the renewal job's check that the repository's scheduled workflows still run (DEBT-505). Not checked at startup; without it GitHub is read anonymously, and a rate-limit refusal raises an operational alert. |               — |            — |                   — |                ✅ |

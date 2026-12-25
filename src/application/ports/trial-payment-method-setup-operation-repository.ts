@@ -9,11 +9,15 @@ export type TrialPaymentMethodSetupOperationStatus =
 
 // BUG-364 (DEBT-414 F22): a completion after a scheduled cancellation, or for
 // a subscription that no longer runs, ends terminal too, since the renewal its
-// consent describes will not happen.
+// consent describes will not happen. DEBT-414 F19b: so does one too late for
+// the trial, or for a trial that now ends at another time, since the learner
+// agreed to a charge at one instant.
 export type TrialPaymentMethodSetupTerminalReason =
   | 'billing_ownership_mismatch'
   | 'subscription_inactive'
-  | 'trial_cancellation_scheduled';
+  | 'trial_cancellation_scheduled'
+  | 'trial_end_changed'
+  | 'trial_ended';
 
 export type TrialPaymentMethodSetupOperationInput = {
   sessionId: string;
@@ -86,10 +90,16 @@ export type MarkTrialPaymentMethodSetupExpiredInput = {
 
 // BUG-308: a trial has a saved card once an add-card operation for that
 // learner and that Stripe subscription set it as the subscription's default.
+// DEBT-414 F19b reads the last change to any of them the same way.
 export type TrialSubscriptionDefaultQuery = {
   userId: string;
   stripeSubscriptionId: string;
 };
+
+export type TrialPaymentMethodSetupOutcome = Pick<
+  TrialPaymentMethodSetupOperation,
+  'status' | 'terminalReason'
+>;
 
 export type PruneExpiredTrialPaymentMethodSetupsInput = {
   expiredBefore: Date;
@@ -118,6 +128,13 @@ export interface TrialPaymentMethodSetupOperationRepository {
   hasSubscriptionDefaultSet(
     input: TrialSubscriptionDefaultQuery,
   ): Promise<boolean>;
+  /**
+   * DEBT-414 F19b: how the operation that changed last stands, so Billing can
+   * say what became of a finished add-card page; null when there is none.
+   */
+  findLatestOutcome(
+    input: TrialSubscriptionDefaultQuery,
+  ): Promise<TrialPaymentMethodSetupOutcome | null>;
   pruneExpired(
     input: PruneExpiredTrialPaymentMethodSetupsInput,
   ): Promise<number>;

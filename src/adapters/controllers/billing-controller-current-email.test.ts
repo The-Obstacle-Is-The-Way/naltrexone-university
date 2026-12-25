@@ -18,6 +18,12 @@ const expectedOffer = {
   disclosureVersion: '2026-09-28.2',
 } as const;
 
+const displayedSetupTerms = {
+  expectedDisclosureVersion: '2026-12-24',
+  expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
+  renewalOptIn: true,
+};
+
 function users() {
   const stored = createUser({ email: 'stored@example.com' });
   return { stored, fresh: { ...stored, email: 'fresh@example.com' } };
@@ -48,10 +54,7 @@ describe('billing reads the current email before Stripe', () => {
       currentEmailUser: fresh,
     });
 
-    await createTrialPaymentMethodSetupSession(
-      { expectedDisclosureVersion: '2026-09-28.2', renewalOptIn: true },
-      deps,
-    );
+    await createTrialPaymentMethodSetupSession(displayedSetupTerms, deps);
 
     expect(
       deps.createTrialPaymentMethodSetupSessionUseCase.inputs,
@@ -105,10 +108,7 @@ describe('billing reads the current email before Stripe', () => {
       }),
     });
 
-    await createTrialPaymentMethodSetupSession(
-      { expectedDisclosureVersion: '2026-09-28.2', renewalOptIn: true },
-      deps,
-    );
+    await createTrialPaymentMethodSetupSession(displayedSetupTerms, deps);
 
     expect(deps.authGateway.requireUserCalls).toEqual([{}]);
   });
@@ -116,8 +116,7 @@ describe('billing reads the current email before Stripe', () => {
   it('requests no current-email refresh for a replayed card setup', async () => {
     const deps = createBillingControllerDeps();
     const input = {
-      expectedDisclosureVersion: '2026-09-28.2',
-      renewalOptIn: true,
+      ...displayedSetupTerms,
       idempotencyKey: '22222222-2222-2222-2222-222222222222',
     } as const;
 

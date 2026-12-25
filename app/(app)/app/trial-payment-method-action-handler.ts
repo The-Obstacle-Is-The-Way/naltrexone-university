@@ -10,6 +10,7 @@ import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic
 type CreateSessionFn = (input: {
   idempotencyKey?: string;
   expectedDisclosureVersion: string;
+  expectedTrialEndsAt: Date;
   renewalOptIn: true;
 }) => Promise<ActionResult<{ url: string }>>;
 
@@ -18,12 +19,14 @@ export type TrialPaymentMethodActionDeps = {
   redirectFn: (url: string) => never;
 };
 
-// DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
-// the separate renewal opt-in; both are required before Stripe.
+// DEBT-414 F03b: the add-card dialog posts the displayed terms' version, the
+// trial end they name (F19b) and the separate renewal opt-in; all are required
+// before Stripe.
 const TrialPaymentMethodActionInputSchema = z
   .object({
     idempotencyKey: zUuid.optional(),
     disclosureVersion: zDisclosureVersion,
+    trialEndsAt: z.iso.datetime().transform((value) => new Date(value)),
     renewalOptIn: z.literal('yes'),
   })
   .strict();
@@ -42,6 +45,7 @@ export async function executeCreateTrialPaymentMethodAction(
     idempotencyKey:
       typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : undefined,
     disclosureVersion: formData.get('disclosureVersion'),
+    trialEndsAt: formData.get('trialEndsAt'),
     renewalOptIn: formData.get('renewalOptIn'),
   });
   if (!parsed.success) {
@@ -55,6 +59,7 @@ export async function executeCreateTrialPaymentMethodAction(
       ? { idempotencyKey: parsed.data.idempotencyKey }
       : {}),
     expectedDisclosureVersion: parsed.data.disclosureVersion,
+    expectedTrialEndsAt: parsed.data.trialEndsAt,
     renewalOptIn: true,
   });
   if (result.ok) return deps.redirectFn(result.data.url);
