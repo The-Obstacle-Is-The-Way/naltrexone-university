@@ -12,6 +12,18 @@ import {
 // The day after the setup Session was accepted, with the trial still running.
 const duringTheTrial = new Date('2026-08-07T12:00:00Z');
 
+const convertedOnAnotherCard = {
+  trialCardSubscription: {
+    status: 'active',
+    externalDefaultPaymentMethodId: 'pm_other',
+  },
+  stored: {
+    status: 'active',
+    currentPeriodEnd: new Date('2026-09-13T12:00:00Z'),
+  },
+  now: new Date('2026-08-14T12:00:00Z'),
+} as const;
+
 // DEBT-414 F19b: the learner agreed to a charge at one instant, on a trial
 // still running. What Stripe holds now decides, since our row can be behind.
 describe('processStripeWebhook trial payment-method setup on a changed trial', () => {
@@ -20,10 +32,32 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
     userId: crypto.randomUUID(),
   });
 
+  async function saveCardWithoutConsent({
+    setupOperations,
+  }: ReturnType<typeof createStripeWebhookTestHarness>): Promise<void> {
+    const claim = { sessionId: accepted.sessionId, claimId: 'first-delivery' };
+    await setupOperations.claim({
+      ...claim,
+      claimedAt: duringTheTrial,
+      staleBefore: duringTheTrial,
+    });
+    await setupOperations.markPaymentMethodAttached({
+      ...claim,
+      stripePaymentMethodId: accepted.stripePaymentMethodId,
+      attachedAt: duringTheTrial,
+    });
+    await setupOperations.markSubscriptionDefaultSet({
+      ...claim,
+      selectedAt: duringTheTrial,
+    });
+  }
+
   async function complete(input: {
     trialCardSubscription?: Partial<TrialCardSubscription>;
     stored?: Parameters<typeof seedTrialOwnership>[2];
     now?: Date;
+    /** An earlier delivery saved the card and stopped before its consent. */
+    savedEarlier?: boolean;
   }) {
     const paymentGateway = new FakePaymentGateway({
       externalCustomerId: 'cus_123',
@@ -44,6 +78,7 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
     });
     await seedTrialOwnership(harness, accepted, input.stored);
     await seedPendingTrialSetupOperation(harness.setupOperations, accepted);
+    if (input.savedEarlier) await saveCardWithoutConsent(harness);
     await processStripeWebhook(harness.deps, {
       rawBody: 'raw',
       signature: 'sig',
@@ -171,6 +206,44 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
       ]);
     },
   );
+
+  // The learner replaced the card after the trial converted on it. Stripe no
+  // longer shows it, but the charge was made and was agreed to.
+  it('records the consent of a card saved in time and replaced since', async () => {
+    const { harness, paymentGateway } = await complete({
+      ...convertedOnAnotherCard,
+      savedEarlier: true,
+    });
+
+    expect(paymentGateway.trialPaymentMethodDetachInputs).toEqual([]);
+    expect(paymentGateway.trialSubscriptionDefaultInputs).toEqual([]);
+    expect(harness.renewalConsents.snapshot()).toEqual([
+      expect.objectContaining({ trialEndsAt: accepted.trialEndsAt }),
+    ]);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([]);
+  });
+
+  it('alerts a person when the replaced card was charged at another time', async () => {
+    const { harness } = await complete({
+      ...convertedOnAnotherCard,
+      trialCardSubscription: {
+        ...convertedOnAnotherCard.trialCardSubscription,
+        trialEndsAt: new Date('2026-08-10T09:00:00Z'),
+      },
+      savedEarlier: true,
+    });
+
+    await expect(
+      harness.setupOperations.findBySessionId('cs_setup_late'),
+    ).resolves.toMatchObject({
+      status: 'terminal',
+      terminalReason: 'trial_end_changed',
+    });
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
 
   // A first attempt set the card in time and stopped before recording it.
   // The trial converted on that card, so the charge needs its consent.

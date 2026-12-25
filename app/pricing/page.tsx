@@ -16,7 +16,7 @@ import { MarketingLayout } from '@/components/marketing/marketing-layout';
 import { getRequestAuthState } from '@/lib/auth-request-cache';
 import { createDepsResolver, loadAppContainer } from '@/lib/controller-helpers';
 import { publicPageMetadata } from '@/lib/public-page-metadata';
-import { REFUSED_TRIAL_CARD_NOTICES } from '@/lib/refused-trial-card-notices';
+import { lateTrialCardNotice } from '@/lib/refused-trial-card-notices';
 import {
   type PricingBillingRecoveryReason,
   type PricingPlan,
@@ -203,10 +203,11 @@ export function getPricingBanner(
         message: 'Start your free trial to access the app — no card required.',
       };
     }
-    if (trialContext?.refusedTrialCard) {
+    const lateCardNotice = lateTrialCardNotice(trialContext?.refusedTrialCard);
+    if (lateCardNotice) {
       return {
         tone: 'info',
-        message: `${REFUSED_TRIAL_CARD_NOTICES[trialContext.refusedTrialCard]} Choose a plan to continue.`,
+        message: `${lateCardNotice} Choose a plan to continue.`,
       };
     }
     // A lapsed trial cancels with its period already over, so it arrives

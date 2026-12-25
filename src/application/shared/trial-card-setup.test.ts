@@ -7,6 +7,7 @@ const trialEndsAt = new Date('2026-12-31T18:07:00Z');
 function decide(
   subscription: Partial<TrialCardSubscription> = {},
   now = new Date('2026-12-28T12:00:00Z'),
+  savedEarlier = false,
 ) {
   return decideTrialCardSetup({
     subscription: {
@@ -18,6 +19,7 @@ function decide(
     },
     externalPaymentMethodId: 'pm_new',
     acceptedTrialEndsAt: trialEndsAt,
+    savedEarlier,
     now,
   });
 }
@@ -93,6 +95,23 @@ describe('decideTrialCardSetup', () => {
       ).toBe('already_saved');
     },
   );
+
+  // The learner replaced the card after it was charged, so only our own note
+  // that it was saved still shows it.
+  it('recognizes a card saved in time that has been replaced since', () => {
+    const replaced = {
+      status: 'active',
+      externalDefaultPaymentMethodId: 'pm_other',
+    } as const;
+    expect(decide(replaced, afterTheTrial, true)).toBe('already_saved');
+    expect(
+      decide(
+        { ...replaced, trialEndsAt: new Date('2026-12-29T09:00:00Z') },
+        afterTheTrial,
+        true,
+      ),
+    ).toBe('trial_end_changed');
+  });
 
   // Someone ended the trial early, so the charge came at a time the learner
   // did not agree to.

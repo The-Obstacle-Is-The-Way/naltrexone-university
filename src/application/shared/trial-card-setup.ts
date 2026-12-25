@@ -14,18 +14,19 @@ export type TrialCardSetupDecision =
  * the provider holds it now. The learner accepted a charge at one instant, so
  * a card is saved only on the trial that still ends then, while there is time.
  * Only this flow sets the page's own card as the default, and only after this
- * check, so finding it there means it was saved in time.
+ * check, so finding it there means it was saved in time. So does our own note
+ * of setting it, which outlasts the learner replacing the card.
  */
 export function decideTrialCardSetup(input: {
   subscription: TrialCardSubscription;
   externalPaymentMethodId: string;
   acceptedTrialEndsAt: Date;
+  /** An earlier attempt noted that it set the card as the default. */
+  savedEarlier: boolean;
   now: Date;
 }): TrialCardSetupDecision {
   const { subscription, acceptedTrialEndsAt } = input;
-  const alreadySaved =
-    subscription.externalDefaultPaymentMethodId ===
-    input.externalPaymentMethodId;
+  const alreadySaved = wasTrialCardSaved(input);
   const endsAsAccepted =
     subscription.trialEndsAt?.getTime() === acceptedTrialEndsAt.getTime();
 
@@ -42,17 +43,26 @@ export function decideTrialCardSetup(input: {
     : 'trial_ended';
 }
 
-/**
- * Whether a refused card already stood behind a subscription past its trial.
- * It may then have been charged with no consent on record.
- */
-export function mayHaveChargedTrialCard(input: {
+type SavedTrialCardEvidence = {
   subscription: TrialCardSubscription;
   externalPaymentMethodId: string;
-}): boolean {
+  savedEarlier: boolean;
+};
+
+function wasTrialCardSaved(input: SavedTrialCardEvidence): boolean {
   return (
-    input.subscription.status !== 'inTrial' &&
+    input.savedEarlier ||
     input.subscription.externalDefaultPaymentMethodId ===
       input.externalPaymentMethodId
   );
+}
+
+/**
+ * Whether a refused card had been saved on a subscription now past its trial.
+ * It may then have been charged with no consent on record.
+ */
+export function mayHaveChargedTrialCard(
+  input: SavedTrialCardEvidence,
+): boolean {
+  return input.subscription.status !== 'inTrial' && wasTrialCardSaved(input);
 }

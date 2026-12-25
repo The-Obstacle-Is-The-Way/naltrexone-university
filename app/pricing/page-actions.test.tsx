@@ -228,6 +228,21 @@ describe('app/pricing', () => {
     },
   );
 
+  // Billing said so while the trial still ran; what is new is that it ended.
+  it('says the access ended when the card was refused earlier for a scheduled cancellation', async () => {
+    expect(
+      getPricingBanner(
+        { reason: 'subscription_required' },
+        {
+          subscriptionStatus: 'canceled',
+          refusedTrialCard: 'trial_cancellation_scheduled',
+        },
+      ),
+    ).toMatchObject({
+      message: 'Your access ended — choose a plan to continue.',
+    });
+  });
+
   it('keeps the subscription-required banner for other prior statuses', async () => {
     expect(
       getPricingBanner(
