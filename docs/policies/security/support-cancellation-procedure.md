@@ -60,7 +60,7 @@ Keep these notes for as long as renewal-consent evidence is kept (at least three
 
 ## 6. A trial whose consent record does not match
 
-The app lets a learner add a card only to a trial whose recorded consent names the same end. It refuses when that record is missing (`trial_consent_unusable`), or when someone moved the trial's end in Stripe. Without a card, the trial ends unpaid and nothing is owed. The same alert says when a card it refused may already have been charged. The app has then removed the card; go to step 2.
+The app lets a learner add a card only to a trial whose recorded consent names the same end. It refuses when that record is missing (`trial_consent_unusable`), or when someone moved the trial's end in Stripe. Without a card, the trial ends unpaid and nothing is owed. The same alert says when a card it refused may already have been charged. The app raises it just before it removes that card, so start at step 1 here too.
 
 1. **Stop.** In Stripe, check that the subscription and its customer have no payment method. If there is one, and no matching consent, make sure it cannot be charged, and tell the owner. While the trial still runs, schedule cancellation at its end. Once the end has passed, cancel immediately, even if no charge has posted: the first one posts about an hour later, and canceling [stops Stripe collecting the unpaid invoice](https://docs.stripe.com/billing/subscriptions/cancel).
 2. **Refund.** If a charge has already posted without a matching consent, cancel the subscription immediately, if step 1 has not, and refund the charge in full.
