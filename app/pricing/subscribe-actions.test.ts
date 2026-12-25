@@ -46,7 +46,6 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      idempotencyKey: undefined,
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
@@ -70,7 +69,6 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'annual',
-      idempotencyKey: undefined,
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
@@ -103,7 +101,6 @@ describe('app/pricing/subscribe-actions', () => {
     );
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      idempotencyKey: undefined,
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
@@ -128,7 +125,6 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      idempotencyKey: undefined,
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
@@ -152,33 +148,31 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      idempotencyKey: undefined,
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
   });
 
-  it('passes idempotencyKey from the form data to the checkout controller', async () => {
+  // A pricing page rendered before this release still posts a key. Honoring it
+  // could send the buyer to a Stripe page that a later submit replaced.
+  it('ignores a request key a form posts', async () => {
     const createCheckoutSessionFn = vi.fn(async () =>
       ok({ url: 'https://checkout/monthly' }),
     );
-    const redirectFn = createRedirectFn();
-
     const formData = createConsentForm();
     formData.set('idempotencyKey', '11111111-1111-1111-1111-111111111111');
 
     await expect(
       subscribeToPlan('monthly', formData, {
         createCheckoutSessionFn,
-        redirectFn,
+        redirectFn: createRedirectFn(),
       }),
     ).rejects.toMatchObject({
       message: 'redirect:https://checkout/monthly',
     });
 
-    expect(createCheckoutSessionFn).toHaveBeenCalledWith({
+    expect(createCheckoutSessionFn).toHaveBeenCalledExactlyOnceWith({
       plan: 'monthly',
-      idempotencyKey: '11111111-1111-1111-1111-111111111111',
       expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
       renewalOptIn: true,
     });
@@ -322,7 +316,7 @@ describe('app/pricing/subscribe-actions', () => {
 
       await expect(
         runSubscribeAction(
-          { plan: 'monthly', idempotencyKey: 'idem_1', renewalOptIn: true },
+          { plan: 'monthly', renewalOptIn: true },
           {
             createCheckoutSessionFn,
             redirectFn,
@@ -353,18 +347,14 @@ describe('app/pricing/subscribe-actions', () => {
   // BUG-325: a refused input is the caller's mistake, a forgery, or an offer
   // that changed since the page loaded. It is not a checkout failure, so it is
   // a warning with bounded content, never the caller's text.
-  it('warns about a refused input, with its length, instead of logging an error', async () => {
+  it('warns about a refused input instead of logging an error', async () => {
     const logError = vi.fn();
     const logWarn = vi.fn();
     const redirectFn = createRedirectFn();
 
     await expect(
       runSubscribeAction(
-        {
-          plan: 'annual',
-          idempotencyKey: 'x'.repeat(5000),
-          renewalOptIn: true,
-        },
+        { plan: 'annual', renewalOptIn: true },
         {
           createCheckoutSessionFn: async () =>
             err('VALIDATION_ERROR', 'Invalid input'),
@@ -382,11 +372,7 @@ describe('app/pricing/subscribe-actions', () => {
     );
     expect(logError).not.toHaveBeenCalled();
     expect(logWarn).toHaveBeenCalledWith(
-      {
-        plan: 'annual',
-        idempotencyKeyLength: 5000,
-        errorCode: 'VALIDATION_ERROR',
-      },
+      { plan: 'annual', errorCode: 'VALIDATION_ERROR' },
       'Stripe checkout refused its input',
     );
   });

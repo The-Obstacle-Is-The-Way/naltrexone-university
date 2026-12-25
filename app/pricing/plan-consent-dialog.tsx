@@ -7,7 +7,6 @@ import type { PlanTrialOffer } from '@/app/pricing/types';
 import { ConsentSubmitButton } from '@/components/consent-submit-button';
 import { ConsentTerms } from '@/components/consent-terms';
 import { ErrorCard } from '@/components/error-card';
-import { IdempotencyKeyField } from '@/components/idempotency-key-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -124,7 +123,6 @@ export function PlanConsentDialog({
           {errorMessage ? (
             <CheckoutError id={errorId} message={errorMessage} />
           ) : null}
-          <IdempotencyKeyField />
           <input
             type="hidden"
             name="disclosureVersion"

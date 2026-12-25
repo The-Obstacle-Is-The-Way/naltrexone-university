@@ -231,6 +231,8 @@ export async function seedTrialOwnership(
     currentPeriodEnd?: Date;
     cancelAtPeriodEnd?: boolean;
     stripeCustomerId?: string;
+    /** The stored row's version, to change a trial already seeded. */
+    expectedVersion?: number | null;
   } = {},
 ) {
   await harness.subscriptions.upsert({
@@ -242,7 +244,7 @@ export async function seedTrialOwnership(
     cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
     startedAt: new Date('2026-01-22T00:00:00.000Z'),
     billingCycleAnchor: new Date('2026-02-01T00:00:00.000Z'),
-    expectedVersion: null,
+    expectedVersion: input.expectedVersion ?? null,
   });
   await harness.stripeCustomers.insert(
     completion.userId,

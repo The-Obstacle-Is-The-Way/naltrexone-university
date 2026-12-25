@@ -10,10 +10,9 @@ import { createCheckoutSession } from '@/src/adapters/controllers/billing-contro
 import type { CreateCheckoutSessionInput } from '@/src/application/use-cases';
 
 type CreateCheckoutSessionFn = (
-  input: Pick<
-    CreateCheckoutSessionInput,
-    'plan' | 'idempotencyKey' | 'expectedOffer'
-  > & { renewalOptIn: true },
+  input: Pick<CreateCheckoutSessionInput, 'plan' | 'expectedOffer'> & {
+    renewalOptIn: true;
+  },
 ) => Promise<ActionResult<{ url: string }>>;
 
 export type SubscribeActionsDeps = {
@@ -69,8 +68,6 @@ export async function subscribeToPlan(
   deps?: Partial<SubscribeActionsDeps>,
 ): Promise<void> {
   const d = await getDeps(deps);
-  const rawKey = formData.get('idempotencyKey');
-  const idempotencyKey = typeof rawKey === 'string' ? rawKey : undefined;
   const disclosureVersion = formData.get('disclosureVersion');
   const hasTrial = formData.get('hasTrial');
   // DEBT-414 F03: the separate renewal opt-in, required here as well as by
@@ -89,7 +86,6 @@ export async function subscribeToPlan(
   return runSubscribeAction(
     {
       plan,
-      ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
       expectedOffer: {
         disclosureVersion,
         hasTrial: hasTrial === 'true',

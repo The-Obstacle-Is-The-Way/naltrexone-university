@@ -240,6 +240,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup.test.ts`: `saves the card on the running trial and records consent to its exact end`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `saves no card and records no consent when %s`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `records the consent of a card saved in time, without saving it again`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup-refusal.test.ts`: `keeps a refusal whose card could not be removed, and finishes it on the next delivery`
 
 ### R12. A repeated or out-of-order billing event never applies twice and never moves a subscription back to an older state.
 

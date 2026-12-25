@@ -49,10 +49,9 @@ For F21, the early failure report:
 **Built 2026-12-24, waiting for the owner's instruction to merge.** Only the owner's explicit instruction permits merging a change to consent evidence (DEBT-478, ADR-027). On 2026-12-24 the owner agreed that a trial may run a little over eight days so that everyone gets seven full ones, and asked for the build. [ADR-027's 2026-12-24 amendment](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end) holds the decision, the design, the Stripe proof and what was rejected. R10, R11, R32 and R37 name the proving tests.
 
 What this record asked for, and what differs from its earlier plan:
-- **The simpler design was built.** The server signs the displayed offer and the form posts it back. There is no quote table, reuse token or versioned cache result. The action's idempotency key carries the end, so a cached reply belongs to one offer.
+- **The simpler design was built.** The server signs the displayed offer and the form posts it back. There is no quote table, reuse token or versioned cache result. The pricing form no longer sends an idempotency key ([ADR-015](../adr/adr-015-idempotency-strategy.md)), so going back to an earlier page cannot lead to a checkout page that a later one closed.
 - **The bound was validated first**, in Stripe test mode, before the design was relied on.
 - **No migration.** The end and its text fit the existing consent and setup tables.
-- **A replaced page's cached link.** Reopening the dialog later replaces the earlier checkout page, so an old link can lead to a page Stripe has closed. It cannot be completed, and the buyer starts again from the pricing page. A plan switch could already do this.
 - **A changed secret** makes an open pricing page show its offer again. A card setup already open fails its check, so the [environment guide](../architecture/environments.md) says to change it when none is pending. Old keys are not kept.
 - **Existing customers with a payment method** get no trial. An account that never had a subscription normally has none.
 - **Release.** One pull request ships the reader and the writer, because there are no live subscriptions. The [Stripe guide](../architecture/integrations/stripe.md#checkout-rules) says why not to roll back past it.

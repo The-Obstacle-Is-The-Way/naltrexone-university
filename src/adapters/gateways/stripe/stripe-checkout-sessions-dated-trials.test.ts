@@ -89,6 +89,24 @@ describe('createStripeCheckoutSession with an exact trial end', () => {
     expect(await openSessionIds(stripe)).toEqual(['cs_fake_2']);
   });
 
+  // A buyer opens pricing twice and goes back to the first page. The provider
+  // replays that offer's finished page, so an open one must replace it.
+  it('opens a live page again for an earlier offer that a later one replaced', async () => {
+    const stripe = createFake();
+    await createCheckout(stripe);
+    clockMs += 5 * MINUTE_MS;
+    await createCheckout(stripe, {
+      trialEndsAt: quoteTrialEnd(new Date(clockMs)),
+    });
+    clockMs += MINUTE_MS;
+
+    await expect(createCheckout(stripe)).resolves.toEqual({
+      url: 'https://checkout.stripe.test/cs_fake_3',
+    });
+
+    expect(await openSessionIds(stripe)).toEqual(['cs_fake_3']);
+  });
+
   it('creates a page at the last moment that leaves seven full days, and none after it', async () => {
     const stripe = createFake();
     clockMs = lastCreateMs;

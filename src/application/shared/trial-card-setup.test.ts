@@ -94,6 +94,21 @@ describe('decideTrialCardSetup', () => {
     },
   );
 
+  // Someone ended the trial early, so the charge came at a time the learner
+  // did not agree to.
+  it('does not take a charge at another time for the one that was agreed', () => {
+    expect(
+      decide(
+        {
+          status: 'active',
+          trialEndsAt: new Date('2026-12-29T09:00:00Z'),
+          externalDefaultPaymentMethodId: 'pm_new',
+        },
+        afterTheTrial,
+      ),
+    ).toBe('trial_end_changed');
+  });
+
   it('recognizes a card saved in time during the last minute of the trial', () => {
     expect(
       decide(

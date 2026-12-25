@@ -26,17 +26,33 @@ export function decideTrialCardSetup(input: {
   const alreadySaved =
     subscription.externalDefaultPaymentMethodId ===
     input.externalPaymentMethodId;
+  const endsAsAccepted =
+    subscription.trialEndsAt?.getTime() === acceptedTrialEndsAt.getTime();
 
   if (!isEntitledStatus(subscription.status)) return 'subscription_inactive';
   if (subscription.status !== 'inTrial') {
-    return alreadySaved ? 'already_saved' : 'trial_ended';
+    if (!alreadySaved) return 'trial_ended';
+    return endsAsAccepted ? 'already_saved' : 'trial_end_changed';
   }
   if (subscription.cancelAtPeriodEnd) return 'trial_cancellation_scheduled';
-  if (subscription.trialEndsAt?.getTime() !== acceptedTrialEndsAt.getTime()) {
-    return 'trial_end_changed';
-  }
+  if (!endsAsAccepted) return 'trial_end_changed';
   if (alreadySaved) return 'already_saved';
   return canStillSaveTrialCard(acceptedTrialEndsAt, input.now)
     ? 'save'
     : 'trial_ended';
+}
+
+/**
+ * Whether a refused card already stood behind a subscription past its trial.
+ * It may then have been charged with no consent on record.
+ */
+export function mayHaveChargedTrialCard(input: {
+  subscription: TrialCardSubscription;
+  externalPaymentMethodId: string;
+}): boolean {
+  return (
+    input.subscription.status !== 'inTrial' &&
+    input.subscription.externalDefaultPaymentMethodId ===
+      input.externalPaymentMethodId
+  );
 }

@@ -62,7 +62,7 @@ describe('billing result diagnostics', () => {
     const actionLogger = new FakeLogger();
     await expect(
       runSubscribeAction(
-        { plan: 'monthly', idempotencyKey: 'idem_1', renewalOptIn: true },
+        { plan: 'monthly', renewalOptIn: true },
         {
           createCheckoutSessionFn: async () =>
             handleError(new ApplicationError('CONFLICT', 'private'), {
@@ -78,11 +78,7 @@ describe('billing result diagnostics', () => {
     expect(serialized.lines).toHaveLength(0);
     expect(actionLogger.errorCalls).toEqual([
       {
-        context: {
-          plan: 'monthly',
-          idempotencyKeyLength: 6,
-          errorCode: 'CONFLICT',
-        },
+        context: { plan: 'monthly', errorCode: 'CONFLICT' },
         msg: 'Stripe checkout failed',
       },
     ]);

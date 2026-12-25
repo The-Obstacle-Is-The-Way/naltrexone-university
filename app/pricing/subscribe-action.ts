@@ -8,9 +8,12 @@ type RedirectFn = (url: string) => never;
 
 type LogErrorFn = (context: Record<string, unknown>, msg: string) => void;
 
+// It carries no request key (ADR-015): a key replays the first submit's Stripe
+// page for a day, even after a submit for another offer has replaced it. The
+// gateway already gives repeated submits of one offer the same live page.
 type SubscribeActionInput = Pick<
   CreateCheckoutSessionInput,
-  'plan' | 'idempotencyKey' | 'expectedOffer'
+  'plan' | 'expectedOffer'
 > & { renewalOptIn: true };
 
 type SubscribeActionDeps = {
@@ -30,9 +33,6 @@ export async function runSubscribeAction(
     plan: input.plan,
     ...(input.expectedOffer ? { expectedOffer: input.expectedOffer } : {}),
     renewalOptIn: input.renewalOptIn,
-    ...(input.idempotencyKey !== undefined
-      ? { idempotencyKey: input.idempotencyKey }
-      : {}),
   });
   if (result.ok) return deps.redirectFn(result.data.url);
 
@@ -53,13 +53,11 @@ export async function runSubscribeAction(
     return deps.redirectFn(toPricingRoute({ checkout: 'rate_limited' }));
   }
 
-  // BUG-325: never the caller's text, only the key's length; the messages are
-  // the app's own. A refused input is the caller's mistake, a forgery, or an
-  // offer that changed since the page loaded, so it is a warning, not a
-  // checkout failure.
+  // BUG-325: never the caller's text; the messages are the app's own. A
+  // refused input is the caller's mistake, a forgery, or an offer that changed
+  // since the page loaded, so it is a warning, not a checkout failure.
   const context = {
     plan: input.plan,
-    idempotencyKeyLength: input.idempotencyKey?.length ?? null,
     errorCode: result.error.code,
   };
   if (result.error.code === 'VALIDATION_ERROR') {

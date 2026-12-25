@@ -30,7 +30,10 @@ import type {
 } from '@/src/application/ports/repositories';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import { persistSubscriptionObservation } from '@/src/application/shared/persist-subscription-observation';
-import { decideTrialCardSetup } from '@/src/application/shared/trial-card-setup';
+import {
+  decideTrialCardSetup,
+  mayHaveChargedTrialCard,
+} from '@/src/application/shared/trial-card-setup';
 import {
   type DispatchRenewalNoticeDeliveryUseCase,
   PruneRenewalConsentsUseCase,
@@ -219,8 +222,9 @@ async function processTrialPaymentMethodSetupExpiration(
   );
 }
 
-// Detaches the card before recording the terminal outcome, so a failed detach
-// leaves the event unprocessed for Stripe to retry.
+// Records the refusal before it removes the card. The other way round, a stop
+// in between left a card gone but not refused, and a later delivery recorded
+// consent for it once the learner had undone a cancellation.
 async function endTrialPaymentMethodSetup(
   deps: StripeWebhookDeps,
   input: {
@@ -230,23 +234,58 @@ async function endTrialPaymentMethodSetup(
     reason: TrialPaymentMethodSetupTerminalReason;
   },
 ): Promise<void> {
-  await deps.paymentGateway.detachTrialPaymentMethod({
-    sessionId: input.completion.sessionId,
-    externalPaymentMethodId: input.completion.stripePaymentMethodId,
-    externalCustomerId: input.completion.externalCustomerId,
-    externalSubscriptionId: input.completion.externalSubscriptionId,
+  await deps.transaction(async ({ trialPaymentMethodSetupOperations }) => {
+    await trialPaymentMethodSetupOperations.markTerminal({
+      sessionId: input.completion.sessionId,
+      claimId: input.claimId,
+      reason: input.reason,
+      terminalAt: deps.now(),
+    });
   });
-  await deps.transaction(
-    async ({ stripeEvents, trialPaymentMethodSetupOperations }) => {
-      await trialPaymentMethodSetupOperations.markTerminal({
-        sessionId: input.completion.sessionId,
-        claimId: input.claimId,
-        reason: input.reason,
-        terminalAt: deps.now(),
-      });
-      await stripeEvents.markProcessed(input.event.eventId);
-    },
-  );
+  await removeRefusedTrialCard(deps, input.event, input.completion);
+}
+
+// The second half of a refusal already on record. The event stays unprocessed
+// until the card is gone, so Stripe's next delivery finishes it. The alert goes
+// first: a stop after it repeats it, and a stop before it cannot lose it.
+async function removeRefusedTrialCard(
+  deps: StripeWebhookDeps,
+  event: StripeWebhookEvent,
+  completion: TrialPaymentMethodSetupCompletion,
+): Promise<void> {
+  const {
+    sessionId,
+    externalSubscriptionId,
+    externalCustomerId,
+    stripePaymentMethodId: externalPaymentMethodId,
+  } = completion;
+  const subscription = await deps.paymentGateway.readTrialCardSubscription({
+    externalSubscriptionId,
+  });
+  if (mayHaveChargedTrialCard({ subscription, externalPaymentMethodId })) {
+    deps.logger.error(
+      {
+        eventId: event.eventId,
+        sessionId,
+        externalSubscriptionId,
+        subscriptionStatus: subscription.status,
+      },
+      'A refused trial card may already have been charged without its consent on record',
+    );
+    await deps.operationalAlerts.raise({
+      kind: 'trial_consent_unusable',
+      count: 1,
+    });
+  }
+  await deps.paymentGateway.detachTrialPaymentMethod({
+    sessionId,
+    externalPaymentMethodId,
+    externalCustomerId,
+    externalSubscriptionId,
+  });
+  await deps.transaction(async ({ stripeEvents }) => {
+    await stripeEvents.markProcessed(event.eventId);
+  });
 }
 
 // BUG-364: why the card cannot stay on the trial the Session adds it to, as
@@ -337,6 +376,8 @@ async function processTrialPaymentMethodSetupWebhook(
         await stripeEvents.markProcessed(event.eventId);
         return null;
       }
+      // An earlier delivery refused the card and stopped before removing it.
+      if (operation.status === 'terminal') return 'refused';
 
       const { endReason } = await checkSetupSubscription(
         { subscriptions, stripeCustomers },
@@ -362,6 +403,10 @@ async function processTrialPaymentMethodSetupWebhook(
   );
 
   if (!claimResult) return;
+  if (claimResult === 'refused') {
+    await removeRefusedTrialCard(deps, event, completion);
+    return;
+  }
   const { claimed } = claimResult;
 
   // DEBT-414 F19b: our rows can be behind Stripe, and the card is charged when

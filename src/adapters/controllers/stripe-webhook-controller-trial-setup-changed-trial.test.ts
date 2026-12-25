@@ -113,6 +113,62 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
       ).resolves.toMatchObject({ status: 'terminal', terminalReason });
       expect(harness.renewalConsents.snapshot()).toEqual([]);
       expect(harness.renewalNoticeDeliveries.snapshot()).toEqual([]);
+      // Nothing was charged to the card, so no person has to act.
+      expect(harness.acknowledgment.operationalAlerts.raised).toEqual([]);
+    },
+  );
+
+  // A first attempt set the card and stopped before recording it. By now the
+  // card may have been charged on terms nobody agreed to, so the card goes, no
+  // consent is claimed, and a person is told to refund it.
+  it.each([
+    [
+      'the trial was ended early and charged',
+      'trial_end_changed',
+      {
+        trialCardSubscription: {
+          status: 'active' as const,
+          trialEndsAt: new Date('2026-08-10T09:00:00Z'),
+        },
+        stored: {
+          status: 'active' as const,
+          currentPeriodEnd: new Date('2026-09-10T09:00:00Z'),
+        },
+      },
+    ],
+    [
+      'the paid plan has already been canceled',
+      'subscription_inactive',
+      { trialCardSubscription: { status: 'canceled' as const } },
+    ],
+    [
+      'our own row already shows it canceled',
+      'subscription_inactive',
+      {
+        trialCardSubscription: { status: 'canceled' as const },
+        stored: { status: 'canceled' as const },
+      },
+    ],
+  ])(
+    'alerts a person when a refused card was already in use: %s',
+    async (_case, terminalReason, input) => {
+      const { harness, paymentGateway } = await complete({
+        ...input,
+        trialCardSubscription: {
+          ...input.trialCardSubscription,
+          externalDefaultPaymentMethodId: accepted.stripePaymentMethodId,
+        },
+        now: new Date('2026-08-14T12:00:00Z'),
+      });
+
+      await expect(
+        harness.setupOperations.findBySessionId('cs_setup_late'),
+      ).resolves.toMatchObject({ status: 'terminal', terminalReason });
+      expect(paymentGateway.trialPaymentMethodDetachInputs).toHaveLength(1);
+      expect(harness.renewalConsents.snapshot()).toEqual([]);
+      expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+        { kind: 'trial_consent_unusable', count: 1 },
+      ]);
     },
   );
 

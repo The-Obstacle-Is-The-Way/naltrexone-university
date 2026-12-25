@@ -62,7 +62,7 @@ for (const plan of ['monthly', 'annual'] as const) {
   }
 }
 
-test('submits the displayed offer and a fresh idempotency key after reopening a posted form', async () => {
+test('submits the displayed offer, and asks for the opt-in again after reopening a posted form', async () => {
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <PlanConsentDialog
@@ -83,7 +83,8 @@ test('submits the displayed offer and a fresh idempotency key after reopening a 
     .click();
   await expect.poll(() => submit.mock.calls.length).toBe(1);
   const first = submit.mock.calls[0]?.[0];
-  expect(first?.get('idempotencyKey')).toMatch(/^[0-9a-f-]{36}$/);
+  // A key would replay this submit's Stripe page after another replaced it.
+  expect(first?.has('idempotencyKey')).toBe(false);
   expect(first?.get('disclosureVersion')).toBe('2026-09-28.2');
   expect(first?.get('hasTrial')).toBe('false');
   expect(first?.get('renewalOptIn')).toBe('yes');
@@ -100,9 +101,6 @@ test('submits the displayed offer and a fresh idempotency key after reopening a 
     .getByRole('button', { name: 'Subscribe', exact: true })
     .click();
   await expect.poll(() => submit.mock.calls.length).toBe(2);
-  expect(submit.mock.calls[1]?.[0].get('idempotencyKey')).not.toBe(
-    first?.get('idempotencyKey'),
-  );
 });
 
 // DEBT-414 F19b: the form returns the exact offer it displayed.
