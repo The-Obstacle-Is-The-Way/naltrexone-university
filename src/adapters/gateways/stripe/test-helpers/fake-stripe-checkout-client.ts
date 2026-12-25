@@ -55,6 +55,8 @@ type SeededCustomer = {
   metadata: Record<string, string>;
   // The customer's invoice_settings.default_payment_method, by id.
   invoiceDefaultPaymentMethod?: string | null;
+  // An older kind of default, which Stripe still charges when it is set.
+  defaultSource?: string | null;
 };
 
 type TrackedCheckoutSession = StripeCheckoutSessionRetrieved & {
@@ -338,7 +340,7 @@ export class FakeStripeCheckoutClient implements StripeClient {
         invoice_settings: {
           default_payment_method: customer.invoiceDefaultPaymentMethod ?? null,
         },
-        default_source: null,
+        default_source: customer.defaultSource ?? null,
       };
     },
   };
@@ -378,7 +380,11 @@ export class FakeStripeCheckoutClient implements StripeClient {
   // Seeds a Customer that Search can find; returns its id.
   seedCustomer(
     metadata: Record<string, string>,
-    options?: { id?: string; invoiceDefaultPaymentMethod?: string },
+    options?: {
+      id?: string;
+      invoiceDefaultPaymentMethod?: string;
+      defaultSource?: string;
+    },
   ): string {
     this.customerSequence += 1;
     const id = options?.id ?? `cus_fake_${this.customerSequence}`;
@@ -387,6 +393,9 @@ export class FakeStripeCheckoutClient implements StripeClient {
       metadata: { ...metadata },
       ...(options?.invoiceDefaultPaymentMethod
         ? { invoiceDefaultPaymentMethod: options.invoiceDefaultPaymentMethod }
+        : {}),
+      ...(options?.defaultSource
+        ? { defaultSource: options.defaultSource }
         : {}),
     });
     return id;

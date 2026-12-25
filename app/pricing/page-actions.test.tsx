@@ -9,6 +9,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  createTestTrialCardCheck,
   createTestTrialOfferQuote,
   PRICING_NOW,
 } from '@/app/pricing/pricing-test-helpers';
@@ -209,6 +210,24 @@ describe('app/pricing', () => {
     });
   });
 
+  // DEBT-414 F19b: the app no longer opens for a learner whose trial has
+  // ended, so its Billing page cannot tell them about a card that came late.
+  it.each(['canceled', 'inTrial'] as const)(
+    'says what became of a card refused after the trial (%s)',
+    async (subscriptionStatus) => {
+      expect(
+        getPricingBanner(
+          { reason: 'subscription_required' },
+          { subscriptionStatus, refusedTrialCard: 'trial_ended' },
+        ),
+      ).toEqual({
+        tone: 'info',
+        message:
+          'Your trial ended before your card could be saved, so that card was not saved or charged. Choose a plan to continue.',
+      });
+    },
+  );
+
   it('keeps the subscription-required banner for other prior statuses', async () => {
     expect(
       getPricingBanner(
@@ -243,6 +262,7 @@ describe('app/pricing', () => {
       loadPricingData({
         authGateway: new FakeAuthGateway(null),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       }),
     ).resolves.toEqual({
@@ -251,6 +271,7 @@ describe('app/pricing', () => {
       reason: null,
       subscriptionStatus: null,
       trialOffers: null,
+      refusedTrialCard: null,
     });
     expect(checkEntitlementUseCase.inputs).toHaveLength(0);
   });
@@ -277,6 +298,7 @@ describe('app/pricing', () => {
         authGateway,
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
     ).resolves.toEqual({
       isAuthenticated: true,
@@ -284,6 +306,7 @@ describe('app/pricing', () => {
       reason: null,
       subscriptionStatus: null,
       trialOffers: null,
+      refusedTrialCard: null,
     });
   });
 
@@ -304,6 +327,7 @@ describe('app/pricing', () => {
       execute: vi.fn(async () => ({
         isEntitled: false,
         reason: 'manage_billing' as const,
+        subscriptionStatus: 'unpaid' as const,
       })),
     };
 
@@ -312,12 +336,15 @@ describe('app/pricing', () => {
         authGateway,
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
-    ).resolves.toMatchObject({
+    ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: false,
       reason: 'manage_billing',
-      subscriptionStatus: null,
+      subscriptionStatus: 'unpaid',
+      trialOffers: null,
+      refusedTrialCard: null,
     });
   });
 
@@ -344,6 +371,7 @@ describe('app/pricing', () => {
         authGateway,
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
     ).resolves.toEqual({
       isAuthenticated: true,
@@ -351,7 +379,34 @@ describe('app/pricing', () => {
       reason: 'subscription_required',
       subscriptionStatus: 'canceled',
       trialOffers: null,
+      refusedTrialCard: null,
     });
+  });
+
+  it('loadPricingData reads why a lapsed learner’s card was refused', async () => {
+    const checkTrialCardSetupUseCase = createTestTrialCardCheck({
+      status: 'refused',
+      reason: 'trial_ended',
+    });
+
+    await expect(
+      loadPricingData({
+        authGateway: new FakeAuthGateway(pricingTestUser),
+        checkEntitlementUseCase: new FakeUseCase<
+          CheckEntitlementInput,
+          CheckEntitlementOutput
+        >({
+          isEntitled: false,
+          reason: 'subscription_required',
+          subscriptionStatus: 'canceled',
+        }),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase,
+      }),
+    ).resolves.toMatchObject({ refusedTrialCard: 'trial_ended' });
+    expect(checkTrialCardSetupUseCase.inputs).toEqual([
+      { userId: pricingTestUser.id },
+    ]);
   });
 
   // DEBT-414 F19b: each plan's offer names its exact trial end, signed for
@@ -364,6 +419,7 @@ describe('app/pricing', () => {
         CheckEntitlementOutput
       >({ isEntitled: false, reason: 'subscription_required' }),
       quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
     });
 
     const trialEndsAt = quoteTrialEnd(PRICING_NOW);

@@ -46,7 +46,10 @@ describe('createStripeCheckoutSession with an exact trial end', () => {
   });
 
   function createFake(
-    options: { invoiceDefaultPaymentMethod?: string } = {},
+    options: {
+      invoiceDefaultPaymentMethod?: string;
+      defaultSource?: string;
+    } = {},
   ): FakeStripeCheckoutClient {
     const stripe = new FakeStripeCheckoutClient(() => clockMs);
     stripe.seedCustomer({}, { id: customer, ...options });
@@ -181,19 +184,25 @@ describe('createStripeCheckoutSession with an exact trial end', () => {
 
   // The offer says that without a payment method the trial ends with no
   // charge. A method already on file would be charged when it ends.
-  it('refuses a trial for a customer whose payment method Stripe would already charge', async () => {
-    const stripe = createFake({ invoiceDefaultPaymentMethod: 'pm_on_file' });
+  it.each([
+    ['an invoice default', { invoiceDefaultPaymentMethod: 'pm_on_file' }],
+    ['a default source', { defaultSource: 'card_on_file' }],
+  ])(
+    'refuses a trial for a customer Stripe would already charge through %s',
+    async (_label, onFile) => {
+      const stripe = createFake(onFile);
 
-    await expect(createCheckout(stripe)).rejects.toMatchObject({
-      code: 'STRIPE_ERROR',
-    });
+      await expect(createCheckout(stripe)).rejects.toMatchObject({
+        code: 'STRIPE_ERROR',
+      });
 
-    expect(stripe.createCalls).toEqual([]);
-    expect(logger.errorCalls).toEqual([
-      {
-        msg: 'Refused a trial checkout for a customer with a payment method on file',
-        context: { userId: input.userId, externalCustomerId: customer },
-      },
-    ]);
-  });
+      expect(stripe.createCalls).toEqual([]);
+      expect(logger.errorCalls).toEqual([
+        {
+          msg: 'Refused a trial checkout for a customer with a payment method on file',
+          context: { userId: input.userId, externalCustomerId: customer },
+        },
+      ]);
+    },
+  );
 });

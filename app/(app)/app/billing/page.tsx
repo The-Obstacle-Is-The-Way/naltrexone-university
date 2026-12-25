@@ -6,12 +6,10 @@ import { ErrorCard } from '@/components/error-card';
 import { IdempotencyKeyField } from '@/components/idempotency-key-field';
 import { Card } from '@/components/ui/card';
 import { PRICING_DATA } from '@/lib/pricing-data';
+import { REFUSED_TRIAL_CARD_NOTICES } from '@/lib/refused-trial-card-notices';
 import { normalizeSearchParam } from '@/lib/search-params';
 import type { AuthGateway } from '@/src/application/ports/gateways';
-import type {
-  SubscriptionRepository,
-  TrialPaymentMethodSetupTerminalReason,
-} from '@/src/application/ports/repositories';
+import type { SubscriptionRepository } from '@/src/application/ports/repositories';
 import type {
   CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
@@ -186,25 +184,6 @@ type BillingPageErrorCode = 'portal_failed' | 'trial_payment_method_failed';
 
 type BillingBanner = { tone: 'error'; message: string };
 
-const CANCELLATION_SCHEDULED_NOTICE =
-  "Your trial's cancellation is scheduled, so the card was not saved.";
-
-// DEBT-414 F19b: a refused card is final, so the learner is told so, and why.
-const REFUSED_CARD_NOTICES: Record<
-  TrialPaymentMethodSetupTerminalReason,
-  string
-> = {
-  trial_ended:
-    'Your trial ended before your card could be saved, so that card was not saved or charged.',
-  trial_end_changed:
-    "Your trial's end changed, so the card was not saved. Review the current terms from the trial banner and try again.",
-  trial_cancellation_scheduled: CANCELLATION_SCHEDULED_NOTICE,
-  subscription_inactive:
-    'Your subscription is no longer active, so the card was not saved.',
-  billing_ownership_mismatch:
-    "We couldn't match the card to your subscription, so it was not saved. Email support@addictionboards.com.",
-};
-
 // BUG-308: the add-card flow returns here with its outcome.
 async function getTrialPaymentMethodNotice(input: {
   returned: string | string[] | undefined;
@@ -223,11 +202,11 @@ async function getTrialPaymentMethodNotice(input: {
         case 'saved':
           return 'Your card is saved.';
         case 'refused':
-          return REFUSED_CARD_NOTICES[setup.reason];
+          return REFUSED_TRIAL_CARD_NOTICES[setup.reason];
         case 'confirming':
           // BUG-364: completion after the cancellation keeps no card.
           return input.trialCancellationScheduled
-            ? CANCELLATION_SCHEDULED_NOTICE
+            ? REFUSED_TRIAL_CARD_NOTICES.trial_cancellation_scheduled
             : 'Stripe is confirming your card. Refresh this page in a moment.';
         case 'none':
           return null;

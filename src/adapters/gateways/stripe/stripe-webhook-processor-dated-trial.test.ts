@@ -10,6 +10,7 @@ import {
 } from './test-helpers/fake-stripe-checkout-client';
 
 const DISCLOSURE_VERSION = '2026-12-24';
+const OLDER_DISCLOSURE_VERSION = '2026-09-28.2';
 const appUserId = crypto.randomUUID();
 const priceIds = { monthly: 'price_monthly', annual: 'price_annual' } as const;
 const sha256Hasher = new NobleSha256Hasher();
@@ -29,6 +30,16 @@ function datedText(
     trialEndsAt: end,
   });
   if (text === null) throw new Error('Expected a registered trial text.');
+  return text;
+}
+
+function olderTrialText(): string {
+  const text = resolveCheckoutDisclosure({
+    disclosureVersion: OLDER_DISCLOSURE_VERSION,
+    plan: 'monthly',
+    variant: 'undated_trial',
+  });
+  if (text === null) throw new Error('Expected a registered older text.');
   return text;
 }
 
@@ -208,6 +219,19 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
         metadata: {
           ...without(datedMetadata, 'renewal_trial_end'),
           checkout_variant: 'trial:7',
+        },
+      },
+    ],
+    // The older text and hash are genuine, so only the subscription's own
+    // record of an exact end shows that they are not what was sold.
+    [
+      'the Session carries genuine evidence from before exact ends',
+      {
+        metadata: {
+          ...without(datedMetadata, 'renewal_trial_end'),
+          checkout_variant: 'trial:7',
+          renewal_disclosure_version: OLDER_DISCLOSURE_VERSION,
+          renewal_disclosure_hash: sha256Hasher.hash(olderTrialText()),
         },
       },
     ],

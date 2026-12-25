@@ -406,11 +406,16 @@ remain separate protections; a rate limit is not an authorization mechanism.
 const CreateCheckoutSessionInputSchema = z.object({
   plan: zSubscriptionPlan,
   idempotencyKey: zUuid.optional(),
-  // The offer the learner was shown: whether it included the free trial, and
-  // the version of the renewal disclosure displayed with it.
+  // The offer the learner was shown: whether it included the free trial, the
+  // version of the renewal disclosure displayed with it and, for a trial, its
+  // exact end with the server's signature of the whole offer (DEBT-414 F19b).
   expectedOffer: z.object({
     hasTrial: z.boolean(),
     disclosureVersion: zDisclosureVersion,
+    trialOffer: z.object({
+      trialEndsAt: z.date(),
+      signature: zTrialOfferSignature,
+    }).strict().optional(),
   }).strict(),
   // DEBT-414 F03: the separate, affirmative renewal opt-in.
   renewalOptIn: z.literal(true),
@@ -442,7 +447,7 @@ export type CreateCheckoutSessionOutput = {
 3. Check the user's recorded subscription and the displayed offer:
 
    * If the user's `stripe_subscriptions` row is in a blocking status (`active`, `inTrial`, `pastDue`, `unpaid`, `paymentProcessing`, `paused`) and `current_period_end > now()`, return `ALREADY_SUBSCRIBED`.
-   * The offer includes the 7-day free trial only when the user has no subscription row. If `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms, return `VALIDATION_ERROR`.
+   * The offer includes the free trial only when the user has no subscription row. Return `VALIDATION_ERROR` if `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms, or if a trial offer is missing, its signature does not match, or its end no longer leaves seven full days ([ADR-027](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end)).
 4. Ensure `stripe_customers` exists:
 
    * If none: reuse the Stripe Customer whose `metadata.user_id` is the user (more than one => `STRIPE_ERROR`), else create a Stripe Customer with the current email and metadata `{ user_id, clerk_user_id }`.

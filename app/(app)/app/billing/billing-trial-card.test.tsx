@@ -227,7 +227,7 @@ describe('Billing for a trial learner', () => {
     [
       'trial_end_changed',
       'inTrial',
-      "Your trial's end changed, so the card was not saved. Review the current terms from the trial banner and try again.",
+      "Your trial no longer ends at the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
     ],
     [
       'trial_cancellation_scheduled',
@@ -237,7 +237,7 @@ describe('Billing for a trial learner', () => {
     [
       'subscription_inactive',
       'canceled',
-      'Your subscription is no longer active, so the card was not saved.',
+      "Your subscription is no longer active, so we didn't keep your card.",
     ],
     [
       'billing_ownership_mismatch',

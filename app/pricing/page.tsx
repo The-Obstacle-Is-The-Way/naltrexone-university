@@ -16,6 +16,7 @@ import { MarketingLayout } from '@/components/marketing/marketing-layout';
 import { getRequestAuthState } from '@/lib/auth-request-cache';
 import { createDepsResolver, loadAppContainer } from '@/lib/controller-helpers';
 import { publicPageMetadata } from '@/lib/public-page-metadata';
+import { REFUSED_TRIAL_CARD_NOTICES } from '@/lib/refused-trial-card-notices';
 import {
   type PricingBillingRecoveryReason,
   type PricingPlan,
@@ -23,7 +24,11 @@ import {
 } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
 import type { AuthGateway } from '@/src/application/ports/gateways';
-import type { CheckEntitlementUseCase } from '@/src/application/ports/use-cases';
+import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
+import type {
+  CheckEntitlementUseCase,
+  CheckTrialCardSetupUseCase,
+} from '@/src/application/ports/use-cases';
 import type { NonEntitledReason } from '@/src/application/use-cases/check-entitlement';
 import type { SubscriptionStatus } from '@/src/domain/value-objects';
 
@@ -46,6 +51,7 @@ export type PricingPageDeps = {
   authGateway: AuthGateway;
   checkEntitlementUseCase: CheckEntitlementUseCase;
   quoteTrialOfferUseCase: TrialOfferQuote;
+  checkTrialCardSetupUseCase: CheckTrialCardSetupUseCase;
 };
 
 export type PricingData = {
@@ -59,12 +65,35 @@ export type PricingData = {
    * for everyone else. A signed-out visitor signs up before seeing terms.
    */
   trialOffers: PlanTrialOffers | null;
+  /**
+   * DEBT-414 F19b: why the last card of a learner without access was refused,
+   * if it was. The app no longer opens for them, so its Billing page cannot
+   * say so.
+   */
+  refusedTrialCard: TrialPaymentMethodSetupTerminalReason | null;
 };
 
 const getTrialOfferQuote = createDepsResolver<
   TrialOfferQuote,
   { createQuoteTrialOfferUseCase: () => TrialOfferQuote }
 >((container) => container.createQuoteTrialOfferUseCase(), loadAppContainer);
+
+const getTrialCardCheck = createDepsResolver<
+  CheckTrialCardSetupUseCase,
+  { createCheckTrialCardSetupUseCase: () => CheckTrialCardSetupUseCase }
+>(
+  (container) => container.createCheckTrialCardSetupUseCase(),
+  loadAppContainer,
+);
+
+async function readRefusedTrialCard(
+  userId: string,
+  deps: PricingPageDeps | undefined,
+): Promise<TrialPaymentMethodSetupTerminalReason | null> {
+  const check = await getTrialCardCheck(deps?.checkTrialCardSetupUseCase);
+  const setup = await check.execute({ userId });
+  return setup.status === 'refused' ? setup.reason : null;
+}
 
 function isTrialEligible(input: {
   isEntitled: boolean;
@@ -85,6 +114,7 @@ export async function loadPricingData(
       reason: null,
       subscriptionStatus: null,
       trialOffers: null,
+      refusedTrialCard: null,
     };
   }
 
@@ -101,6 +131,10 @@ export async function loadPricingData(
           authState.user.id,
         )
       : null,
+    refusedTrialCard:
+      !isEntitled && subscriptionStatus !== null
+        ? await readRefusedTrialCard(authState.user.id, deps)
+        : null,
   };
 }
 
@@ -113,6 +147,7 @@ type PricingSearchParams = {
 
 export type PricingTrialContext = {
   subscriptionStatus: SubscriptionStatus | null;
+  refusedTrialCard?: TrialPaymentMethodSetupTerminalReason | null;
 };
 
 export function getPricingBanner(
@@ -166,6 +201,12 @@ export function getPricingBanner(
       return {
         tone: 'info',
         message: 'Start your free trial to access the app — no card required.',
+      };
+    }
+    if (trialContext?.refusedTrialCard) {
+      return {
+        tone: 'info',
+        message: `${REFUSED_TRIAL_CARD_NOTICES[trialContext.refusedTrialCard]} Choose a plan to continue.`,
       };
     }
     // A lapsed trial cancels with its period already over, so it arrives
@@ -261,6 +302,7 @@ export function buildPricingPresentation(
     },
     {
       subscriptionStatus: pricingData.subscriptionStatus,
+      refusedTrialCard: pricingData.refusedTrialCard,
     },
   );
 

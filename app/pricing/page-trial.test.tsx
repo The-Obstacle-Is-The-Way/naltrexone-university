@@ -9,7 +9,10 @@ import {
   it,
   vi,
 } from 'vitest';
-import { createTestTrialOfferQuote } from '@/app/pricing/pricing-test-helpers';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+} from '@/app/pricing/pricing-test-helpers';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { ROUTES, toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
@@ -86,6 +89,7 @@ async function renderPricingPageWithEntitlementReason(
     deps: {
       authGateway: new FakeAuthGateway(pricingTestUser),
       quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -106,6 +110,7 @@ async function renderPricingPageWithEntitlement(
     deps: {
       authGateway: new FakeAuthGateway(pricingTestUser),
       quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -129,6 +134,7 @@ async function renderAnonymousPricingPage(
     deps: {
       authGateway: new FakeAuthGateway(null),
       quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -217,6 +223,7 @@ describe('app/pricing', () => {
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -369,6 +376,7 @@ describe('app/pricing', () => {
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -391,6 +399,7 @@ describe('app/pricing', () => {
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: new FakeUseCase<
           CheckEntitlementInput,
           CheckEntitlementOutput
@@ -522,6 +531,7 @@ describe('app/pricing', () => {
       deps: {
         authGateway: new FakeAuthGateway(null),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -547,6 +557,7 @@ describe('pricing after a checkout Stripe refused as already subscribed', () => 
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: new FakeUseCase<
           CheckEntitlementInput,
           CheckEntitlementOutput
@@ -620,6 +631,7 @@ describe('the message the reopened plan dialog shows', () => {
     reason: 'subscription_required' as const,
     subscriptionStatus: null,
     trialOffers: null,
+    refusedTrialCard: null,
   };
 
   it('is the checkout error after a failed checkout', () => {

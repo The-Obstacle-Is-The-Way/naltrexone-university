@@ -9,7 +9,10 @@ import {
   it,
   vi,
 } from 'vitest';
-import { createTestTrialOfferQuote } from '@/app/pricing/pricing-test-helpers';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+} from '@/app/pricing/pricing-test-helpers';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
 import { FakeUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
@@ -112,6 +115,7 @@ async function renderAnonymousPricingPage(
     deps: {
       authGateway: new FakeAuthGateway(null),
       quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -442,6 +446,7 @@ describe('app/pricing', () => {
           },
         },
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -474,6 +479,7 @@ describe('app/pricing', () => {
           },
         },
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -504,6 +510,7 @@ describe('app/pricing', () => {
       deps: {
         authGateway: new FakeAuthGateway(null),
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -563,6 +570,7 @@ describe('app/pricing', () => {
           },
         },
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
