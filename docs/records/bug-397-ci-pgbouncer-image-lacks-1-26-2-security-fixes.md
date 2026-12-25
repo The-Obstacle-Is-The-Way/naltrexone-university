@@ -1,6 +1,6 @@
 # BUG-397: CI's PgBouncer Image Lacks 1.26.2's Security Fixes
 
-**Status:** Verifying — after promotion, `main`'s CI pulls the new digest and the pooler suite passes; due 2026-12-30
+**Status:** Resolved — both pins run PgBouncer 1.26.2, and BUG-345's pooler suite passed on it in the pull request's CI and in `main`'s CI after promotion
 **Priority:** P3
 **Date:** 2026-12-23
 
@@ -29,13 +29,13 @@ The pooler is a test service, not a production one: its host port binds to `127.
 
 ## Resolution (decided)
 
-Option 1. `PGBOUNCER_IMAGE_DIGEST` and the digest in `docker-compose.yml` change together, each with its version comment. BUG-367's Waiting row holds the watch for the next release. Its closing change left that row out, so this record's pull request adds it.
+Option 1, shipped in #1902 and promoted in #1903. `PGBOUNCER_IMAGE_DIGEST` and the digest in `docker-compose.yml` change together, each with its version comment. BUG-367's Waiting row holds the watch for the next release. BUG-367's closing change left that row out, so #1894, which filed this record, added it.
 
 ## Verification
 
 - [x] Both pins name `v1.26.2-p0`'s digest, and `tests/ci-service-images.test.ts` passes. It failed with only one pin moved.
-- [ ] BUG-345's pooler suite passes unchanged, locally and in the pull request's CI. Locally it did on 2026-12-23, on a container that reports 1.26.2 and logs the same three kinds of warning as 1.26.1.
-- [ ] After promotion, `main`'s CI pulls the new digest and the pooler suite passes.
+- [x] BUG-345's pooler suite passes unchanged, locally and in the pull request's CI. Locally it did on 2026-12-23, on a container that reports 1.26.2 and logs the same three kinds of warning as 1.26.1. In #1902's CI (2026-12-24) its 9 tests passed on the new digest, pulled from Docker Hub.
+- [x] After promotion, `main`'s CI pulls the new digest and the pooler suite passes (2026-12-24). The CI run on #1903's merge pulled the new digest from Docker Hub, and the suite's 9 tests passed; the run finished at 02:59Z.
 
 ## Related
 
