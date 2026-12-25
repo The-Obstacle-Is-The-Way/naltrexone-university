@@ -382,6 +382,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-393 · A History Review That Fails to Load Has No Back Link · Resolved · 2026-12-22 · docs/records/bug-393-failed-history-review-has-no-back-link.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-394 · An Empty Session ID Makes a Review Show the Latest Attempt · Resolved · 2026-12-22 · docs/records/bug-394-empty-session-id-drops-the-attempt.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-395 · A Resubmitted Practice Answer Shows the Old Result · Resolved · 2026-12-23 · docs/records/bug-395-resubmitted-answer-shows-the-old-result.md · #1893 · 6296070d6afe48bd8009c790d84d39d03a73f9f9
+- BUG-397 · CI's PgBouncer Image Lacks 1.26.2's Security Fixes · Resolved · 2026-12-25 · docs/records/bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md · #1909 · db73bb8468db7ef97e6708aee5f727eec03c7b7d
 
 ## Debt
 
