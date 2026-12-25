@@ -65,4 +65,13 @@ export {
   MS_PER_SECOND,
   SECONDS_PER_DAY,
 } from './time-constants';
+export { canStillSaveTrialCard, TRIAL_CARD_CUTOFF_MS } from './trial-card';
 export { classifyTrialEnding, type TrialEnding } from './trial-ending';
+export {
+  canStillOfferTrialEnd,
+  GUARANTEED_TRIAL_MS,
+  latestCheckoutExpiry,
+  MAX_CHECKOUT_OPEN_MS,
+  quoteTrialEnd,
+  TRIAL_START_ALLOWANCE_MS,
+} from './trial-offer';

@@ -23,6 +23,7 @@ export const ApplicationConflictReasons = {
   IncompleteSessionExists: 'incomplete_practice_session_exists',
   UserEmailOwnedByAnotherIdentity: 'user_email_owned_by_another_identity',
   FeedbackRequestReused: 'feedback_request_token_reused',
+  SubscriptionOfferChanged: 'subscription_offer_changed',
 } as const;
 
 export type ApplicationConflictReason =
@@ -230,6 +231,22 @@ export function practiceSessionStateChangedConcurrentlyError(options?: {
       details: {
         reason: PracticeSessionConflictReasons.StateChangedConcurrently,
       },
+    },
+  );
+}
+
+/**
+ * The offer a buyer accepted is no longer the one this app would make: its
+ * terms, its trial or its dates changed since the page showed it. Nothing was
+ * bought; the current offer must be shown and accepted afresh.
+ */
+export function subscriptionOfferChangedError(): ApplicationError {
+  return new ApplicationError(
+    'VALIDATION_ERROR',
+    'The displayed subscription offer has changed. Review the current terms before continuing.',
+    undefined,
+    {
+      details: { reason: ApplicationConflictReasons.SubscriptionOfferChanged },
     },
   );
 }

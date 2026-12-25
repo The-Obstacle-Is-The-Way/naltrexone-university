@@ -9,7 +9,8 @@ import { err, ok } from '@/src/adapters/controllers/action-result';
 // the separate renewal opt-in.
 function createConsentForm(): FormData {
   const formData = new FormData();
-  formData.set('disclosureVersion', '2026-09-28.2');
+  formData.set('disclosureVersion', '2026-12-24');
+  formData.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
   formData.set('renewalOptIn', 'yes');
   return formData;
 }
@@ -44,7 +45,8 @@ describe('trial-payment-method-actions', () => {
 
     expect(createSessionFn).toHaveBeenCalledWith({
       idempotencyKey: '11111111-1111-1111-1111-111111111111',
-      expectedDisclosureVersion: '2026-09-28.2',
+      expectedDisclosureVersion: '2026-12-24',
+      expectedTrialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
       renewalOptIn: true,
     });
   });
@@ -85,6 +87,8 @@ describe('trial-payment-method-actions', () => {
     ['the renewal opt-in is not affirmative', 'renewalOptIn', 'no'],
     ['the displayed version is missing', 'disclosureVersion', null],
     ['the displayed version is malformed', 'disclosureVersion', 'latest'],
+    ['the displayed trial end is missing', 'trialEndsAt', null],
+    ['the displayed trial end is malformed', 'trialEndsAt', 'soon'],
   ])(
     'returns to Billing without a setup session when %s',
     async (_case, field, value) => {

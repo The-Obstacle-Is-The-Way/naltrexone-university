@@ -99,7 +99,7 @@ test.describe
           usesConfiguredPrice: true,
           hasFuturePeriod: true,
           isTestMode: true,
-          trialPeriodDays: 7,
+          trialEndsAsOffered: true,
           defaultPaymentMethodAbsent: true,
           customerCardCount: 0,
         },

@@ -4,10 +4,12 @@ import type { TrialPaymentMethodSetupOperationInput } from '@/src/application/po
 import {
   FakeLogger,
   FakePaymentGateway,
+  FakeRenewalConsentRecordRepository,
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
   FakeTrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/test-helpers/fakes';
+import { createTestTrialCheckoutConsent } from '@/src/application/test-helpers/trial-checkout-consent';
 import { createSubscription } from '@/src/domain/test-helpers';
 import { CreateTrialPaymentMethodSetupSessionUseCase } from './create-trial-payment-method-setup-session';
 
@@ -50,6 +52,8 @@ async function createUseCase(input?: {
   termsPlan?: 'monthly' | 'annual';
   /** Leaves the use case on its default clock, the system clock. */
   systemClock?: boolean;
+  /** The trial end checkout recorded consent for; null records none. */
+  consentTrialEndsAt?: Date | null;
 }) {
   const subscription = createSubscription({
     userId,
@@ -77,17 +81,33 @@ async function createUseCase(input?: {
     input?.operations ?? new FakeTrialPaymentMethodSetupOperationRepository();
   const logger = input?.logger ?? new FakeLogger();
   const payments = createPaymentGateway();
+  const renewalConsents = new FakeRenewalConsentRecordRepository();
+  const consentTrialEndsAt =
+    input?.consentTrialEndsAt === undefined
+      ? (input?.currentPeriodEnd ?? trialEndsAt)
+      : input.consentTrialEndsAt;
+  if (consentTrialEndsAt) {
+    await renewalConsents.save(
+      createTestTrialCheckoutConsent({
+        userId,
+        externalCustomerId: 'cus_123',
+        externalSubscriptionId: 'sub_123',
+        trialEndsAt: consentTrialEndsAt,
+      }),
+    );
+  }
   const useCase = new CreateTrialPaymentMethodSetupSessionUseCase(
     subscriptions,
     stripeCustomers,
     operations,
+    renewalConsents,
     payments,
-    (plan) => ({
+    (plan, endsAt) => ({
       plan: input?.termsPlan ?? plan,
       amountCents: plan === 'monthly' ? 2900 : 19900,
       currency: 'usd',
       frequency: plan === 'monthly' ? 'month' : 'year',
-      disclosureSnapshot: 'Exact renewal disclosure.',
+      disclosureSnapshot: `Exact renewal disclosure for ${endsAt.toISOString()}.`,
       disclosureVersion: '2026-08-05',
       termsVersion: '2026-08-05',
       termsHash: 'terms-hash',
@@ -113,6 +133,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       useCase.execute({
         userId,
         expectedDisclosureVersion: '2026-08-05',
+        expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
         successUrl:
           'https://app.example.com/app/billing?trial_payment_method=success&session_id={CHECKOUT_SESSION_ID}',
@@ -132,7 +153,8 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
         currency: 'usd',
         frequency: 'month',
         trialEndsAt,
-        disclosureSnapshot: 'Exact renewal disclosure.',
+        disclosureSnapshot:
+          'Exact renewal disclosure for 2026-08-13T12:00:00.000Z.',
         disclosureVersion: '2026-08-05',
         termsVersion: '2026-08-05',
         termsHash: 'terms-hash',
@@ -150,7 +172,8 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
         userId,
         stripeCustomerId: 'cus_123',
         stripeSubscriptionId: 'sub_123',
-        disclosureSnapshot: 'Exact renewal disclosure.',
+        disclosureSnapshot:
+          'Exact renewal disclosure for 2026-08-13T12:00:00.000Z.',
         cancellationMethod:
           'Billing page in the app or support@addictionboards.com',
         status: 'pending',
@@ -163,6 +186,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     const input = {
       userId,
       expectedDisclosureVersion: '2026-08-05',
+      expectedTrialEndsAt: trialEndsAt,
       email: 'learner@example.com',
       successUrl: 'https://app.example.com/success',
       cancelUrl: 'https://app.example.com/cancel',
@@ -184,7 +208,8 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       currency: 'usd',
       frequency: 'month',
       trialEndsAt,
-      disclosureSnapshot: 'Exact renewal disclosure.',
+      disclosureSnapshot:
+        'Exact renewal disclosure for 2026-08-13T12:00:00.000Z.',
       disclosureVersion: '2026-08-05',
       termsVersion: '2026-08-05',
       termsHash: 'terms-hash',
@@ -212,6 +237,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       useCase.execute({
         userId,
         expectedDisclosureVersion: '2026-01-01',
+        expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
         successUrl: 'https://app.example.com/app/billing',
         cancelUrl: 'https://app.example.com/app/billing',
@@ -228,17 +254,60 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     ).resolves.toBeNull();
   });
 
+  // DEBT-414 F19b: the terms name the instant the trial ends, so a page that
+  // showed another instant must not record consent to this one.
+  it('refuses before Stripe when the displayed trial end is not the current one', async () => {
+    const { payments, useCase } = await createUseCase();
+
+    await expect(
+      useCase.execute({
+        ...setupInput,
+        expectedTrialEndsAt: new Date(trialEndsAt.getTime() + 1000),
+      }),
+    ).rejects.toEqual(
+      new ApplicationError(
+        'VALIDATION_ERROR',
+        'The displayed add-card terms have changed. Review the current terms before continuing.',
+      ),
+    );
+    expect(payments.trialSetupInputs).toEqual([]);
+  });
+
+  // DEBT-414 F19b: a trial is converted to a paid plan only when checkout's
+  // consent, naming this trial's end, is on record.
+  it.each([
+    ['no consent', null],
+    ['consent to another trial end', new Date('2026-08-12T12:00:00Z')],
+  ])(
+    'refuses before Stripe when checkout recorded %s for the trial',
+    async (_case, consentTrialEndsAt) => {
+      const { operations, payments, useCase } = await createUseCase({
+        consentTrialEndsAt,
+      });
+
+      await expect(useCase.execute(setupInput)).rejects.toEqual(
+        new ApplicationError(
+          'CONFLICT',
+          'The trial has no matching consent from checkout',
+        ),
+      );
+      expect(payments.trialSetupInputs).toEqual([]);
+      expect(operations.snapshot()).toEqual([]);
+    },
+  );
+
   it('fails closed when the local subscription is not an unexpired trial', async () => {
     const active = await createUseCase({ status: 'active' });
     const expired = await createUseCase({
       currentPeriodEnd: new Date('2026-08-06T11:59:59Z'),
     });
-    const expiresNow = await createUseCase({
-      currentPeriodEnd: new Date('2026-08-06T12:00:00Z'),
+    const lastMinute = await createUseCase({
+      currentPeriodEnd: new Date('2026-08-06T12:00:59Z'),
     });
     const input = {
       userId,
       expectedDisclosureVersion: '2026-08-05',
+      expectedTrialEndsAt: trialEndsAt,
       email: 'learner@example.com',
       successUrl: 'https://app.example.com/success',
       cancelUrl: 'https://app.example.com/cancel',
@@ -253,12 +322,12 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(expired.useCase.execute(input)).rejects.toMatchObject({
       code: 'CONFLICT',
     });
-    await expect(expiresNow.useCase.execute(input)).rejects.toMatchObject({
+    await expect(lastMinute.useCase.execute(input)).rejects.toMatchObject({
       code: 'CONFLICT',
     });
     expect(active.payments.trialSetupInputs).toEqual([]);
     expect(expired.payments.trialSetupInputs).toEqual([]);
-    expect(expiresNow.payments.trialSetupInputs).toEqual([]);
+    expect(lastMinute.payments.trialSetupInputs).toEqual([]);
   });
 
   // BUG-364 (DEBT-414 F22): a page loaded before a portal cancellation can
@@ -272,6 +341,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       useCase.execute({
         userId,
         expectedDisclosureVersion: '2026-08-05',
+        expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
         successUrl: 'https://app.example.com/success',
         cancelUrl: 'https://app.example.com/cancel',
@@ -294,6 +364,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       useCase.execute({
         userId,
         expectedDisclosureVersion: '2026-08-05',
+        expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
         successUrl: 'https://app.example.com/success',
         cancelUrl: 'https://app.example.com/cancel',
@@ -314,6 +385,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
   const setupInput = {
     userId,
     expectedDisclosureVersion: '2026-08-05',
+    expectedTrialEndsAt: trialEndsAt,
     email: 'learner@example.com',
     successUrl: 'https://app.example.com/success',
     cancelUrl: 'https://app.example.com/cancel',
@@ -325,6 +397,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       new FakeSubscriptionRepository(),
       new FakeStripeCustomerRepository(),
       new FakeTrialPaymentMethodSetupOperationRepository(),
+      new FakeRenewalConsentRecordRepository(),
       payments,
       () => {
         throw new Error('No renewal terms are needed without a trial');
@@ -339,11 +412,11 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     expect(payments.trialSetupInputs).toEqual([]);
   });
 
-  // Frozen inside the trial, the system clock admits the request; frozen at
-  // the trial's end, it refuses it.
+  // Frozen a minute before the trial ends, the system clock admits the
+  // request; frozen at the trial's end, it refuses it.
   it('reads the system clock when none is injected', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-08-13T11:59:59Z'));
+    vi.setSystemTime(new Date('2026-08-13T11:59:00Z'));
     const inside = await createUseCase({ systemClock: true });
     await expect(inside.useCase.execute(setupInput)).resolves.toEqual({
       url: 'https://stripe/setup',

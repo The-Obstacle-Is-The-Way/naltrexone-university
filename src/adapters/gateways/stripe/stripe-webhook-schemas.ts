@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DATED_TRIAL_CHECKOUT_VARIANT } from './stripe-dated-trial';
 
 const stripeSubscriptionRefSchema = z.union([
   z.string(),
@@ -34,6 +35,9 @@ export const stripeSubscriptionSchema = z
     // DEBT-414 F04: Stripe always sends cancel_at, null when nothing is
     // scheduled; the Billing portal schedules cancellation through it.
     cancel_at: stripeTimestampSchema.nullable().optional(),
+    // DEBT-414 F19b: the trial Stripe actually ran; null without one.
+    trial_start: stripeTimestampSchema.nullable().optional(),
+    trial_end: stripeTimestampSchema.nullable().optional(),
     start_date: stripeTimestampSchema,
     billing_cycle_anchor: stripeTimestampSchema,
     metadata: z.record(z.string(), z.string()).optional(),
@@ -63,8 +67,16 @@ export const stripeSubscriptionCheckoutConsentSessionSchema = z
       .object({
         checkout_variant: z.union([
           z.literal('standard'),
+          // A trial sold before offers named the exact end.
           z.string().regex(/^trial:\d+$/),
+          z.literal(DATED_TRIAL_CHECKOUT_VARIANT),
         ]),
+        // DEBT-414 F19b: the exact trial end the buyer was shown, in seconds.
+        renewal_trial_end: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .refine((value) => Number(value) <= STRIPE_TIMESTAMP_MAX_SECONDS)
+          .optional(),
         renewal_user_id: z.string().min(1),
         renewal_plan: z.enum(['monthly', 'annual']),
         renewal_amount_cents: z.string().regex(/^[1-9]\d*$/),
@@ -91,6 +103,20 @@ export const stripeSubscriptionCheckoutConsentSessionSchema = z
         {
           message:
             'Consent metadata must carry exactly one of the disclosure text and its hash',
+        },
+      )
+      .refine(
+        (metadata) => {
+          const isDatedTrial =
+            metadata.checkout_variant === DATED_TRIAL_CHECKOUT_VARIANT;
+          return (
+            isDatedTrial === (metadata.renewal_trial_end !== undefined) &&
+            (!isDatedTrial || metadata.renewal_disclosure_hash !== undefined)
+          );
+        },
+        {
+          message:
+            'Consent metadata for a trial with an exact end must carry that end and the hash of its text, and no other may name an end',
         },
       ),
   })

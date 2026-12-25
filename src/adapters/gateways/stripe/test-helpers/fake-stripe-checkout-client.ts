@@ -36,8 +36,11 @@ export type SeededSubscription = {
   customer: string;
   status: string;
   cancel_at_period_end?: boolean;
+  cancel_at?: number | null;
   start_date?: number;
   billing_cycle_anchor?: number;
+  trial_start?: number | null;
+  trial_end?: number | null;
   default_payment_method?: string | null;
   // Stripe answers null until a list is set (BUG-385's invoice step).
   payment_settings?: { payment_method_types: string[] | null };
@@ -308,9 +311,9 @@ export class FakeStripeCheckoutClient implements StripeClient {
         .map((customer) => ({ id: customer.id }));
       return { data };
     },
-    // Serves a seeded Customer by id with its metadata, a deleted one as
-    // deleted without metadata, and refuses an id it never held with Stripe's
-    // 404 resource_missing.
+    // Serves a seeded Customer by id with its metadata and defaults, a deleted
+    // one as deleted without metadata, and refuses an id it never held with
+    // Stripe's 404 resource_missing.
     retrieve: async (customerId) => {
       this.customers.retrieveCalls.push(customerId);
       if (this.customerRetrieveFault) throw this.customerRetrieveFault;
@@ -329,7 +332,14 @@ export class FakeStripeCheckoutClient implements StripeClient {
           param: 'id',
         });
       }
-      return { id: customer.id, metadata: { ...customer.metadata } };
+      return {
+        id: customer.id,
+        metadata: { ...customer.metadata },
+        invoice_settings: {
+          default_payment_method: customer.invoiceDefaultPaymentMethod ?? null,
+        },
+        default_source: null,
+      };
     },
   };
 
@@ -368,10 +378,10 @@ export class FakeStripeCheckoutClient implements StripeClient {
   // Seeds a Customer that Search can find; returns its id.
   seedCustomer(
     metadata: Record<string, string>,
-    options?: { invoiceDefaultPaymentMethod?: string },
+    options?: { id?: string; invoiceDefaultPaymentMethod?: string },
   ): string {
     this.customerSequence += 1;
-    const id = `cus_fake_${this.customerSequence}`;
+    const id = options?.id ?? `cus_fake_${this.customerSequence}`;
     this.customers.seeded.push({
       id,
       metadata: { ...metadata },

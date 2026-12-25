@@ -10,6 +10,7 @@ import {
   createTestCheckoutRenewalMetadata,
   createTestRenewalTerms,
 } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import {
   createStripeCheckoutSession,
   SUBSCRIPTION_LIST_LIMIT,
@@ -19,6 +20,9 @@ import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-cl
 const sha256Hasher = new NobleSha256Hasher();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const fixedNowMs = 1_700_000_000_000;
+const TRIAL_ENDS_AT = quoteTrialEnd(new Date(fixedNowMs));
+const TRIAL_END_SECONDS = TRIAL_ENDS_AT.getTime() / 1_000;
 
 function sessionUrl(id: string): string {
   return `https://checkout.stripe.test/${id}`;
@@ -38,7 +42,6 @@ describe('createStripeCheckoutSession', () => {
     cancelUrl: 'https://app/cancel',
   };
   const priceIds = { monthly: 'price_m', annual: 'price_a' } as const;
-  const fixedNowMs = 1_700_000_000_000;
   const nowMs = () => fixedNowMs;
   let logger: FakeLogger;
   // The fake reads this clock when it creates a Session (`created` second
@@ -51,12 +54,14 @@ describe('createStripeCheckoutSession', () => {
   });
 
   function createFake(): FakeStripeCheckoutClient {
-    return new FakeStripeCheckoutClient(() => fakeNowMs);
+    const stripe = new FakeStripeCheckoutClient(() => fakeNowMs);
+    stripe.seedCustomer({}, { id: 'cus_123' });
+    return stripe;
   }
 
   function createCheckout(
     stripe: FakeStripeCheckoutClient,
-    checkoutInput: typeof input & { trialPeriodDays?: number } = input,
+    checkoutInput: typeof input & { trialEndsAt?: Date } = input,
   ): Promise<{ url: string }> {
     return createStripeCheckoutSession({
       stripe,
@@ -116,7 +121,7 @@ describe('createStripeCheckoutSession', () => {
   // included, as the add-card Session does.
   it.each([
     ['paid', input],
-    ['trial-start', { ...input, trialPeriodDays: 7 }],
+    ['trial-start', { ...input, trialEndsAt: TRIAL_ENDS_AT }],
   ] as const)(
     'offers only cards on the %s Checkout',
     {
@@ -422,7 +427,7 @@ describe('createStripeCheckoutSession', () => {
     const seededCreates = stripe.createCalls.length;
 
     await expect(
-      createCheckout(stripe, { ...input, trialPeriodDays: 7 }),
+      createCheckout(stripe, { ...input, trialEndsAt: TRIAL_ENDS_AT }),
     ).resolves.toEqual({ url: sessionUrl('cs_fake_2') });
 
     expect(stripe.expireCalls).toEqual([expireCall(existingId)]);
@@ -431,11 +436,11 @@ describe('createStripeCheckoutSession', () => {
         params: expect.objectContaining({
           payment_method_collection: 'if_required',
           subscription_data: expect.objectContaining({
-            trial_period_days: 7,
+            trial_end: TRIAL_END_SECONDS,
           }),
         }),
         options: {
-          idempotencyKey: `checkout_session_recovery:${appUserId}:monthly:${existingId}:trial:7`,
+          idempotencyKey: `checkout_session_recovery:${appUserId}:monthly:${existingId}:trial:${TRIAL_END_SECONDS}`,
         },
       },
     ]);

@@ -51,6 +51,18 @@ async function getDeps(
   };
 }
 
+// DEBT-414 F19b: the displayed trial end and the server's signature of it.
+// Without both, the use case refuses a trial as a changed offer.
+function readTrialOffer(formData: FormData) {
+  const trialEndsAt = formData.get('trialEndsAt');
+  const signature = formData.get('trialOfferSignature');
+  if (typeof trialEndsAt !== 'string' || typeof signature !== 'string') {
+    return null;
+  }
+  const date = new Date(trialEndsAt);
+  return Number.isNaN(date.getTime()) ? null : { trialEndsAt: date, signature };
+}
+
 export async function subscribeToPlan(
   plan: 'monthly' | 'annual',
   formData: FormData,
@@ -73,11 +85,16 @@ export async function subscribeToPlan(
     return d.redirectFn(toPricingRoute({ checkout: 'error', plan }));
   }
 
+  const trialOffer = readTrialOffer(formData);
   return runSubscribeAction(
     {
       plan,
       ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
-      expectedOffer: { disclosureVersion, hasTrial: hasTrial === 'true' },
+      expectedOffer: {
+        disclosureVersion,
+        hasTrial: hasTrial === 'true',
+        ...(trialOffer ? { trialOffer } : {}),
+      },
       renewalOptIn: true,
     },
     d,

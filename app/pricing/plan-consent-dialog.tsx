@@ -3,6 +3,7 @@
 import { useId, useRef } from 'react';
 import { useFormStatus } from 'react-dom';
 import type { PricingAction } from '@/app/pricing/pricing-auth-cta';
+import type { PlanTrialOffer } from '@/app/pricing/types';
 import { ConsentSubmitButton } from '@/components/consent-submit-button';
 import { ConsentTerms } from '@/components/consent-terms';
 import { ErrorCard } from '@/components/error-card';
@@ -21,15 +22,19 @@ import {
 import { PRICING_DATA } from '@/lib/pricing-data';
 import type { PricingPlan } from '@/lib/routes';
 
-type PlanConsentDetailsProps = { plan: PricingPlan; hasTrial: boolean };
+type PlanConsentDetailsProps = {
+  plan: PricingPlan;
+  /** The server's dated trial offer, or null to sell the paid plan. */
+  trialOffer: PlanTrialOffer | null;
+};
 
 export function PlanConsentDetails({
   plan,
-  hasTrial,
+  trialOffer,
 }: PlanConsentDetailsProps) {
   return (
     <ConsentTerms
-      consent={PRICING_DATA[plan].consent[hasTrial ? 'trial' : 'standard']}
+      consent={trialOffer?.consent ?? PRICING_DATA[plan].standardConsent}
     />
   );
 }
@@ -48,7 +53,7 @@ function CheckoutError({ id, message }: { id: string; message: string }) {
 
 export function PlanConsentDialog({
   plan,
-  hasTrial,
+  trialOffer,
   initiallyOpen = false,
   errorMessage,
   subscribeAction,
@@ -65,7 +70,10 @@ export function PlanConsentDialog({
   const descriptionId = useId();
   const errorId = useId();
   const pricing = PRICING_DATA[plan];
-  const consent = pricing.consent[hasTrial ? 'trial' : 'standard'];
+  const hasTrial = trialOffer !== null;
+  const { buttonLabel } = trialOffer?.consent ?? pricing.standardConsent;
+  const disclosureVersion =
+    trialOffer?.disclosureVersion ?? pricing.disclosureVersion;
   return (
     <Dialog defaultOpen={initiallyOpen}>
       <DialogTrigger asChild>
@@ -106,6 +114,9 @@ export function PlanConsentDialog({
           </DialogDescription>
         </DialogHeader>
         <form
+          // DEBT-414 F19b: the opt-in accepts one exact text. When a refused
+          // offer brings another, the form starts again, unchecked.
+          key={trialOffer?.signature ?? disclosureVersion}
           action={subscribeAction}
           aria-label={`Subscribe ${plan} plan`}
           className="space-y-4"
@@ -117,17 +128,31 @@ export function PlanConsentDialog({
           <input
             type="hidden"
             name="disclosureVersion"
-            value={pricing.disclosureVersion}
+            value={disclosureVersion}
           />
           <input type="hidden" name="hasTrial" value={String(hasTrial)} />
-          <PlanConsentDetails plan={plan} hasTrial={hasTrial} />
+          {trialOffer ? (
+            <>
+              <input
+                type="hidden"
+                name="trialEndsAt"
+                value={trialOffer.trialEndsAt}
+              />
+              <input
+                type="hidden"
+                name="trialOfferSignature"
+                value={trialOffer.signature}
+              />
+            </>
+          ) : null}
+          <PlanConsentDetails plan={plan} trialOffer={trialOffer} />
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
                 Cancel
               </Button>
             </DialogClose>
-            <ConsentSubmitButton label={consent.buttonLabel} />
+            <ConsentSubmitButton label={buttonLabel} />
           </DialogFooter>
         </form>
       </DialogContent>

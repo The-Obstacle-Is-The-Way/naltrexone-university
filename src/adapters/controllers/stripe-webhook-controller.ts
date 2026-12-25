@@ -30,13 +30,14 @@ import type {
 } from '@/src/application/ports/repositories';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import { persistSubscriptionObservation } from '@/src/application/shared/persist-subscription-observation';
+import { decideTrialCardSetup } from '@/src/application/shared/trial-card-setup';
 import {
   type DispatchRenewalNoticeDeliveryUseCase,
   PruneRenewalConsentsUseCase,
   RecordRenewalConsentUseCase,
   SendRenewalAcknowledgmentUseCase,
 } from '@/src/application/use-cases';
-import type { RenewalConsentRecord, Subscription } from '@/src/domain/entities';
+import type { RenewalConsentRecord } from '@/src/domain/entities';
 import { DAY_MS } from '@/src/domain/services';
 import { isEntitledStatus } from '@/src/domain/value-objects';
 
@@ -91,6 +92,14 @@ type TrialPaymentMethodSetupCompletion = NonNullable<
 type TrialPaymentMethodSetupExpiration = NonNullable<
   StripeWebhookEvent['trialPaymentMethodSetupExpiration']
 >;
+
+// One reading of the event: the subscription Stripe held at that moment and
+// the consent evidence judged against it.
+type SubscriptionWebhookReading = {
+  update: StripeSubscriptionUpdate;
+  consent: InitialSubscriptionConsent | undefined;
+  hasUnusableTrialConsent: boolean;
+};
 
 class StripeWebhookAlreadyProcessed extends Error {}
 
@@ -240,19 +249,17 @@ async function endTrialPaymentMethodSetup(
   );
 }
 
-// BUG-364: the trial the Session adds its card to, or why the card cannot stay
-// on it. The claim and the transaction that records consent ask the same
-// question, so a subscription changed while Stripe is called is caught too.
+// BUG-364: why the card cannot stay on the trial the Session adds it to, as
+// our own rows have it, or null when it can. The claim and the transaction
+// that records consent ask the same question, so a subscription changed while
+// Stripe is called is caught too.
 async function checkSetupSubscription(
   {
     subscriptions,
     stripeCustomers,
   }: Pick<StripeWebhookTransaction, 'subscriptions' | 'stripeCustomers'>,
   completion: TrialPaymentMethodSetupCompletion,
-): Promise<
-  | { subscription: Subscription }
-  | { endReason: TrialPaymentMethodSetupTerminalReason }
-> {
+): Promise<{ endReason: TrialPaymentMethodSetupTerminalReason | null }> {
   const [subscription, externalSubscriptionId, customer] = await Promise.all([
     subscriptions.findByUserId(completion.userId),
     subscriptions.findExternalSubscriptionIdByUserId(completion.userId),
@@ -269,12 +276,20 @@ async function checkSetupSubscription(
   if (!isEntitledStatus(subscription.status)) {
     return { endReason: 'subscription_inactive' };
   }
+  // DEBT-414 F19b: once the trial has converted, only a card saved in time can
+  // still be recorded, which Stripe's own state decides.
+  if (subscription.status !== 'inTrial') return { endReason: null };
   // A Session opened before a portal cancellation can complete after it. Its
   // consent describes a renewal that will not happen.
   if (subscription.cancelAtPeriodEnd) {
     return { endReason: 'trial_cancellation_scheduled' };
   }
-  return { subscription };
+  if (
+    subscription.currentPeriodEnd.getTime() !== completion.trialEndsAt.getTime()
+  ) {
+    return { endReason: 'trial_end_changed' };
+  }
+  return { endReason: null };
 }
 
 async function processTrialPaymentMethodSetupWebhook(
@@ -323,7 +338,7 @@ async function processTrialPaymentMethodSetupWebhook(
         return null;
       }
 
-      const checked = await checkSetupSubscription(
+      const { endReason } = await checkSetupSubscription(
         { subscriptions, stripeCustomers },
         completion,
       );
@@ -342,31 +357,46 @@ async function processTrialPaymentMethodSetupWebhook(
           'Trial payment-method setup is already being processed',
         );
       }
-      return { claimed: result, checked };
+      return { claimed: result, endReason };
     },
   );
 
   if (!claimResult) return;
-  const { claimed, checked } = claimResult;
+  const { claimed } = claimResult;
+
+  // DEBT-414 F19b: our rows can be behind Stripe, and the card is charged when
+  // the trial ends, so Stripe's own state decides before anything is saved.
+  const decision =
+    claimResult.endReason ??
+    decideTrialCardSetup({
+      subscription: await deps.paymentGateway.readTrialCardSubscription({
+        externalSubscriptionId: completion.externalSubscriptionId,
+      }),
+      externalPaymentMethodId: completion.stripePaymentMethodId,
+      acceptedTrialEndsAt: completion.trialEndsAt,
+      now: deps.now(),
+    });
 
   // BUG-364 (DEBT-414 F22): no card stays on a trial that will not renew, and
   // nothing is recorded.
-  if ('endReason' in checked) {
+  if (decision !== 'save' && decision !== 'already_saved') {
     await endTrialPaymentMethodSetup(deps, {
       event,
       completion,
       claimId,
-      reason: checked.endReason,
+      reason: decision,
     });
     return;
   }
 
   if (!claimed.paymentMethodAttachedAt) {
-    await deps.paymentGateway.attachTrialPaymentMethod({
-      sessionId: completion.sessionId,
-      externalPaymentMethodId: completion.stripePaymentMethodId,
-      externalCustomerId: completion.externalCustomerId,
-    });
+    if (decision === 'save') {
+      await deps.paymentGateway.attachTrialPaymentMethod({
+        sessionId: completion.sessionId,
+        externalPaymentMethodId: completion.stripePaymentMethodId,
+        externalCustomerId: completion.externalCustomerId,
+      });
+    }
     await deps.transaction(async ({ trialPaymentMethodSetupOperations }) => {
       await trialPaymentMethodSetupOperations.markPaymentMethodAttached({
         sessionId: completion.sessionId,
@@ -385,11 +415,13 @@ async function processTrialPaymentMethodSetupWebhook(
   }
 
   if (!claimed.subscriptionDefaultSetAt) {
-    await deps.paymentGateway.setTrialSubscriptionDefaultPaymentMethod({
-      sessionId: completion.sessionId,
-      externalPaymentMethodId: completion.stripePaymentMethodId,
-      externalSubscriptionId: completion.externalSubscriptionId,
-    });
+    if (decision === 'save') {
+      await deps.paymentGateway.setTrialSubscriptionDefaultPaymentMethod({
+        sessionId: completion.sessionId,
+        externalPaymentMethodId: completion.stripePaymentMethodId,
+        externalSubscriptionId: completion.externalSubscriptionId,
+      });
+    }
     await deps.transaction(async ({ trialPaymentMethodSetupOperations }) => {
       await trialPaymentMethodSetupOperations.markSubscriptionDefaultSet({
         sessionId: completion.sessionId,
@@ -406,13 +438,9 @@ async function processTrialPaymentMethodSetupWebhook(
       renewalConsentRecords,
     } = transaction;
     // BUG-364: the subscription can change while Stripe is called above, so
-    // the transaction that records consent repeats the claim's checks and
-    // takes the consent's dates from what it reads now.
-    const recheck = await checkSetupSubscription(transaction, completion);
-    if ('endReason' in recheck) {
-      return { terminalReason: recheck.endReason } as const;
-    }
-    const current = recheck.subscription;
+    // the transaction that records consent repeats the claim's checks.
+    const { endReason } = await checkSetupSubscription(transaction, completion);
+    if (endReason) return { terminalReason: endReason } as const;
     const consent = await new RecordRenewalConsentUseCase(
       renewalConsentRecords,
     ).execute({
@@ -427,12 +455,10 @@ async function processTrialPaymentMethodSetupWebhook(
       amountCents: claimed.amountCents,
       currency: claimed.currency,
       frequency: claimed.frequency,
-      // setupSnapshotMatches holds the terms to the signed snapshot, but
-      // the trial end and deadline come from the live subscription, since
-      // the snapshot's dates can drift (DEBT-414).
-      trialEndsAt:
-        current.status === 'inTrial' ? current.currentPeriodEnd : null,
-      cancellationDeadline: current.currentPeriodEnd,
+      // DEBT-414 F19b: the end the accepted text named. The checks above hold
+      // the trial to it, and it stays the end once the trial has converted.
+      trialEndsAt: claimed.trialEndsAt,
+      cancellationDeadline: claimed.trialEndsAt,
       cancellationMethod: claimed.cancellationMethod,
       disclosureSnapshot: claimed.disclosureSnapshot,
       disclosureVersion: claimed.disclosureVersion,
@@ -581,11 +607,15 @@ async function persistInitialSubscriptionConsent(input: {
     amountCents: consent.amountCents,
     currency: consent.currency,
     frequency: consent.frequency,
+    // The end the accepted text named, however late this report is. A trial
+    // sold before offers named one has only the subscription's own dates.
     trialEndsAt:
-      subscriptionUpdate.status === 'inTrial'
+      consent.trialEndsAt ??
+      (subscriptionUpdate.status === 'inTrial'
         ? subscriptionUpdate.currentPeriodEnd
-        : null,
-    cancellationDeadline: subscriptionUpdate.currentPeriodEnd,
+        : null),
+    cancellationDeadline:
+      consent.trialEndsAt ?? subscriptionUpdate.currentPeriodEnd,
     cancellationMethod: consent.cancellationMethod,
     disclosureSnapshot: consent.disclosureSnapshot,
     disclosureVersion: consent.disclosureVersion,
@@ -613,14 +643,15 @@ async function processSubscriptionWebhook(
   const kept: {
     overEntitledCompetitor: StripeSubscriptionUpdate | null;
     storedSubscriptionId: string | null;
+    hasUnusableTrialConsent: boolean;
   } = {
     overEntitledCompetitor: null,
     storedSubscriptionId: null,
+    hasUnusableTrialConsent: false,
   };
   const discoveredUserId = subscriptionUpdate.userId;
-  const initialConsent = event.initialSubscriptionConsent;
-  const retrieveSubscriptionUpdate =
-    async (): Promise<StripeSubscriptionUpdate> => {
+  const readSubscriptionWebhook =
+    async (): Promise<SubscriptionWebhookReading> => {
       const refreshedEvent = await deps.paymentGateway.processWebhookEvent(
         input.rawBody,
         input.signature,
@@ -635,7 +666,11 @@ async function processSubscriptionWebhook(
           'Stripe webhook changed during subscription refresh',
         );
       }
-      return refreshedEvent.subscriptionUpdate;
+      return {
+        update: refreshedEvent.subscriptionUpdate,
+        consent: refreshedEvent.initialSubscriptionConsent,
+        hasUnusableTrialConsent: refreshedEvent.unusableTrialConsent === true,
+      };
     };
 
   try {
@@ -643,9 +678,16 @@ async function processSubscriptionWebhook(
       userId: discoveredUserId,
       readVersion: (userId) =>
         deps.subscriptionVersions.findObservationVersionByUserId(userId),
-      retrieve: retrieveSubscriptionUpdate,
-      getUserId: (nextSubscriptionUpdate) => nextSubscriptionUpdate.userId,
-      persist: (nextSubscriptionUpdate, expectedVersion) =>
+      retrieve: readSubscriptionWebhook,
+      getUserId: (reading) => reading.update.userId,
+      persist: (
+        {
+          update: nextSubscriptionUpdate,
+          consent: initialConsent,
+          hasUnusableTrialConsent,
+        },
+        expectedVersion,
+      ) =>
         deps.transaction(async (transaction) => {
           const {
             stripeEvents,
@@ -685,6 +727,8 @@ async function processSubscriptionWebhook(
             kept.storedSubscriptionId = write.persisted
               ? nextSubscriptionUpdate.externalSubscriptionId
               : null;
+            kept.hasUnusableTrialConsent =
+              write.persisted && hasUnusableTrialConsent;
             if (!write.persisted && write.reason === 'version_conflict') {
               return write;
             }
@@ -819,6 +863,13 @@ async function processSubscriptionWebhook(
     );
     await deps.operationalAlerts.raise({
       kind: 'stripe_duplicate_subscription',
+      count: 1,
+    });
+  }
+
+  if (kept.hasUnusableTrialConsent) {
+    await deps.operationalAlerts.raise({
+      kind: 'trial_consent_unusable',
       count: 1,
     });
   }

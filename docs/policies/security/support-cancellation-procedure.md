@@ -1,6 +1,6 @@
 # Support Cancellation Procedure
 
-**Status:** Adopted 2026-09-28 (DEBT-414 F04); § 5 added 2026-11-21 at the owner's delegation (DEBT-414); § 1 steps 3 and 4 aligned with § 3 on 2026-11-22 (#1722 review)
+**Status:** Adopted 2026-09-28 (DEBT-414 F04); § 5 added 2026-11-21 at the owner's delegation (DEBT-414); § 1 steps 3 and 4 aligned with § 3 on 2026-11-22 (#1722 review); § 6 added 2026-12-24 (DEBT-414 F19b)
 **Owner:** the support coordinator named in the [information security program](./information-security-program.md)
 **Applies to:** requests to cancel a subscription sent to support@addictionboards.com
 
@@ -57,6 +57,15 @@ Keep these notes for as long as renewal-consent evidence is kept (at least three
 - The support coordinator covers the mailbox.
 - An always-on auto-reply, turned on before the first live sale (DEBT-414), acknowledges every message and links the Billing page, where a learner can cancel at once.
 - While the coordinator is away, § 1's one-business-day step waits for their return. § 3 still dates a verified request from when it was received.
+
+## 6. A trial whose consent record does not match
+
+The app lets a learner add a card only to a trial whose recorded consent names the same end. It refuses when that record is missing (`trial_consent_unusable`), or when someone moved the trial's end in Stripe. Without a card, the trial ends unpaid and nothing is owed.
+
+1. **Stop.** In Stripe, check that the subscription and its customer have no payment method. If there is one, and no matching consent, schedule cancellation at the trial's end so it cannot be charged, and tell the owner.
+2. **Refund.** If a charge has already posted without a matching consent, cancel the subscription immediately and refund the charge in full.
+3. **Restore access.** Do not write a consent record by hand, and do not move the trial's end to make it match. If the learner wants to keep studying, let the trial end and have them subscribe from the pricing page, which records a new consent. If they lost trial days through our fault, the owner decides on a remedy.
+4. Reply to the account's address with what happened and what was refunded, and log it as § 4 says.
 
 ## Support log and refunds
 

@@ -302,6 +302,8 @@ describe('trial payment-method setup operation snapshots and outcomes', () => {
     'billing_ownership_mismatch',
     'subscription_inactive',
     'trial_cancellation_scheduled',
+    'trial_end_changed',
+    'trial_ended',
   ] as const)(
     'persists the %s terminal reason and time for the holding claim',
     {

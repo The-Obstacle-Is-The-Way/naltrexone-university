@@ -10,6 +10,11 @@ import {
   type StripePriceIds,
 } from '@/src/adapters/config/stripe-prices';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
+import {
+  DATED_TRIAL_CHECKOUT_VARIANT,
+  SESSION_TRIAL_END_METADATA_KEY,
+  stripeSeconds,
+} from '@/src/adapters/gateways/stripe/stripe-dated-trial';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
 import { DrizzleSubscriptionRepository } from '@/src/adapters/repositories/drizzle-subscription-repository';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
@@ -146,21 +151,26 @@ export async function finalizeProviderContract(input: {
 export function sessionHasExpectedRenewalTerms(
   session: Pick<Stripe.Checkout.Session, 'metadata'>,
   userId: string,
-  shape: ContractShape,
+  offer: { plan: 'monthly' | 'annual'; trialEndsAt: Date | null },
 ): boolean {
-  const plan = shape === 'annual' ? 'annual' : 'monthly';
-  const hasTrial = shape === 'monthly-trial';
-  const terms = createCheckoutRenewalTerms(plan, hasTrial);
+  const { plan, trialEndsAt } = offer;
+  const terms = createCheckoutRenewalTerms(plan, trialEndsAt);
   // DEBT-414 F15: the Session carries the consent text as its SHA-256, which
   // must verify against the registered text the webhook will rebuild.
   const registeredText = resolveCheckoutDisclosure({
     disclosureVersion: terms.disclosureVersion,
     plan,
-    hasTrial,
+    ...(trialEndsAt
+      ? { variant: 'dated_trial', trialEndsAt }
+      : { variant: 'standard' }),
   });
   if (registeredText === null) return false;
   const expectedMetadata = {
-    checkout_variant: hasTrial ? 'trial:7' : 'standard',
+    checkout_variant: trialEndsAt ? DATED_TRIAL_CHECKOUT_VARIANT : 'standard',
+    // DEBT-414 F19b: the exact trial end the text names, or none.
+    [SESSION_TRIAL_END_METADATA_KEY]: trialEndsAt
+      ? String(stripeSeconds(trialEndsAt))
+      : undefined,
     renewal_user_id: userId,
     renewal_plan: plan,
     renewal_amount_cents: String(terms.amountCents),

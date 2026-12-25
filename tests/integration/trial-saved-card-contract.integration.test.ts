@@ -42,9 +42,12 @@ function createFakeHarness(): ContractHarness {
   };
 }
 
-function createRealHarness(): ContractHarness {
+function createRealHarness(createdAt?: Date): ContractHarness {
   return {
-    repo: new DrizzleTrialPaymentMethodSetupOperationRepository(db),
+    repo: new DrizzleTrialPaymentMethodSetupOperationRepository(
+      db,
+      createdAt ? () => createdAt : undefined,
+    ),
     newUserId: async () => (await createUser(db, cleanup)).id,
   };
 }
@@ -152,5 +155,103 @@ describe.each([
         stripeSubscriptionId: SUBSCRIPTION,
       }),
     ).resolves.toBe(expected);
+  });
+});
+
+// DEBT-414 F19b: what became of the learner's finished add-card page. An
+// earlier page can finish after a later one was opened, so the operation that
+// changed last answers, not the one created last.
+const openedAt = new Date('2026-09-28T12:00:00Z');
+const finishedAt = new Date('2026-09-28T12:05:00Z');
+
+const outcomeScenarios: {
+  name: string;
+  seed: (
+    repo: TrialPaymentMethodSetupOperationRepository,
+    ids: { userId: string; otherUserId: string },
+  ) => Promise<void>;
+  expected: Awaited<
+    ReturnType<TrialPaymentMethodSetupOperationRepository['findLatestOutcome']>
+  >;
+}[] = [
+  {
+    name: 'has no outcome without an operation',
+    seed: async () => undefined,
+    expected: null,
+  },
+  {
+    name: 'reads a page not reported yet as pending',
+    seed: (repo, { userId }) =>
+      seedTrialSetupOperation(repo, {
+        userId,
+        stripeSubscriptionId: SUBSCRIPTION,
+        stage: 'pending',
+      }),
+    expected: { status: 'pending', terminalReason: null },
+  },
+  {
+    name: 'reads why a card was refused',
+    seed: (repo, { userId }) =>
+      seedTrialSetupOperation(repo, {
+        userId,
+        stripeSubscriptionId: SUBSCRIPTION,
+        stage: 'terminalAfterDefault',
+      }),
+    expected: {
+      status: 'terminal',
+      terminalReason: 'trial_cancellation_scheduled',
+    },
+  },
+  {
+    name: 'prefers the page that finished last over one opened later',
+    seed: async (repo, { userId }) => {
+      const operation = { userId, stripeSubscriptionId: SUBSCRIPTION };
+      await seedTrialSetupOperation(repo, {
+        ...operation,
+        stage: 'terminalAfterDefault',
+        at: finishedAt,
+        whilePending: () =>
+          seedTrialSetupOperation(repo, { ...operation, stage: 'pending' }),
+      });
+    },
+    expected: {
+      status: 'terminal',
+      terminalReason: 'trial_cancellation_scheduled',
+    },
+  },
+  {
+    name: "ignores the learner's earlier subscription and other learners",
+    seed: async (repo, { userId, otherUserId }) => {
+      await seedTrialSetupOperation(repo, {
+        userId,
+        stripeSubscriptionId: 'sub_contract_earlier',
+        stage: 'completed',
+      });
+      await seedTrialSetupOperation(repo, {
+        userId: otherUserId,
+        stripeSubscriptionId: SUBSCRIPTION,
+        stage: 'completed',
+      });
+    },
+    expected: null,
+  },
+];
+
+describe.each([
+  ['fake', () => createFakeHarness()],
+  ['Postgres', () => createRealHarness(openedAt)],
+] as const)('trial add-card outcome contract (%s)', (_name, createHarness) => {
+  it.each(outcomeScenarios)('$name', async ({ seed, expected }) => {
+    const harness = createHarness();
+    const userId = await harness.newUserId();
+    const otherUserId = await harness.newUserId();
+    await seed(harness.repo, { userId, otherUserId });
+
+    await expect(
+      harness.repo.findLatestOutcome({
+        userId,
+        stripeSubscriptionId: SUBSCRIPTION,
+      }),
+    ).resolves.toEqual(expected);
   });
 });

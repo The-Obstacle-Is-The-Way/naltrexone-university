@@ -228,6 +228,68 @@ describe('app/pricing/subscribe-actions', () => {
     },
   );
 
+  // DEBT-414 F19b: the form returns the exact trial end it displayed, with the
+  // server's signature of that offer.
+  it('passes the displayed trial end and its signature to the checkout controller', async () => {
+    const createCheckoutSessionFn = vi.fn(async () =>
+      ok({ url: 'https://checkout/monthly' }),
+    );
+    const form = createConsentForm();
+    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
+    form.set('trialOfferSignature', 'a'.repeat(64));
+
+    await expect(
+      subscribeToPlan('monthly', form, {
+        createCheckoutSessionFn,
+        redirectFn: createRedirectFn(),
+      }),
+    ).rejects.toThrow('redirect:https://checkout/monthly');
+
+    expect(createCheckoutSessionFn).toHaveBeenCalledWith({
+      plan: 'monthly',
+      expectedOffer: {
+        hasTrial: true,
+        disclosureVersion: '2026-09-16',
+        trialOffer: {
+          trialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
+          signature: 'a'.repeat(64),
+        },
+      },
+      renewalOptIn: true,
+    });
+  });
+
+  // A form from before dated trials has neither field: the use case refuses
+  // it as a changed offer, which reopens the dialog with current terms.
+  it.each([
+    ['neither field', {}],
+    ['only a trial end', { trialEndsAt: '2027-01-02T14:07:31.000Z' }],
+    ['only a signature', { trialOfferSignature: 'a'.repeat(64) }],
+    [
+      'an unreadable trial end',
+      { trialEndsAt: 'soon', trialOfferSignature: 'a'.repeat(64) },
+    ],
+  ])('passes no trial offer when the form has %s', async (_case, fields) => {
+    const createCheckoutSessionFn = vi.fn(async () =>
+      ok({ url: 'https://checkout/monthly' }),
+    );
+    const form = createConsentForm();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+
+    await expect(
+      subscribeToPlan('monthly', form, {
+        createCheckoutSessionFn,
+        redirectFn: createRedirectFn(),
+      }),
+    ).rejects.toThrow('redirect:https://checkout/monthly');
+
+    expect(createCheckoutSessionFn).toHaveBeenCalledWith({
+      plan: 'monthly',
+      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      renewalOptIn: true,
+    });
+  });
+
   it('rejects a malformed trial identity without creating Checkout', async () => {
     const data = createConsentForm();
     data.set('hasTrial', 'yes');

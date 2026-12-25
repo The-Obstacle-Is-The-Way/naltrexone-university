@@ -4,6 +4,11 @@ export {
   CheckEntitlementUseCase,
 } from './check-entitlement';
 export {
+  type CheckTrialCardSetupInput,
+  type CheckTrialCardSetupOutput,
+  CheckTrialCardSetupUseCase,
+} from './check-trial-card-setup';
+export {
   type CheckTrialSavedCardInput,
   type CheckTrialSavedCardOutput,
   CheckTrialSavedCardUseCase,
@@ -132,6 +137,11 @@ export {
   PruneRenewalConsentsUseCase,
   RENEWAL_CONSENT_PRUNE_BATCH_LIMIT,
 } from './prune-renewal-consents';
+export {
+  type QuoteTrialOfferInput,
+  type QuoteTrialOfferOutput,
+  QuoteTrialOfferUseCase,
+} from './quote-trial-offer';
 export {
   type RateQuestionInput,
   type RateQuestionOutput,

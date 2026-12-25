@@ -39,6 +39,7 @@ export type PricingCheckoutStatus =
   | 'already_subscribed'
   | 'cancel'
   | 'error'
+  | 'offer_changed'
   | 'rate_limited';
 export type PricingPortalStatus = 'error';
 export type PricingRedirectReason =

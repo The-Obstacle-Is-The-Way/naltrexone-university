@@ -8,14 +8,26 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestTrialOfferQuote,
+  PRICING_NOW,
+} from '@/app/pricing/pricing-test-helpers';
+import {
+  createCheckoutRenewalTerms,
+  createTrialConsent,
+} from '@/lib/pricing-data';
 import { toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import type { AuthGateway } from '@/src/application/ports/gateways';
-import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
+import {
+  FakeAuthGateway,
+  FakeTrialOfferSigner,
+} from '@/src/application/test-helpers/fakes';
 import { FakeUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
 import type {
   CheckEntitlementInput,
   CheckEntitlementOutput,
 } from '@/src/application/use-cases/check-entitlement';
+import { quoteTrialEnd } from '@/src/domain/services';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -230,6 +242,7 @@ describe('app/pricing', () => {
     await expect(
       loadPricingData({
         authGateway: new FakeAuthGateway(null),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkEntitlementUseCase,
       }),
     ).resolves.toEqual({
@@ -237,6 +250,7 @@ describe('app/pricing', () => {
       isEntitled: false,
       reason: null,
       subscriptionStatus: null,
+      trialOffers: null,
     });
     expect(checkEntitlementUseCase.inputs).toHaveLength(0);
   });
@@ -259,12 +273,17 @@ describe('app/pricing', () => {
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      }),
     ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: true,
       reason: null,
       subscriptionStatus: null,
+      trialOffers: null,
     });
   });
 
@@ -289,8 +308,12 @@ describe('app/pricing', () => {
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
-    ).resolves.toEqual({
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      }),
+    ).resolves.toMatchObject({
       isAuthenticated: true,
       isEntitled: false,
       reason: 'manage_billing',
@@ -317,13 +340,81 @@ describe('app/pricing', () => {
     };
 
     await expect(
-      loadPricingData({ authGateway, checkEntitlementUseCase }),
+      loadPricingData({
+        authGateway,
+        checkEntitlementUseCase,
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      }),
     ).resolves.toEqual({
       isAuthenticated: true,
       isEntitled: false,
       reason: 'subscription_required',
       subscriptionStatus: 'canceled',
+      trialOffers: null,
     });
+  });
+
+  // DEBT-414 F19b: each plan's offer names its exact trial end, signed for
+  // this learner; the browser only shows and returns what it is given.
+  it('loadPricingData quotes both plans to a signed-in learner with no subscription record', async () => {
+    const { trialOffers } = await loadPricingData({
+      authGateway: new FakeAuthGateway(pricingTestUser),
+      checkEntitlementUseCase: new FakeUseCase<
+        CheckEntitlementInput,
+        CheckEntitlementOutput
+      >({ isEntitled: false, reason: 'subscription_required' }),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+    });
+
+    const trialEndsAt = quoteTrialEnd(PRICING_NOW);
+    for (const plan of ['monthly', 'annual'] as const) {
+      const terms = createCheckoutRenewalTerms(plan, trialEndsAt);
+      expect(trialOffers?.[plan]).toEqual({
+        trialEndsAt: trialEndsAt.toISOString(),
+        signature: new FakeTrialOfferSigner().sign({
+          ...terms,
+          userId: pricingTestUser.id,
+          trialEndsAt,
+        }),
+        disclosureVersion: terms.disclosureVersion,
+        consent: createTrialConsent(plan, trialEndsAt),
+      });
+    }
+  });
+
+  it('builds the changed-offer banner when checkout=offer_changed', async () => {
+    expect(getPricingBanner({ checkout: 'offer_changed' })).toEqual({
+      tone: 'info',
+      message:
+        'This offer was updated after you opened the page, so nothing was started. Review the current terms, then try again.',
+    });
+  });
+
+  // DEBT-414 F19b: a page left open too long offers a trial that would now be
+  // too short, so the learner returns to the plan's dialog with a new one.
+  it('runSubscribeAction reopens the plan when the displayed offer changed', async () => {
+    const logWarn = vi.fn();
+
+    await expect(
+      runSubscribeAction(
+        { plan: 'annual', renewalOptIn: true },
+        {
+          createCheckoutSessionFn: async () => ({
+            ok: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'The displayed subscription offer has changed.',
+              details: { reason: 'subscription_offer_changed' },
+            },
+          }),
+          redirectFn: (url) => {
+            throw new Error(url);
+          },
+          logWarn,
+        },
+      ),
+    ).rejects.toThrow('/pricing?checkout=offer_changed&plan=annual');
+    expect(logWarn).toHaveBeenCalledTimes(1);
   });
 
   it('runSubscribeAction redirects to checkout url on success', async () => {

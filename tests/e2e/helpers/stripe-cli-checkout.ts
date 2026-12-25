@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
+import { stripeSeconds } from '@/src/adapters/gateways/stripe/stripe-dated-trial';
 import { createStripeTestClient } from './stripe-test-client';
 
 const execFileAsync = promisify(execFile);
@@ -10,14 +11,17 @@ const STRIPE_IDENTIFIER_PATTERN =
 export const STRIPE_CLI_TRIGGER_TIMEOUT_MS = 30_000;
 
 type StripeCompletedCheckoutInput = {
-  plan: 'annual' | 'monthly-trial';
   userId: string;
   marker: string;
   email: string;
   e2eOwner: string;
   priceId: string;
   amountCents: number;
-};
+} & (
+  | { plan: 'annual' }
+  // DEBT-414 F19b: the exact end the application sold the trial with.
+  | { plan: 'monthly-trial'; trialEndsAt: Date }
+);
 
 type TriggerStripeCompletedCheckoutInput = StripeCompletedCheckoutInput & {
   stripeSecretKey: string;
@@ -91,7 +95,10 @@ export function buildStripeCompletedCheckoutTriggerArgs(
   }
 
   add(args, 'checkout_session:payment_method_collection=if_required');
-  add(args, 'checkout_session:subscription_data.trial_period_days=7');
+  add(
+    args,
+    `checkout_session:subscription_data.trial_end=${stripeSeconds(input.trialEndsAt)}`,
+  );
   add(
     args,
     'checkout_session:subscription_data.trial_settings.end_behavior.missing_payment_method=cancel',

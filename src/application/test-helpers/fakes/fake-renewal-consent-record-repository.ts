@@ -137,6 +137,18 @@ export class FakeRenewalConsentRecordRepository
     return record ? cloneRecord(record) : null;
   }
 
+  async hasTrialCheckoutConsent(input: {
+    externalSubscriptionId: string;
+    trialEndsAt: Date;
+  }): Promise<boolean> {
+    return Array.from(this.records.values()).some(
+      (record) =>
+        record.externalSubscriptionId === input.externalSubscriptionId &&
+        record.consentSource === 'stripe_checkout' &&
+        record.trialEndsAt?.getTime() === input.trialEndsAt.getTime(),
+    );
+  }
+
   async markSubscriptionTerminated(input: {
     externalSubscriptionId: string;
     terminatedAt: Date;

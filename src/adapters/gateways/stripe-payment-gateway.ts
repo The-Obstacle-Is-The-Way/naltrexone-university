@@ -8,7 +8,10 @@ import {
   expireOtherOpenSubscriptionCheckoutSessions,
   processStripeWebhookEvent,
 } from '@/src/adapters/gateways/stripe';
-import type { StripeClient } from '@/src/adapters/shared/stripe-types';
+import {
+  STRIPE_SUBSCRIPTION_STATUSES,
+  type StripeClient,
+} from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
 import type {
   AttachTrialPaymentMethodInput,
@@ -23,6 +26,7 @@ import type {
   PortalSessionOutput,
   SetTrialSubscriptionDefaultPaymentMethodInput,
   SubscriptionObservation,
+  TrialCardSubscription,
   TrialPaymentMethodSetupSessionInput,
   TrialPaymentMethodSetupSessionOutput,
   WebhookEventResult,
@@ -30,12 +34,18 @@ import type {
 import type { Logger } from '@/src/application/ports/logger';
 import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
+import { MS_PER_SECOND } from '@/src/domain/services';
 import type { StripeCallBudget } from './stripe/stripe-call-budget';
+import { stripeSubscriptionEndsByPeriodEnd } from './stripe/stripe-cancellation';
 import { listStripeBlockingCustomerSubscriptions } from './stripe/stripe-customer-subscriptions';
 import { callStripeWithRetry } from './stripe/stripe-retry';
 import { restrictSubscriptionInvoicesToCards } from './stripe/stripe-subscription-invoice-methods';
-import { FINAL_STRIPE_SUBSCRIPTION_STATUSES } from './stripe/stripe-subscription-status';
+import {
+  FINAL_STRIPE_SUBSCRIPTION_STATUSES,
+  stripeSubscriptionStatusToSubscriptionStatus,
+} from './stripe/stripe-subscription-status';
 import type { CheckoutDisclosureResolver } from './stripe/stripe-webhook-processor';
+import { stripeTimestampSchema } from './stripe/stripe-webhook-schemas';
 
 // The Subscription fields a trial card's detach reads. Stripe sends the default
 // as an id unless the request expands it.
@@ -46,6 +56,29 @@ const trialSetupSubscriptionSchema = z.object({
     .nullable()
     .optional(),
 });
+
+// DEBT-414 F19b: and the ones that say whether a card may still be saved.
+const trialCardSubscriptionSchema = trialSetupSubscriptionSchema.extend({
+  status: z.enum(STRIPE_SUBSCRIPTION_STATUSES),
+  trial_end: stripeTimestampSchema.nullable().optional(),
+  cancel_at_period_end: z.boolean(),
+  cancel_at: stripeTimestampSchema.nullable().optional(),
+  items: z.object({
+    data: z.tuple(
+      [z.object({ current_period_end: stripeTimestampSchema })],
+      z.unknown(),
+    ),
+  }),
+});
+
+function defaultPaymentMethodId(
+  subscription: z.infer<typeof trialSetupSubscriptionSchema>,
+): string | null {
+  const paymentMethod = subscription.default_payment_method;
+  return typeof paymentMethod === 'string'
+    ? paymentMethod
+    : (paymentMethod?.id ?? null);
+}
 
 export type StripePaymentGatewayDeps = {
   stripe: StripeClient;
@@ -108,6 +141,39 @@ export class StripePaymentGateway implements PaymentGateway {
       budget: this.deps.budget,
       stateSecret,
     });
+  }
+
+  async readTrialCardSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<TrialCardSubscription> {
+    const { subscriptions } = this.deps.stripe;
+    const subscription = trialCardSubscriptionSchema.safeParse(
+      await callStripeWithRetry({
+        operation: 'subscriptions.retrieve_trial_card',
+        fn: () => subscriptions.retrieve(input.externalSubscriptionId),
+        logger: this.deps.logger,
+        budget: this.deps.budget,
+      }),
+    );
+    if (!subscription.success) {
+      throw new ApplicationError(
+        'STRIPE_ERROR',
+        'Stripe returned an unreadable trial Subscription',
+      );
+    }
+    const { data } = subscription;
+    return {
+      status: stripeSubscriptionStatusToSubscriptionStatus(data.status),
+      trialEndsAt: data.trial_end
+        ? new Date(data.trial_end * MS_PER_SECOND)
+        : null,
+      cancelAtPeriodEnd: stripeSubscriptionEndsByPeriodEnd({
+        cancel_at_period_end: data.cancel_at_period_end,
+        cancel_at: data.cancel_at,
+        current_period_end: data.items.data[0].current_period_end,
+      }),
+      externalDefaultPaymentMethodId: defaultPaymentMethodId(data),
+    };
   }
 
   async attachTrialPaymentMethod(
@@ -178,13 +244,9 @@ export class StripePaymentGateway implements PaymentGateway {
         'Stripe returned an unreadable trial Subscription',
       );
     }
-    const defaultPaymentMethod = subscription.data.default_payment_method;
-    const defaultPaymentMethodId =
-      typeof defaultPaymentMethod === 'string'
-        ? defaultPaymentMethod
-        : defaultPaymentMethod?.id;
     if (
-      defaultPaymentMethodId === input.externalPaymentMethodId &&
+      defaultPaymentMethodId(subscription.data) ===
+        input.externalPaymentMethodId &&
       !FINAL_STRIPE_SUBSCRIPTION_STATUSES.has(subscription.data.status)
     ) {
       await callStripeWithRetry({

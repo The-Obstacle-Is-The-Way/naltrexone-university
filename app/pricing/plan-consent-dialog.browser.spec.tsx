@@ -2,9 +2,12 @@ import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { PlanConsentDialog } from '@/app/pricing/plan-consent-dialog';
+import { createTestTrialOffers } from '@/app/pricing/pricing-test-helpers';
 import { PricingView } from '@/app/pricing/pricing-view';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
+
+const trialOffers = createTestTrialOffers();
 
 for (const plan of ['monthly', 'annual'] as const) {
   for (const hasTrial of [true, false]) {
@@ -12,7 +15,7 @@ for (const plan of ['monthly', 'annual'] as const) {
       const screen = await render(
         <PlanConsentDialog
           plan={plan}
-          hasTrial={hasTrial}
+          trialOffer={hasTrial ? trialOffers[plan] : null}
           subscribeAction={async () => undefined}
         />,
       );
@@ -38,8 +41,9 @@ for (const plan of ['monthly', 'annual'] as const) {
       await expect
         .element(dialog.getByRole('heading'))
         .toHaveClass('ring-focus');
-      const consent =
-        PRICING_DATA[plan].consent[hasTrial ? 'trial' : 'standard'];
+      const consent = hasTrial
+        ? trialOffers[plan].consent
+        : PRICING_DATA[plan].standardConsent;
       for (const row of consent.rows) {
         await expect
           .element(dialog.getByText(`${row.label}:`, { exact: true }))
@@ -63,7 +67,7 @@ test('submits the displayed offer and a fresh idempotency key after reopening a 
   const screen = await render(
     <PlanConsentDialog
       plan="annual"
-      hasTrial={false}
+      trialOffer={null}
       subscribeAction={submit}
     />,
   );
@@ -101,11 +105,80 @@ test('submits the displayed offer and a fresh idempotency key after reopening a 
   );
 });
 
+// DEBT-414 F19b: the form returns the exact offer it displayed.
+test('submits the displayed trial end with its signature and disclosure version', async () => {
+  const submit = vi.fn(async (_formData: FormData) => undefined);
+  const screen = await render(
+    <PlanConsentDialog
+      plan="annual"
+      trialOffer={trialOffers.annual}
+      initiallyOpen
+      subscribeAction={submit}
+    />,
+  );
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('checkbox').click();
+  await dialog
+    .getByRole('button', { name: 'Start free trial', exact: true })
+    .click();
+
+  await expect.poll(() => submit.mock.calls.length).toBe(1);
+  const posted = submit.mock.calls[0]?.[0];
+  expect(posted?.get('hasTrial')).toBe('true');
+  expect(posted?.get('trialEndsAt')).toBe(trialOffers.annual.trialEndsAt);
+  expect(posted?.get('trialOfferSignature')).toBe(trialOffers.annual.signature);
+  expect(posted?.get('disclosureVersion')).toBe(
+    trialOffers.annual.disclosureVersion,
+  );
+});
+
+// DEBT-414 F19b: a refused offer returns to this open dialog with a new trial
+// end. The earlier opt-in was for the old text, so it never carries over.
+test('asks for the renewal opt-in again when the offer changes under an open dialog', async () => {
+  const submit = vi.fn(async (_formData: FormData) => undefined);
+  const later = createTestTrialOffers(new Date('2026-12-26T09:00:00.000Z'));
+  const dialogFor = (trialOffer: typeof trialOffers.monthly) => (
+    <PlanConsentDialog
+      plan="monthly"
+      trialOffer={trialOffer}
+      initiallyOpen
+      subscribeAction={submit}
+    />
+  );
+  const screen = await render(dialogFor(trialOffers.monthly));
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('checkbox').click();
+  await expect.element(dialog.getByRole('checkbox')).toBeChecked();
+
+  await screen.rerender(dialogFor(later.monthly));
+
+  await expect.element(dialog.getByRole('checkbox')).not.toBeChecked();
+  await expect
+    .element(
+      dialog.getByText(later.monthly.consent.rows[1]?.value ?? '', {
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+  await dialog.getByRole('checkbox').click();
+  await dialog
+    .getByRole('button', { name: 'Start free trial', exact: true })
+    .click();
+  await expect.poll(() => submit.mock.calls.length).toBe(1);
+  expect(submit.mock.calls[0]?.[0].get('trialEndsAt')).toBe(
+    later.monthly.trialEndsAt,
+  );
+});
+
 // DEBT-414 F03: the browser will not submit consent without the opt-in.
 test('does not submit until the renewal opt-in is checked', async () => {
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
-    <PlanConsentDialog plan="monthly" hasTrial subscribeAction={submit} />,
+    <PlanConsentDialog
+      plan="monthly"
+      trialOffer={trialOffers.monthly}
+      subscribeAction={submit}
+    />,
   );
   await screen.getByRole('button', { name: 'Start 7-day free trial' }).click();
   const dialog = screen.getByRole('dialog');
@@ -132,7 +205,7 @@ test('disables the commit button while the checkout request is pending', async (
   const screen = await render(
     <PlanConsentDialog
       plan="monthly"
-      hasTrial
+      trialOffer={trialOffers.monthly}
       subscribeAction={() => pending.promise}
     />,
   );
@@ -161,7 +234,7 @@ for (const selectedPlan of ['monthly', 'annual'] as const) {
         isEntitled={false}
         banner={null}
         selectedPlan={selectedPlan}
-        showTrialCtas
+        trialOffers={trialOffers}
         subscribeMonthlyAction={submit}
         subscribeAnnualAction={submit}
       />,
@@ -184,7 +257,6 @@ test('opens standard terms for a returning subscriber with a selected plan', asy
       isEntitled={false}
       banner={null}
       selectedPlan="annual"
-      showTrialCtas={false}
       subscribeMonthlyAction={async () => undefined}
       subscribeAnnualAction={async () => undefined}
     />,
@@ -231,7 +303,7 @@ test('keeps authenticated dialogs closed without a valid selected plan', async (
       isEntitled={false}
       banner={null}
       selectedPlan={null}
-      showTrialCtas
+      trialOffers={trialOffers}
       subscribeMonthlyAction={async () => undefined}
       subscribeAnnualAction={async () => undefined}
     />,
@@ -253,7 +325,6 @@ for (const state of ['subscribed', 'needs attention'] as const) {
         isEntitled={state === 'subscribed'}
         banner={null}
         selectedPlan="annual"
-        showTrialCtas={false}
         {...(state === 'needs attention'
           ? { manageBillingAction: async () => undefined }
           : {})}
@@ -351,7 +422,7 @@ test('hides the error while a retry is pending', async () => {
   const screen = await render(
     <PlanConsentDialog
       plan="monthly"
-      hasTrial
+      trialOffer={trialOffers.monthly}
       initiallyOpen
       errorMessage="Checkout failed. Please try again."
       subscribeAction={() => pending.promise}

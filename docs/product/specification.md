@@ -22,7 +22,7 @@ Board-relevant questions with detailed explanations, fast practice workflows, an
 
 * **Pro Monthly:** **$29/month** (recurring subscription)
 * **Pro Annual:** **$199/year** (recurring subscription)
-* **Free trial:** a first checkout on either plan starts with 7 days free and needs no payment method; without one, the trial ends with no charge (`lib/pricing-data.ts`). Anyone who has had a subscription gets no trial (business rule R10).
+* **Free trial:** a first checkout on either plan starts with at least 7 full days free, ending at an exact time shown before the buyer agrees, and needs no payment method; without one, the trial ends with no charge (`lib/pricing-data.ts`, ADR-027). Anyone who has had a subscription gets no trial (business rule R10).
 
 ---
 
@@ -471,9 +471,9 @@ export type CreateCheckoutSessionOutput = {
    * `client_reference_id: <users.id>` (internal uuid)
    * `metadata`: the renewal-consent evidence, `checkout_variant` and the `renewal_*` fields (user, plan, amount, currency, frequency, disclosure version and SHA-256 of its text, terms version and hash, cancellation method; DEBT-414 F15)
    * `subscription_data.metadata.user_id = <users.id>`
-   * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_period_days: 7`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`
+   * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_end: <the exact end the buyer agreed to, in Unix seconds>`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`, `metadata.renewal_trial_end` and `subscription_data.metadata.offered_trial_end`
 8. Return `{ url: session.url }` (must be non-null; if null => STRIPE_ERROR)
-9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant and the disclosure version, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again.
+9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again.
 
 ---
 
@@ -2308,7 +2308,7 @@ release. An echo-only deployment job is not a gate.
 | NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY  | Stripe publishable key (public). `lib/env.ts` requires it, but no app code reads it: Checkout and the portal are Stripe-hosted redirects. |               ✅ |            ✅ |                   ✅ |                ✅ |
 | STRIPE_WEBHOOK_SECRET               | Stripe webhook signing secret                                                                                               |               ✅ |            ✅ |                   ✅ |                ✅ |
 | STRIPE_WEBHOOK_SECRET_NEXT          | The next webhook endpoint's signing secret, set only while a major-release migration overlaps two endpoints                 |               — |            — |                   — |                — |
-| CONSENT_STATE_SECRET                | HMAC key (at least 32 characters) that signs the trial add-card consent state. `lib/env.ts` requires it on Vercel production and preview builds (`VERCEL_ENV`); locally it stays unset (add-card fails closed) and the E2E server gets a test-only value. |               — |            — |                   ✅ |                ✅ |
+| CONSENT_STATE_SECRET                | HMAC key (at least 32 characters) that signs trial offers on `/pricing` and the trial add-card consent state. `lib/env.ts` requires it on Vercel production and preview builds (`VERCEL_ENV`); locally it is optional (without it, trial offers and add-card fail closed) and the E2E server gets a test-only value. |               — |            — |                   ✅ |                ✅ |
 | NEXT_PUBLIC_APP_URL                 | Canonical base URL (e.g., [http://localhost:3000](http://localhost:3000), [https://yourdomain.com](https://yourdomain.com)) |               ✅ |            ✅ |                   ✅ |                ✅ |
 | CRON_SECRET                         | Shared bearer secret for `/api/cron/reconcile-stripe-subscriptions` and `/api/cron/send-renewal-notices`. Not checked at startup (`lib/env.ts` leaves it optional): each cron route refuses every request (401) while it is unset or not header-safe. |               — |            — |                   — |                ✅ |
 | GITHUB_READ_TOKEN                   | Read-only GitHub token for the renewal job's check that the repository's scheduled workflows still run (DEBT-505). Not checked at startup; without it GitHub is read anonymously, and a rate-limit refusal raises an operational alert. |               — |            — |                   — |                ✅ |

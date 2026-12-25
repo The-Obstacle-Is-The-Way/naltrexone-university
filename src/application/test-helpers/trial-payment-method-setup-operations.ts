@@ -1,4 +1,7 @@
-import type { TrialPaymentMethodSetupOperationRepository } from '@/src/application/ports/repositories';
+import type {
+  TrialPaymentMethodSetupOperationRepository,
+  TrialPaymentMethodSetupTerminalReason,
+} from '@/src/application/ports/repositories';
 
 export type TrialSetupOperationStage =
   | 'pending'
@@ -19,10 +22,16 @@ export async function seedTrialSetupOperation(
     userId: string;
     stripeSubscriptionId: string;
     stage: TrialSetupOperationStage;
+    /** Why a terminal operation ended. */
+    terminalReason?: TrialPaymentMethodSetupTerminalReason;
+    /** When every step after the first happens. */
+    at?: Date;
+    /** Runs between creating the operation and its next step. */
+    whilePending?: () => Promise<void>;
   },
 ): Promise<void> {
   const sessionId = `cs_seed_${crypto.randomUUID()}`;
-  const at = new Date('2026-09-28T12:00:00Z');
+  const at = input.at ?? new Date('2026-09-28T12:00:00Z');
   await repo.createPending({
     sessionId,
     userId: input.userId,
@@ -40,6 +49,7 @@ export async function seedTrialSetupOperation(
     cancellationMethod:
       'Billing page in the app or support@addictionboards.com',
   });
+  await input.whilePending?.();
   if (input.stage === 'pending') return;
 
   const claimId = crypto.randomUUID();
@@ -59,7 +69,7 @@ export async function seedTrialSetupOperation(
     await repo.markTerminal({
       sessionId,
       claimId,
-      reason: 'trial_cancellation_scheduled',
+      reason: input.terminalReason ?? 'trial_cancellation_scheduled',
       terminalAt: at,
     });
     return;

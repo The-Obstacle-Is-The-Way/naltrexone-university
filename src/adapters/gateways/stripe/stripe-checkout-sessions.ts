@@ -13,16 +13,29 @@ import {
   type StripeListedSubscription,
   type StripeSubscriptionStatus,
 } from '@/src/adapters/shared/stripe-types';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  subscriptionOfferChangedError,
+} from '@/src/application/errors';
 import type {
   CheckoutSessionInput,
   TrialPaymentMethodSetupSessionInput,
 } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
-import { MS_PER_SECOND } from '@/src/domain/services';
+import {
+  latestCheckoutExpiry,
+  MAX_CHECKOUT_OPEN_MS,
+  MS_PER_SECOND,
+} from '@/src/domain/services';
 import type { StripeCallBudget } from './stripe-call-budget';
 import { createStripeConsentStateSignature } from './stripe-consent-state';
+import {
+  DATED_TRIAL_CHECKOUT_VARIANT,
+  SESSION_TRIAL_END_METADATA_KEY,
+  SUBSCRIPTION_TRIAL_END_METADATA_KEY,
+  stripeSeconds,
+} from './stripe-dated-trial';
 import { callStripeWithRetry } from './stripe-retry';
 
 export const SUBSCRIPTION_LIST_LIMIT = 10;
@@ -82,7 +95,8 @@ const STANDARD_CHECKOUT_SESSION_VARIANT = 'standard';
 
 // DEBT-414 F15: the consent text itself may exceed Stripe's 500-character
 // metadata values, so the Session carries its SHA-256; the webhook rebuilds
-// the text from the disclosure registry and verifies the hash.
+// the text from the disclosure registry and verifies the hash. A trial's text
+// names the exact end, so the Session carries that too (F19b).
 function checkoutRenewalMetadata(
   input: CheckoutSessionInput,
 ): Record<string, string> {
@@ -101,6 +115,13 @@ function checkoutRenewalMetadata(
     renewal_terms_version: input.termsVersion,
     renewal_terms_hash: input.termsHash,
     renewal_cancellation_method: input.cancellationMethod,
+    ...(input.trialEndsAt
+      ? {
+          [SESSION_TRIAL_END_METADATA_KEY]: String(
+            stripeSeconds(input.trialEndsAt),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -358,7 +379,7 @@ export async function createStripeTrialPaymentMethodSetupSession({
     },
   } satisfies CheckoutSessionCreateParams;
   const requestFingerprint = checkoutSessionRequestFingerprint(params);
-  const primaryIdempotencyKey = `trial_setup_session:${input.userId}:${input.externalSubscriptionId}:${input.disclosureVersion}`;
+  const primaryIdempotencyKey = `trial_setup_session:${input.userId}:${input.externalSubscriptionId}:${input.disclosureVersion}:${stripeSeconds(input.trialEndsAt)}`;
   const requestRecoveryIdempotencyKey = `trial_setup_session_recovery:${input.userId}:${input.externalSubscriptionId}:request:${requestFingerprint}`;
 
   async function createSession(idempotencyKey: string) {
@@ -581,9 +602,9 @@ function isIdempotencyParameterMismatchError(error: unknown): boolean {
 function getRequestedCheckoutSessionVariant(
   input: CheckoutSessionInput,
 ): string {
-  return input.trialPeriodDays === undefined
+  return input.trialEndsAt === undefined
     ? STANDARD_CHECKOUT_SESSION_VARIANT
-    : `trial:${input.trialPeriodDays}`;
+    : DATED_TRIAL_CHECKOUT_VARIANT;
 }
 
 function getRetrievedCheckoutSessionVariant(
@@ -601,8 +622,7 @@ function getRetrievedCheckoutSessionVariant(
 }
 
 function trialIdempotencyKeySuffix(input: CheckoutSessionInput): string {
-  const variant = getRequestedCheckoutSessionVariant(input);
-  return variant === STANDARD_CHECKOUT_SESSION_VARIANT ? '' : `:${variant}`;
+  return input.trialEndsAt ? `:trial:${stripeSeconds(input.trialEndsAt)}` : '';
 }
 
 function fallbackCheckoutSessionIdempotencyKey(
@@ -1051,6 +1071,77 @@ async function refuseIfSubscriptionAppeared({
   );
 }
 
+// DEBT-414 F19b: a trial starts, at the latest, about when its page expires.
+// So a page for an exact trial end is created only while a page open for a
+// day would still leave seven full days before that end.
+function refuseIfTrialEndIsTooClose(
+  input: CheckoutSessionInput,
+  nowMs: () => number,
+): void {
+  if (
+    input.trialEndsAt &&
+    nowMs() + MAX_CHECKOUT_OPEN_MS >
+      latestCheckoutExpiry(input.trialEndsAt).getTime()
+  ) {
+    throw subscriptionOfferChangedError();
+  }
+}
+
+// The offer behind a trial says that without adding a payment method it ends
+// with no charge. Stripe charges the customer's default when a Subscription
+// names none, so a customer who already has one cannot be sold that offer.
+// The app never sets a customer default, so a person must look.
+async function refuseTrialIfPaymentMethodIsOnFile({
+  stripe,
+  input,
+  logger,
+  budget,
+}: {
+  stripe: StripeCheckoutSessionsClient;
+  input: CheckoutSessionInput;
+  logger: Logger;
+  budget?: StripeCallBudget | undefined;
+}): Promise<void> {
+  const customer = await callStripeWithRetry({
+    operation: 'customers.retrieve',
+    fn: () => stripe.customers.retrieve(input.externalCustomerId),
+    logger,
+    budget,
+  });
+  if (
+    !customer.invoice_settings?.default_payment_method &&
+    !customer.default_source
+  ) {
+    return;
+  }
+  logger.error(
+    {
+      userId: input.userId,
+      externalCustomerId: input.externalCustomerId,
+    },
+    'Refused a trial checkout for a customer with a payment method on file',
+  );
+  throw new ApplicationError(
+    'STRIPE_ERROR',
+    'Stripe customer already has a default payment method',
+  );
+}
+
+// Whether a page is the one this buyer accepted: the same terms and, for a
+// trial, the same end with a known expiry that still leaves seven full days.
+function isAcceptedCheckoutSession(
+  session: StripeCheckoutSession,
+  input: CheckoutSessionInput,
+): boolean {
+  if (!checkoutRenewalMetadataMatches(session, input)) return false;
+  if (!input.trialEndsAt) return true;
+  return (
+    typeof session.expires_at === 'number' &&
+    session.expires_at * MS_PER_SECOND <=
+      latestCheckoutExpiry(input.trialEndsAt).getTime()
+  );
+}
+
 // BUG-343 option 9: the one exit for every subscription Checkout Session
 // createStripeCheckoutSession hands back, whether the request created it or
 // found it open. Handing back a found Session without looking for others is
@@ -1060,7 +1151,9 @@ async function refuseIfSubscriptionAppeared({
 // customer's subscriptions again, and returns that Session's URL. A failed
 // listing or expire fails the request. Requests whose listings see the same
 // Sessions keep the same one; were each to keep its own, each would expire
-// the other's.
+// the other's. A request whose buyer accepted other terms than that Session's
+// gets no page from it: the Session stays open for its own buyer or tab, and
+// this one is shown the current offer again (DEBT-414 F19b).
 async function handBackNewestOpenCheckoutSession({
   stripe,
   input,
@@ -1098,6 +1191,18 @@ async function handBackNewestOpenCheckoutSession({
     operationalAlerts,
   });
 
+  if (!isAcceptedCheckoutSession(newestSession, input)) {
+    logger.warn(
+      {
+        userId: input.userId,
+        externalCustomerId: input.externalCustomerId,
+        sessionId: newestSession.id,
+        plan: input.plan,
+      },
+      'The newest open checkout session is not for the offer this buyer accepted',
+    );
+    throw subscriptionOfferChangedError();
+  }
   if (!newestSession.url) {
     throw new ApplicationError(
       'STRIPE_ERROR',
@@ -1273,7 +1378,7 @@ export async function createStripeCheckoutSession({
   nowMs?: (() => number) | undefined;
 }): Promise<{ url: string }> {
   const priceId = getStripePriceId(input.plan, priceIds);
-  const trialRequested = input.trialPeriodDays !== undefined;
+  const trialRequested = input.trialEndsAt !== undefined;
   const requestedCheckoutVariant = getRequestedCheckoutSessionVariant(input);
   const [blocking] = await listBlockingSubscriptions({
     stripe,
@@ -1295,6 +1400,10 @@ export async function createStripeCheckoutSession({
       'ALREADY_SUBSCRIBED',
       'Subscription already exists for this customer',
     );
+  }
+
+  if (trialRequested) {
+    await refuseTrialIfPaymentMethodIsOnFile({ stripe, input, logger, budget });
   }
 
   const existing = await callStripeWithRetry({
@@ -1523,14 +1632,19 @@ export async function createStripeCheckoutSession({
     },
   } satisfies CheckoutSessionCreateParams;
   const params =
-    input.trialPeriodDays === undefined
+    input.trialEndsAt === undefined
       ? baseParams
       : ({
           ...baseParams,
           payment_method_collection: 'if_required',
           subscription_data: {
-            ...baseParams.subscription_data,
-            trial_period_days: input.trialPeriodDays,
+            metadata: {
+              ...baseParams.subscription_data.metadata,
+              [SUBSCRIPTION_TRIAL_END_METADATA_KEY]: String(
+                stripeSeconds(input.trialEndsAt),
+              ),
+            },
+            trial_end: stripeSeconds(input.trialEndsAt),
             trial_settings: {
               end_behavior: {
                 missing_payment_method: 'cancel',
@@ -1542,6 +1656,7 @@ export async function createStripeCheckoutSession({
   async function createSession(
     idempotencyKey: string,
   ): Promise<StripeCheckoutSession> {
+    refuseIfTrialEndIsTooClose(input, nowMs);
     return callStripeWithRetry({
       operation: 'checkout.sessions.create',
       fn: () =>

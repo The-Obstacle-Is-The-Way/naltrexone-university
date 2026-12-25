@@ -14,6 +14,11 @@ import {
 import { isValidStripeConsentStateSignature } from './stripe-consent-state';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
 
+const fixedNowMs = 1_700_000_000_000;
+// Eight days and an hour later, rounded up to a minute.
+const TRIAL_ENDS_AT = new Date('2023-11-22T23:14:00.000Z');
+const TRIAL_END_SECONDS = 1_700_694_840;
+
 function sessionUrl(id: string): string {
   return `https://checkout.stripe.test/${id}`;
 }
@@ -30,14 +35,19 @@ describe('createStripeCheckoutSession trial params', () => {
   const trialInput = {
     ...input,
     ...createTestRenewalTerms('monthly', true),
-    trialPeriodDays: 7,
+    trialEndsAt: TRIAL_ENDS_AT,
   };
   const priceIds = { monthly: 'price_m', annual: 'price_a' } as const;
   const logger = new FakeLogger();
   // The fake and the adapter share one frozen clock so seeded Sessions stay
   // open (the fake expires them 24h after creation).
-  const fixedNowMs = 1_700_000_000_000;
   const nowMs = () => fixedNowMs;
+
+  function createFake(): FakeStripeCheckoutClient {
+    const stripe = new FakeStripeCheckoutClient(nowMs);
+    stripe.seedCustomer({}, { id: 'cus_123' });
+    return stripe;
+  }
 
   function createCheckout(
     stripe: FakeStripeCheckoutClient,
@@ -85,8 +95,8 @@ describe('createStripeCheckoutSession trial params', () => {
     return { sessionId };
   }
 
-  it('adds no-card trial params when trialPeriodDays is provided', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+  it('ends a no-card trial at the exact instant the buyer was shown', async () => {
+    const stripe = createFake();
 
     await expect(createCheckout(stripe, trialInput)).resolves.toEqual({
       url: sessionUrl('cs_fake_1'),
@@ -106,7 +116,8 @@ describe('createStripeCheckoutSession trial params', () => {
           cancel_url: 'https://app/cancel',
           client_reference_id: appUserId,
           metadata: {
-            checkout_variant: 'trial:7',
+            checkout_variant: 'dated_trial',
+            renewal_trial_end: String(TRIAL_END_SECONDS),
             renewal_user_id: appUserId,
             renewal_plan: 'monthly',
             renewal_amount_cents: '2900',
@@ -124,8 +135,9 @@ describe('createStripeCheckoutSession trial params', () => {
           subscription_data: {
             metadata: {
               user_id: appUserId,
+              offered_trial_end: String(TRIAL_END_SECONDS),
             },
-            trial_period_days: 7,
+            trial_end: TRIAL_END_SECONDS,
             trial_settings: {
               end_behavior: {
                 missing_payment_method: 'cancel',
@@ -134,14 +146,14 @@ describe('createStripeCheckoutSession trial params', () => {
           },
         },
         options: {
-          idempotencyKey: `checkout_session:${appUserId}:monthly:trial:7`,
+          idempotencyKey: `checkout_session:${appUserId}:monthly:trial:${TRIAL_END_SECONDS}`,
         },
       },
     ]);
   });
 
-  it('omits all trial params when trialPeriodDays is absent', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+  it('omits all trial params from a paid checkout', async () => {
+    const stripe = createFake();
 
     await expect(createCheckout(stripe, input)).resolves.toEqual({
       url: sessionUrl('cs_fake_1'),
@@ -189,12 +201,12 @@ describe('createStripeCheckoutSession trial params', () => {
       throw new Error('Expected subscription-mode create params');
     }
     expect(params).not.toHaveProperty('payment_method_collection');
-    expect(params.subscription_data).not.toHaveProperty('trial_period_days');
+    expect(params.subscription_data).not.toHaveProperty('trial_end');
     expect(params.subscription_data).not.toHaveProperty('trial_settings');
   });
 
   it('expires an existing same-price trial checkout session when standard checkout is requested', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, {
       metadata: { checkout_variant: 'trial:7' },
     });
@@ -211,7 +223,7 @@ describe('createStripeCheckoutSession trial params', () => {
   });
 
   it('expires a legacy no-card checkout session without variant metadata when standard checkout is requested', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, {
       paymentMethodCollection: 'if_required',
     });
@@ -228,7 +240,7 @@ describe('createStripeCheckoutSession trial params', () => {
   });
 
   it('reuses an existing same-price trial checkout session when checkout variant matches', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     // A previous trial checkout for this user left its open Session behind.
     await createCheckout(stripe, trialInput);
     const seededCreates = stripe.createCalls.length;
@@ -246,7 +258,7 @@ describe('createStripeCheckoutSession trial params', () => {
   });
 
   it('expires an open same-price trial Session created before consent evidence metadata existed', async () => {
-    const stripe = new FakeStripeCheckoutClient(nowMs);
+    const stripe = createFake();
     const existingId = await seedOpenSession(stripe, {
       metadata: { checkout_variant: 'trial:7' },
     });
@@ -279,7 +291,7 @@ describe('createStripeCheckoutSession trial params', () => {
   ])(
     'creates trial checkout with a replacement idempotency key when $name',
     async ({ seed, retrieveFails }) => {
-      const stripe = new FakeStripeCheckoutClient(nowMs);
+      const stripe = createFake();
       const existingId = await seedOpenSession(stripe, seed);
       const seededCreates = stripe.createCalls.length;
       if (retrieveFails) {
@@ -299,11 +311,11 @@ describe('createStripeCheckoutSession trial params', () => {
           params: expect.objectContaining({
             payment_method_collection: 'if_required',
             subscription_data: expect.objectContaining({
-              trial_period_days: 7,
+              trial_end: TRIAL_END_SECONDS,
             }),
           }),
           options: {
-            idempotencyKey: `checkout_session_recovery:${appUserId}:monthly:${existingId}:trial:7`,
+            idempotencyKey: `checkout_session_recovery:${appUserId}:monthly:${existingId}:trial:${TRIAL_END_SECONDS}`,
           },
         },
       ]);
@@ -408,7 +420,7 @@ describe('createStripeTrialPaymentMethodSetupSession', () => {
       ),
     ).toBe(true);
     expect(options).toEqual({
-      idempotencyKey: `trial_setup_session:${appUserId}:sub_123:2026-08-05`,
+      idempotencyKey: `trial_setup_session:${appUserId}:sub_123:2026-08-05:1786622400`,
     });
   });
 

@@ -1,5 +1,6 @@
 import { toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import { ApplicationConflictReasons } from '@/src/application/errors';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
 import type { CreateCheckoutSessionInput } from '@/src/application/use-cases';
 
@@ -67,7 +68,12 @@ export async function runSubscribeAction(
     deps.logError?.(context, 'Stripe checkout failed');
   }
 
-  return deps.redirectFn(
-    toPricingRoute({ checkout: 'error', plan: input.plan }),
-  );
+  // DEBT-414 F19b: the page reads the current offer, so its dialog reopens
+  // with the terms that replaced the refused ones.
+  const checkout =
+    result.error.details?.reason ===
+    ApplicationConflictReasons.SubscriptionOfferChanged
+      ? 'offer_changed'
+      : 'error';
+  return deps.redirectFn(toPricingRoute({ checkout, plan: input.plan }));
 }

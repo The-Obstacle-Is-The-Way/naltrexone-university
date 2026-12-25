@@ -17,7 +17,7 @@ function registeredText(plan: 'monthly' | 'annual', hasTrial: boolean) {
   const text = resolveCheckoutDisclosure({
     disclosureVersion: REGISTERED_VERSION,
     plan,
-    hasTrial,
+    variant: hasTrial ? 'undated_trial' : 'standard',
   });
   if (text === null) throw new Error('Expected a registered consent text.');
   return text;

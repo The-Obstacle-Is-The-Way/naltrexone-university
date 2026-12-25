@@ -22,6 +22,7 @@ import {
   runRenewalConsentTerminationContract,
   terminationConsentInput,
 } from '@/tests/shared/renewal-consent-termination-contract';
+import { runTrialCheckoutConsentContract } from '@/tests/shared/trial-checkout-consent-contract';
 import {
   cleanupAfterEach,
   closeConnection,
@@ -351,6 +352,19 @@ describe('renewal consent record persistence', () => {
     },
   );
 });
+
+runTrialCheckoutConsentContract(
+  'DrizzleRenewalConsentRecordRepository',
+  () => ({
+    async seed(createRecord) {
+      const user = await createUser(db, cleanup);
+      const repository = new DrizzleRenewalConsentRecordRepository(db);
+      const record = await repository.save(createRecord(user.id));
+      consentIds.push(record.id);
+      return repository;
+    },
+  }),
+);
 
 runRenewalConsentTerminationContract(
   'DrizzleRenewalConsentRecordRepository',

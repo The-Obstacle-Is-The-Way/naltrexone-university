@@ -17,6 +17,7 @@ import type {
   RequireUserOptions,
   SetTrialSubscriptionDefaultPaymentMethodInput,
   SubscriptionObservation,
+  TrialCardSubscription,
   TrialPaymentMethodSetupSessionInput,
   TrialPaymentMethodSetupSessionOutput,
   WebhookEventResult,
@@ -119,6 +120,9 @@ export class FakePaymentGateway implements PaymentGateway {
   readonly checkoutOptions: Array<PaymentGatewayRequestOptions | undefined> =
     [];
   readonly trialSetupInputs: TrialPaymentMethodSetupSessionInput[] = [];
+  readonly trialCardSubscriptionInputs: Array<{
+    externalSubscriptionId: string;
+  }> = [];
   readonly trialPaymentMethodAttachInputs: AttachTrialPaymentMethodInput[] = [];
   readonly trialPaymentMethodDetachInputs: DetachTrialPaymentMethodInput[] = [];
   readonly trialSubscriptionDefaultInputs: SetTrialSubscriptionDefaultPaymentMethodInput[] =
@@ -143,6 +147,7 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly trialSetupUrl: string;
   private readonly portalUrl: string;
   private readonly webhookResult: WebhookEventResult;
+  private readonly trialCardSubscription: TrialCardSubscription;
   private readonly checkoutError: Error | undefined;
   private readonly blockingCustomerSubscriptions: SubscriptionObservation[];
   private readonly blockingCustomerSubscriptionsError: Error | undefined;
@@ -156,6 +161,9 @@ export class FakePaymentGateway implements PaymentGateway {
     trialSetupUrl?: string;
     portalUrl: string;
     webhookResult: WebhookEventResult;
+    // DEBT-414 F19b: what the provider holds when a finished add-card page is
+    // reported. Unless told otherwise, the trial that page was accepted for.
+    trialCardSubscription?: Partial<TrialCardSubscription>;
     // BUG-321: a checkout Stripe refuses, and what it then lists.
     checkoutError?: Error;
     blockingCustomerSubscriptions?: SubscriptionObservation[];
@@ -171,6 +179,15 @@ export class FakePaymentGateway implements PaymentGateway {
     this.trialSetupUrl = input.trialSetupUrl ?? 'https://fake/trial-setup';
     this.portalUrl = input.portalUrl;
     this.webhookResult = input.webhookResult;
+    this.trialCardSubscription = {
+      status: 'inTrial',
+      trialEndsAt:
+        input.webhookResult.trialPaymentMethodSetupCompletion?.trialEndsAt ??
+        null,
+      cancelAtPeriodEnd: false,
+      externalDefaultPaymentMethodId: null,
+      ...input.trialCardSubscription,
+    };
     this.checkoutError = input.checkoutError;
     this.blockingCustomerSubscriptions =
       input.blockingCustomerSubscriptions ?? [];
@@ -233,6 +250,13 @@ export class FakePaymentGateway implements PaymentGateway {
       sessionId: this.trialSetupSessionId,
       url: this.trialSetupUrl,
     };
+  }
+
+  async readTrialCardSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<TrialCardSubscription> {
+    this.trialCardSubscriptionInputs.push(input);
+    return this.trialCardSubscription;
   }
 
   async attachTrialPaymentMethod(

@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { createTestTrialOfferQuote } from '@/app/pricing/pricing-test-helpers';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
 import { FakeUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
@@ -110,6 +111,7 @@ async function renderAnonymousPricingPage(
     authNavFn: () => <div>AuthNav</div>,
     deps: {
       authGateway: new FakeAuthGateway(null),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
       checkEntitlementUseCase,
     },
   });
@@ -439,6 +441,7 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -470,6 +473,7 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -499,6 +503,7 @@ describe('app/pricing', () => {
       searchParams: Promise.resolve({ reason: 'subscription_required' }),
       deps: {
         authGateway: new FakeAuthGateway(null),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkEntitlementUseCase,
       },
     });
@@ -557,6 +562,7 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },

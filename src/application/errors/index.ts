@@ -22,6 +22,7 @@ export {
   rollbackCertainPersistenceError,
   SubscriptionObservationAttemptsExhaustedError,
   SubscriptionUserMissingError,
+  subscriptionOfferChangedError,
   UserConflictMessages,
   UserEmailOwnershipConflictError,
 } from './application-errors';

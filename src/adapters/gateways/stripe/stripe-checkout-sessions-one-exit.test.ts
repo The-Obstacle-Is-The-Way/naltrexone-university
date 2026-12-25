@@ -5,6 +5,7 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { StripeCallBudget } from './stripe-call-budget';
 import {
   createStripeCheckoutSession,
@@ -14,6 +15,7 @@ import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-cl
 
 const SECOND_MS = 1_000;
 const HOUR_MS = 60 * 60 * SECOND_MS;
+const fixedNowMs = 1_700_000_000_000;
 
 // BUG-343 option 9: a request that fails after creating its page leaves that
 // page open beside an earlier one, and a later request for the same plan and
@@ -34,11 +36,10 @@ describe('createStripeCheckoutSession hands back one open Session', () => {
   const monthlyTrial = {
     ...base,
     ...createTestRenewalTerms('monthly', true),
-    trialPeriodDays: 7,
+    trialEndsAt: quoteTrialEnd(new Date(fixedNowMs)),
   };
   type CheckoutInput = typeof monthly | typeof annual | typeof monthlyTrial;
   const priceIds = { monthly: 'price_m', annual: 'price_a' } as const;
-  const fixedNowMs = 1_700_000_000_000;
   // The fake stamps a Session's `created` second from this clock; a case
   // moves it only to make a staged Session newer.
   let fakeNowMs = fixedNowMs;
@@ -50,7 +51,9 @@ describe('createStripeCheckoutSession hands back one open Session', () => {
   });
 
   function createFake(): FakeStripeCheckoutClient {
-    return new FakeStripeCheckoutClient(() => fakeNowMs);
+    const stripe = new FakeStripeCheckoutClient(() => fakeNowMs);
+    stripe.seedCustomer({}, { id: customer });
+    return stripe;
   }
 
   function createCheckout(
@@ -296,13 +299,16 @@ describe('createStripeCheckoutSession hands back one open Session', () => {
     expect(await openSessionIds(stripe)).toEqual(['cs_fake_2']);
   });
 
-  it('hands back a newer Session a concurrent request created for the other plan, and expires the one it found', async () => {
+  // DEBT-414 F19b: a request returns only the page for the offer its buyer
+  // accepted. A newer page for other terms stays open for its own request.
+  it('refuses, and leaves open, a newer Session a concurrent request created for the other plan', async () => {
     const stripe = createFake();
     await createCheckout(stripe, monthly);
     stageNewerAnnualSessionDuringReuse(stripe, await annualCreateParams());
 
-    await expect(createCheckout(stripe, monthly)).resolves.toEqual({
-      url: sessionUrl('cs_fake_2'),
+    await expect(createCheckout(stripe, monthly)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { reason: 'subscription_offer_changed' },
     });
 
     expect(await openSessionIds(stripe)).toEqual(['cs_fake_2']);

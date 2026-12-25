@@ -38,7 +38,8 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
-    form.set('disclosureVersion', '2026-09-28.2');
+    form.set('disclosureVersion', '2026-12-24');
+    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
@@ -90,7 +91,8 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
-    form.set('disclosureVersion', '2026-09-28.2');
+    form.set('disclosureVersion', '2026-12-24');
+    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {

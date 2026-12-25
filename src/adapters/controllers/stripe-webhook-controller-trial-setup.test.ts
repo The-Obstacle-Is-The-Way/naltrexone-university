@@ -11,11 +11,23 @@ import {
 import { processStripeWebhook } from './stripe-webhook-controller';
 import {
   createRollbackAwareStripeWebhookTestHarness,
-  createStripeWebhookTestHarness,
   createWebhookPaymentGateway,
+  createStripeWebhookTestHarness as createWebhookTestHarness,
   type StripeWebhookTestHarness,
+  type StripeWebhookTestHarnessOptions,
   seedPendingTrialSetupOperation,
+  seedTrialOwnership,
+  type TrialSetupCompletion,
 } from './test-helpers/stripe-webhook-controller-harness';
+
+// The day after the setup Session was accepted, with the trial still running.
+const duringTheTrial = new Date('2026-08-07T12:00:00Z');
+
+function createStripeWebhookTestHarness(
+  overrides: StripeWebhookTestHarnessOptions,
+): StripeWebhookTestHarness {
+  return createWebhookTestHarness({ now: () => duringTheTrial, ...overrides });
+}
 
 class LookupFailingSetupOperationRepository extends FakeTrialPaymentMethodSetupOperationRepository {
   override async findBySessionId(): Promise<never> {
@@ -23,41 +35,8 @@ class LookupFailingSetupOperationRepository extends FakeTrialPaymentMethodSetupO
   }
 }
 
-type TrialSetupCompletion = NonNullable<
-  WebhookEventResult['trialPaymentMethodSetupCompletion']
->;
-
-// The trial the setup Session adds a card to: the user's in-trial row and
-// their Stripe customer mapping, as the controller's ownership check reads them.
-async function seedTrialOwnership(
-  harness: StripeWebhookTestHarness,
-  completion: TrialSetupCompletion,
-  input: {
-    status?: 'inTrial' | 'active' | 'canceled';
-    currentPeriodEnd?: Date;
-    cancelAtPeriodEnd?: boolean;
-    stripeCustomerId?: string;
-  } = {},
-) {
-  await harness.subscriptions.upsert({
-    userId: completion.userId,
-    externalSubscriptionId: completion.externalSubscriptionId,
-    plan: completion.plan,
-    status: input.status ?? 'inTrial',
-    currentPeriodEnd: input.currentPeriodEnd ?? completion.trialEndsAt,
-    cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
-    startedAt: new Date('2026-01-22T00:00:00.000Z'),
-    billingCycleAnchor: new Date('2026-02-01T00:00:00.000Z'),
-    expectedVersion: null,
-  });
-  await harness.stripeCustomers.insert(
-    completion.userId,
-    input.stripeCustomerId ?? completion.externalCustomerId,
-  );
-}
-
 describe('processStripeWebhook trial payment-method setup', () => {
-  it('tolerates subscription time drift and records the live billing period at completion', async () => {
+  it('saves the card on the running trial and records consent to its exact end', async () => {
     const userId = crypto.randomUUID();
     const completion = createTestWebhookTrialSetupCompletion({
       sessionId: 'cs_setup_123',
@@ -69,10 +48,7 @@ describe('processStripeWebhook trial payment-method setup', () => {
       trialPaymentMethodSetupCompletion: completion,
     });
     const harness = createStripeWebhookTestHarness({ paymentGateway });
-    await seedTrialOwnership(harness, completion, {
-      status: 'active',
-      currentPeriodEnd: new Date('2026-09-13T12:00:00Z'),
-    });
+    await seedTrialOwnership(harness, completion);
     const pending = await seedPendingTrialSetupOperation(
       harness.setupOperations,
       completion,
@@ -83,6 +59,9 @@ describe('processStripeWebhook trial payment-method setup', () => {
       signature: 'sig',
     });
 
+    expect(paymentGateway.trialCardSubscriptionInputs).toEqual([
+      { externalSubscriptionId: 'sub_123' },
+    ]);
     expect(paymentGateway.trialPaymentMethodAttachInputs).toEqual([
       {
         sessionId: 'cs_setup_123',
@@ -113,8 +92,8 @@ describe('processStripeWebhook trial payment-method setup', () => {
         checkoutSessionId: null,
         externalSubscriptionId: 'sub_123',
         disclosureSnapshot: pending.disclosureSnapshot,
-        trialEndsAt: null,
-        cancellationDeadline: new Date('2026-09-13T12:00:00Z'),
+        trialEndsAt: completion.trialEndsAt,
+        cancellationDeadline: completion.trialEndsAt,
         acceptedAt: completion.acceptedAt,
       }),
     ]);
@@ -506,12 +485,12 @@ describe('processStripeWebhook trial payment-method setup', () => {
       return { completion, harness, paymentGateway };
     }
 
-    it('records consent with the billing period read when consent is recorded', async () => {
-      const paidPeriodEnd = new Date('2026-03-01T00:00:00.000Z');
-      const { harness } = await completeWhileSubscriptionChanges(
+    it('records consent to the accepted end when the trial converts meanwhile', async () => {
+      const paidPeriodEnd = new Date('2026-09-13T12:00:00.000Z');
+      const { completion, harness } = await completeWhileSubscriptionChanges(
         'cs_setup_period_moved',
-        (completion) => ({
-          externalSubscriptionId: completion.externalSubscriptionId,
+        (current) => ({
+          externalSubscriptionId: current.externalSubscriptionId,
           status: 'active',
           currentPeriodEnd: paidPeriodEnd,
         }),
@@ -520,10 +499,31 @@ describe('processStripeWebhook trial payment-method setup', () => {
       expect(harness.renewalConsents.snapshot()).toEqual([
         expect.objectContaining({
           setupSessionId: 'cs_setup_period_moved',
-          trialEndsAt: null,
-          cancellationDeadline: paidPeriodEnd,
+          trialEndsAt: completion.trialEndsAt,
+          cancellationDeadline: completion.trialEndsAt,
         }),
       ]);
+    });
+
+    it('records no consent and detaches the card when the trial end moves meanwhile', async () => {
+      const { harness, paymentGateway } =
+        await completeWhileSubscriptionChanges(
+          'cs_setup_trial_moved',
+          (current) => ({
+            externalSubscriptionId: current.externalSubscriptionId,
+            status: 'inTrial',
+            currentPeriodEnd: new Date('2026-08-20T12:00:00.000Z'),
+          }),
+        );
+
+      expect(paymentGateway.trialPaymentMethodDetachInputs).toHaveLength(1);
+      await expect(
+        harness.setupOperations.findBySessionId('cs_setup_trial_moved'),
+      ).resolves.toMatchObject({
+        status: 'terminal',
+        terminalReason: 'trial_end_changed',
+      });
+      expect(harness.renewalConsents.snapshot()).toEqual([]);
     });
 
     it('records no consent and detaches the card when the subscription is no longer the one the Session added it to', async () => {
@@ -620,6 +620,7 @@ describe('processStripeWebhook trial payment-method setup', () => {
       checkoutUrl: 'https://stripe/checkout',
       portalUrl: 'https://stripe/portal',
       webhookResult: { eventId: 'unused', type: 'charge.refunded' },
+      trialCardSubscription: { trialEndsAt: completion.trialEndsAt },
     });
     const harness = createStripeWebhookTestHarness({ paymentGateway });
     await seedTrialOwnership(harness, completion);

@@ -1,5 +1,10 @@
+import { canStillOfferTrialEnd } from '@/src/domain/services';
 import { isBlockingCheckoutSubscriptionStatus } from '@/src/domain/value-objects';
-import { ApplicationError, isApplicationError } from '../errors';
+import {
+  ApplicationError,
+  isApplicationError,
+  subscriptionOfferChangedError,
+} from '../errors';
 import type { PaymentGateway, RenewalTermsSnapshot } from '../ports/gateways';
 import type { Logger } from '../ports/logger';
 import type { OperationalAlerts } from '../ports/operational-alerts';
@@ -7,6 +12,7 @@ import type {
   StripeCustomerRepository,
   SubscriptionRepository,
 } from '../ports/repositories';
+import type { TrialOfferSigner } from '../ports/trial-offer-signer';
 import { syncCustomerSubscriptionFromProvider } from '../shared/sync-customer-subscription';
 
 export type CreateCheckoutSessionInput = {
@@ -17,12 +23,21 @@ export type CreateCheckoutSessionInput = {
   successUrl: string;
   cancelUrl: string;
   idempotencyKey?: string;
-  expectedOffer?: { hasTrial: boolean; disclosureVersion: string };
+  /** The offer the buyer was shown and accepted. */
+  expectedOffer?: {
+    hasTrial: boolean;
+    disclosureVersion: string;
+    /**
+     * DEBT-414 F19b: the exact trial end that was shown, and this app's
+     * signature of that offer. Neither is trusted: the signature proves the
+     * end is one this app displayed to this buyer.
+     */
+    trialOffer?: { trialEndsAt: Date; signature: string };
+  };
 };
 
 export type CreateCheckoutSessionOutput = { url: string };
 
-const FREE_TRIAL_DAYS = 7;
 const STRIPE_CUSTOMER_IDEMPOTENCY_KEY_PREFIX = 'create_stripe_customer';
 
 function toStripeCustomerIdempotencyKey(userId: string): string {
@@ -39,8 +54,9 @@ export class CreateCheckoutSessionUseCase {
     private readonly now: () => Date,
     private readonly getRenewalTerms: (
       plan: 'monthly' | 'annual',
-      hasTrial: boolean,
+      trialEndsAt: Date | null,
     ) => RenewalTermsSnapshot,
+    private readonly trialOfferSigner: TrialOfferSigner,
   ) {}
 
   private warnOrphanedStripeCustomer(input: {
@@ -129,29 +145,10 @@ export class CreateCheckoutSessionUseCase {
       );
     }
 
-    const trialPeriodDays = subscription === null ? FREE_TRIAL_DAYS : undefined;
-    const renewalTerms = this.getRenewalTerms(
-      input.plan,
-      trialPeriodDays !== undefined,
+    const { renewalTerms, trialEndsAt } = this.acceptDisplayedOffer(
+      input,
+      subscription === null,
     );
-    if (renewalTerms.plan !== input.plan) {
-      throw new ApplicationError(
-        'INTERNAL_ERROR',
-        'Checkout renewal terms do not match the selected plan',
-      );
-    }
-
-    if (
-      input.expectedOffer &&
-      (input.expectedOffer.hasTrial !== (trialPeriodDays !== undefined) ||
-        input.expectedOffer.disclosureVersion !==
-          renewalTerms.disclosureVersion)
-    ) {
-      throw new ApplicationError(
-        'VALIDATION_ERROR',
-        'The displayed subscription offer has changed. Review the current terms before continuing.',
-      );
-    }
 
     const stripeCustomerId = await this.getOrCreateStripeCustomerId({
       userId: input.userId,
@@ -167,9 +164,9 @@ export class CreateCheckoutSessionUseCase {
       ...renewalTerms,
     };
     const checkoutSessionInput =
-      trialPeriodDays === undefined
+      trialEndsAt === null
         ? baseCheckoutSessionInput
-        : { ...baseCheckoutSessionInput, trialPeriodDays };
+        : { ...baseCheckoutSessionInput, trialEndsAt };
 
     try {
       return input.idempotencyKey
@@ -189,6 +186,56 @@ export class CreateCheckoutSessionUseCase {
       }
       throw error;
     }
+  }
+
+  /**
+   * The terms to check out with: exactly those the buyer was shown. Anything
+   * else refuses, so the page shows the current offer and asks again. A trial
+   * must also still leave seven full days after the latest it could start
+   * (DEBT-414 F19b), so a page left open too long refuses too.
+   */
+  private acceptDisplayedOffer(
+    input: CreateCheckoutSessionInput,
+    trialDue: boolean,
+  ): { renewalTerms: RenewalTermsSnapshot; trialEndsAt: Date | null } {
+    const { expectedOffer } = input;
+    const trialOffer = trialDue ? expectedOffer?.trialOffer : undefined;
+    if (
+      (trialDue && !trialOffer) ||
+      (expectedOffer && expectedOffer.hasTrial !== trialDue)
+    ) {
+      throw subscriptionOfferChangedError();
+    }
+
+    const trialEndsAt = trialOffer?.trialEndsAt ?? null;
+    const renewalTerms = this.getRenewalTerms(input.plan, trialEndsAt);
+    if (renewalTerms.plan !== input.plan) {
+      throw new ApplicationError(
+        'INTERNAL_ERROR',
+        'Checkout renewal terms do not match the selected plan',
+      );
+    }
+    if (
+      expectedOffer &&
+      expectedOffer.disclosureVersion !== renewalTerms.disclosureVersion
+    ) {
+      throw subscriptionOfferChangedError();
+    }
+    if (
+      trialOffer &&
+      (!this.trialOfferSigner.verify(
+        {
+          ...renewalTerms,
+          userId: input.userId,
+          trialEndsAt: trialOffer.trialEndsAt,
+        },
+        trialOffer.signature,
+      ) ||
+        !canStillOfferTrialEnd(trialOffer.trialEndsAt, this.now()))
+    ) {
+      throw subscriptionOfferChangedError();
+    }
+    return { renewalTerms, trialEndsAt };
   }
 
   private async recordSubscriptionStripeHolds(

@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
 import {
   FakeAuthGateway,
   FakeSubscriptionRepository,
   FakeTrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/test-helpers/fakes';
-import { seedTrialSetupOperation } from '@/src/application/test-helpers/trial-payment-method-setup-operations';
-import { CheckTrialSavedCardUseCase } from '@/src/application/use-cases';
+import {
+  seedTrialSetupOperation,
+  type TrialSetupOperationStage,
+} from '@/src/application/test-helpers/trial-payment-method-setup-operations';
+import {
+  CheckTrialCardSetupUseCase,
+  CheckTrialSavedCardUseCase,
+} from '@/src/application/use-cases';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import type { SubscriptionStatus } from '@/src/domain/value-objects';
 import { parseHtml } from '@/tests/shared/dom-helpers';
 
 let BillingPage: typeof import('./page').default;
@@ -25,6 +33,12 @@ describe('Billing for a trial learner', () => {
 
   async function renderBillingPage(input: {
     cardSaved: boolean;
+    /** How far an add-card page got, when no card was saved. */
+    setup?: {
+      stage: TrialSetupOperationStage;
+      terminalReason?: TrialPaymentMethodSetupTerminalReason;
+    };
+    status?: SubscriptionStatus;
     cancelAtPeriodEnd?: boolean;
     trialPaymentMethod?: string;
     error?: string;
@@ -33,18 +47,21 @@ describe('Billing for a trial learner', () => {
       {
         subscription: createSubscription({
           userId: user.id,
-          status: 'inTrial',
+          status: input.status ?? 'inTrial',
           cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
         }),
         externalSubscriptionId: 'sub_trial',
       },
     ]);
     const operations = new FakeTrialPaymentMethodSetupOperationRepository();
-    if (input.cardSaved) {
+    const setup = input.cardSaved
+      ? { stage: 'completed' as const }
+      : input.setup;
+    if (setup) {
       await seedTrialSetupOperation(operations, {
         userId: user.id,
         stripeSubscriptionId: 'sub_trial',
-        stage: 'completed',
+        ...setup,
       });
     }
     const element = await BillingPage({
@@ -52,6 +69,10 @@ describe('Billing for a trial learner', () => {
         authGateway: new FakeAuthGateway(user),
         subscriptionRepository: subscriptions,
         checkTrialSavedCardUseCase: new CheckTrialSavedCardUseCase(
+          subscriptions,
+          operations,
+        ),
+        checkTrialCardSetupUseCase: new CheckTrialCardSetupUseCase(
           subscriptions,
           operations,
         ),
@@ -162,7 +183,11 @@ describe('Billing for a trial learner', () => {
   ] as const)(
     'acknowledges trial_payment_method=%s with a saved card=%s',
     async (trialPaymentMethod, cardSaved, message) => {
-      const doc = await renderBillingPage({ cardSaved, trialPaymentMethod });
+      const doc = await renderBillingPage({
+        cardSaved,
+        setup: { stage: 'pending' },
+        trialPaymentMethod,
+      });
 
       expect(doc.querySelector('[role="status"]')?.textContent).toBe(message);
     },
@@ -182,6 +207,7 @@ describe('Billing for a trial learner', () => {
     async (trialPaymentMethod, cardSaved, message) => {
       const doc = await renderBillingPage({
         cardSaved,
+        setup: { stage: 'pending' },
         cancelAtPeriodEnd: true,
         trialPaymentMethod,
       });
@@ -189,6 +215,82 @@ describe('Billing for a trial learner', () => {
       expect(doc.querySelector('[role="status"]')?.textContent).toBe(message);
     },
   );
+
+  // DEBT-414 F19b: a refused card is final, so the page says so and why,
+  // instead of asking the learner to wait for Stripe.
+  it.each([
+    [
+      'trial_ended',
+      'canceled',
+      'Your trial ended before your card could be saved, so that card was not saved or charged.',
+    ],
+    [
+      'trial_end_changed',
+      'inTrial',
+      "Your trial's end changed, so the card was not saved. Review the current terms from the trial banner and try again.",
+    ],
+    [
+      'trial_cancellation_scheduled',
+      'inTrial',
+      "Your trial's cancellation is scheduled, so the card was not saved.",
+    ],
+    [
+      'subscription_inactive',
+      'canceled',
+      'Your subscription is no longer active, so the card was not saved.',
+    ],
+    [
+      'billing_ownership_mismatch',
+      'inTrial',
+      "We couldn't match the card to your subscription, so it was not saved. Email support@addictionboards.com.",
+    ],
+  ] as const)(
+    'says why a card was refused: %s',
+    async (terminalReason, status, message) => {
+      const doc = await renderBillingPage({
+        cardSaved: false,
+        setup: { stage: 'terminalAfterDefault', terminalReason },
+        status,
+        trialPaymentMethod: 'success',
+      });
+
+      expect(doc.querySelector('[role="status"]')?.textContent).toBe(message);
+    },
+  );
+
+  // The trial can convert, or end, while the learner is still on the page.
+  it('confirms the saved card once the trial has become a paid plan', async () => {
+    const doc = await renderBillingPage({
+      cardSaved: true,
+      status: 'active',
+      trialPaymentMethod: 'success',
+    });
+
+    expect(doc.querySelector('[role="status"]')?.textContent).toBe(
+      'Your card is saved.',
+    );
+  });
+
+  it('does not say a trial continues once it has ended', async () => {
+    const doc = await renderBillingPage({
+      cardSaved: false,
+      status: 'canceled',
+      trialPaymentMethod: 'cancel',
+    });
+
+    expect(doc.querySelector('[role="status"]')?.textContent).toBe(
+      'No card was added.',
+    );
+  });
+
+  it('says nothing about a card without an add-card page to report on', async () => {
+    const doc = await renderBillingPage({
+      cardSaved: false,
+      trialPaymentMethod: 'success',
+    });
+
+    expect(doc.querySelector('[role="status"]')).toBeNull();
+  });
 
   it('shows no return notice without the add-card return parameter', async () => {
     const doc = await renderBillingPage({ cardSaved: true });
