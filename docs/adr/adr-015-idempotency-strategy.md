@@ -1,6 +1,6 @@
 # ADR-015: Idempotency Strategy
 
-**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)) and 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21))
+**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)) and 2026-12-24 (the pricing form sends no key; see [Amendment](#amendment--2026-12-24))
 **Date:** 2026-02-07
 **Decision Makers:** Engineering
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-006 (Error Handling Strategy), ADR-007 (Dependency Injection)
@@ -67,20 +67,18 @@ select-then-delete transaction.
 
 ### 3. Client-Side Key Generation
 
-Controllers accept an optional `idempotencyKey` (UUID) from the client when replaying the prior successful result is semantically correct for that operation. For duplicate-sensitive actions such as practice session start, answer submission and bookmark toggle, the UI generates a client UUID for the logical action and reuses it on retry. This ensures:
+Controllers accept an optional `idempotencyKey` (UUID) from the client when replaying the prior successful result is semantically correct for that operation. For duplicate-sensitive actions such as practice session start, answer submission, bookmark toggle, and checkout creation, the UI generates a client UUID for the logical action and reuses it on retry. This ensures:
 - First request claims the key and executes.
 - Retries with the same key receive the cached result.
 - A new logical action gets a new key.
 
-Short-lived redirect/session artifacts are the important exception. Replaying a cached portal URL after Stripe's short validity window is incorrect, so portal-session idempotency remains an explicit opt-in for callers that truly need retry coordination. Both manage-billing forms opt in with a key fixed when the form renders (BUG-232), so only a resubmit of the same rendered form replays its URL.
-
-**Amendment (2026-12-24 — DEBT-414 F19b): the pricing form sends no key.** A checkout for another plan or trial end expires the customer's earlier Stripe page. With a key fixed at render, a buyer who went back to the earlier pricing page was sent to that expired page, for up to 24 hours. The gateway already gives repeated and concurrent submits of one offer the same live page (BUG-245, below), so the key added only that risk. `createCheckoutSession` still accepts one from a caller that wants a replay.
+Short-lived redirect/session artifacts are the important exception. Stripe Billing Portal sessions are intentionally created on demand by the default manage-billing UI, which omits an idempotency key. Replaying a cached portal URL after Stripe's short validity window is incorrect, so portal-session idempotency remains an explicit opt-in for callers that truly need retry coordination.
 
 ### 4. Stripe Forwarding
 
 When a controller elects to use an idempotency key, adapters forward it to Stripe via `PaymentGatewayRequestOptions.idempotencyKey`, ensuring both our DB and Stripe see the same deduplication key. Adapters must not invent deterministic fallback keys for operations where replaying a prior short-lived redirect/session URL would be semantically wrong.
 
-**Amendment (2026-08-14 — DEBT-466; extended 2026-08-15 — DEBT-467; reconciled 2026-08-17 — DEBT-470):** the default rule above and the Billing Portal example remain binding. BUG-245's subscription Checkout path is one deliberate, bounded exception: a caller's UUID remains application-level idempotency while the Stripe adapter derives a deterministic provider key to collapse concurrent same-plan creates. DEBT-467 extends the same narrow license to the trial-payment-method setup path after adding strict live retrieval. These exceptions are licensed only while all of these conditions remain true:
+**Amendment (2026-08-14 — DEBT-466; extended 2026-08-15 — DEBT-467; reconciled 2026-08-17 — DEBT-470):** the default rule above and the Billing Portal example remain binding. BUG-245's subscription Checkout path is one deliberate, bounded exception: its caller UUID remains application-level idempotency while the Stripe adapter derives a deterministic provider key to collapse concurrent same-plan creates. DEBT-467 extends the same narrow license to the trial-payment-method setup path after adding strict live retrieval. These exceptions are licensed only while all of these conditions remain true:
 
 - every created or replayed Checkout Session on either exception path is retrieved after create so the adapter decides from live status rather than the saved create body. The policies deliberately split: subscription Checkout keeps its bounded, logged, test-pinned created-snapshot fallback when retrieval exhausts its retries or returns a mismatched id; after a matching-id retrieve, the shared merge may backfill nullable fields from the created snapshot, but trial setup requires a live status before that merge and fails closed on exhausted retrieval, mismatched id, or absent live status;
 - after an inactive primary result, subscription Checkout may select the unique newest full-renewal-metadata Session through a bounded, reverse-chronological provider-list scan before entering its named recovery ladder. An open listed candidate is live-retrieved and reused only while active; an ambiguous, malformed, incomplete, or failed scan falls back to the deterministic primary result and the bounded ladder. Trial setup does not use this scan and retains its own named, bounded strict-retrieval ladder;
@@ -150,3 +148,10 @@ Corrections of fact. The claim-execute-store decision is unchanged.
 A correction of fact. The claim-execute-store decision is unchanged.
 
 - **A keyed action cannot omit its cache policy.** `withIdempotency` and `executeIdempotent` take `shouldCacheError` as a required input, so the type checker refuses a keyed action without one (DEBT-529). The 2026-10-13 amendment's sentence on an action without a policy describes the earlier default, under which BUG-289 cached a transient error. A policy that throws still caches the original error, and `executeIdempotent` still caches any `ZodError` whatever the policy returns.
+
+## Amendment — 2026-12-24
+
+One change to Section 3 and one correction of fact (DEBT-414 F19b). The claim-execute-store decision is unchanged.
+
+- **The pricing form sends no key.** This takes checkout creation off Section 3's list of actions that send one. A checkout for another plan or trial end expires the customer's earlier Stripe page. With a key fixed at render, a buyer who went back to the earlier pricing page was sent to that expired page, for up to 24 hours. The gateway already gives repeated and concurrent submits of one offer the same live page (BUG-245, Section 4), so the key added only that risk. `createCheckoutSession` still accepts one from a caller that wants a replay.
+- **Both manage-billing forms send a key.** Section 3 says the default one omits it. Since BUG-232 each opts in with a key fixed when the form renders, so only a resubmit of the same rendered form replays its portal URL.

@@ -227,7 +227,7 @@ describe('Billing for a trial learner', () => {
     [
       'trial_end_changed',
       'inTrial',
-      "Your trial no longer ends at the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
+      "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
     ],
     [
       'trial_cancellation_scheduled',

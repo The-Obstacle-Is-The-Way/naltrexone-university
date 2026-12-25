@@ -228,6 +228,27 @@ describe('app/pricing', () => {
     },
   );
 
+  it.each([
+    [
+      'trial_end_changed',
+      "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help. Choose a plan to continue.",
+    ],
+    [
+      'billing_ownership_mismatch',
+      "We couldn't match the card to your subscription, so it was not saved. Email support@addictionboards.com. Choose a plan to continue.",
+    ],
+  ] as const)(
+    'still sends a learner to support once their access has ended (%s)',
+    async (refusedTrialCard, message) => {
+      expect(
+        getPricingBanner(
+          { reason: 'subscription_required' },
+          { subscriptionStatus: 'canceled', refusedTrialCard },
+        ),
+      ).toMatchObject({ message });
+    },
+  );
+
   // Billing said so while the trial still ran; what is new is that it ended.
   it('says the access ended when the card was refused earlier for a scheduled cancellation', async () => {
     expect(

@@ -233,7 +233,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/trial-payment-method-setup-operations.integration.test.ts`: `persists the %s terminal reason and time for the holding claim`
 - `tests/integration/stripe-webhook-trial-setup-cancellation.integration.test.ts`: `records no consent and detaches the card when the cancellation lands while Stripe is called`
 
-### R37. A card is saved only on a trial that still ends at the time the learner agreed to, and no later than one minute before it. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. A card saved in time keeps its agreement even when the report of it arrives after the trial has become a paid plan at that time.
+### R37. A card is saved only on a trial that still ends at the time the learner agreed to, and only if saving starts at least one minute before it. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. A card saved in time keeps its agreement even when the report of it arrives after the trial has become a paid plan at that time.
 
 - `src/domain/services/trial-card.test.ts`: `allows a card until one minute before the trial ends`
 - `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses before Stripe when the displayed trial end is not the current one`

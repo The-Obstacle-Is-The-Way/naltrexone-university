@@ -126,7 +126,9 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
     expect(harness.acknowledgment.operationalAlerts.raised).toEqual([]);
   });
 
-  it('does not repeat the alert when Stripe delivers the event again', async () => {
+  // The first delivery can stop after its commit and before its alert. The
+  // alerts' own cooldown keeps an ordinary repeat quiet.
+  it('raises the alert again when Stripe delivers the event again', async () => {
     const userId = crypto.randomUUID();
     const harness = createStripeWebhookTestHarness({
       paymentGateway: new SequencedPaymentGateway(
@@ -135,6 +137,30 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
     });
 
     await processStripeWebhook(harness.deps, signedPayload);
+    await processStripeWebhook(harness.deps, signedPayload);
+
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
+
+  it('raises no alert again for a subscription that is no longer stored', async () => {
+    const userId = crypto.randomUUID();
+    const harness = createStripeWebhookTestHarness({
+      paymentGateway: new SequencedPaymentGateway(
+        completion(userId, { unusableTrialConsent: true }),
+      ),
+    });
+    await processStripeWebhook(harness.deps, signedPayload);
+    await harness.subscriptions.upsert({
+      ...createTestWebhookSubscriptionUpdate({ userId, status: 'active' }),
+      externalSubscriptionId: 'sub_later',
+      currentPeriodEnd: new Date('2028-01-02T21:15:00.000Z'),
+      expectedVersion:
+        await harness.subscriptions.findObservationVersionByUserId(userId),
+    });
+
     await processStripeWebhook(harness.deps, signedPayload);
 
     expect(harness.acknowledgment.operationalAlerts.raised).toHaveLength(1);

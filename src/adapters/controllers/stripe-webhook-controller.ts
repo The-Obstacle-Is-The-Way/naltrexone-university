@@ -286,10 +286,7 @@ async function removeRefusedTrialCard(
       },
       'A refused trial card may already have been charged without its consent on record',
     );
-    await deps.operationalAlerts.raise({
-      kind: 'trial_consent_unusable',
-      count: 1,
-    });
+    await raiseUnusableTrialConsent(deps);
   }
   await deps.paymentGateway.detachTrialPaymentMethod({
     sessionId,
@@ -698,6 +695,13 @@ async function persistInitialSubscriptionConsent(input: {
   });
 }
 
+function raiseUnusableTrialConsent(deps: StripeWebhookDeps) {
+  return deps.operationalAlerts.raise({
+    kind: 'trial_consent_unusable',
+    count: 1,
+  });
+}
+
 async function processSubscriptionWebhook(
   deps: StripeWebhookDeps,
   input: StripeWebhookInput,
@@ -881,6 +885,11 @@ async function processSubscriptionWebhook(
         )) === subscriptionUpdate.externalSubscriptionId
           ? subscriptionUpdate.externalSubscriptionId
           : null;
+      // The delivery that committed can have stopped before its alert, so it
+      // is raised again; the alerts' cooldown keeps a repeat quiet.
+      if (redeliveredSubscriptionId && event.unusableTrialConsent) {
+        await raiseUnusableTrialConsent(deps);
+      }
       const invoiceStep = await attemptCardOnlyInvoices(
         deps,
         redeliveredSubscriptionId,
@@ -935,12 +944,7 @@ async function processSubscriptionWebhook(
     });
   }
 
-  if (kept.hasUnusableTrialConsent) {
-    await deps.operationalAlerts.raise({
-      kind: 'trial_consent_unusable',
-      count: 1,
-    });
-  }
+  if (kept.hasUnusableTrialConsent) await raiseUnusableTrialConsent(deps);
 
   // The sweep goes first, so a slow acknowledgment send does not hold the
   // customer's other Sessions open; a failed sweep still lets the

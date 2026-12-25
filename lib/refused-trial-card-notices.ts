@@ -13,7 +13,7 @@ export const REFUSED_TRIAL_CARD_NOTICES: Record<
     'Your trial ended before your card could be saved, so that card was not saved or charged.',
   // The consent on record names the earlier end, so only support can settle it.
   trial_end_changed:
-    "Your trial no longer ends at the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
+    "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
   trial_cancellation_scheduled:
     "Your trial's cancellation is scheduled, so the card was not saved.",
   subscription_inactive:
@@ -23,14 +23,13 @@ export const REFUSED_TRIAL_CARD_NOTICES: Record<
 };
 
 /**
- * The notice for a card refused because access had ended. Billing no longer
- * opens then, so Pricing gives it. Every other refusal showed on Billing while
- * the learner still had access, and is out of date once they do not.
+ * The notice for Pricing, since Billing no longer opens once access has ended.
+ * Only a scheduled cancellation is out of date by then: it has happened.
  */
 export function lateTrialCardNotice(
   reason: TrialPaymentMethodSetupTerminalReason | null | undefined,
 ): string | null {
-  return reason === 'trial_ended' || reason === 'subscription_inactive'
+  return reason && reason !== 'trial_cancellation_scheduled'
     ? REFUSED_TRIAL_CARD_NOTICES[reason]
     : null;
 }
