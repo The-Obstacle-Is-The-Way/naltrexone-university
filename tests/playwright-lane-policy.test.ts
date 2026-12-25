@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Project } from '@playwright/test';
 import ts from '@typescript/typescript6';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../package.json';
@@ -9,7 +10,7 @@ type FilePattern = RegExp | string | readonly (RegExp | string)[];
 
 type PlaywrightProjectPolicy = {
   name?: string;
-  retries?: number;
+  retries?: NonNullable<Project['retries']>;
   teardown?: string;
   dependencies?: string[];
   grep?: RegExp | RegExp[];

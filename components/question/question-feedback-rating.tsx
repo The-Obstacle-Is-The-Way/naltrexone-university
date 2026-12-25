@@ -6,11 +6,7 @@ import { cn } from '@/lib/utils';
 import type { QuestionFeedbackRating as QuestionFeedbackRatingValue } from '@/src/domain/value-objects';
 
 export type QuestionFeedbackStatus =
-  | 'idle'
-  | 'loading'
-  | 'saving'
-  | 'saved'
-  | 'error';
+  'idle' | 'loading' | 'saving' | 'saved' | 'error';
 
 export type QuestionFeedbackRatingProps = {
   rating: QuestionFeedbackRatingValue | null;
