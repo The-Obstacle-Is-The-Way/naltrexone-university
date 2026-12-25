@@ -2,9 +2,9 @@
 
 Open bugs and debt that a change to this repository can fix. Each has one file, `bug-NNN-slug.md` or `debt-NNN-slug.md`. Closing deletes the file and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-23.
+**Now** — 2026-12-24.
 - **Next.** DEBT-414 F19b trial dates before the first live sale. BUG-396 focus, DEBT-512 Pro recheck and DEBT-540’s first mutation wave.
-- **Dated checks.** Verify BUG-397 and DEBT-548 by 2026-12-30. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
+- **Dated checks.** Verify BUG-397 by 2026-12-30. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
 - **Launch review.** Review the $200 Vercel pause before the first live sale (DEBT-512). Check cancellation, tax, exam timing and consent evidence (DEBT-549 through DEBT-552).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. BUG-360 is due 2026-12-29, **before** the next review. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, Clerk’s reply to the 2026-10-05 report and any Neon warning or spend alert.
@@ -23,7 +23,6 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12|
 |[DEBT-512](./debt-512-production-hosting-plan-forbids-commercial-use.md)|Recheck Hobby workarounds after the move to Vercel Pro|P3|Open — recheck Hobby workarounds on Pro and explain CPU use|
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
-|[DEBT-548](./debt-548-nothing-checks-that-the-live-site-answers.md)|Nothing checks that the live site answers|P2|Verifying — the uptime workflow's own email is confirmed, and a scheduled watcher run from `main` reads the monitor without a finding; due 2026-12-30|
 |[DEBT-549](./debt-549-billing-opens-a-general-portal-for-cancellation.md)|Billing opens a general portal for cancellation|P2|Open — test the path from Billing and renewal emails before relying on it for direct cancellation|
 |[DEBT-550](./debt-550-checkout-has-no-verified-path-for-sales-tax.md)|Checkout has no verified path for applicable sales tax|P2|Open — verify the amount shown and collected before any charge that requires tax|
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
