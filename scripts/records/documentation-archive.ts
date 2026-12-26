@@ -13,9 +13,11 @@ export const RECORDS = {
   ledger: 'docs/records/closed.md',
   pattern: /^(?:bug|debt)-\d+.*\.md$/i,
 };
+const OWNER_CHECKLIST = 'docs/business/README.md';
 
 type MarkdownNode = {
   type: string;
+  checked?: boolean | null;
   value?: string;
   url?: string;
   children?: MarkdownNode[];
@@ -48,10 +50,12 @@ export type DocumentationAudit = {
   unnamedVerifying: string[];
   invalidScheduledChecks: string[];
   invalidQueueReview: string[];
+  invalidOwnerChecks: string[];
   invalidStatus: string[];
   longStatus: string[];
   scheduledOverdue: { file: string; due: string }[];
   scheduledFarFuture: { file: string; due: string }[];
+  ownerChecks: { lead: string; due: string }[];
   missingLiveRows: string[];
   missingRowTargets: string[];
   brokenLive: DocumentationLink[];
@@ -74,6 +78,7 @@ export const DOCUMENTATION_BLOCKING_FINDINGS = [
   'unnamedVerifying',
   'invalidScheduledChecks',
   'invalidQueueReview',
+  'invalidOwnerChecks',
   'invalidStatus',
   'longStatus',
   'missingLiveRows',
@@ -199,16 +204,17 @@ type MarkdownScan = {
   absoluteLinks: DocumentationLink[];
   codeSpans: CodeSpan[];
   labels: StanzaLabel[];
+  openLeads: { text: string; line: number }[];
 };
 
-// One parse yields a file's links, its code spans and its top-level labelled
-// stanzas. The full audit parses each file once, apart from the records
-// index, which the lifecycle check parses a second time (BUG-339).
+// Only the records index and owner checklist need a second parse for the
+// lifecycle check. All other files are scanned once (BUG-339).
 function scanMarkdown(file: string, contents: string): MarkdownScan {
   const links: DocumentationLink[] = [];
   const absoluteLinks: DocumentationLink[] = [];
   const codeSpans: CodeSpan[] = [];
   const labels: StanzaLabel[] = [];
+  const openLeads: MarkdownScan['openLeads'] = [];
   // Use the installed first-party application Markdown seam, including GFM
   // tables. Code examples are not links; definitions cover reference links.
   Markdown({
@@ -238,6 +244,18 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
           inTable = false,
           rowId?: string,
         ): void {
+          if (node.type === 'listItem' && node.checked === false) {
+            const first = node.children?.[0];
+            const lead = first?.children?.find(
+              (child) => child.type !== 'text' || child.value?.trim(),
+            );
+            if (first?.type === 'paragraph' && lead?.type === 'strong') {
+              openLeads.push({
+                text: nodeText(lead),
+                line: lead.position?.start.line ?? 1,
+              });
+            }
+          }
           if (
             node.type === 'html' &&
             /\b(?:href|src)\s*=/i.test(node.value ?? '')
@@ -308,7 +326,7 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
       },
     ],
   });
-  return { links, absoluteLinks, codeSpans, labels };
+  return { links, absoluteLinks, codeSpans, labels, openLeads };
 }
 
 function recordStatus(file: string, contents: string): string {
@@ -400,6 +418,34 @@ export function queueReviewDue(index: string): string | undefined {
     : undefined;
 }
 
+function auditOwnerChecklist(
+  contents: string | undefined,
+  result: DocumentationAudit,
+) {
+  if (contents === undefined) {
+    result.invalidOwnerChecks.push(OWNER_CHECKLIST);
+    return;
+  }
+  for (const { text, line } of scanMarkdown(OWNER_CHECKLIST, contents)
+    .openLeads) {
+    // Count bare dates too, so a second date cannot hide beside a valid one.
+    const dates = text.match(/\d{4}-\d+-\d+/g) ?? [];
+    const attempts = text.match(/\bdue\s+\d/gi) ?? [];
+    if (!dates.length && !attempts.length) continue;
+    const due = [...text.matchAll(DUE_DATE)][0]?.[1];
+    if (
+      dates.length !== 1 ||
+      attempts.length !== 1 ||
+      !due ||
+      !isCalendarDate(due)
+    ) {
+      result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
+    } else {
+      result.ownerChecks.push({ lead: text, due });
+    }
+  }
+}
+
 export function auditRecordLifecycle(
   files: ReadonlyMap<string, string>,
   exists: (file: string) => boolean,
@@ -418,10 +464,12 @@ export function auditRecordLifecycle(
     unnamedVerifying: [],
     invalidScheduledChecks: [],
     invalidQueueReview: [],
+    invalidOwnerChecks: [],
     invalidStatus: [],
     longStatus: [],
     scheduledOverdue: [],
     scheduledFarFuture: [],
+    ownerChecks: [],
     missingLiveRows: [],
     missingRowTargets: [],
     brokenLive: [],
@@ -434,6 +482,7 @@ export function auditRecordLifecycle(
   const scan = scanMarkdown(RECORDS.index, index);
   if (files.has(RECORDS.index) && !queueReviewDue(index))
     result.invalidQueueReview.push(RECORDS.index);
+  auditOwnerChecklist(files.get(OWNER_CHECKLIST), result);
   for (const [file, contents] of files) {
     if (
       file === RECORDS.index &&

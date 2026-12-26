@@ -18,28 +18,39 @@ import {
 } from './documentation-archive';
 
 // Keep the existing issue title so rollout updates the same notification.
-// The issue now covers dated actions in every live status and the human
-// queue review that evaluates Waiting triggers and pending owner decisions.
 export const DUE_CHECKS_ISSUE_TITLE =
   'Overdue production checks on Verifying records';
+
+// Monday's run is the last reminder before deadlines through Sunday.
+const OWNER_LOOKAHEAD_DAYS = 6;
 
 export type DueCheck = { file: string; due: string };
 
 // The repository's own text, so its message is safe to print.
 export class QueueReviewError extends Error {}
-export type DueChecksReport = { overdue: DueCheck[]; farFuture: DueCheck[] };
+export type DueChecksReport = {
+  overdue: DueCheck[];
+  farFuture: DueCheck[];
+  ownerLeads: string[];
+};
 
-function describeReport({ overdue, farFuture }: DueChecksReport): string {
+function describeReport({
+  overdue,
+  farFuture,
+  ownerLeads,
+}: DueChecksReport): string {
   const list = (checks: DueCheck[]) =>
     checks.map(({ file, due }) => `- \`${file}\` (due ${due})\n`).join('');
   return (
-    'These records have scheduled actions or checks. The README entry is the weekly human review of Waiting triggers and pending owner decisions; it is not a production verification.\n\n' +
+    (ownerLeads.length > 0
+      ? `**Owner checklist — overdue, due today or in the next six days** (\`docs/business/README.md\`)\n\n${ownerLeads.map((lead) => `- **${lead}**\n`).join('')}\n`
+      : '') +
     (overdue.length > 0 ? `**Due or overdue:**\n\n${list(overdue)}\n` : '') +
     (farFuture.length > 0
-      ? `**Due more than 90 days out**, so the check may never happen:\n\n${list(farFuture)}\n`
+      ? `**Dates too far ahead** (more than 90 days for records or seven days for the queue review)\n\n${list(farFuture)}\n`
       : '') +
-    'For each record, do the named action and record its outcome; close only after all required checks pass. For the README, review every Waiting trigger and owner decision, record the outcome in the closing PR description, update Now, then move Queue review due forward by at most seven days. Do not move dates merely to dismiss this issue. ' +
-    'This issue closes itself once none remain. Procedure: docs/records/README.md, "How Records Work".\n'
+    'Record owner actions on the checklist. For each record, do the named action and record its outcome. Close only after all required checks pass. For the records index, review every Waiting trigger and owner decision, record the outcome in the review PR description, update Now, then move Queue review due forward by at most seven days. Do not move dates merely to dismiss this issue. ' +
+    'This issue closes itself once none remain. See "How Records Work" in docs/records/README.md.\n'
   );
 }
 
@@ -48,13 +59,16 @@ export function reportDueChecks(
   issues: AlertIssues,
 ): Promise<AlertIssueSync> {
   const nothingDue =
-    report.overdue.length === 0 && report.farFuture.length === 0;
+    report.overdue.length === 0 &&
+    report.farFuture.length === 0 &&
+    report.ownerLeads.length === 0;
   return syncAlertIssue(
     issues,
     DUE_CHECKS_ISSUE_TITLE,
     nothingDue ? null : describeReport(report),
     {
-      resolved: 'No scheduled record check or queue review needs attention.',
+      resolved:
+        'No scheduled record, queue review or owner check needs attention.',
       changed:
         'The documentation checks needing attention changed; see the description.',
     },
@@ -72,14 +86,23 @@ export function repositoryDueChecks(
     (file) => existsSync(path.resolve(root, file)),
     addDays(today, 1),
   );
+  const through = addDays(today, OWNER_LOOKAHEAD_DAYS);
   const report = {
     overdue: result.scheduledOverdue,
     farFuture: result.scheduledFarFuture,
+    ownerLeads: result.ownerChecks
+      .filter(({ due }) => due <= through)
+      .map(({ lead }) => lead),
   };
   const due = queueReviewDue(files.get(RECORDS.index) ?? '');
   if (!due) {
     throw new QueueReviewError(
       'Queue review due must name one valid calendar date in docs/records/README.md',
+    );
+  }
+  if (result.invalidOwnerChecks.length > 0) {
+    throw new QueueReviewError(
+      `Missing checklist or invalid owner deadline in ${result.invalidOwnerChecks.join(', ')}`,
     );
   }
   // The queue review moves at most seven days at a time.
@@ -94,7 +117,7 @@ export async function runDocumentationDueChecks(
   output: Pick<Console, 'log' | 'error'> = console,
 ): Promise<number> {
   try {
-    output.log(`Overdue production checks: ${await check()}`);
+    output.log(`Documentation checks: ${await check()}`);
     return 0;
   } catch (error) {
     // Other failures can carry a GitHub credential, so only the repository's
@@ -119,8 +142,8 @@ export function runFromCommandLine(
 ): Promise<number> {
   const check = argv.includes('--dry-run')
     ? async () => {
-        const { overdue, farFuture } = repositoryDueChecks(root);
-        return `${overdue.length} overdue, ${farFuture.length} far off (dry run; no issue touched)`;
+        const { overdue, farFuture, ownerLeads } = repositoryDueChecks(root);
+        return `${overdue.length} due or overdue, ${farFuture.length} far off, ${ownerLeads.length} on the owner checklist (dry run; no issue touched)`;
       }
     : () =>
         reportDueChecks(

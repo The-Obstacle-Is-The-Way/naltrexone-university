@@ -1,6 +1,6 @@
 # DEBT-414: Trial Dates, Renewal Notices and Delivery Evidence
 
-**Status:** Open — F19b before the first live sale, F19a before the first annual notice window, F21 tag check due 2027-01-12 and the public route comment
+**Status:** Open — F19b before the first live sale, F19a before the first annual notice window, F21 tag check due 2027-01-12
 **Priority:** P1
 **Date:** 2026-06-10
 
@@ -10,7 +10,7 @@
 
 ## Summary
 
-Ship trial dates first. Add the second annual notice, confirm one production report after the tagging change and move the public route rule into code. The [owner checklist](../business/README.md) and [legal and tax brief](../business/legal-review.md) hold the outside work. The price freeze and engineering trigger are in Waiting.
+Ship trial dates first. Add the second annual notice and confirm one production report after the tagging change. The [owner checklist](../business/README.md) and [legal and tax brief](../business/legal-review.md) hold the outside work. The price freeze and engineering trigger are in Waiting.
 
 ## Evidence
 
@@ -111,7 +111,7 @@ Deploy compatible readers before writers. Preserve old Sessions, pending setups 
 
 ### Public routes
 
-In `lib/public-routes.ts`, put the rule beside `PUBLIC_PAGE_POLICY`. It generates `/privacy(.*)` and `/terms(.*)` in `PUBLIC_ROUTE_PATTERNS`. Both prefixes are public (accepted 2026-08-05). A new route under either must tighten the pattern or add a boundary test.
+The rule is beside `PUBLIC_PAGE_POLICY` in `lib/public-routes.ts`. The policy generates `/privacy(.*)` and `/terms(.*)` in `PUBLIC_ROUTE_PATTERNS`. Both prefixes are public (accepted 2026-08-05). A new route under either must tighten the pattern or add a boundary test.
 
 ## Verification
 
@@ -121,7 +121,7 @@ In `lib/public-routes.ts`, put the rule beside `PUBLIC_PAGE_POLICY`. It generate
 - [ ] The first report on an email sent after F21's release carries the row's ID in its `tags`, and that notice's row is settled.
 - [ ] F19b ships with the duration guarantee, dated evidence and both consent paths proven.
 - [ ] F19a ships with its migration and independent delivery and deadline tests.
-- [ ] The public route comment ships.
+- [x] The public route comment ships with a guard in `tests/public-route-policy.test.ts`.
 
 ## Related
 

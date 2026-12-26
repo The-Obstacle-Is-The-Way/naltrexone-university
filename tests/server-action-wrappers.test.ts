@@ -29,12 +29,17 @@ async function redirectTarget(
 // with production dependencies, and their tests inject through that module.
 // Each redirect target below is the one its action's page expects.
 describe('exported server action wrappers', () => {
+  it('removeBookmarkAction rejects an empty form with a fresh signal at Bookmarks', async () => {
+    const target = new URL(
+      await redirectTarget(removeBookmarkAction),
+      'https://example.org',
+    );
+    expect(target.pathname).toBe(ROUTES.APP_BOOKMARKS);
+    expect(target.searchParams.get('error')).toBe('missing_question_id');
+    expect(target.searchParams.get('signal')).toBeTruthy();
+  });
+
   it.each([
-    [
-      'removeBookmarkAction',
-      removeBookmarkAction,
-      `${ROUTES.APP_BOOKMARKS}?error=missing_question_id`,
-    ],
     [
       'subscribeMonthlyAction',
       subscribeMonthlyAction,

@@ -29,6 +29,7 @@ import { createAvailableBookmarkRow as createAvailableBookmarkRowShared } from '
 import { CheckEntitlementUseCase } from '@/src/application/use-cases/check-entitlement';
 import type { User } from '@/src/domain/entities';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import { parseHtml } from '@/tests/shared/dom-helpers';
 
 const { fixtureQuestion1Id, fixtureQuestionOrphanedId, fixtureUser1Id } =
   vi.hoisted(() => ({
@@ -476,7 +477,9 @@ describe('app/(app)/app/bookmarks', () => {
         },
       }),
     ).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed`,
+      message: expect.stringMatching(
+        /^redirect:\/app\/bookmarks\?toast=bookmark_removed&signal=[0-9a-f-]{36}$/,
+      ),
     });
 
     expect(setBookmarkFn).toHaveBeenCalledWith({
@@ -502,7 +505,7 @@ describe('app/(app)/app/bookmarks', () => {
         },
       }),
     ).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed`,
+      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed&signal=11111111-1111-1111-1111-111111111111`,
     });
 
     expect(setBookmarkFn).toHaveBeenCalledWith({
@@ -535,10 +538,10 @@ describe('app/(app)/app/bookmarks', () => {
     }
 
     await expect(submitRemoval()).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed`,
+      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed&signal=${idempotencyKey}`,
     });
     await expect(submitRemoval()).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed`,
+      message: `redirect:${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed&signal=${idempotencyKey}`,
     });
 
     expect(deps.setBookmarkUseCase.inputs).toEqual([
@@ -551,34 +554,39 @@ describe('app/(app)/app/bookmarks', () => {
     expect(revalidatePathFn).toHaveBeenCalledTimes(2);
   });
 
-  it('redirects when removeBookmark is missing questionId', async () => {
-    const formData = new FormData();
-
-    await expect(
-      removeBookmark(formData, {
-        redirectFn: (url: string): never => {
-          throw new Error(`redirect:${url}`);
-        },
-      }),
-    ).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?error=missing_question_id`,
-    });
-  });
-
-  it('redirects when removeBookmark receives empty questionId', async () => {
-    const formData = new FormData();
-    formData.set('questionId', '');
-
-    await expect(
-      removeBookmark(formData, {
-        redirectFn: (url: string): never => {
-          throw new Error(`redirect:${url}`);
-        },
-      }),
-    ).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?error=missing_question_id`,
-    });
-  });
+  it.each([
+    [undefined, 'missing_question_id'],
+    ['', 'missing_question_id'],
+    ['not-a-uuid', 'remove_failed'],
+  ])(
+    'gives each failure a fresh signal for questionId %s on the same form',
+    async (questionId, code) => {
+      const formData = new FormData();
+      if (questionId !== undefined) formData.set('questionId', questionId);
+      const key = crypto.randomUUID();
+      formData.set('idempotencyKey', key);
+      const deps = createBookmarkActionControllerDeps();
+      const signals = new Set<string>();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(
+          removeBookmark(formData, {
+            setBookmarkFn: (input) => setBookmark(input, deps),
+            redirectFn: (target) => {
+              const url = new URL(target, 'https://example.org');
+              expect(url.pathname).toBe(ROUTES.APP_BOOKMARKS);
+              expect(url.searchParams.get('error')).toBe(code);
+              const signal = url.searchParams.get('signal');
+              expect(signal).toBeTruthy();
+              expect(signal).not.toBe(key);
+              if (signal) signals.add(signal);
+              throw new Error('redirect');
+            },
+          }),
+        ).rejects.toThrow('redirect');
+      }
+      expect(signals.size).toBe(2);
+    },
+  );
 
   it('redirects when removeBookmark cannot remove bookmark', async () => {
     const formData = new FormData();
@@ -587,13 +595,14 @@ describe('app/(app)/app/bookmarks', () => {
     await expect(
       removeBookmark(formData, {
         setBookmarkFn: async () => err('INTERNAL_ERROR', 'Boom'),
-        revalidatePathFn: vi.fn(),
         redirectFn: (url: string): never => {
           throw new Error(`redirect:${url}`);
         },
       }),
     ).rejects.toMatchObject({
-      message: `redirect:${ROUTES.APP_BOOKMARKS}?error=remove_failed`,
+      message: expect.stringMatching(
+        /^redirect:\/app\/bookmarks\?error=remove_failed&signal=[0-9a-f-]{36}$/,
+      ),
     });
   });
 
@@ -618,6 +627,21 @@ describe('app/(app)/app/bookmarks', () => {
 
     expect(html).toContain('Unable to remove bookmark. Please try again.');
     expect(html).toContain('Stem for q1');
+  });
+
+  it('shows one removal error without JavaScript even when the response has a signal', async () => {
+    const signal = 'opaque-failure-response';
+    const page = await BookmarksPage({
+      deps: { getBookmarksFn: createGetBookmarksFn() },
+      searchParams: Promise.resolve({ error: 'remove_failed', signal }),
+    });
+    const html = renderToStaticMarkup(page);
+    const alerts = parseHtml(html).querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.textContent).toBe(
+      'Unable to remove bookmark. Please try again.',
+    );
+    expect(html).not.toContain(signal);
   });
 
   it('renders a banner when redirected back with missing_question_id', async () => {

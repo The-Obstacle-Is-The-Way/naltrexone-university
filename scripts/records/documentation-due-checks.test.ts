@@ -23,6 +23,7 @@ import {
 } from './documentation-due-checks';
 
 const overdue: DueChecksReport = {
+  ownerLeads: [],
   overdue: [
     {
       file: 'docs/records/bug-319-subscribe-actions-break-after-a-deploy.md',
@@ -31,7 +32,7 @@ const overdue: DueChecksReport = {
   ],
   farFuture: [],
 };
-const none: DueChecksReport = { overdue: [], farFuture: [] };
+const none: DueChecksReport = { overdue: [], farFuture: [], ownerLeads: [] };
 
 describe('overdue production checks alert', () => {
   it('does nothing when no check is overdue and no alert is open', async () => {
@@ -59,6 +60,7 @@ describe('overdue production checks alert', () => {
     await reportDueChecks(
       {
         overdue: [{ file: 'docs/records/README.md', due: '2026-10-19' }],
+        ownerLeads: [],
         farFuture: [],
       },
       issues,
@@ -73,6 +75,7 @@ describe('overdue production checks alert', () => {
       {
         overdue: [],
         farFuture: [{ file: 'docs/records/debt-001-x.md', due: '2027-06-01' }],
+        ownerLeads: [],
       },
       issues,
     );
@@ -80,6 +83,18 @@ describe('overdue production checks alert', () => {
     expect(issues.issues[0]?.body).toContain(
       '`docs/records/debt-001-x.md` (due 2027-06-01)',
     );
+  });
+
+  it('distinguishes the shorter queue review limit from the record warning', async () => {
+    const issues = new MemoryIssues();
+    await reportDueChecks(
+      {
+        ...none,
+        farFuture: [{ file: 'docs/records/README.md', due: '2027-01-19' }],
+      },
+      issues,
+    );
+    expect(issues.issues[0]?.body).toContain('seven days for the queue review');
   });
 
   it('leaves an open issue with the same list unchanged', async () => {
@@ -95,6 +110,7 @@ describe('overdue production checks alert', () => {
     const issues = new MemoryIssues();
     await reportDueChecks(overdue, issues);
     const longer: DueChecksReport = {
+      ownerLeads: [],
       overdue: [
         ...overdue.overdue,
         { file: 'docs/records/debt-001-x.md', due: '2026-10-20' },
@@ -169,8 +185,7 @@ describe('overdue production checks alert', () => {
     ]);
   });
 
-  // A broken queue-review line is the repository's own text, safe to print,
-  // and the one failure a reader can fix from the message alone.
+  // The queue-review line is the repository's own text, safe to print.
   it('names a broken queue-review line, which carries no credential', async () => {
     const lines: string[] = [];
     const output = {
@@ -178,6 +193,11 @@ describe('overdue production checks alert', () => {
       error: (line: string) => lines.push(line),
     };
     const root = mkdtempSync(path.join(os.tmpdir(), 'due-checks-'));
+    mkdirSync(path.join(root, 'docs/business'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'docs/business/README.md'),
+      '# Owner checklist',
+    );
     mkdirSync(path.join(root, 'docs/records'), { recursive: true });
     writeFileSync(path.join(root, 'docs/records/README.md'), '**Now** — none');
     writeFileSync(
@@ -214,18 +234,90 @@ describe('due checks in a repository', () => {
       `**Queue review due:** ${queueDue ?? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}\n\n**Now** — BUG-001\n\n| ID | Title |\n| --- | --- |\n| [BUG-001](./bug-001-x.md) | X |`,
     );
     write('docs/records/closed.md', '# Closed Records');
+    write('docs/business/README.md', '# Owner checklist');
     write('docs/records/bug-001-x.md', `**Status:** ${status}`);
     return root;
   }
+
+  it.each([
+    null,
+    'due 2027-02-29',
+    'due 2027-01-12 and 2027-02-12',
+    'next 2026-12-30',
+  ])(
+    'rejects a missing checklist or invalid lead before touching the issue: %s',
+    async (date) => {
+      const root = repository('Open');
+      const file = path.join(root, 'docs/business/README.md');
+      if (date === null) rmSync(file);
+      else writeFileSync(file, `- [ ] **Owner · BUG-385 · ${date}.** Check.`);
+      await withRecordedCli('gh', '[]', async (calls) => {
+        const errors: string[] = [];
+        expect(
+          await runFromCommandLine([], root, {
+            log: () => {},
+            error: (line) => errors.push(line),
+          }),
+        ).toBe(1);
+        expect(errors.join('\n')).toContain('docs/business/README.md');
+        expect(calls()).toEqual([]);
+      });
+    },
+  );
+
+  it('raises open checklist leads through Sunday without bringing the records or queue forward', async () => {
+    // Monday Jan 11 is the last run before a Tuesday Jan 12 deadline.
+    const root = repository('Open — check due 2027-01-12', '2027-01-12');
+    writeFileSync(
+      path.join(root, 'docs/business/README.md'),
+      [
+        '- [ ] **Owner · BUG-001 · due 2027-01-10.** Private notes stay here.',
+        '- [ ]  **Owner · BUG-002 · due 2027-01-11.** Today.',
+        '- [ ] **Owner and QA · DEBT-414 F21 · due 2027-01-12.** Tomorrow.',
+        '- [ ] **Owner · DEBT-511 · count due 2027-01-17 even without a sale.** Sunday.',
+        '- [ ] **Owner · BUG-003 · due 2027-01-18.** Next Monday.',
+        '- [ ] **Owner · DEBT-414 F14 · due 2027-08-27.** Annual.',
+        '- [x] **Owner · BUG-004 · due 2027-01-01.** Done.',
+        '- [x] **Owner · BUG-005 · 2027-02-30.** Done.',
+        '- [ ] **Owner · BUG-006.** A body date **due 2027-01-11**.',
+        '',
+        '```md',
+        '- [ ] **Owner · BUG-007 · due 2027-01-11.** Example.',
+        '```',
+      ].join('\n'),
+    );
+    const issues = new MemoryIssues();
+    const report = repositoryDueChecks(root, '2027-01-11');
+    expect(await reportDueChecks(report, issues)).toBe('created');
+    expect(issues.issues).toHaveLength(1);
+    expect(issues.issues[0]?.title).toBe(
+      'Overdue production checks on Verifying records',
+    );
+    const body = issues.issues[0]?.body;
+    expect(body).toContain('Owner checklist');
+    expect(body).toContain('Owner · BUG-001 · due 2027-01-10.');
+    expect(body).toContain('Owner · BUG-002 · due 2027-01-11.');
+    expect(body).toContain(
+      '- **Owner and QA · DEBT-414 F21 · due 2027-01-12.**\n',
+    );
+    expect(body).toContain(
+      'Owner · DEBT-511 · count due 2027-01-17 even without a sale.',
+    );
+    expect(body).not.toMatch(
+      /BUG-00[3-7]|F14|Private notes|Due or overdue|90 days/,
+    );
+  });
 
   it('finds overdue and far-off Verifying records', () => {
     const root = repository('Verifying — check; due 2026-10-19', '2026-10-21');
 
     expect(repositoryDueChecks(root, '2026-10-20')).toEqual({
       overdue: [{ file: 'docs/records/bug-001-x.md', due: '2026-10-19' }],
+      ownerLeads: [],
       farFuture: [],
     });
     expect(repositoryDueChecks(root, '2026-07-01')).toEqual({
+      ownerLeads: [],
       overdue: [],
       farFuture: [
         { file: 'docs/records/bug-001-x.md', due: '2026-10-19' },
@@ -293,6 +385,10 @@ describe('due checks in a repository', () => {
 
   it('reports in a dry run without touching any issue', async () => {
     const root = repository('Verifying — check; due 2000-01-03');
+    writeFileSync(
+      path.join(root, 'docs/business/README.md'),
+      '- [ ] **Owner · BUG-385 · due 2000-01-04.** Check.',
+    );
     const lines: string[] = [];
     await withRecordedCli('gh', '[]', async (calls) => {
       expect(
@@ -302,7 +398,7 @@ describe('due checks in a repository', () => {
         }),
       ).toBe(0);
       expect(lines).toEqual([
-        'Overdue production checks: 1 overdue, 0 far off (dry run; no issue touched)',
+        'Documentation checks: 1 due or overdue, 0 far off, 1 on the owner checklist (dry run; no issue touched)',
       ]);
       expect(calls()).toEqual([]);
     });
@@ -350,7 +446,7 @@ describe('due checks in a repository', () => {
     );
 
     expect(result.stderr).toBe('');
-    expect(result.stdout).toContain('Overdue production checks: 0');
+    expect(result.stdout).toContain('Documentation checks: 0');
     expect(result.status).toBe(0);
   });
 
