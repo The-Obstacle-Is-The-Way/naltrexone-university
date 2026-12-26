@@ -1,14 +1,19 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
 import { err } from '@/src/adapters/controllers/action-result';
 import { BookmarksHeading } from './bookmarks-heading';
 
 const originalUrl = window.location.href;
+let BookmarksPage: typeof import('./page').default;
+
+beforeAll(async () => {
+  BookmarksPage = (await import('./page')).default;
+});
+
 afterEach(() => window.history.replaceState(null, '', originalUrl));
 
 test('announces a completed removal even when reloading the list fails', async () => {
-  const { default: BookmarksPage } = await import('./page');
   const query = { toast: 'bookmark_removed', signal: 'list-reload-failed' };
   window.history.replaceState(null, '', `?${new URLSearchParams(query)}`);
   const page = await BookmarksPage({
