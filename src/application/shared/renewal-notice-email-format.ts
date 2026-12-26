@@ -30,11 +30,13 @@ export function formatRenewalNoticeDate(value: Date): string {
 const CUTOFF_TIME_ZONES = ['America/New_York', 'America/Los_Angeles'] as const;
 
 // The zone abbreviation (UTC, EDT, EST, PDT, PST) tells the two 1:30 AM
-// instants of a fall-back night apart.
+// instants of a fall-back night apart. Seconds show only when there are any
+// (DEBT-414 F19b): dropping them would name an earlier instant.
 function formatTime(value: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
+    ...(value.getUTCSeconds() === 0 ? {} : { second: '2-digit' }),
     timeZone,
     timeZoneName: 'short',
   }).format(value);

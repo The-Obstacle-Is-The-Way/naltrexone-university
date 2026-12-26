@@ -4,6 +4,7 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { createStripeCheckoutSession } from './stripe-checkout-sessions';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
 
@@ -12,6 +13,7 @@ import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-cl
 // request handing back a second completable Session. Stripe refuses to expire
 // a Session that is not open, with an error whose text is not a contract, so
 // the adapter settles a refused expire by the Session's status.
+const fixedNowMs = 1_700_000_000_000;
 describe('createStripeCheckoutSession when a Checkout completes in flight', () => {
   const customer = 'cus_in_flight';
   const appUserId = crypto.randomUUID();
@@ -25,10 +27,9 @@ describe('createStripeCheckoutSession when a Checkout completes in flight', () =
   const trialInput = {
     ...input,
     ...createTestRenewalTerms('monthly', true),
-    trialPeriodDays: 7,
+    trialEndsAt: quoteTrialEnd(new Date(fixedNowMs)),
   };
   const priceIds = { monthly: 'price_m', annual: 'price_a' } as const;
-  const fixedNowMs = 1_700_000_000_000;
   let logger: FakeLogger;
   let operationalAlerts: FakeOperationalAlerts;
 
@@ -38,7 +39,9 @@ describe('createStripeCheckoutSession when a Checkout completes in flight', () =
   });
 
   function createFake(): FakeStripeCheckoutClient {
-    return new FakeStripeCheckoutClient(() => fixedNowMs);
+    const stripe = new FakeStripeCheckoutClient(() => fixedNowMs);
+    stripe.seedCustomer({}, { id: customer });
+    return stripe;
   }
 
   function createCheckout(

@@ -8,7 +8,10 @@ import {
   FakeSubscriptionRepository,
   FakeTrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/test-helpers/fakes';
-import { CheckTrialSavedCardUseCase } from '@/src/application/use-cases';
+import {
+  CheckTrialCardSetupUseCase,
+  CheckTrialSavedCardUseCase,
+} from '@/src/application/use-cases';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
 import {
   findButtonByText,
@@ -35,12 +38,19 @@ beforeAll(async () => {
   } = await import('./page'));
 });
 
-// BUG-308: the saved-card check over the maintained fakes, with no card.
-function checkTrialSavedCard(subscriptionRepository: SubscriptionRepository) {
-  return new CheckTrialSavedCardUseCase(
-    subscriptionRepository,
-    new FakeTrialPaymentMethodSetupOperationRepository(),
-  );
+// BUG-308 and DEBT-414 F19b: the card checks over the maintained fakes, with no card.
+function checkTrialCards(subscriptionRepository: SubscriptionRepository) {
+  const operations = new FakeTrialPaymentMethodSetupOperationRepository();
+  return {
+    checkTrialSavedCardUseCase: new CheckTrialSavedCardUseCase(
+      subscriptionRepository,
+      operations,
+    ),
+    checkTrialCardSetupUseCase: new CheckTrialCardSetupUseCase(
+      subscriptionRepository,
+      operations,
+    ),
+  };
 }
 
 describe('app/(app)/app/billing/page', () => {
@@ -57,9 +67,7 @@ describe('app/(app)/app/billing/page', () => {
         loadBillingData({
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         }),
       ).resolves.toMatchObject({
         userId: user.id,
@@ -81,9 +89,7 @@ describe('app/(app)/app/billing/page', () => {
         deps: {
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         },
       });
       const html = renderToStaticMarkup(element);
@@ -104,9 +110,7 @@ describe('app/(app)/app/billing/page', () => {
         deps: {
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         },
         searchParams: Promise.resolve({ error: 'portal_failed' }),
       });
@@ -130,9 +134,7 @@ describe('app/(app)/app/billing/page', () => {
         deps: {
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         },
         searchParams: Promise.resolve({
           error: 'trial_payment_method_failed',
@@ -144,7 +146,7 @@ describe('app/(app)/app/billing/page', () => {
       // message names no cause.
       const alert = parseHtml(html).querySelector('[role="alert"]');
       expect(alert?.textContent).toBe(
-        "We couldn't start adding your card. Review the current terms from the trial banner and try again.",
+        "We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email support@addictionboards.com.",
       );
       expect(html).not.toContain('open the billing portal');
     });
@@ -170,9 +172,7 @@ describe('app/(app)/app/billing/page', () => {
         deps: {
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         },
         searchParams,
       });
@@ -206,9 +206,7 @@ describe('app/(app)/app/billing/page', () => {
         deps: {
           authGateway,
           subscriptionRepository,
-          checkTrialSavedCardUseCase: checkTrialSavedCard(
-            subscriptionRepository,
-          ),
+          ...checkTrialCards(subscriptionRepository),
         },
         searchParams: Promise.resolve({ error: ['portal_failed'] }),
       });

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
-import { retrieveAndNormalizeStripeSubscription } from '@/src/adapters/gateways/stripe/stripe-subscription-normalizer';
+import {
+  type RetrievedStripeSubscription,
+  retrieveAndNormalizeStripeSubscription,
+  retrieveStripeSubscription,
+} from '@/src/adapters/gateways/stripe/stripe-subscription-normalizer';
 import {
   extractSubscriptionRef,
   stripeEventWithSubscriptionRefSchema,
@@ -16,11 +20,18 @@ import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-di
 import { STRIPE_SUBSCRIPTION_METADATA_E2E_OWNER_FIELD } from '@/src/adapters/shared/stripe-subscription-errors';
 import type { StripeClient } from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
-import type { WebhookEventResult } from '@/src/application/ports/gateways';
+import type {
+  RenewalTermsSnapshot,
+  WebhookEventResult,
+} from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import type { StripeCallBudget } from './stripe-call-budget';
 import { isValidStripeConsentStateSignature } from './stripe-consent-state';
+import {
+  verifiedTrialEnd,
+  wasSoldWithExactTrialEnd,
+} from './stripe-dated-trial';
 import {
   constructStripeWebhookEvent,
   webhookSignatureFailureReason,
@@ -92,24 +103,41 @@ function checkoutSessionId(payload: unknown): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null;
 }
 
+function sessionMetadata(payload: unknown): Record<string, unknown> {
+  if (typeof payload !== 'object' || payload === null) return {};
+  const { metadata } = payload as Record<string, unknown>;
+  return typeof metadata === 'object' && metadata !== null
+    ? (metadata as Record<string, unknown>)
+    : {};
+}
+
 // DEBT-414 F15: rebuilds a checkout consent text from the disclosure
-// registry by version, plan and variant; null when none is registered.
-export type CheckoutDisclosureResolver = (input: {
-  disclosureVersion: string;
-  plan: 'monthly' | 'annual';
-  hasTrial: boolean;
-}) => string | null;
+// registry by version, plan and variant; null when none is registered. A
+// trial sold with an exact end needs that end, which its text names (F19b).
+export type CheckoutDisclosureResolver = (
+  query: {
+    disclosureVersion: string;
+    plan: 'monthly' | 'annual';
+  } & (
+    | { variant: 'standard' | 'undated_trial' }
+    | {
+        variant: 'dated_trial';
+        trialEndsAt: Date;
+        terms: Pick<
+          RenewalTermsSnapshot,
+          'amountCents' | 'termsVersion' | 'termsHash' | 'cancellationMethod'
+        >;
+      }
+  ),
+) => string | null;
 
 // The text carried verbatim, or the registered text a carried SHA-256
 // verifies; null when a carried hash cannot be verified.
 function acceptedDisclosureText(
-  metadata: {
-    checkout_variant: string;
-    renewal_plan: 'monthly' | 'annual';
-    renewal_disclosure_version: string;
-    renewal_disclosure_snapshot?: string | undefined;
-    renewal_disclosure_hash?: string | undefined;
-  },
+  metadata: z.infer<
+    typeof stripeSubscriptionCheckoutConsentSessionSchema
+  >['metadata'],
+  trialEndsAt: Date | null,
   deps: {
     resolveCheckoutDisclosure: CheckoutDisclosureResolver;
     sha256Hasher: Sha256Hasher;
@@ -118,11 +146,31 @@ function acceptedDisclosureText(
   if (metadata.renewal_disclosure_snapshot !== undefined) {
     return metadata.renewal_disclosure_snapshot;
   }
-  const registered = deps.resolveCheckoutDisclosure({
+  const offer = {
     disclosureVersion: metadata.renewal_disclosure_version,
     plan: metadata.renewal_plan,
-    hasTrial: metadata.checkout_variant !== 'standard',
-  });
+  };
+  const registered = deps.resolveCheckoutDisclosure(
+    trialEndsAt
+      ? {
+          ...offer,
+          variant: 'dated_trial',
+          trialEndsAt,
+          terms: {
+            amountCents: Number(metadata.renewal_amount_cents),
+            termsVersion: metadata.renewal_terms_version,
+            termsHash: metadata.renewal_terms_hash,
+            cancellationMethod: metadata.renewal_cancellation_method,
+          },
+        }
+      : {
+          ...offer,
+          variant:
+            metadata.checkout_variant === 'standard'
+              ? 'standard'
+              : 'undated_trial',
+        },
+  );
   if (
     registered === null ||
     deps.sha256Hasher.hash(registered) !== metadata.renewal_disclosure_hash
@@ -134,7 +182,7 @@ function acceptedDisclosureText(
 
 function getInitialSubscriptionConsent(input: {
   event: ReturnType<StripeClient['webhooks']['constructEvent']>;
-  subscriptionUpdate: NonNullable<WebhookEventResult['subscriptionUpdate']>;
+  retrieved: RetrievedStripeSubscription;
   logger: Logger;
   resolveCheckoutDisclosure: CheckoutDisclosureResolver;
   sha256Hasher: Sha256Hasher;
@@ -161,7 +209,7 @@ function getInitialSubscriptionConsent(input: {
   }
 
   const metadata = parsed.data.metadata;
-  const update = input.subscriptionUpdate;
+  const { observation: update, subscription } = input.retrieved;
   if (
     metadata.renewal_user_id !== update.userId ||
     parsed.data.client_reference_id !== update.userId ||
@@ -185,7 +233,31 @@ function getInitialSubscriptionConsent(input: {
     return undefined;
   }
 
-  const disclosureSnapshot = acceptedDisclosureText(metadata, input);
+  // DEBT-414 F19b: the accepted text named the end, so it is evidence only
+  // of the trial Stripe ran to that end. A Subscription sold that way never
+  // falls back to the older evidence without one.
+  const trialEndsAt = verifiedTrialEnd(
+    metadata.renewal_trial_end,
+    subscription,
+  );
+  if (!trialEndsAt && wasSoldWithExactTrialEnd(metadata, subscription)) {
+    input.logger.warn(
+      {
+        eventId: input.event.id,
+        type: input.event.type,
+        sessionId: parsed.data.id,
+        reason: 'consent_trial_end_mismatch',
+      },
+      'Stripe subscription Checkout consent does not match the trial Stripe ran',
+    );
+    return undefined;
+  }
+
+  const disclosureSnapshot = acceptedDisclosureText(
+    metadata,
+    trialEndsAt,
+    input,
+  );
   if (disclosureSnapshot === null) {
     input.logger.warn(
       {
@@ -214,6 +286,7 @@ function getInitialSubscriptionConsent(input: {
     termsHash: metadata.renewal_terms_hash,
     cancellationMethod: metadata.renewal_cancellation_method,
     acceptedAt: eventAcceptedAt(input.event),
+    ...(trialEndsAt ? { trialEndsAt } : {}),
   };
 }
 
@@ -415,14 +488,14 @@ async function getTrialPaymentMethodSetupExpiration(input: {
   };
 }
 
-async function getSubscriptionUpdateForSubscriptionRefEvent(input: {
+async function retrieveSubscriptionForRefEvent(input: {
   stripe: StripeClient;
   event: ReturnType<StripeClient['webhooks']['constructEvent']>;
   priceIds: StripePriceIds;
   logger: Logger;
   budget?: StripeCallBudget | undefined;
   webhookE2EOwner?: string | undefined;
-}): Promise<WebhookEventResult['subscriptionUpdate'] | undefined> {
+}): Promise<RetrievedStripeSubscription | undefined> {
   const parsedPayload = stripeEventWithSubscriptionRefSchema.safeParse(
     input.event.data.object,
   );
@@ -446,7 +519,7 @@ async function getSubscriptionUpdateForSubscriptionRefEvent(input: {
   const subscriptionRef = extractSubscriptionRef(payload);
   if (!subscriptionRef) return undefined;
 
-  return retrieveAndNormalizeStripeSubscription({
+  return retrieveStripeSubscription({
     stripe: input.stripe,
     subscriptionRef,
     event: input.event,
@@ -578,17 +651,16 @@ export async function processStripeWebhookEvent({
     event.type === 'invoice.payment_succeeded' ||
     event.type === 'invoice.payment_action_required'
   ) {
-    const subscriptionUpdate =
-      await getSubscriptionUpdateForSubscriptionRefEvent({
-        stripe,
-        event,
-        priceIds,
-        logger,
-        budget,
-        webhookE2EOwner,
-      });
+    const retrieved = await retrieveSubscriptionForRefEvent({
+      stripe,
+      event,
+      priceIds,
+      logger,
+      budget,
+      webhookE2EOwner,
+    });
 
-    if (!subscriptionUpdate) {
+    if (!retrieved) {
       if (
         event.type === 'checkout.session.completed' &&
         hasInitialSubscriptionConsentMarker(event.data.object)
@@ -605,7 +677,7 @@ export async function processStripeWebhookEvent({
       event.type === 'checkout.session.completed'
         ? getInitialSubscriptionConsent({
             event,
-            subscriptionUpdate,
+            retrieved,
             logger,
             resolveCheckoutDisclosure,
             sha256Hasher,
@@ -626,18 +698,21 @@ export async function processStripeWebhookEvent({
       );
     }
     const occurredAt = eventOccurredAt(event);
-    return initialSubscriptionConsent
-      ? {
-          ...result,
-          ...(occurredAt ? { occurredAt } : {}),
-          subscriptionUpdate,
-          initialSubscriptionConsent,
-        }
-      : {
-          ...result,
-          ...(occurredAt ? { occurredAt } : {}),
-          subscriptionUpdate,
-        };
+    const processed = {
+      ...result,
+      ...(occurredAt ? { occurredAt } : {}),
+      subscriptionUpdate: retrieved.observation,
+    };
+    if (initialSubscriptionConsent) {
+      return { ...processed, initialSubscriptionConsent };
+    }
+    return event.type === 'checkout.session.completed' &&
+      wasSoldWithExactTrialEnd(
+        sessionMetadata(event.data.object),
+        retrieved.subscription,
+      )
+      ? { ...processed, unusableTrialConsent: true }
+      : processed;
   }
 
   if (!subscriptionEventTypes.has(event.type)) {

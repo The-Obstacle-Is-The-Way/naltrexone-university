@@ -54,6 +54,7 @@ describe('buildStripeCompletedCheckoutTriggerArgs', () => {
     const args = buildStripeCompletedCheckoutTriggerArgs({
       ...baseInput,
       plan: 'monthly-trial',
+      trialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
       priceId: 'price_test_monthly',
       amountCents: 2_900,
     });
@@ -66,7 +67,7 @@ describe('buildStripeCompletedCheckoutTriggerArgs', () => {
       'checkout_session:payment_method_collection=if_required',
     );
     expect(args).toContain(
-      'checkout_session:subscription_data.trial_period_days=7',
+      'checkout_session:subscription_data.trial_end=1798898851',
     );
     expect(args).toContain(
       'checkout_session:subscription_data.trial_settings.end_behavior.missing_payment_method=cancel',

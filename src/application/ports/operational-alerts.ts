@@ -45,6 +45,11 @@ export const OPERATIONAL_ALERT_KINDS = [
   // Checkout completed beside another, the webhook kept the stored one over an
   // entitled competitor, or the daily reconcile found duplicates.
   'stripe_duplicate_subscription',
+  // DEBT-414 F19b: a trial sold with an exact end completed without evidence
+  // that matches the trial Stripe ran. It cannot be converted to a paid
+  // subscription until a person corrects it. Or a refused add-card page's card
+  // was already in use past its trial, so a charge may need refunding.
+  'trial_consent_unusable',
   // A scheduled GitHub check, the alert watcher among them, has stopped.
   'scheduled_checks_stopped',
   // The check that the scheduled checks run needs a person: GitHub refused

@@ -5,10 +5,12 @@ import type {
 } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type {
+  RenewalConsentRecordRepository,
   StripeCustomerRepository,
   SubscriptionRepository,
   TrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/ports/repositories';
+import { requireTimeForTrialCardSetup } from '@/src/application/shared/trial-card-setup';
 import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 export type TrialRenewalTerms = Pick<
@@ -28,8 +30,11 @@ export type CreateTrialPaymentMethodSetupSessionInput = {
   userId: string;
   // BUG-308: prefilled on Stripe's setup page.
   email: string;
+  expectedPlan: SubscriptionPlan;
   // DEBT-414 F03b: the disclosure version the learner was shown.
   expectedDisclosureVersion: string;
+  // DEBT-414 F19b: the trial end those terms named.
+  expectedTrialEndsAt: Date;
   successUrl: string;
   cancelUrl: string;
 };
@@ -41,9 +46,14 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
     private readonly subscriptions: SubscriptionRepository,
     private readonly stripeCustomers: StripeCustomerRepository,
     private readonly operations: TrialPaymentMethodSetupOperationRepository,
+    private readonly renewalConsents: Pick<
+      RenewalConsentRecordRepository,
+      'hasTrialCheckoutConsent'
+    >,
     private readonly payments: PaymentGateway,
     private readonly getRenewalTerms: (
       plan: SubscriptionPlan,
+      trialEndsAt: Date,
     ) => TrialRenewalTerms,
     private readonly logger: Logger,
     private readonly now: () => Date = () => new Date(),
@@ -53,16 +63,14 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
     input: CreateTrialPaymentMethodSetupSessionInput,
   ): Promise<CreateTrialPaymentMethodSetupSessionOutput> {
     const subscription = await this.subscriptions.findByUserId(input.userId);
-    const now = this.now();
-    if (
-      subscription?.status !== 'inTrial' ||
-      subscription.currentPeriodEnd <= now
-    ) {
+    if (subscription?.status !== 'inTrial') {
       throw new ApplicationError(
         'CONFLICT',
         'An unexpired trial is required to add a payment method',
       );
     }
+    const trialEndsAt = subscription.currentPeriodEnd;
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     // BUG-364 (DEBT-414 F22): the trial ends as scheduled, so a card added now
     // would record consent to a renewal that will not happen.
     if (subscription.cancelAtPeriodEnd) {
@@ -83,19 +91,40 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       );
     }
 
-    const terms = this.getRenewalTerms(subscription.plan);
+    const terms = this.getRenewalTerms(subscription.plan, trialEndsAt);
     if (terms.plan !== subscription.plan) {
       throw new ApplicationError(
         'INTERNAL_ERROR',
         'Trial renewal terms do not match the subscription plan',
       );
     }
-    // A page loaded before the terms changed would otherwise record consent
-    // to text the learner never saw (DEBT-414 F03b).
-    if (input.expectedDisclosureVersion !== terms.disclosureVersion) {
+    // A page loaded before the terms or the trial's end changed would otherwise
+    // record consent to text the learner never saw (DEBT-414 F03b and F19b).
+    if (
+      input.expectedPlan !== subscription.plan ||
+      input.expectedDisclosureVersion !== terms.disclosureVersion ||
+      input.expectedTrialEndsAt.getTime() !== trialEndsAt.getTime()
+    ) {
       throw new ApplicationError(
         'VALIDATION_ERROR',
         'The displayed add-card terms have changed. Review the current terms before continuing.',
+      );
+    }
+
+    // DEBT-414 F19b: a card converts the trial to a paid plan, so the consent
+    // checkout recorded must name this trial's end. Our row can exist before
+    // that consent is stored, so a refusal here can also mean "not yet".
+    if (
+      !(await this.renewalConsents.hasTrialCheckoutConsent({
+        userId: input.userId,
+        plan: subscription.plan,
+        externalSubscriptionId,
+        trialEndsAt,
+      }))
+    ) {
+      throw new ApplicationError(
+        'CONFLICT',
+        'The trial has no matching consent from checkout',
       );
     }
 
@@ -108,7 +137,7 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       amountCents: terms.amountCents,
       currency: terms.currency,
       frequency: terms.frequency,
-      trialEndsAt: subscription.currentPeriodEnd,
+      trialEndsAt,
       disclosureSnapshot: terms.disclosureSnapshot,
       disclosureVersion: terms.disclosureVersion,
       termsVersion: terms.termsVersion,
@@ -117,6 +146,7 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       successUrl: input.successUrl,
       cancelUrl: input.cancelUrl,
     } satisfies TrialPaymentMethodSetupSessionInput;
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     const session =
       await this.payments.createTrialPaymentMethodSetupSession(setupInput);
 
@@ -152,6 +182,9 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       throw error;
     }
 
+    // Stripe or the pending write can take us into the last minute. Keep the
+    // snapshot for the expiry webhook even when we cannot offer the URL.
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     return { url: session.url };
   }
 }

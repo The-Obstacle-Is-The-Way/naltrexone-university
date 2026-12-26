@@ -75,6 +75,16 @@ describe('renewal notice email format', () => {
     ).toBe('September 6, 2026 at 12:00 PM UTC (8:00 AM EDT, 5:00 AM PDT)');
   });
 
+  // DEBT-414 F19b: a deadline is exact, so a trial that ends partway through
+  // a minute says so rather than naming an earlier instant.
+  it('states the seconds of a cutoff that is not on a minute', () => {
+    expect(
+      formatRenewalNoticeCutoff(new Date('2026-09-06T02:00:07.000Z')),
+    ).toBe(
+      'September 6, 2026 at 2:00:07 AM UTC (September 5 at 10:00:07 PM EDT, September 5 at 7:00:07 PM PDT)',
+    );
+  });
+
   it('names standard time outside daylight saving time', () => {
     expect(
       formatRenewalNoticeCutoff(new Date('2027-01-15T12:00:00.000Z')),

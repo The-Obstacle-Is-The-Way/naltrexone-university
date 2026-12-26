@@ -276,6 +276,75 @@ describe('StripePaymentGateway', () => {
     ]);
   });
 
+  // DEBT-414 F19b: a card is saved only on the trial Stripe holds now.
+  describe('readTrialCardSubscription', () => {
+    const trialEnd = 1_800_000_420;
+    const item = (id: string) => ({
+      current_period_end: trialEnd,
+      price: { id },
+    });
+
+    function read(subscription: Partial<SeededSubscription>) {
+      const stripe = new FakeStripeCheckoutClient();
+      stripe.seedSubscription({
+        ...liveSubscription(),
+        status: 'trialing',
+        trial_end: trialEnd,
+        items: { data: [item(TEST_PRICE_IDS.monthly)] },
+        ...subscription,
+      });
+      return createGateway(stripe).readTrialCardSubscription({
+        externalSubscriptionId: 'sub_123',
+      });
+    }
+
+    it('reads a running trial, its exact end and its default card', async () => {
+      await expect(read({ default_payment_method: 'pm_123' })).resolves.toEqual(
+        {
+          status: 'inTrial',
+          plan: 'monthly',
+          trialEndsAt: new Date(trialEnd * 1000),
+          cancelAtPeriodEnd: false,
+          externalDefaultPaymentMethodId: 'pm_123',
+        },
+      );
+    });
+
+    it.each([
+      [[TEST_PRICE_IDS.annual], 'annual'],
+      [['price_unrecognized'], null],
+      [[TEST_PRICE_IDS.monthly, TEST_PRICE_IDS.annual], null],
+    ] as const)(
+      'identifies the current trial plan for prices %j',
+      async (prices, plan) => {
+        const items = { data: prices.map(item) };
+        await expect(read({ items })).resolves.toMatchObject({ plan });
+      },
+    );
+
+    it('reads a cancellation scheduled either way', async () => {
+      await expect(read({ cancel_at_period_end: true })).resolves.toMatchObject(
+        { cancelAtPeriodEnd: true, externalDefaultPaymentMethodId: null },
+      );
+      await expect(read({ cancel_at: trialEnd })).resolves.toMatchObject({
+        cancelAtPeriodEnd: true,
+      });
+    });
+
+    it('reads a paid subscription that never had a trial', async () => {
+      await expect(
+        read({ status: 'active', trial_end: null }),
+      ).resolves.toMatchObject({ status: 'active', trialEndsAt: null });
+    });
+
+    it('refuses a status it does not know', async () => {
+      await expect(read({ status: 'surprise' })).rejects.toMatchObject({
+        code: 'STRIPE_ERROR',
+        message: 'Stripe returned an unreadable trial Subscription',
+      });
+    });
+  });
+
   describe('detachTrialPaymentMethod', () => {
     // The trial the Session added its card to, with the given default.
     function fakeTrial(input: {

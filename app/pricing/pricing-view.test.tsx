@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createTestTrialOffers } from '@/app/pricing/pricing-test-helpers';
 import type { PricingBanner } from '@/app/pricing/types';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
@@ -79,14 +80,14 @@ describe('app/pricing/pricing-view', () => {
 
   it.each([true, false])(
     'keeps plan selection free of legal copy when trial eligibility is %s',
-    (showTrialCtas) => {
+    (trialEligible) => {
       const doc = parseHtml(
         renderToStaticMarkup(
           <PricingView
             isAuthenticated
             isEntitled={false}
             banner={null}
-            showTrialCtas={showTrialCtas}
+            trialOffers={trialEligible ? createTestTrialOffers() : null}
             subscribeMonthlyAction={async () => undefined}
             subscribeAnnualAction={async () => undefined}
           />,
@@ -110,19 +111,22 @@ describe('app/pricing/pricing-view', () => {
   );
 
   it.each([
-    { isAuthenticated: true, showTrialCtas: true, visible: true },
-    { isAuthenticated: true, showTrialCtas: false, visible: false },
-    { isAuthenticated: false, showTrialCtas: true, visible: false },
-    { isAuthenticated: false, showTrialCtas: false, visible: false },
+    { isAuthenticated: true, trialEligible: true, visible: true },
+    { isAuthenticated: true, trialEligible: false, visible: false },
+    { isAuthenticated: false, trialEligible: true, visible: false },
+    { isAuthenticated: false, trialEligible: false, visible: false },
   ])(
-    'renders the trial footnote only for proven eligibility: $isAuthenticated/$showTrialCtas',
-    ({ isAuthenticated, showTrialCtas, visible }) => {
+    'renders the trial footnote only for proven eligibility: $isAuthenticated/$trialEligible',
+    ({ isAuthenticated, trialEligible, visible }) => {
       const html = renderToStaticMarkup(
         <PricingView
           isAuthenticated={isAuthenticated}
           isEntitled={false}
           banner={null}
-          showTrialCtas={showTrialCtas}
+          showTrialCtas={trialEligible}
+          trialOffers={
+            isAuthenticated && trialEligible ? createTestTrialOffers() : null
+          }
           subscribeMonthlyAction={async () => undefined}
           subscribeAnnualAction={async () => undefined}
         />,

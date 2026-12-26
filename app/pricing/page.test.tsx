@@ -9,6 +9,10 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+} from '@/app/pricing/pricing-test-helpers';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
 import { FakeUseCase } from '@/src/application/test-helpers/fakes/fake-use-cases';
@@ -110,6 +114,8 @@ async function renderAnonymousPricingPage(
     authNavFn: () => <div>AuthNav</div>,
     deps: {
       authGateway: new FakeAuthGateway(null),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -439,6 +445,8 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -470,6 +478,8 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },
@@ -499,6 +509,8 @@ describe('app/pricing', () => {
       searchParams: Promise.resolve({ reason: 'subscription_required' }),
       deps: {
         authGateway: new FakeAuthGateway(null),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -557,6 +569,8 @@ describe('app/pricing', () => {
             throw new Error('not used');
           },
         },
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: {
           execute: async () => ({ isEntitled: false }),
         },

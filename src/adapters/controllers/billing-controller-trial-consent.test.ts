@@ -6,7 +6,11 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 // DEBT-414 F03b: the trial add-card offer carries the same separate renewal
 // opt-in as checkout, and the disclosure version the learner was shown.
 describe('createTrialPaymentMethodSetupSession consent', () => {
-  const displayed = { expectedDisclosureVersion: '2026-09-28.2' };
+  const displayed = {
+    expectedPlan: 'monthly',
+    expectedDisclosureVersion: '2026-12-24',
+    expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
+  };
 
   it.each([
     ['omitted', {}],
@@ -35,15 +39,20 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   );
 
   it.each([
-    ['omitted', {}],
-    ['malformed', { expectedDisclosureVersion: 'latest' }],
+    ['an omitted version', 'expectedDisclosureVersion', undefined],
+    ['an omitted plan', 'expectedPlan', undefined],
+    ['an invalid plan', 'expectedPlan', 'weekly'],
+    ['a malformed version', 'expectedDisclosureVersion', 'latest'],
+    // DEBT-414 F19b: the terms name the trial's end, so it is part of them.
+    ['an omitted trial end', 'expectedTrialEndsAt', undefined],
+    ['an invalid trial end', 'expectedTrialEndsAt', new Date('tomorrow')],
   ])(
-    'returns VALIDATION_ERROR without a setup session when the displayed version is %s',
-    async (_case, version) => {
+    'returns VALIDATION_ERROR without a setup session for %s',
+    async (_case, field, value) => {
       const deps = createBillingControllerDeps();
 
       const result = await createTrialPaymentMethodSetupSession(
-        { renewalOptIn: true, ...version },
+        { ...displayed, renewalOptIn: true, [field]: value },
         deps,
       );
 
@@ -51,7 +60,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
         ok: false,
         error: {
           code: 'VALIDATION_ERROR',
-          fieldErrors: { expectedDisclosureVersion: expect.any(Array) },
+          fieldErrors: { [field]: expect.any(Array) },
         },
       });
       expect(deps.createTrialPaymentMethodSetupSessionUseCase.inputs).toEqual(
@@ -61,33 +70,65 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   );
 
   // #1183 review: as checkout does, a replayed key is scoped to the displayed
-  // version, so a different version cannot reuse a Session made for other
-  // terms and must pass the use case's current-terms check.
-  it('does not replay a Session for a reused key with a different displayed version', async () => {
-    const deps = createBillingControllerDeps();
-    const idempotencyKey = crypto.randomUUID();
-
-    await createTrialPaymentMethodSetupSession(
-      { idempotencyKey, renewalOptIn: true, ...displayed },
-      deps,
-    );
-    await createTrialPaymentMethodSetupSession(
-      {
-        idempotencyKey,
+  // terms, so other terms cannot reuse a Session made for these and must pass
+  // the use case's current-terms check.
+  it.each([
+    ['disclosure version', { expectedDisclosureVersion: '2026-12-25' }],
+    ['plan', { expectedPlan: 'annual' }],
+    [
+      'trial end',
+      { expectedTrialEndsAt: new Date('2027-01-02T03:04:06.000Z') },
+    ],
+  ])(
+    'does not replay a Session for a reused key with a different displayed %s',
+    async (_case, changed) => {
+      const deps = createBillingControllerDeps();
+      const input = {
+        ...displayed,
+        idempotencyKey: crypto.randomUUID(),
         renewalOptIn: true,
-        expectedDisclosureVersion: '2026-09-29',
-      },
-      deps,
-    );
+      };
 
+      await createTrialPaymentMethodSetupSession(input, deps);
+      await createTrialPaymentMethodSetupSession(
+        { ...input, ...changed },
+        deps,
+      );
+
+      expect(
+        deps.createTrialPaymentMethodSetupSessionUseCase.inputs,
+      ).toMatchObject([displayed, { ...displayed, ...changed }]);
+    },
+  );
+
+  it('withholds a cached setup URL once less than a minute remains', async () => {
+    let now = new Date('2027-01-02T03:03:05.000Z');
+    const deps = createBillingControllerDeps({ now: () => now });
+    const input = {
+      ...displayed,
+      idempotencyKey: crypto.randomUUID(),
+      renewalOptIn: true,
+    };
+    await expect(
+      createTrialPaymentMethodSetupSession(input, deps),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { url: 'https://stripe/setup' },
+    });
+
+    now = new Date('2027-01-02T03:03:05.001Z');
+    await expect(
+      createTrialPaymentMethodSetupSession(input, deps),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
     expect(
-      deps.createTrialPaymentMethodSetupSessionUseCase.inputs.map(
-        (input) => input.expectedDisclosureVersion,
-      ),
-    ).toEqual(['2026-09-28.2', '2026-09-29']);
+      deps.createTrialPaymentMethodSetupSessionUseCase.inputs,
+    ).toHaveLength(1);
   });
 
-  it('passes the displayed version to the use case, which compares it with the current terms', async () => {
+  it('passes the displayed terms to the use case, which compares them with the current ones', async () => {
     const deps = createBillingControllerDeps();
 
     const result = await createTrialPaymentMethodSetupSession(
@@ -98,6 +139,6 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
     expect(result).toMatchObject({ ok: true });
     expect(
       deps.createTrialPaymentMethodSetupSessionUseCase.inputs,
-    ).toMatchObject([{ expectedDisclosureVersion: '2026-09-28.2' }]);
+    ).toMatchObject([displayed]);
   });
 });
