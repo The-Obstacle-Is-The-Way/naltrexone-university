@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationError } from '@/src/application/errors';
-import type { TrialPaymentMethodSetupOperationInput } from '@/src/application/ports/repositories';
+import type {
+  TrialCheckoutConsentQuery,
+  TrialPaymentMethodSetupOperationInput,
+} from '@/src/application/ports/repositories';
 import {
   FakeLogger,
   FakePaymentGateway,
@@ -43,6 +46,7 @@ async function createUseCase(input?: {
   currentPeriodEnd?: Date;
   cancelAtPeriodEnd?: boolean;
   operations?: FakeTrialPaymentMethodSetupOperationRepository;
+  renewalConsents?: FakeRenewalConsentRecordRepository;
   logger?: FakeLogger;
   /** Without one, the subscription row has no Stripe subscription id. */
   externalSubscriptionId?: string | null;
@@ -83,7 +87,8 @@ async function createUseCase(input?: {
     input?.operations ?? new FakeTrialPaymentMethodSetupOperationRepository();
   const logger = input?.logger ?? new FakeLogger();
   const payments = createPaymentGateway();
-  const renewalConsents = new FakeRenewalConsentRecordRepository();
+  const renewalConsents =
+    input?.renewalConsents ?? new FakeRenewalConsentRecordRepository();
   const consentTrialEndsAt =
     input?.consentTrialEndsAt === undefined
       ? (input?.currentPeriodEnd ?? trialEndsAt)
@@ -451,6 +456,58 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       code: 'CONFLICT',
     });
     expect(payments.trialSetupInputs).toEqual([]);
+  });
+
+  it('does not start a Stripe setup when the consent lookup reaches the last minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-13T11:58:59Z'));
+    class SlowConsentLookup extends FakeRenewalConsentRecordRepository {
+      override async hasTrialCheckoutConsent(query: TrialCheckoutConsentQuery) {
+        const found = await super.hasTrialCheckoutConsent(query);
+        vi.setSystemTime(new Date('2026-08-13T11:59:00.001Z'));
+        return found;
+      }
+    }
+    const { useCase, payments, operations } = await createUseCase({
+      systemClock: true,
+      renewalConsents: new SlowConsentLookup(),
+    });
+
+    await expect(useCase.execute(setupInput)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(payments.trialSetupInputs).toEqual([]);
+    expect(operations.snapshot()).toEqual([]);
+  });
+
+  it('withholds the URL if the final write reaches the last minute and keeps the snapshot for the expiry webhook', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-13T11:58:59Z'));
+    class SlowPendingWrite extends FakeTrialPaymentMethodSetupOperationRepository {
+      override async createPending(
+        input: TrialPaymentMethodSetupOperationInput,
+      ) {
+        await super.createPending(input);
+        vi.setSystemTime(new Date('2026-08-13T11:59:00.001Z'));
+      }
+    }
+    const { useCase, payments, operations, logger } = await createUseCase({
+      systemClock: true,
+      operations: new SlowPendingWrite(),
+    });
+
+    await expect(useCase.execute(setupInput)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(payments.trialSetupInputs).toHaveLength(1);
+    await expect(
+      operations.findBySessionId('cs_setup_123'),
+    ).resolves.toMatchObject({
+      status: 'pending',
+      trialEndsAt,
+      subscriptionDefaultSetAt: null,
+    });
+    expect(logger.errorCalls).toEqual([]);
   });
 
   // Frozen a minute before the trial ends, the system clock admits the

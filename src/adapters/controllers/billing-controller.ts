@@ -19,6 +19,7 @@ import type {
 } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { IdempotencyKeyRepository } from '@/src/application/ports/repositories';
+import { requireTimeForTrialCardSetup } from '@/src/application/shared/trial-card-setup';
 import type {
   CreateCheckoutSessionInput,
   CreateCheckoutSessionOutput,
@@ -225,7 +226,7 @@ export const createTrialPaymentMethodSetupSession = createAction({
       }
     }
 
-    return executeIdempotent({
+    const session = await executeIdempotent({
       d,
       userId: user.id,
       action: IdempotentActionNames.TrialPaymentMethodSetup,
@@ -235,6 +236,9 @@ export const createTrialPaymentMethodSetupSession = createAction({
       shouldCacheError: shouldCacheTrialPaymentMethodSetupSessionError,
       execute: createNewSession,
     });
+    // A cached URL skips the use case, and storing a new one takes time.
+    requireTimeForTrialCardSetup(expectedTrialEndsAt, d.now());
+    return session;
   },
 });
 

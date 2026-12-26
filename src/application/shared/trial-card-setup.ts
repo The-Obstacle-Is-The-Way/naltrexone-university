@@ -1,3 +1,4 @@
+import { ApplicationError } from '@/src/application/errors';
 import type { TrialCardSubscription } from '@/src/application/ports/gateways';
 import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/trial-payment-method-setup-operation-repository';
 import { canStillSaveTrialCard } from '@/src/domain/services';
@@ -5,6 +6,18 @@ import {
   isEntitledStatus,
   type SubscriptionPlan,
 } from '@/src/domain/value-objects';
+
+export function requireTimeForTrialCardSetup(
+  trialEndsAt: Date,
+  now: Date,
+): void {
+  if (!canStillSaveTrialCard(trialEndsAt, now)) {
+    throw new ApplicationError(
+      'CONFLICT',
+      'It is too late to add a payment method to this trial',
+    );
+  }
+}
 
 export type TrialCardSetupDecision =
   | 'save'

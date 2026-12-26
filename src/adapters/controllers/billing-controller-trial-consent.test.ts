@@ -101,6 +101,33 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
     },
   );
 
+  it('withholds a cached setup URL once less than a minute remains', async () => {
+    let now = new Date('2027-01-02T03:03:05.000Z');
+    const deps = createBillingControllerDeps({ now: () => now });
+    const input = {
+      ...displayed,
+      idempotencyKey: crypto.randomUUID(),
+      renewalOptIn: true,
+    };
+    await expect(
+      createTrialPaymentMethodSetupSession(input, deps),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { url: 'https://stripe/setup' },
+    });
+
+    now = new Date('2027-01-02T03:03:05.001Z');
+    await expect(
+      createTrialPaymentMethodSetupSession(input, deps),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(
+      deps.createTrialPaymentMethodSetupSessionUseCase.inputs,
+    ).toHaveLength(1);
+  });
+
   it('passes the displayed terms to the use case, which compares them with the current ones', async () => {
     const deps = createBillingControllerDeps();
 

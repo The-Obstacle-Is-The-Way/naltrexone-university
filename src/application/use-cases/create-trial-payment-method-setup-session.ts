@@ -10,7 +10,7 @@ import type {
   SubscriptionRepository,
   TrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/ports/repositories';
-import { canStillSaveTrialCard } from '@/src/domain/services';
+import { requireTimeForTrialCardSetup } from '@/src/application/shared/trial-card-setup';
 import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 export type TrialRenewalTerms = Pick<
@@ -63,15 +63,14 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
     input: CreateTrialPaymentMethodSetupSessionInput,
   ): Promise<CreateTrialPaymentMethodSetupSessionOutput> {
     const subscription = await this.subscriptions.findByUserId(input.userId);
-    if (
-      subscription?.status !== 'inTrial' ||
-      !canStillSaveTrialCard(subscription.currentPeriodEnd, this.now())
-    ) {
+    if (subscription?.status !== 'inTrial') {
       throw new ApplicationError(
         'CONFLICT',
         'An unexpired trial is required to add a payment method',
       );
     }
+    const trialEndsAt = subscription.currentPeriodEnd;
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     // BUG-364 (DEBT-414 F22): the trial ends as scheduled, so a card added now
     // would record consent to a renewal that will not happen.
     if (subscription.cancelAtPeriodEnd) {
@@ -92,7 +91,6 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       );
     }
 
-    const trialEndsAt = subscription.currentPeriodEnd;
     const terms = this.getRenewalTerms(subscription.plan, trialEndsAt);
     if (terms.plan !== subscription.plan) {
       throw new ApplicationError(
@@ -148,6 +146,7 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       successUrl: input.successUrl,
       cancelUrl: input.cancelUrl,
     } satisfies TrialPaymentMethodSetupSessionInput;
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     const session =
       await this.payments.createTrialPaymentMethodSetupSession(setupInput);
 
@@ -183,6 +182,9 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       throw error;
     }
 
+    // Stripe or the pending write can take us into the last minute. Keep the
+    // snapshot for the expiry webhook even when we cannot offer the URL.
+    requireTimeForTrialCardSetup(trialEndsAt, this.now());
     return { url: session.url };
   }
 }
