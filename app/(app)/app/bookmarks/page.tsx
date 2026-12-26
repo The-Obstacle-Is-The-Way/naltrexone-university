@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDate } from '@/lib/format-date';
 import { ROUTES, toQuestionRoute } from '@/lib/routes';
+import { normalizeSearchParam } from '@/lib/search-params';
 import { headerActionLinkClasses } from '@/lib/shared-styles';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import {
@@ -96,14 +97,28 @@ function RemoveBookmarkControl({
   );
 }
 
-export function BookmarksView({ rows }: { rows: GetBookmarksOutput['rows'] }) {
+export function BookmarksView({
+  rows,
+  toast,
+  signal,
+  errorMessage,
+}: {
+  rows: GetBookmarksOutput['rows'];
+  toast?: string | string[] | undefined;
+  signal?: string | undefined;
+  errorMessage?: string | null;
+}) {
   return (
     <div className="space-y-6">
+      {/* Older links without a response signal still get their inline error. */}
+      {errorMessage && !signal ? <ErrorCard>{errorMessage}</ErrorCard> : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight text-foreground">
-            Bookmarks
-          </h1>
+          <BookmarksToast
+            code={toast}
+            signal={signal}
+            errorMessage={errorMessage}
+          />
           <p className="mt-1 text-base text-muted-foreground">
             Review questions you&apos;ve bookmarked.
           </p>
@@ -258,6 +273,7 @@ export type BookmarksPageProps = {
   searchParams?: Promise<{
     error?: string | string[];
     toast?: string | string[];
+    signal?: string | string[];
     [key: string]: string | string[] | undefined;
   }>;
 };
@@ -276,22 +292,15 @@ export default async function BookmarksPage(props?: BookmarksPageProps) {
     parseRemoveBookmarkErrorCode(searchParams?.error),
   );
   const toast = searchParams?.toast;
+  const signal = normalizeSearchParam(searchParams?.signal);
   if (!result.ok) return renderBookmarks(result);
 
-  if (!errorMessage) {
-    return (
-      <>
-        <BookmarksToast code={toast} />
-        <BookmarksView rows={result.data.rows} />
-      </>
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <BookmarksToast code={toast} />
-      <ErrorCard>{errorMessage}</ErrorCard>
-      <BookmarksView rows={result.data.rows} />
-    </div>
+    <BookmarksView
+      rows={result.data.rows}
+      toast={toast}
+      signal={signal}
+      errorMessage={errorMessage}
+    />
   );
 }
