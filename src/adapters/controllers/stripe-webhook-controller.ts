@@ -430,21 +430,23 @@ async function processTrialPaymentMethodSetupWebhook(
 
   // DEBT-414 F19b: our rows can be behind Stripe, and the card is charged when
   // the trial ends, so Stripe's own state decides before anything is saved.
-  const decision =
-    claimResult.endReason ??
+  const decide = async (
+    storedPlan: TrialPaymentMethodSetupCompletion['plan'],
+    alreadySet: boolean,
+  ) =>
     decideTrialCardSetup({
       subscription: await deps.paymentGateway.readTrialCardSubscription({
         externalSubscriptionId: completion.externalSubscriptionId,
       }),
       externalPaymentMethodId: completion.stripePaymentMethodId,
       acceptedPlan: completion.plan,
-      storedPlan: claimResult.storedPlan,
+      storedPlan,
       acceptedTrialEndsAt: completion.trialEndsAt,
-      savedEarlier,
+      savedEarlier: alreadySet,
       now: deps.now(),
     });
 
-  if (decision === 'paid_plan_mismatch') {
+  const reportPaidPlanMismatch = async () => {
     // Stripe may already have charged this card. Keep the original agreement
     // even if the new plan has also reached our row. Alert before marking the
     // event processed so a crash cannot silently lose the warning.
@@ -457,6 +459,12 @@ async function processTrialPaymentMethodSetupWebhook(
       'The paid plan does not match the saved trial card agreement',
     );
     await raiseUnusableTrialConsent(deps);
+  };
+  const decision =
+    claimResult.endReason ??
+    (await decide(claimResult.storedPlan, savedEarlier));
+  if (decision === 'paid_plan_mismatch') {
+    await reportPaidPlanMismatch();
   } else if (decision !== 'save' && decision !== 'already_saved') {
     // BUG-364 (DEBT-414 F22): no card stays on a trial that will not renew.
     await endTrialPaymentMethodSetup(deps, {
@@ -511,7 +519,10 @@ async function processTrialPaymentMethodSetupWebhook(
     });
   }
 
-  const consentOutcome = await deps.transaction(async (transaction) => {
+  const recordConsent = async (
+    transaction: StripeWebhookTransaction,
+    paidPlanMismatch: boolean,
+  ) => {
     const {
       stripeEvents,
       trialPaymentMethodSetupOperations,
@@ -521,11 +532,11 @@ async function processTrialPaymentMethodSetupWebhook(
     // the transaction that records consent repeats the claim's checks.
     const check = await checkSetupSubscription(transaction, completion);
     if (check.endReason) return { terminalReason: check.endReason } as const;
-    if (
-      check.storedPlan !== completion.plan &&
-      decision !== 'paid_plan_mismatch'
-    ) {
-      return { terminalReason: 'billing_ownership_mismatch' } as const;
+    if (check.storedPlan !== completion.plan && !paidPlanMismatch) {
+      return {
+        terminalReason: 'billing_ownership_mismatch',
+        changedPlan: check.storedPlan,
+      } as const;
     }
     const consent = await new RecordRenewalConsentUseCase(
       renewalConsentRecords,
@@ -569,7 +580,20 @@ async function processTrialPaymentMethodSetupWebhook(
     });
     await stripeEvents.markProcessed(event.eventId);
     return { terminalReason: null, deliveryId } as const;
-  });
+  };
+  let consentOutcome = await deps.transaction((tx) =>
+    recordConsent(tx, decision === 'paid_plan_mismatch'),
+  );
+  // A subscription update can land while Stripe answers. Check the new plan
+  // outside the transaction. Only a confirmed paid conversion at the accepted
+  // end can keep its consent, and the write checks ownership again.
+  if (
+    'changedPlan' in consentOutcome &&
+    (await decide(consentOutcome.changedPlan, true)) === 'paid_plan_mismatch'
+  ) {
+    await reportPaidPlanMismatch();
+    consentOutcome = await deps.transaction((tx) => recordConsent(tx, true));
+  }
   if (consentOutcome.terminalReason) {
     await endTrialPaymentMethodSetup(deps, {
       event,

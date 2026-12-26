@@ -58,8 +58,31 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
     now?: Date;
     /** An earlier delivery saved the card and stopped before its consent. */
     savedEarlier?: boolean;
+    /** A subscription update commits while the Stripe read is in flight. */
+    planChangesDuringRead?: boolean;
   }) {
-    const paymentGateway = new FakePaymentGateway({
+    class SetupGateway extends FakePaymentGateway {
+      override async readTrialCardSubscription(request: {
+        externalSubscriptionId: string;
+      }): Promise<TrialCardSubscription> {
+        const subscription = await super.readTrialCardSubscription(request);
+        if (
+          input.planChangesDuringRead &&
+          this.trialCardSubscriptionInputs.length === 1
+        ) {
+          await seedTrialOwnership(harness, accepted, {
+            ...input.stored,
+            plan: 'annual',
+            expectedVersion:
+              await harness.subscriptions.findObservationVersionByUserId(
+                accepted.userId,
+              ),
+          });
+        }
+        return subscription;
+      }
+    }
+    const paymentGateway = new SetupGateway({
       externalCustomerId: 'cus_123',
       checkoutUrl: 'https://stripe/checkout',
       portalUrl: 'https://stripe/portal',
@@ -254,6 +277,38 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
     expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
       { kind: 'trial_consent_unusable', count: 1 },
     ]);
+  });
+
+  it('keeps consent and alerts when a paid plan update lands during the Stripe read', async () => {
+    const { harness, paymentGateway } = await complete({
+      ...convertedOnAnotherCard,
+      savedEarlier: true,
+      planChangesDuringRead: true,
+    });
+
+    expect(harness.renewalConsents.snapshot()).toEqual([
+      expect.objectContaining({
+        plan: accepted.plan,
+        amountCents: accepted.amountCents,
+        setupSessionId: accepted.sessionId,
+      }),
+    ]);
+    expect(paymentGateway.trialPaymentMethodDetachInputs).toEqual([]);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
+
+  it('still refuses a saved card when a running trial changes plan during the Stripe read', async () => {
+    const { harness, paymentGateway } = await complete({
+      savedEarlier: true,
+      now: new Date('2026-08-08T12:00:00Z'),
+      planChangesDuringRead: true,
+    });
+
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    expect(paymentGateway.trialPaymentMethodDetachInputs).toHaveLength(1);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([]);
   });
 
   it.each([
