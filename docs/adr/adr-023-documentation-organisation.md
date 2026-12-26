@@ -137,7 +137,7 @@ The independent review clarifies the layout without changing the owner's preserv
 
 - A new feature is specified before code in `product/<subject>.md`, with delivery state, acceptance criteria, open decisions and rollout steps. Multi-PR duration alone is not debt. See [Product Documents](../product/README.md).
 - Apply the placement test to a document's primary purpose. UI standards remain in `design-system/`; agent instructions route to them instead of duplicating them. Colocated contracts and READMEs remain beside code, with a pointer from the relevant topic. Product contracts in the master remain there unless the owner agrees to consolidate them.
-- The records index owns a weekly human queue review. Automation can detect its due date and dated record actions; humans evaluate Waiting triggers and pending owner decisions. The index defines accountability and the evidence for completing that review.
+- The records index owns a weekly human queue review. Automation detects its due date and dated actions in records and on the owner checklist. Humans evaluate Waiting triggers and pending owner decisions. The index defines accountability and the evidence for completing that review.
 - Closed IDs remain stable. Concurrent candidate IDs are resolved after integrating the target branch, and a newly fired Waiting item gets a new ID or joins an already-open record. Closure verifies that final evidence is retrievable at the ledger's pinned commit before deletion.
 - Legal and security files remain in their current folders pending the owner's decision. An exploitable finding stays private through deployment and owner-approved disclosure, including its Git history and reproducer.
 
@@ -152,4 +152,4 @@ Add [business/](../business/README.md) for open work the owner, an adviser or a 
 
 Split mixed work. Move any remaining outside step with its trigger, deadline and completion test to the business checklist before closing the record. Keep advice and private evidence out of the repository.
 
-The weekly review covers both lists. The automated due check reads dates only in `docs/records/`, from live statuses and the index’s queue review date. An adopted commitment still belongs in `policies/`. A research brief cannot change one.
+The weekly review covers both lists. The automated due check reads live record statuses, the index’s queue review date and `due YYYY-MM-DD` in the bold lead of an open owner checklist item. Monday’s run includes owner deadlines through Sunday. Annual checklist reviews are valid at any distance. An adopted commitment still belongs in `policies/`. A research brief cannot change one.

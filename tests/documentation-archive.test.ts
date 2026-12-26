@@ -268,11 +268,36 @@ describe('documentation archive command', () => {
       files[RECORDS.index] ?? '# Records\n\n**Now** — fixture',
     );
     files[RECORDS.ledger] ??= '# Closed records';
+    files['docs/business/README.md'] ??= '# Owner checklist';
     for (const [file, contents] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       writeFileSync(path.join(root, file), contents);
     }
   }
+
+  it('blocks the audit if the owner checklist is missing', () => {
+    const root = fixture();
+    populate(root, {});
+    rmSync(path.join(root, 'docs/business/README.md'));
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    'due 2027-02-29',
+    'due 2027-01-12 and due 2027-02-12',
+    'due 2027-01-12 and 2027-02-12',
+    'next 2026-12-30',
+    '2027-01-12',
+    'due 2027-1-2',
+  ])('blocks an invalid date in an open checklist lead: %s', (date) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, {
+      [file]: `# Owner checklist\n\n- [ ] **Owner · BUG-385 · ${date}.** Check.`,
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:3`]);
+  });
 
   it.each([
     [
@@ -450,14 +475,17 @@ describe('repository documentation', () => {
     result = auditRecordLifecycle(files, exists);
   });
 
-  it('blocks every audit finding except the two scheduled-date reports and counts', () => {
+  it('blocks every audit finding except scheduled dates and counts', () => {
     expect([...DOCUMENTATION_BLOCKING_FINDINGS].sort()).toEqual(
       Object.keys(result)
         .filter(
           (field) =>
-            !['scheduledOverdue', 'scheduledFarFuture', 'counts'].includes(
-              field,
-            ),
+            ![
+              'scheduledOverdue',
+              'scheduledFarFuture',
+              'ownerChecks',
+              'counts',
+            ].includes(field),
         )
         .sort(),
     );
