@@ -1,10 +1,31 @@
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
+import { err } from '@/src/adapters/controllers/action-result';
 import { BookmarksHeading } from './bookmarks-heading';
 
 const originalUrl = window.location.href;
 afterEach(() => window.history.replaceState(null, '', originalUrl));
+
+test('announces a completed removal even when reloading the list fails', async () => {
+  const { default: BookmarksPage } = await import('./page');
+  const query = { toast: 'bookmark_removed', signal: 'list-reload-failed' };
+  window.history.replaceState(null, '', `?${new URLSearchParams(query)}`);
+  const page = await BookmarksPage({
+    deps: { getBookmarksFn: async () => err('INTERNAL_ERROR', 'Load failed') },
+    searchParams: Promise.resolve(query),
+  });
+  const screen = await render(
+    <NotificationProvider>{page}</NotificationProvider>,
+  );
+  await expect.element(screen.getByText('Load failed')).toBeVisible();
+  await expect.element(screen.getByText('Bookmark removed.')).toBeVisible();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Bookmarks' }))
+    .toHaveFocus();
+  expect(window.location.search).toBe('');
+  expect(document.body.textContent).not.toContain(query.signal);
+});
 
 test('announces distinct removals once, cleans replays and never displays the signal', async () => {
   function removal(signal: string) {

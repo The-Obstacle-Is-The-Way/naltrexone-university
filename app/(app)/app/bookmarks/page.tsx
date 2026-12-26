@@ -231,15 +231,16 @@ export function BookmarksView({
   );
 }
 
-export function renderBookmarks(result: ActionResult<GetBookmarksOutput>) {
+export function renderBookmarks(
+  result: ActionResult<GetBookmarksOutput>,
+  feedback: BookmarkFeedback = {},
+) {
   redirectIfUnsubscribed([result]);
   if (!result.ok) {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight text-foreground">
-            Bookmarks
-          </h1>
+          <BookmarksHeading {...feedback} />
           <p className="mt-1 text-base text-muted-foreground">
             Unable to load bookmarks.
           </p>
@@ -252,7 +253,7 @@ export function renderBookmarks(result: ActionResult<GetBookmarksOutput>) {
     );
   }
 
-  return <BookmarksView rows={result.data.rows} />;
+  return <BookmarksView rows={result.data.rows} {...feedback} />;
 }
 
 export type BookmarksPageDeps = {
@@ -282,16 +283,9 @@ export default async function BookmarksPage(props?: BookmarksPageProps) {
   const errorMessage = getRemoveBookmarkErrorMessage(
     parseRemoveBookmarkErrorCode(searchParams?.error),
   );
-  const toast = searchParams?.toast;
-  const signal = normalizeSearchParam(searchParams?.signal);
-  if (!result.ok) return renderBookmarks(result);
-
-  return (
-    <BookmarksView
-      rows={result.data.rows}
-      toast={toast}
-      signal={signal}
-      errorMessage={errorMessage}
-    />
-  );
+  return renderBookmarks(result, {
+    toast: searchParams?.toast,
+    signal: normalizeSearchParam(searchParams?.signal),
+    errorMessage,
+  });
 }
