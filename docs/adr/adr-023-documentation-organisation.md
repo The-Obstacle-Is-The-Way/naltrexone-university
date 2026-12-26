@@ -1,6 +1,6 @@
 # ADR-023: Documentation Organisation
 
-**Status:** Accepted (amended 2026-12-23)
+**Status:** Accepted (amended 2026-12-23 and 2026-12-26)
 **Date:** 2026-10-11
 **Decision Makers:** On 2026-10-11 the owner approved records as working files, deleted on close (DEBT-518, option G). The owner widened the revamp to every document, "with clean namespaces and names", and delegated the layout. This ADR records that layout; the owner reviews it in its pull request.
 **Executed by:** DEBT-518, in pull requests: records first, then the agent instructions, the layout, and the archive's removal.
@@ -137,7 +137,7 @@ The independent review clarifies the layout without changing the owner's preserv
 
 - A new feature is specified before code in `product/<subject>.md`, with delivery state, acceptance criteria, open decisions and rollout steps. Multi-PR duration alone is not debt. See [Product Documents](../product/README.md).
 - Apply the placement test to a document's primary purpose. UI standards remain in `design-system/`; agent instructions route to them instead of duplicating them. Colocated contracts and READMEs remain beside code, with a pointer from the relevant topic. Product contracts in the master remain there unless the owner agrees to consolidate them.
-- The records index owns a weekly human queue review. Automation detects its due date and dated actions in records and on the owner checklist. Humans evaluate Waiting triggers and pending owner decisions. The index defines accountability and the evidence for completing that review.
+- The records index owns a weekly human queue review. Automation can detect its due date and dated record actions; humans evaluate Waiting triggers and pending owner decisions. The index defines accountability and the evidence for completing that review.
 - Closed IDs remain stable. Concurrent candidate IDs are resolved after integrating the target branch, and a newly fired Waiting item gets a new ID or joins an already-open record. Closure verifies that final evidence is retrievable at the ledger's pinned commit before deletion.
 - Legal and security files remain in their current folders pending the owner's decision. An exploitable finding stays private through deployment and owner-approved disclosure, including its Git history and reproducer.
 
@@ -152,4 +152,10 @@ Add [business/](../business/README.md) for open work the owner, an adviser or a 
 
 Split mixed work. Move any remaining outside step with its trigger, deadline and completion test to the business checklist before closing the record. Keep advice and private evidence out of the repository.
 
-The weekly review covers both lists. The automated due check reads live record statuses, the index’s queue review date and `due YYYY-MM-DD` in the bold lead of an open owner checklist item. Monday’s run includes owner deadlines through Sunday. Annual checklist reviews are valid at any distance. An adopted commitment still belongs in `policies/`. A research brief cannot change one.
+The weekly review covers both lists. The automated due check reads dates only in `docs/records/`, from live statuses and the index’s queue review date. An adopted commitment still belongs in `policies/`. A research brief cannot change one.
+
+## Amendment — 2026-12-26
+
+This replaces the scheduling rule in the 2026-10-11 and 2026-12-23 amendments. The Monday job uses one issue for dated record actions, the queue review and open [owner checklist](../business/README.md) items. It keeps the timing for records and the queue review. Only the checklist gets reminders for deadlines through Sunday, so a deadline between runs is raised in time.
+
+Put `due YYYY-MM-DD` in the bold lead of an open item. Checked items and body dates schedule nothing. A missing checklist or an invalid, duplicate or unmarked lead date fails the audit and the job. Annual reviews belong on the checklist, so the 90-day warning applies only to records.
