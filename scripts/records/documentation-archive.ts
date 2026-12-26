@@ -428,8 +428,9 @@ function auditOwnerChecklist(
   }
   for (const { text, line } of scanMarkdown(OWNER_CHECKLIST, contents)
     .openLeads) {
-    // Count bare dates too, so a second date cannot hide beside a valid one.
-    const dates = text.match(/\d{4}-\d+-\d+/g) ?? [];
+    // Count bare dates and keep extra numeric parts so a valid prefix
+    // cannot stand in for the whole date (for example, 2027-01-12-99).
+    const dates = text.match(/\d{4}-\d+-\d+(?:[./-]\d+)*/g) ?? [];
     const attempts = text.match(/\bdue\s+\d/gi) ?? [];
     if (!dates.length && !attempts.length) continue;
     const due = [...text.matchAll(DUE_DATE)][0]?.[1];
@@ -437,6 +438,7 @@ function auditOwnerChecklist(
       dates.length !== 1 ||
       attempts.length !== 1 ||
       !due ||
+      dates[0] !== due ||
       !isCalendarDate(due)
     ) {
       result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);

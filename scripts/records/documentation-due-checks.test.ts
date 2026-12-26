@@ -242,6 +242,7 @@ describe('due checks in a repository', () => {
   it.each([
     null,
     'due 2027-02-29',
+    'due 2027-01-12-99',
     'due 2027-01-12 and 2027-02-12',
     'next 2026-12-30',
   ])(

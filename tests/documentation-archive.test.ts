@@ -297,6 +297,9 @@ describe('documentation archive command', () => {
 
   it.each([
     'due 2027-02-29',
+    'due 2027-01-12-99',
+    'due 2027-01-12.5',
+    'due 2027-01-12/15',
     'due 2027-01-12 and due 2027-02-12',
     'due 2027-01-12 and 2027-02-12',
     'next 2026-12-30',
