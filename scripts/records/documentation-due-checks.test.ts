@@ -297,7 +297,9 @@ describe('due checks in a repository', () => {
     expect(body).toContain('Owner checklist');
     expect(body).toContain('Owner · BUG-001 · due 2027-01-10.');
     expect(body).toContain('Owner · BUG-002 · due 2027-01-11.');
-    expect(body).toContain('Owner and QA · DEBT-414 F21 · due 2027-01-12.');
+    expect(body).toContain(
+      '- **Owner and QA · DEBT-414 F21 · due 2027-01-12.**\n',
+    );
     expect(body).toContain(
       'Owner · DEBT-511 · count due 2027-01-17 even without a sale.',
     );

@@ -43,7 +43,7 @@ function describeReport({
     checks.map(({ file, due }) => `- \`${file}\` (due ${due})\n`).join('');
   return (
     (ownerLeads.length > 0
-      ? `**Owner checklist — overdue, due today or in the next six days** (\`docs/business/README.md\`)\n\n${ownerLeads.map((lead) => `- ${lead}\n`).join('')}\n`
+      ? `**Owner checklist — overdue, due today or in the next six days** (\`docs/business/README.md\`)\n\n${ownerLeads.map((lead) => `- **${lead}**\n`).join('')}\n`
       : '') +
     (overdue.length > 0 ? `**Due or overdue:**\n\n${list(overdue)}\n` : '') +
     (farFuture.length > 0
