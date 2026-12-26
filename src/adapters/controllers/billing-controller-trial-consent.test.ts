@@ -7,6 +7,7 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 // opt-in as checkout, and the disclosure version the learner was shown.
 describe('createTrialPaymentMethodSetupSession consent', () => {
   const displayed = {
+    expectedPlan: 'monthly',
     expectedDisclosureVersion: '2026-12-24',
     expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
   };
@@ -39,6 +40,8 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
 
   it.each([
     ['an omitted version', 'expectedDisclosureVersion', undefined],
+    ['an omitted plan', 'expectedPlan', undefined],
+    ['an invalid plan', 'expectedPlan', 'weekly'],
     ['a malformed version', 'expectedDisclosureVersion', 'latest'],
     // DEBT-414 F19b: the terms name the trial's end, so it is part of them.
     ['an omitted trial end', 'expectedTrialEndsAt', undefined],
@@ -71,6 +74,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   // the use case's current-terms check.
   it.each([
     ['disclosure version', { expectedDisclosureVersion: '2026-12-25' }],
+    ['plan', { expectedPlan: 'annual' }],
     [
       'trial end',
       { expectedTrialEndsAt: new Date('2027-01-02T03:04:06.000Z') },

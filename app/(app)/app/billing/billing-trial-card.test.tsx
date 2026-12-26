@@ -39,6 +39,7 @@ describe('Billing for a trial learner', () => {
       terminalReason?: TrialPaymentMethodSetupTerminalReason;
     };
     status?: SubscriptionStatus;
+    currentPeriodEnd?: Date;
     cancelAtPeriodEnd?: boolean;
     trialPaymentMethod?: string;
     error?: string;
@@ -48,6 +49,9 @@ describe('Billing for a trial learner', () => {
         subscription: createSubscription({
           userId: user.id,
           status: input.status ?? 'inTrial',
+          ...(input.currentPeriodEnd
+            ? { currentPeriodEnd: input.currentPeriodEnd }
+            : {}),
           cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
         }),
         externalSubscriptionId: 'sub_trial',
@@ -158,6 +162,52 @@ describe('Billing for a trial learner', () => {
     },
   );
 
+  it.each([false, true])(
+    'offers no way to add a card in the last minute (cancellation scheduled=%s)',
+    async (cancelAtPeriodEnd) => {
+      const doc = await renderBillingPage({
+        cardSaved: false,
+        currentPeriodEnd: new Date(Date.now() + 30_000),
+        cancelAtPeriodEnd,
+        error: 'trial_payment_method_failed',
+      });
+      expect(doc.body.textContent).not.toContain('trial banner');
+      expect(doc.body.textContent).not.toContain('then add a card');
+      expect(doc.body.textContent).toContain(
+        'It’s too late to add a card to this trial.',
+      );
+    },
+  );
+
+  it('does not say a running trial ended when the card arrived in its last minute', async () => {
+    const doc = await renderBillingPage({
+      cardSaved: false,
+      currentPeriodEnd: new Date(Date.now() + 30_000),
+      setup: { stage: 'terminalBeforeAttach', terminalReason: 'trial_ended' },
+      trialPaymentMethod: 'success',
+    });
+    expect(doc.querySelector('[role="status"]')?.textContent).toBe(
+      'Your card arrived too late for this trial. We didn’t keep it.',
+    );
+  });
+
+  it.each([
+    ['active', false],
+    ['inTrial', true],
+  ] as const)(
+    'does not send a stale form back to a missing add-card button (%s)',
+    async (status, cardSaved) => {
+      const doc = await renderBillingPage({
+        cardSaved,
+        status,
+        error: 'trial_payment_method_failed',
+      });
+      const alert = doc.querySelector('[role="alert"]')?.textContent;
+      expect(alert).toContain('support@addictionboards.com');
+      expect(alert).not.toContain('trial banner');
+    },
+  );
+
   // BUG-364: a page loaded before the cancellation can still send the
   // add-card form, which is refused; the trial banner no longer offers terms.
   it('names the scheduled cancellation when the add-card flow is refused', async () => {
@@ -222,7 +272,7 @@ describe('Billing for a trial learner', () => {
     [
       'trial_ended',
       'canceled',
-      'Your trial ended before your card could be saved, so that card was not saved or charged.',
+      'Your card arrived too late for this trial. We didn’t keep it.',
     ],
     [
       'trial_end_changed',

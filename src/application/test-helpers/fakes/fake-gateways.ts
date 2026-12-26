@@ -181,6 +181,7 @@ export class FakePaymentGateway implements PaymentGateway {
     this.webhookResult = input.webhookResult;
     this.trialCardSubscription = {
       status: 'inTrial',
+      plan: input.webhookResult.trialPaymentMethodSetupCompletion?.plan ?? null,
       trialEndsAt:
         input.webhookResult.trialPaymentMethodSetupCompletion?.trialEndsAt ??
         null,

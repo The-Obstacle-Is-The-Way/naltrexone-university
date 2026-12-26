@@ -1,5 +1,8 @@
 import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
 
+export const TRIAL_CARD_WINDOW_CLOSED =
+  'It’s too late to add a card to this trial.';
+
 /**
  * DEBT-414 F19b: a refused card is final, so the learner is told so, and why.
  * "Didn't keep" covers a card that was already on the subscription as well as
@@ -9,8 +12,8 @@ export const REFUSED_TRIAL_CARD_NOTICES: Record<
   TrialPaymentMethodSetupTerminalReason,
   string
 > = {
-  trial_ended:
-    'Your trial ended before your card could be saved, so that card was not saved or charged.',
+  // This includes the final minute, while the trial is still running.
+  trial_ended: 'Your card arrived too late for this trial. We didn’t keep it.',
   // The consent on record names the earlier end, so only support can settle it.
   trial_end_changed:
     "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",

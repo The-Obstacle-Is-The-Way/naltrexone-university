@@ -20,7 +20,10 @@ import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-di
 import { STRIPE_SUBSCRIPTION_METADATA_E2E_OWNER_FIELD } from '@/src/adapters/shared/stripe-subscription-errors';
 import type { StripeClient } from '@/src/adapters/shared/stripe-types';
 import { ApplicationError } from '@/src/application/errors';
-import type { WebhookEventResult } from '@/src/application/ports/gateways';
+import type {
+  RenewalTermsSnapshot,
+  WebhookEventResult,
+} from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import type { StripeCallBudget } from './stripe-call-budget';
@@ -117,20 +120,23 @@ export type CheckoutDisclosureResolver = (
     plan: 'monthly' | 'annual';
   } & (
     | { variant: 'standard' | 'undated_trial' }
-    | { variant: 'dated_trial'; trialEndsAt: Date }
+    | {
+        variant: 'dated_trial';
+        trialEndsAt: Date;
+        terms: Pick<
+          RenewalTermsSnapshot,
+          'amountCents' | 'termsVersion' | 'termsHash' | 'cancellationMethod'
+        >;
+      }
   ),
 ) => string | null;
 
 // The text carried verbatim, or the registered text a carried SHA-256
 // verifies; null when a carried hash cannot be verified.
 function acceptedDisclosureText(
-  metadata: {
-    checkout_variant: string;
-    renewal_plan: 'monthly' | 'annual';
-    renewal_disclosure_version: string;
-    renewal_disclosure_snapshot?: string | undefined;
-    renewal_disclosure_hash?: string | undefined;
-  },
+  metadata: z.infer<
+    typeof stripeSubscriptionCheckoutConsentSessionSchema
+  >['metadata'],
   trialEndsAt: Date | null,
   deps: {
     resolveCheckoutDisclosure: CheckoutDisclosureResolver;
@@ -146,7 +152,17 @@ function acceptedDisclosureText(
   };
   const registered = deps.resolveCheckoutDisclosure(
     trialEndsAt
-      ? { ...offer, variant: 'dated_trial', trialEndsAt }
+      ? {
+          ...offer,
+          variant: 'dated_trial',
+          trialEndsAt,
+          terms: {
+            amountCents: Number(metadata.renewal_amount_cents),
+            termsVersion: metadata.renewal_terms_version,
+            termsHash: metadata.renewal_terms_hash,
+            cancellationMethod: metadata.renewal_cancellation_method,
+          },
+        }
       : {
           ...offer,
           variant:

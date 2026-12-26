@@ -4,7 +4,8 @@ import { FakeRenewalConsentRecordRepository } from './fake-renewal-consent-recor
 runTrialCheckoutConsentContract('FakeRenewalConsentRecordRepository', () => ({
   async seed(createRecord) {
     const repository = new FakeRenewalConsentRecordRepository();
-    await repository.save(createRecord(crypto.randomUUID()));
-    return repository;
+    const userId = crypto.randomUUID();
+    await repository.save(createRecord(userId));
+    return { repository, userId };
   },
 }));

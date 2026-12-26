@@ -20,6 +20,13 @@ export type RenewalConsentSourceLookup =
       applicationSourceId: string;
     };
 
+export type TrialCheckoutConsentQuery = {
+  userId: string;
+  externalSubscriptionId: string;
+  plan: RenewalConsentRecord['plan'];
+  trialEndsAt: Date;
+};
+
 export interface RenewalConsentRecordRepository {
   save(input: NewRenewalConsentRecord): Promise<RenewalConsentRecord>;
   findById(id: string): Promise<RenewalConsentRecord | null>;
@@ -27,13 +34,10 @@ export interface RenewalConsentRecordRepository {
     source: RenewalConsentSourceLookup,
   ): Promise<RenewalConsentRecord | null>;
   /**
-   * DEBT-414 F19b: whether checkout recorded consent for this subscription's
-   * trial and that exact end. Without it, no card is saved on the trial.
+   * DEBT-414 F19b: whether this buyer agreed to this subscription's plan and
+   * exact trial end at checkout. Without it, no card is saved on the trial.
    */
-  hasTrialCheckoutConsent(input: {
-    externalSubscriptionId: string;
-    trialEndsAt: Date;
-  }): Promise<boolean>;
+  hasTrialCheckoutConsent(input: TrialCheckoutConsentQuery): Promise<boolean>;
   markSubscriptionTerminated(input: {
     externalSubscriptionId: string;
     terminatedAt: Date;

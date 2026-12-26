@@ -393,6 +393,36 @@ describe('app/(app)/app/layout (shell)', () => {
     ).not.toBeNull();
   });
 
+  it.each([
+    ['2026-02-07T23:59:00.000Z', true],
+    ['2026-02-07T23:59:00.001Z', false],
+  ] as const)(
+    'offers a card only while setup can start at %s',
+    async (now, allowed) => {
+      const element = await renderAppLayout({
+        children: <div>Child content</div>,
+        enforceEntitledAppUserFn: async () => ({
+          subscriptionStatus: 'inTrial',
+          plan: 'monthly',
+          trialEndsAt: new Date('2026-02-08T00:00:00Z'),
+          trialEnding: 'needsCard',
+        }),
+        authNavFn: async () => <div>AuthNav</div>,
+        mobileNav: <div>MobileNav</div>,
+        nowFn: () => new Date(now),
+      });
+      const { body } = parseHtml(renderToStaticMarkup(element));
+      expect(Boolean(findButtonByText(body, 'Add a card to keep access'))).toBe(
+        allowed,
+      );
+      expect(
+        body.textContent?.includes(
+          'It’s too late to add a card to this trial.',
+        ),
+      ).toBe(!allowed);
+    },
+  );
+
   it('renders no trial banner for active subscribers', async () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,

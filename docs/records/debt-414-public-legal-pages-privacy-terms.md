@@ -46,7 +46,7 @@ For F21, the early failure report:
 
 ### F19b · Trial dates in both consent dialogs
 
-**Built 2026-12-24, waiting for the owner's instruction to merge.** Only the owner's explicit instruction permits merging a change to consent evidence (DEBT-478, ADR-027). On 2026-12-24 the owner agreed that a trial may run a little over eight days so that everyone gets seven full ones, and asked for the build. [ADR-027's 2026-12-24 amendment](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end) holds the decision, the design, the Stripe proof and what was rejected. R10, R11, R32 and R37 name the proving tests.
+**Built 2026-12-24. The owner authorized the merge on 2026-12-26 once review passes and #1908 signals readiness.** Only the owner's explicit instruction permits merging a change to consent evidence (DEBT-478, ADR-027). On 2026-12-24 the owner agreed that a trial may run a little over eight days so that everyone gets seven full ones, and asked for the build. [ADR-027's 2026-12-24 amendment](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end) holds the decision, the design, the Stripe proof and what was rejected. R10, R11, R32 and R37 name the proving tests.
 
 What this record asked for, and what differs from its earlier plan:
 - **The simpler design was built.** The server signs the displayed offer and the form posts it back. There is no quote table, reuse token or versioned cache result. The pricing form no longer sends an idempotency key ([ADR-015](../adr/adr-015-idempotency-strategy.md)), so going back to an earlier page cannot lead to a checkout page that a later one closed.

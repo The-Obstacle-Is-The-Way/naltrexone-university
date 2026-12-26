@@ -620,7 +620,10 @@ describe('processStripeWebhook trial payment-method setup', () => {
       checkoutUrl: 'https://stripe/checkout',
       portalUrl: 'https://stripe/portal',
       webhookResult: { eventId: 'unused', type: 'charge.refunded' },
-      trialCardSubscription: { trialEndsAt: completion.trialEndsAt },
+      trialCardSubscription: {
+        plan: completion.plan,
+        trialEndsAt: completion.trialEndsAt,
+      },
     });
     const harness = createStripeWebhookTestHarness({ paymentGateway });
     await seedTrialOwnership(harness, completion);

@@ -104,6 +104,8 @@ export type SetTrialSubscriptionDefaultPaymentMethodInput = {
 // on, as the provider holds it now.
 export type TrialCardSubscription = {
   status: SubscriptionStatus;
+  /** Null when the subscription does not have one recognized plan. */
+  plan: SubscriptionPlan | null;
   trialEndsAt: Date | null;
   cancelAtPeriodEnd: boolean;
   externalDefaultPaymentMethodId: string | null;

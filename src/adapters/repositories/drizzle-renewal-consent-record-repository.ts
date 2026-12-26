@@ -14,6 +14,7 @@ import { ApplicationError } from '@/src/application/errors';
 import type {
   RenewalConsentRecordRepository,
   RenewalConsentSourceLookup,
+  TrialCheckoutConsentQuery,
 } from '@/src/application/ports/repositories';
 import type {
   NewRenewalConsentRecord,
@@ -149,10 +150,9 @@ export class DrizzleRenewalConsentRecordRepository
     return row ? toRecord(row) : null;
   }
 
-  async hasTrialCheckoutConsent(input: {
-    externalSubscriptionId: string;
-    trialEndsAt: Date;
-  }): Promise<boolean> {
+  async hasTrialCheckoutConsent(
+    input: TrialCheckoutConsentQuery,
+  ): Promise<boolean> {
     const row = await this.db.query.renewalConsentRecords.findFirst({
       columns: { id: true },
       where: and(
@@ -161,6 +161,8 @@ export class DrizzleRenewalConsentRecordRepository
           input.externalSubscriptionId,
         ),
         eq(renewalConsentRecords.consentSource, 'stripe_checkout'),
+        eq(renewalConsentRecords.userId, input.userId),
+        eq(renewalConsentRecords.plan, input.plan),
         eq(renewalConsentRecords.trialEndsAt, input.trialEndsAt),
       ),
     });

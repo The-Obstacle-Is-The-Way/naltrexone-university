@@ -30,6 +30,7 @@ export type CreateTrialPaymentMethodSetupSessionInput = {
   userId: string;
   // BUG-308: prefilled on Stripe's setup page.
   email: string;
+  expectedPlan: SubscriptionPlan;
   // DEBT-414 F03b: the disclosure version the learner was shown.
   expectedDisclosureVersion: string;
   // DEBT-414 F19b: the trial end those terms named.
@@ -102,6 +103,7 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
     // A page loaded before the terms or the trial's end changed would otherwise
     // record consent to text the learner never saw (DEBT-414 F03b and F19b).
     if (
+      input.expectedPlan !== subscription.plan ||
       input.expectedDisclosureVersion !== terms.disclosureVersion ||
       input.expectedTrialEndsAt.getTime() !== trialEndsAt.getTime()
     ) {
@@ -116,6 +118,8 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
     // that consent is stored, so a refusal here can also mean "not yet".
     if (
       !(await this.renewalConsents.hasTrialCheckoutConsent({
+        userId: input.userId,
+        plan: subscription.plan,
         externalSubscriptionId,
         trialEndsAt,
       }))

@@ -16,12 +16,14 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import type { CheckoutConsent } from '@/lib/pricing-data';
+import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 /**
  * The add-card terms as the server built them (DEBT-414 F19b): they name the
  * trial's exact end, so the browser shows these strings and formats no date.
  */
 export type TrialPaymentTerms = {
+  plan: SubscriptionPlan;
   consent: CheckoutConsent;
   disclosureVersion: string;
   /** ISO 8601: the end the terms name. */
@@ -41,7 +43,7 @@ export function TrialPaymentConsentDialog({
   createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const { consent, disclosureVersion, trialEndsAt } = terms;
+  const { plan, consent, disclosureVersion, trialEndsAt } = terms;
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -75,12 +77,13 @@ export function TrialPaymentConsentDialog({
         </DialogHeader>
         <form
           // An opt-in accepts one exact text: other terms start unchecked.
-          key={`${disclosureVersion}:${trialEndsAt}`}
+          key={`${plan}:${disclosureVersion}:${trialEndsAt}`}
           action={createTrialPaymentMethodActionFn}
           aria-label="Add a card"
           className="space-y-4"
         >
           <IdempotencyKeyField />
+          <input type="hidden" name="plan" value={plan} />
           <input
             type="hidden"
             name="disclosureVersion"

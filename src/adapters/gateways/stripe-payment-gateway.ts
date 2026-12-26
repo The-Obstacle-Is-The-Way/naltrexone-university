@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
+import {
+  getSubscriptionPlanFromPriceId,
+  type StripePriceIds,
+} from '@/src/adapters/config/stripe-prices';
 import {
   createStripeCheckoutSession,
   createStripeCustomer,
@@ -45,7 +48,10 @@ import {
   stripeSubscriptionStatusToSubscriptionStatus,
 } from './stripe/stripe-subscription-status';
 import type { CheckoutDisclosureResolver } from './stripe/stripe-webhook-processor';
-import { stripeTimestampSchema } from './stripe/stripe-webhook-schemas';
+import {
+  stripeSubscriptionItemSchema,
+  stripeTimestampSchema,
+} from './stripe/stripe-webhook-schemas';
 
 // The Subscription fields a trial card's detach reads. Stripe sends the default
 // as an id unless the request expands it.
@@ -64,10 +70,7 @@ const trialCardSubscriptionSchema = trialSetupSubscriptionSchema.extend({
   cancel_at_period_end: z.boolean(),
   cancel_at: stripeTimestampSchema.nullable().optional(),
   items: z.object({
-    data: z.tuple(
-      [z.object({ current_period_end: stripeTimestampSchema })],
-      z.unknown(),
-    ),
+    data: z.tuple([stripeSubscriptionItemSchema], z.unknown()),
   }),
 });
 
@@ -164,6 +167,13 @@ export class StripePaymentGateway implements PaymentGateway {
     const { data } = subscription;
     return {
       status: stripeSubscriptionStatusToSubscriptionStatus(data.status),
+      plan:
+        data.items.data.length === 1
+          ? getSubscriptionPlanFromPriceId(
+              data.items.data[0].price.id,
+              this.deps.priceIds,
+            )
+          : null,
       trialEndsAt: data.trial_end
         ? new Date(data.trial_end * MS_PER_SECOND)
         : null,

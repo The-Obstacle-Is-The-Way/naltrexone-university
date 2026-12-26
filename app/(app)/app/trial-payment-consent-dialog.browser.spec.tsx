@@ -11,6 +11,7 @@ const TRIAL_ENDS_AT = new Date('2027-01-02T14:07:31.000Z');
 // The terms as the layout builds them on the server.
 function termsFor(plan: 'monthly' | 'annual', trialEndsAt = TRIAL_ENDS_AT) {
   return {
+    plan,
     consent: createTrialPaymentConsent(plan, trialEndsAt),
     disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
     trialEndsAt: trialEndsAt.toISOString(),
@@ -75,6 +76,7 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
   await dialog.getByRole('button', { name: 'Add a card', exact: true }).click();
   await expect.poll(() => submit.mock.calls.length).toBe(1);
   const posted = submit.mock.calls[0]?.[0];
+  expect(posted?.get('plan')).toBe('monthly');
   expect(posted?.get('renewalOptIn')).toBe('yes');
   expect(posted?.get('disclosureVersion')).toBe(
     TRIAL_PAYMENT_DISCLOSURE_VERSION,
@@ -86,22 +88,28 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
 
 // DEBT-414 F19b: an opt-in accepts one exact text, so it never carries over
 // to terms with another trial end.
-test('asks for the renewal opt-in again when the terms change under an open dialog', async () => {
-  const dialogFor = (trialEndsAt: Date) => (
-    <TrialPaymentConsentDialog
-      terms={termsFor('monthly', trialEndsAt)}
-      createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
-    />
-  );
-  const screen = await render(dialogFor(TRIAL_ENDS_AT));
-  await screen
-    .getByRole('button', { name: 'Add a card to keep access' })
-    .click();
-  const optIn = screen.getByRole('dialog').getByRole('checkbox');
-  await optIn.click();
-  await expect.element(optIn).toBeChecked();
+test.each([
+  ['end', termsFor('monthly', new Date('2027-01-05T14:07:31.000Z'))],
+  ['plan', termsFor('annual')],
+] as const)(
+  'asks for the renewal opt-in again when the %s changes under an open dialog',
+  async (_field, nextTerms) => {
+    const dialogFor = (terms: ReturnType<typeof termsFor>) => (
+      <TrialPaymentConsentDialog
+        terms={terms}
+        createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
+      />
+    );
+    const screen = await render(dialogFor(termsFor('monthly')));
+    await screen
+      .getByRole('button', { name: 'Add a card to keep access' })
+      .click();
+    const optIn = screen.getByRole('dialog').getByRole('checkbox');
+    await optIn.click();
+    await expect.element(optIn).toBeChecked();
 
-  await screen.rerender(dialogFor(new Date('2027-01-05T14:07:31.000Z')));
+    await screen.rerender(dialogFor(nextTerms));
 
-  await expect.element(optIn).not.toBeChecked();
-});
+    await expect.element(optIn).not.toBeChecked();
+  },
+);

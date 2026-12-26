@@ -1,12 +1,17 @@
 import type { TrialCardSubscription } from '@/src/application/ports/gateways';
 import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/trial-payment-method-setup-operation-repository';
 import { canStillSaveTrialCard } from '@/src/domain/services';
-import { isEntitledStatus } from '@/src/domain/value-objects';
+import {
+  isEntitledStatus,
+  type SubscriptionPlan,
+} from '@/src/domain/value-objects';
 
 export type TrialCardSetupDecision =
   | 'save'
   // An earlier attempt set the card in time and stopped before recording it.
   | 'already_saved'
+  // Keep the accepted terms as evidence, and have support check the charge.
+  | 'paid_plan_mismatch'
   | TrialPaymentMethodSetupTerminalReason;
 
 /**
@@ -20,6 +25,8 @@ export type TrialCardSetupDecision =
 export function decideTrialCardSetup(input: {
   subscription: TrialCardSubscription;
   externalPaymentMethodId: string;
+  acceptedPlan: SubscriptionPlan;
+  storedPlan: SubscriptionPlan;
   acceptedTrialEndsAt: Date;
   /** An earlier attempt noted that it set the card as the default. */
   savedEarlier: boolean;
@@ -27,14 +34,19 @@ export function decideTrialCardSetup(input: {
 }): TrialCardSetupDecision {
   const { subscription, acceptedTrialEndsAt } = input;
   const alreadySaved = wasTrialCardSaved(input);
+  const planMatches =
+    subscription.plan === input.acceptedPlan &&
+    input.storedPlan === input.acceptedPlan;
   const endsAsAccepted =
     subscription.trialEndsAt?.getTime() === acceptedTrialEndsAt.getTime();
 
   if (!isEntitledStatus(subscription.status)) return 'subscription_inactive';
   if (subscription.status !== 'inTrial') {
     if (!alreadySaved) return 'trial_ended';
-    return endsAsAccepted ? 'already_saved' : 'trial_end_changed';
+    if (!endsAsAccepted) return 'trial_end_changed';
+    return planMatches ? 'already_saved' : 'paid_plan_mismatch';
   }
+  if (!planMatches) return 'billing_ownership_mismatch';
   if (subscription.cancelAtPeriodEnd) return 'trial_cancellation_scheduled';
   if (!endsAsAccepted) return 'trial_end_changed';
   if (alreadySaved) return 'already_saved';

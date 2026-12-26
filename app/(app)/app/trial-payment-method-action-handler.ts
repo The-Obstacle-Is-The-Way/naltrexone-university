@@ -6,9 +6,11 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createTrialPaymentMethodSetupSession } from '@/src/adapters/controllers/billing-controller';
 import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
+import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 type CreateSessionFn = (input: {
   idempotencyKey?: string;
+  expectedPlan: SubscriptionPlan;
   expectedDisclosureVersion: string;
   expectedTrialEndsAt: Date;
   renewalOptIn: true;
@@ -25,6 +27,7 @@ export type TrialPaymentMethodActionDeps = {
 const TrialPaymentMethodActionInputSchema = z
   .object({
     idempotencyKey: zUuid.optional(),
+    plan: z.enum(['monthly', 'annual']),
     disclosureVersion: zDisclosureVersion,
     trialEndsAt: z.iso.datetime().transform((value) => new Date(value)),
     renewalOptIn: z.literal('yes'),
@@ -44,6 +47,7 @@ export async function executeCreateTrialPaymentMethodAction(
   const parsed = TrialPaymentMethodActionInputSchema.safeParse({
     idempotencyKey:
       typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : undefined,
+    plan: formData.get('plan'),
     disclosureVersion: formData.get('disclosureVersion'),
     trialEndsAt: formData.get('trialEndsAt'),
     renewalOptIn: formData.get('renewalOptIn'),
@@ -58,6 +62,7 @@ export async function executeCreateTrialPaymentMethodAction(
     ...(parsed.data.idempotencyKey
       ? { idempotencyKey: parsed.data.idempotencyKey }
       : {}),
+    expectedPlan: parsed.data.plan,
     expectedDisclosureVersion: parsed.data.disclosureVersion,
     expectedTrialEndsAt: parsed.data.trialEndsAt,
     renewalOptIn: true,

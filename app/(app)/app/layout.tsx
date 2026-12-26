@@ -13,6 +13,7 @@ import {
   PRICING_DATA,
   TRIAL_PAYMENT_DISCLOSURE_VERSION,
 } from '@/lib/pricing-data';
+import { TRIAL_CARD_WINDOW_CLOSED } from '@/lib/refused-trial-card-notices';
 import { ROUTES } from '@/lib/routes';
 import { ApplicationError } from '@/src/application/errors';
 import type { AuthGateway } from '@/src/application/ports/gateways';
@@ -21,7 +22,11 @@ import type {
   CheckTrialSavedCardUseCase,
 } from '@/src/application/ports/use-cases';
 import { formatRenewalNoticeCutoff } from '@/src/application/shared/renewal-notice-email-format';
-import { classifyTrialEnding, type TrialEnding } from '@/src/domain/services';
+import {
+  canStillSaveTrialCard,
+  classifyTrialEnding,
+  type TrialEnding,
+} from '@/src/domain/services';
 import type {
   SubscriptionPlan,
   SubscriptionStatus,
@@ -183,13 +188,13 @@ function ManageBillingLink() {
 }
 
 export function TrialCountdownBanner({
-  daysLeft,
+  now,
   plan,
   trialEndsAt,
   ending,
   createTrialPaymentMethodActionFn,
 }: {
-  daysLeft: number;
+  now: Date;
   plan: SubscriptionPlan;
   trialEndsAt: Date;
   ending: TrialEnding;
@@ -201,7 +206,7 @@ export function TrialCountdownBanner({
     <div className="block border-b border-border bg-card px-4 py-3 text-sm text-muted-foreground">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3">
         <span className="font-medium text-foreground">
-          {formatTrialCountdown(daysLeft)}
+          {formatTrialCountdown(getTrialDaysLeft(trialEndsAt, now))}
         </span>
         {ending === 'cancellationScheduled' ? (
           <>
@@ -219,6 +224,8 @@ export function TrialCountdownBanner({
             </span>
             <ManageBillingLink />
           </>
+        ) : !canStillSaveTrialCard(trialEndsAt, now) ? (
+          <span className="text-foreground">{TRIAL_CARD_WINDOW_CLOSED}</span>
         ) : (
           <>
             <span className="text-foreground">
@@ -227,6 +234,7 @@ export function TrialCountdownBanner({
             {/* DEBT-414 F03b: the add-card terms and opt-in live in this dialog. */}
             <TrialPaymentConsentDialog
               terms={{
+                plan,
                 consent: createTrialPaymentConsent(plan, trialEndsAt),
                 disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
                 trialEndsAt: trialEndsAt.toISOString(),
@@ -285,7 +293,7 @@ export async function renderAppLayout(input: {
       trialEndsAt &&
       trialEnding ? (
       <TrialCountdownBanner
-        daysLeft={getTrialDaysLeft(trialEndsAt, nowFn())}
+        now={nowFn()}
         plan={plan}
         trialEndsAt={trialEndsAt}
         ending={trialEnding}

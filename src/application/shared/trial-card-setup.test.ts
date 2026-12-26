@@ -12,12 +12,15 @@ function decide(
   return decideTrialCardSetup({
     subscription: {
       status: 'inTrial',
+      plan: 'monthly',
       trialEndsAt,
       cancelAtPeriodEnd: false,
       externalDefaultPaymentMethodId: null,
       ...subscription,
     },
     externalPaymentMethodId: 'pm_new',
+    acceptedPlan: 'monthly',
+    storedPlan: 'monthly',
     acceptedTrialEndsAt: trialEndsAt,
     savedEarlier,
     now,

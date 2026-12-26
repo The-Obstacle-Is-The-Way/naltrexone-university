@@ -233,13 +233,16 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/trial-payment-method-setup-operations.integration.test.ts`: `persists the %s terminal reason and time for the holding claim`
 - `tests/integration/stripe-webhook-trial-setup-cancellation.integration.test.ts`: `records no consent and detaches the card when the cancellation lands while Stripe is called`
 
-### R37. A card is saved only on a trial that still ends at the time the learner agreed to, and only if saving starts at least one minute before it. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. A card saved in time keeps its agreement even when the report of it arrives after the trial has become a paid plan at that time.
+### R37. A card is saved only when the buyer, subscription, plan and trial end match the agreement recorded at checkout and saving starts at least one minute before that end. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. If a card was saved in time and the trial became a paid plan at the agreed time, a late report still records the original agreement. A different or unrecognized paid plan also alerts support to check the charge.
 
 - `src/domain/services/trial-card.test.ts`: `allows a card until one minute before the trial ends`
 - `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses before Stripe when the displayed trial end is not the current one`
+- `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses checkout consent for %s with the same end`
+- `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses another displayed plan even when both trials end at the same instant`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup.test.ts`: `saves the card on the running trial and records consent to its exact end`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `saves no card and records no consent when %s`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `records the consent of a card saved in time, without saving it again`
+- `src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts`: `keeps the original consent and alerts when the paid plan is %s`
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup-refusal.test.ts`: `keeps a refusal whose card could not be removed, and finishes it on the next delivery`
 
 ### R12. A repeated or out-of-order billing event never applies twice and never moves a subscription back to an older state.
@@ -283,6 +286,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `refuses a newer page for the same plan whose trial ends at another time, and leaves it open`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `hands back a dead link, and leaves no page open, when another request expired the Session a reuse found`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `refuses a reuse whose found Session expires before the reconcile, with no other Session open`
+- `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `refuses a reused page that expires during the final subscription check`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-one-exit.test.ts`: `reuses the only open Session after one more open-Session listing and no expire`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-concurrency.test.ts`: `expires superseded concurrent different-plan creates so one completable session survives`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-reconciliation.test.ts`: `throws when reconciliation cannot expire a superseded checkout session`

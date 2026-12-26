@@ -54,6 +54,8 @@ async function createUseCase(input?: {
   systemClock?: boolean;
   /** The trial end checkout recorded consent for; null records none. */
   consentTrialEndsAt?: Date | null;
+  consentPlan?: 'monthly' | 'annual';
+  consentUserId?: string;
 }) {
   const subscription = createSubscription({
     userId,
@@ -89,7 +91,8 @@ async function createUseCase(input?: {
   if (consentTrialEndsAt) {
     await renewalConsents.save(
       createTestTrialCheckoutConsent({
-        userId,
+        userId: input?.consentUserId ?? userId,
+        plan: input?.consentPlan ?? 'monthly',
         externalCustomerId: 'cus_123',
         externalSubscriptionId: 'sub_123',
         trialEndsAt: consentTrialEndsAt,
@@ -132,6 +135,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
@@ -185,6 +189,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     const { operations, useCase } = await createUseCase();
     const input = {
       userId,
+      expectedPlan: 'monthly' as const,
       expectedDisclosureVersion: '2026-08-05',
       expectedTrialEndsAt: trialEndsAt,
       email: 'learner@example.com',
@@ -236,6 +241,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-01-01',
         expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
@@ -253,6 +259,37 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
       operations.findBySessionId('cs_setup_123'),
     ).resolves.toBeNull();
   });
+
+  it('refuses another displayed plan even when both trials end at the same instant', async () => {
+    const { payments, useCase } = await createUseCase();
+    await expect(
+      useCase.execute({ ...setupInput, expectedPlan: 'annual' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(payments.trialSetupInputs).toEqual([]);
+  });
+
+  it.each([
+    ['a different plan', { consentPlan: 'annual' }],
+    ['a different buyer', { consentUserId: 'another-user' }],
+  ] as const)(
+    'refuses checkout consent for %s with the same end',
+    {
+      meta: {
+        ruleProof: {
+          file: 'src/application/use-cases/create-trial-payment-method-setup-session.test.ts',
+          title: 'refuses checkout consent for %s with the same end',
+        },
+      },
+    },
+    async (_case, mismatch) => {
+      const { payments, useCase } = await createUseCase(mismatch);
+      await expect(useCase.execute(setupInput)).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: 'The trial has no matching consent from checkout',
+      });
+      expect(payments.trialSetupInputs).toEqual([]);
+    },
+  );
 
   // DEBT-414 F19b: the terms name the instant the trial ends, so a page that
   // showed another instant must not record consent to this one.
@@ -306,6 +343,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     });
     const input = {
       userId,
+      expectedPlan: 'monthly' as const,
       expectedDisclosureVersion: '2026-08-05',
       expectedTrialEndsAt: trialEndsAt,
       email: 'learner@example.com',
@@ -340,6 +378,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
@@ -363,6 +402,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
         email: 'learner@example.com',
@@ -384,6 +424,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
 
   const setupInput = {
     userId,
+    expectedPlan: 'monthly' as const,
     expectedDisclosureVersion: '2026-08-05',
     expectedTrialEndsAt: trialEndsAt,
     email: 'learner@example.com',

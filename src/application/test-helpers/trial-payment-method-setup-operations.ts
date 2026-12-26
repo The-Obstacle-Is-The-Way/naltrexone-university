@@ -5,6 +5,7 @@ import type {
 
 export type TrialSetupOperationStage =
   | 'pending'
+  | 'terminalBeforeAttach'
   | 'attached'
   | 'defaultSet'
   | 'completed'
@@ -54,6 +55,15 @@ export async function seedTrialSetupOperation(
 
   const claimId = crypto.randomUUID();
   await repo.claim({ sessionId, claimId, claimedAt: at, staleBefore: at });
+  if (input.stage === 'terminalBeforeAttach') {
+    await repo.markTerminal({
+      sessionId,
+      claimId,
+      reason: input.terminalReason ?? 'trial_ended',
+      terminalAt: at,
+    });
+    return;
+  }
   await repo.markPaymentMethodAttached({
     sessionId,
     claimId,

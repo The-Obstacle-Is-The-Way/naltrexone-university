@@ -69,7 +69,7 @@ A major release can also remove a request field, and the SDK release that pins i
 | `status` | `subscription.status` | Webhook, billing page | `active`, `past_due`, etc. |
 | `current_period_end` | **`subscription.items.data[0].current_period_end`** | Webhook, checkout success | **MOVED in 2025-03-31** |
 | `cancel_at_period_end` | `subscription.cancel_at_period_end` | Billing page | Boolean |
-| `items.data[].price.id` | `subscription.items.data[0].price.id` | Webhook handler | Price ID for plan |
+| `items.data[].price.id` | `subscription.items.data[0].price.id` | Webhook handler, add-card completion | A new trial card requires exactly one price matching the accepted plan |
 | `metadata.user_id` | `subscription.metadata.user_id` | Webhook handler | Our internal user ID |
 | `payment_settings.payment_method_types` | `subscription.payment_settings.payment_method_types` | Card-only invoice step | Set to `['card']` (BUG-385); while it is null, Stripe chooses the methods itself |
 | `default_payment_method.type` | `subscription.default_payment_method` with `expand` | Card-only invoice step | A non-card type: the step changes nothing |
@@ -97,7 +97,8 @@ A major release can also remove a request field, and the SDK release that pins i
 ### Checkout Rules
 
 - **A trial is sold with its exact end** (`subscription_data.trial_end`, DEBT-414 F19b), never a day count. The end is fixed before the buyer agrees, far enough ahead that a page completed in its last second still gives seven full days ([ADR-027](../../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end)).
-  - The Session's metadata carries `checkout_variant: 'dated_trial'`, `renewal_trial_end` in Unix seconds and the hash of the text that named it. The subscription's metadata carries `offered_trial_end`.
+  - The Session's metadata carries `checkout_variant: 'dated_trial'`, `renewal_trial_end` in Unix seconds and the hash of the text that named it. The subscription's metadata carries `offered_trial_end`. The app verifies the price, Terms version and hash, and cancellation method against the registered trial text version.
+  - A new card setup needs the same buyer, subscription, plan and trial end as the checkout consent. After conversion at that end, a delayed webhook for a card saved in time keeps the original agreement and alerts support if the paid plan differs or is unknown.
   - Sessions and pending card setups from before this change still verify against their own older texts. Keep those texts registered.
   - Once a trial has been sold this way, do not roll back to a build from before it. That build cannot match the new text to its hash, so it would record no consent and raise no alert. Fix forward: stopping new checkouts does not help the trials already sold.
   - Do not move a trial's end by hand in Stripe. It would no longer match the consent on record, so the learner could not add a card. Support then has to settle it ([procedure](../../policies/security/support-cancellation-procedure.md#6-a-trial-whose-consent-record-does-not-match)).

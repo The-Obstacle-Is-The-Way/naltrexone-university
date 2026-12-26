@@ -223,7 +223,7 @@ describe('app/pricing', () => {
       ).toEqual({
         tone: 'info',
         message:
-          'Your trial ended before your card could be saved, so that card was not saved or charged. Choose a plan to continue.',
+          'Your card arrived too late for this trial. We didn’t keep it. Choose a plan to continue.',
       });
     },
   );

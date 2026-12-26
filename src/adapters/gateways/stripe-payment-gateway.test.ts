@@ -279,6 +279,10 @@ describe('StripePaymentGateway', () => {
   // DEBT-414 F19b: a card is saved only on the trial Stripe holds now.
   describe('readTrialCardSubscription', () => {
     const trialEnd = 1_800_000_420;
+    const item = (id: string) => ({
+      current_period_end: trialEnd,
+      price: { id },
+    });
 
     function read(subscription: Partial<SeededSubscription>) {
       const stripe = new FakeStripeCheckoutClient();
@@ -286,14 +290,7 @@ describe('StripePaymentGateway', () => {
         ...liveSubscription(),
         status: 'trialing',
         trial_end: trialEnd,
-        items: {
-          data: [
-            {
-              current_period_end: trialEnd,
-              price: { id: TEST_PRICE_IDS.monthly },
-            },
-          ],
-        },
+        items: { data: [item(TEST_PRICE_IDS.monthly)] },
         ...subscription,
       });
       return createGateway(stripe).readTrialCardSubscription({
@@ -305,12 +302,25 @@ describe('StripePaymentGateway', () => {
       await expect(read({ default_payment_method: 'pm_123' })).resolves.toEqual(
         {
           status: 'inTrial',
+          plan: 'monthly',
           trialEndsAt: new Date(trialEnd * 1000),
           cancelAtPeriodEnd: false,
           externalDefaultPaymentMethodId: 'pm_123',
         },
       );
     });
+
+    it.each([
+      [[TEST_PRICE_IDS.annual], 'annual'],
+      [['price_unrecognized'], null],
+      [[TEST_PRICE_IDS.monthly, TEST_PRICE_IDS.annual], null],
+    ] as const)(
+      'identifies the current trial plan for prices %j',
+      async (prices, plan) => {
+        const items = { data: prices.map(item) };
+        await expect(read({ items })).resolves.toMatchObject({ plan });
+      },
+    );
 
     it('reads a cancellation scheduled either way', async () => {
       await expect(read({ cancel_at_period_end: true })).resolves.toMatchObject(

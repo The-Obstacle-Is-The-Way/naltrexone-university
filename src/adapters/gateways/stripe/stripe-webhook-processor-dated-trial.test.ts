@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveCheckoutDisclosure } from '@/lib/checkout-disclosures';
+import { createCheckoutRenewalTerms } from '@/lib/pricing-data';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import { GUARANTEED_TRIAL_MS, MS_PER_SECOND } from '@/src/domain/services';
@@ -28,6 +29,7 @@ function datedText(
     plan,
     variant: 'dated_trial',
     trialEndsAt: end,
+    terms: createCheckoutRenewalTerms(plan, end),
   });
   if (text === null) throw new Error('Expected a registered trial text.');
   return text;
@@ -43,6 +45,7 @@ function olderTrialText(): string {
   return text;
 }
 
+const monthlyTerms = createCheckoutRenewalTerms('monthly', trialEndsAt);
 const datedMetadata: Record<string, string> = {
   checkout_variant: 'dated_trial',
   renewal_trial_end: String(trialEnd),
@@ -53,8 +56,8 @@ const datedMetadata: Record<string, string> = {
   renewal_frequency: 'month',
   renewal_disclosure_hash: sha256Hasher.hash(datedText()),
   renewal_disclosure_version: DISCLOSURE_VERSION,
-  renewal_terms_version: '2026-08-05',
-  renewal_terms_hash: 'terms-hash',
+  renewal_terms_version: monthlyTerms.termsVersion,
+  renewal_terms_hash: monthlyTerms.termsHash,
   renewal_cancellation_method:
     'Billing page in the app or support@addictionboards.com',
 };
@@ -142,12 +145,14 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
   it.each(['monthly', 'annual'] as const)(
     'records the %s text and end the buyer was shown',
     async (plan) => {
+      const terms = createCheckoutRenewalTerms(plan, trialEndsAt);
       await expect(
         complete({
           plan,
           metadata: {
             ...datedMetadata,
             renewal_plan: plan,
+            renewal_amount_cents: String(terms.amountCents),
             renewal_frequency: plan === 'monthly' ? 'month' : 'year',
             renewal_disclosure_hash: sha256Hasher.hash(datedText(plan)),
           },
@@ -155,6 +160,7 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       ).resolves.toMatchObject({
         initialSubscriptionConsent: {
           checkoutSessionId: 'cs_dated_trial',
+          ...terms,
           disclosureSnapshot: datedText(plan),
           disclosureVersion: DISCLOSURE_VERSION,
           trialEndsAt,
@@ -188,6 +194,42 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
   const undatedMarker = { user_id: appUserId };
 
   it.each<[string, Parameters<typeof complete>[0]]>([
+    [
+      'an annual disclosure carries the monthly amount',
+      {
+        plan: 'annual',
+        metadata: {
+          ...datedMetadata,
+          renewal_plan: 'annual',
+          renewal_frequency: 'year',
+          renewal_disclosure_hash: sha256Hasher.hash(datedText('annual')),
+        },
+      },
+    ],
+    [
+      'the Terms hash differs from the offer',
+      { metadata: { ...datedMetadata, renewal_terms_hash: 'a'.repeat(64) } },
+    ],
+    [
+      'the Terms version differs from the offer',
+      { metadata: { ...datedMetadata, renewal_terms_version: '2026-08-05' } },
+    ],
+    [
+      'the cancellation method differs from the offer',
+      { metadata: { ...datedMetadata, renewal_cancellation_method: 'Phone' } },
+    ],
+    [
+      'the markers agree on the wrong second despite a valid hash for the actual end',
+      {
+        metadata: { ...datedMetadata, renewal_trial_end: String(trialEnd + 1) },
+        subscription: {
+          metadata: {
+            user_id: appUserId,
+            offered_trial_end: String(trialEnd + 1),
+          },
+        },
+      },
+    ],
     [
       'the hash is of the text for another end',
       {

@@ -309,7 +309,10 @@ async function checkSetupSubscription(
     stripeCustomers,
   }: Pick<StripeWebhookTransaction, 'subscriptions' | 'stripeCustomers'>,
   completion: TrialPaymentMethodSetupCompletion,
-): Promise<{ endReason: TrialPaymentMethodSetupTerminalReason | null }> {
+): Promise<
+  | { endReason: TrialPaymentMethodSetupTerminalReason }
+  | { endReason: null; storedPlan: TrialPaymentMethodSetupCompletion['plan'] }
+> {
   const [subscription, externalSubscriptionId, customer] = await Promise.all([
     subscriptions.findByUserId(completion.userId),
     subscriptions.findExternalSubscriptionIdByUserId(completion.userId),
@@ -317,7 +320,6 @@ async function checkSetupSubscription(
   ]);
   if (
     subscription === null ||
-    subscription.plan !== completion.plan ||
     externalSubscriptionId !== completion.externalSubscriptionId ||
     customer?.stripeCustomerId !== completion.externalCustomerId
   ) {
@@ -328,7 +330,8 @@ async function checkSetupSubscription(
   }
   // DEBT-414 F19b: once the trial has converted, only a card saved in time can
   // still be recorded, which Stripe's own state decides.
-  if (subscription.status !== 'inTrial') return { endReason: null };
+  const storedPlan = subscription.plan;
+  if (subscription.status !== 'inTrial') return { endReason: null, storedPlan };
   // A Session opened before a portal cancellation can complete after it. Its
   // consent describes a renewal that will not happen.
   if (subscription.cancelAtPeriodEnd) {
@@ -339,7 +342,7 @@ async function checkSetupSubscription(
   ) {
     return { endReason: 'trial_end_changed' };
   }
-  return { endReason: null };
+  return { endReason: null, storedPlan };
 }
 
 async function processTrialPaymentMethodSetupWebhook(
@@ -390,7 +393,7 @@ async function processTrialPaymentMethodSetupWebhook(
       // An earlier delivery refused the card and stopped before removing it.
       if (operation.status === 'terminal') return { refused: operation };
 
-      const { endReason } = await checkSetupSubscription(
+      const subscriptionCheck = await checkSetupSubscription(
         { subscriptions, stripeCustomers },
         completion,
       );
@@ -409,7 +412,7 @@ async function processTrialPaymentMethodSetupWebhook(
           'Trial payment-method setup is already being processed',
         );
       }
-      return { claimed: result, endReason };
+      return { claimed: result, ...subscriptionCheck };
     },
   );
 
@@ -434,14 +437,28 @@ async function processTrialPaymentMethodSetupWebhook(
         externalSubscriptionId: completion.externalSubscriptionId,
       }),
       externalPaymentMethodId: completion.stripePaymentMethodId,
+      acceptedPlan: completion.plan,
+      storedPlan: claimResult.storedPlan,
       acceptedTrialEndsAt: completion.trialEndsAt,
       savedEarlier,
       now: deps.now(),
     });
 
-  // BUG-364 (DEBT-414 F22): no card stays on a trial that will not renew, and
-  // nothing is recorded.
-  if (decision !== 'save' && decision !== 'already_saved') {
+  if (decision === 'paid_plan_mismatch') {
+    // Stripe may already have charged this card. Keep the original agreement
+    // even if the new plan has also reached our row. Alert before marking the
+    // event processed so a crash cannot silently lose the warning.
+    deps.logger.error(
+      {
+        eventId: event.eventId,
+        sessionId: completion.sessionId,
+        externalSubscriptionId: completion.externalSubscriptionId,
+      },
+      'The paid plan does not match the saved trial card agreement',
+    );
+    await raiseUnusableTrialConsent(deps);
+  } else if (decision !== 'save' && decision !== 'already_saved') {
+    // BUG-364 (DEBT-414 F22): no card stays on a trial that will not renew.
     await endTrialPaymentMethodSetup(deps, {
       event,
       completion,
@@ -502,8 +519,14 @@ async function processTrialPaymentMethodSetupWebhook(
     } = transaction;
     // BUG-364: the subscription can change while Stripe is called above, so
     // the transaction that records consent repeats the claim's checks.
-    const { endReason } = await checkSetupSubscription(transaction, completion);
-    if (endReason) return { terminalReason: endReason } as const;
+    const check = await checkSetupSubscription(transaction, completion);
+    if (check.endReason) return { terminalReason: check.endReason } as const;
+    if (
+      check.storedPlan !== completion.plan &&
+      decision !== 'paid_plan_mismatch'
+    ) {
+      return { terminalReason: 'billing_ownership_mismatch' } as const;
+    }
     const consent = await new RecordRenewalConsentUseCase(
       renewalConsentRecords,
     ).execute({

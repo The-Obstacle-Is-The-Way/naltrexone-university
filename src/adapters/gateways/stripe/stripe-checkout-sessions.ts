@@ -1191,6 +1191,13 @@ async function handBackNewestOpenCheckoutSession({
     operationalAlerts,
   });
 
+  // The last subscription check can take us past the page's expiry.
+  if (isSessionInactive(newestSession, nowMs)) {
+    throw new ApplicationError(
+      'STRIPE_ERROR',
+      'Stripe Checkout Session is expired or inactive',
+    );
+  }
   if (!isAcceptedCheckoutSession(newestSession, input)) {
     logger.warn(
       {

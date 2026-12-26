@@ -104,6 +104,21 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
       { now: new Date('2026-08-13T11:59:01Z') },
     ],
     [
+      'Stripe has changed the plan but the local trial still shows the accepted plan',
+      'billing_ownership_mismatch',
+      { trialCardSubscription: { plan: 'annual' as const } },
+    ],
+    [
+      'Stripe no longer has a single recognized price for the trial',
+      'billing_ownership_mismatch',
+      { trialCardSubscription: { plan: null } },
+    ],
+    [
+      'only the local plan has changed',
+      'billing_ownership_mismatch',
+      { stored: { plan: 'annual' as const } },
+    ],
+    [
       'the trial now ends at another time',
       'trial_end_changed',
       {
@@ -222,6 +237,75 @@ describe('processStripeWebhook trial payment-method setup on a changed trial', (
     ]);
     expect(harness.acknowledgment.operationalAlerts.raised).toEqual([]);
   });
+
+  it('does not recover paid consent for another customer even when the plan also changed', async () => {
+    const { harness, paymentGateway } = await complete({
+      ...convertedOnAnotherCard,
+      trialCardSubscription: { status: 'active', plan: 'annual' },
+      stored: {
+        ...convertedOnAnotherCard.stored,
+        plan: 'annual',
+        stripeCustomerId: 'cus_other',
+      },
+      savedEarlier: true,
+    });
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    expect(paymentGateway.trialPaymentMethodDetachInputs).toHaveLength(1);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
+
+  it.each([
+    ['different', 'annual', 'monthly', false],
+    ['also changed locally', 'annual', 'annual', true],
+    ['different only locally', 'monthly', 'annual', true],
+    ['unrecognized', null, 'monthly', true],
+  ] as const)(
+    'keeps the original consent and alerts when the paid plan is %s',
+    {
+      meta: {
+        ruleProof: {
+          file: 'src/adapters/controllers/stripe-webhook-controller-trial-setup-changed-trial.test.ts',
+          title:
+            'keeps the original consent and alerts when the paid plan is %s',
+        },
+      },
+    },
+    async (_case, plan, storedPlan, replaced) => {
+      const { harness, paymentGateway } = await complete({
+        ...convertedOnAnotherCard,
+        trialCardSubscription: {
+          status: 'active',
+          plan,
+          externalDefaultPaymentMethodId: replaced
+            ? 'pm_other'
+            : accepted.stripePaymentMethodId,
+        },
+        stored: { ...convertedOnAnotherCard.stored, plan: storedPlan },
+        savedEarlier: replaced,
+      });
+
+      expect(harness.renewalConsents.snapshot()).toEqual([
+        expect.objectContaining({
+          userId: accepted.userId,
+          setupSessionId: accepted.sessionId,
+          plan: accepted.plan,
+          amountCents: accepted.amountCents,
+          trialEndsAt: accepted.trialEndsAt,
+        }),
+      ]);
+      await expect(
+        harness.setupOperations.findBySessionId(accepted.sessionId),
+      ).resolves.toMatchObject({ status: 'completed', terminalReason: null });
+      expect(paymentGateway.trialPaymentMethodAttachInputs).toEqual([]);
+      expect(paymentGateway.trialSubscriptionDefaultInputs).toEqual([]);
+      expect(paymentGateway.trialPaymentMethodDetachInputs).toEqual([]);
+      expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+        { kind: 'trial_consent_unusable', count: 1 },
+      ]);
+    },
+  );
 
   it('alerts a person when the replaced card was charged at another time', async () => {
     const { harness } = await complete({

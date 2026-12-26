@@ -161,7 +161,7 @@ export function sessionHasExpectedRenewalTerms(
     disclosureVersion: terms.disclosureVersion,
     plan,
     ...(trialEndsAt
-      ? { variant: 'dated_trial', trialEndsAt }
+      ? { variant: 'dated_trial', trialEndsAt, terms }
       : { variant: 'standard' }),
   });
   if (registeredText === null) return false;

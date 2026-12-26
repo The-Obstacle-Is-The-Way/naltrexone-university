@@ -12,7 +12,7 @@ export type TrialCheckoutConsentHarness = {
   /** Saves the record for a user of its own and returns the repository. */
   seed(
     createRecord: (userId: string) => NewRenewalConsentRecord,
-  ): Promise<ConsentRepository>;
+  ): Promise<{ repository: ConsentRepository; userId: string }>;
 };
 
 const trialEndsAt = new Date('2026-12-31T18:07:00Z');
@@ -54,12 +54,14 @@ export function runTrialCheckoutConsentContract(
 
     it('finds the consent checkout recorded for that subscription and trial end', async () => {
       const externalSubscriptionId = newSubscriptionId();
-      const repository = await createHarness().seed((userId) =>
-        trialConsent(userId, externalSubscriptionId),
+      const { repository, userId } = await createHarness().seed((owner) =>
+        trialConsent(owner, externalSubscriptionId),
       );
 
       await expect(
         repository.hasTrialCheckoutConsent({
+          userId,
+          plan: 'monthly',
           externalSubscriptionId,
           trialEndsAt: new Date(trialEndsAt),
         }),
@@ -67,14 +69,16 @@ export function runTrialCheckoutConsentContract(
     });
 
     it.each([
+      ['another buyer', { asksOtherBuyer: true }],
+      ['another plan', { asksOtherPlan: true }],
       ['a trial that ends a second later', { asked: '2026-12-31T18:07:01Z' }],
       ['another subscription', { asksOtherSubscription: true }],
       ['consent given while adding a card', { source: 'setup' }],
       ['a checkout without a trial', { trialEndsAt: null }],
     ] as const)('does not count %s', async (_case, input) => {
       const externalSubscriptionId = newSubscriptionId();
-      const repository = await createHarness().seed((userId) =>
-        trialConsent(userId, externalSubscriptionId, {
+      const { repository, userId } = await createHarness().seed((owner) =>
+        trialConsent(owner, externalSubscriptionId, {
           ...('source' in input ? { source: input.source } : {}),
           ...('trialEndsAt' in input ? { trialEndsAt: input.trialEndsAt } : {}),
         }),
@@ -82,6 +86,8 @@ export function runTrialCheckoutConsentContract(
 
       await expect(
         repository.hasTrialCheckoutConsent({
+          userId: 'asksOtherBuyer' in input ? crypto.randomUUID() : userId,
+          plan: 'asksOtherPlan' in input ? 'annual' : 'monthly',
           externalSubscriptionId:
             'asksOtherSubscription' in input
               ? newSubscriptionId()

@@ -388,6 +388,28 @@ describe('createStripeCheckoutSession hands back one open Session', () => {
     expect(stripe.createCalls).toHaveLength(1);
   });
 
+  it('refuses a reused page that expires during the final subscription check', async () => {
+    const stripe = createFake();
+    await createCheckout(stripe, monthly);
+    const expiresAt = fixedNowMs + 24 * HOUR_MS;
+    fakeNowMs = expiresAt - SECOND_MS;
+    let checks = 0;
+    stripe.setSubscriptionListHook(() => {
+      checks += 1;
+      if (checks === 2) fakeNowMs = expiresAt;
+    });
+
+    await expect(
+      createCheckout(stripe, monthly, () => fakeNowMs),
+    ).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+      message: 'Stripe Checkout Session is expired or inactive',
+    });
+    expect(checks).toBe(2);
+    expect(stripe.createCalls).toHaveLength(1);
+    expect(stripe.expireCalls).toEqual([]);
+  });
+
   it('reuses the only open Session after one more open-Session listing and no expire', async () => {
     const stripe = createFake();
     await createCheckout(stripe, monthly);

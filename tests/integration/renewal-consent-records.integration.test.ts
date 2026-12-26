@@ -361,7 +361,7 @@ runTrialCheckoutConsentContract(
       const repository = new DrizzleRenewalConsentRecordRepository(db);
       const record = await repository.save(createRecord(user.id));
       consentIds.push(record.id);
-      return repository;
+      return { repository, userId: user.id };
     },
   }),
 );

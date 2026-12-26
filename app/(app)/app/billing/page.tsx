@@ -6,7 +6,10 @@ import { ErrorCard } from '@/components/error-card';
 import { IdempotencyKeyField } from '@/components/idempotency-key-field';
 import { Card } from '@/components/ui/card';
 import { PRICING_DATA } from '@/lib/pricing-data';
-import { REFUSED_TRIAL_CARD_NOTICES } from '@/lib/refused-trial-card-notices';
+import {
+  REFUSED_TRIAL_CARD_NOTICES,
+  TRIAL_CARD_WINDOW_CLOSED,
+} from '@/lib/refused-trial-card-notices';
 import { normalizeSearchParam } from '@/lib/search-params';
 import type { AuthGateway } from '@/src/application/ports/gateways';
 import type { SubscriptionRepository } from '@/src/application/ports/repositories';
@@ -16,7 +19,11 @@ import type {
 } from '@/src/application/ports/use-cases';
 import { formatRenewalNoticeCutoff } from '@/src/application/shared/renewal-notice-email-format';
 import type { Subscription } from '@/src/domain/entities';
-import { classifyTrialEnding, type TrialEnding } from '@/src/domain/services';
+import {
+  canStillSaveTrialCard,
+  classifyTrialEnding,
+  type TrialEnding,
+} from '@/src/domain/services';
 import type { SubscriptionStatus } from '@/src/domain/value-objects';
 
 export const maxDuration = 30;
@@ -80,6 +87,7 @@ export type BillingContentProps =
       subscription: Subscription;
       manageBillingAction: (formData: FormData) => Promise<void>;
       trialCardSaved?: boolean;
+      trialCardWindowClosed?: boolean;
     }
   | {
       subscription: null;
@@ -111,9 +119,11 @@ function trialRenewalCopy(
 function TrialRenewalLine({
   subscription,
   cardSaved,
+  windowClosed,
 }: {
   subscription: Subscription;
   cardSaved: boolean;
+  windowClosed: boolean;
 }) {
   const ending = classifyTrialEnding({
     cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
@@ -121,7 +131,9 @@ function TrialRenewalLine({
   });
   return (
     <div className="text-sm text-muted-foreground">
-      {trialRenewalCopy(subscription, ending, cardSaved)}
+      {windowClosed && !cardSaved
+        ? TRIAL_CARD_WINDOW_CLOSED
+        : trialRenewalCopy(subscription, ending, cardSaved)}
     </div>
   );
 }
@@ -146,6 +158,7 @@ export function BillingContent(props: BillingContentProps) {
                 <TrialRenewalLine
                   subscription={subscription}
                   cardSaved={props.trialCardSaved ?? false}
+                  windowClosed={props.trialCardWindowClosed ?? false}
                 />
               ) : null}
             </>
@@ -235,6 +248,7 @@ function parseBillingErrorCode(
 function getBillingBanner(
   code: BillingPageErrorCode | undefined,
   trialCancellationScheduled: boolean,
+  canReviewTrialTerms: boolean,
 ): BillingBanner | null {
   if (!code) return null;
   switch (code) {
@@ -249,11 +263,18 @@ function getBillingBanner(
     case 'trial_payment_method_failed':
       // BUG-364: the add-card action refuses a trial whose cancellation is
       // scheduled, and the trial banner then offers no terms to review.
+      if (trialCancellationScheduled) {
+        return {
+          tone: 'error',
+          message:
+            "We couldn't add your card because your trial's cancellation is scheduled.",
+        };
+      }
       return {
         tone: 'error',
-        message: trialCancellationScheduled
-          ? "We couldn't add your card because your trial's cancellation is scheduled."
-          : "We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email support@addictionboards.com.",
+        message: canReviewTrialTerms
+          ? "We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email support@addictionboards.com."
+          : "We couldn't start adding your card. Email support@addictionboards.com for help.",
       };
   }
 
@@ -311,9 +332,15 @@ export default async function BillingPage(props?: BillingPageProps) {
     await Promise.all([loadBillingData(props?.deps), searchParamsPromise]);
   const trialCancellationScheduled =
     subscription?.status === 'inTrial' && subscription.cancelAtPeriodEnd;
+  const trialCardWindowClosed =
+    subscription?.status === 'inTrial' &&
+    !canStillSaveTrialCard(subscription.currentPeriodEnd, new Date());
   const banner = getBillingBanner(
     parseBillingErrorCode(resolvedSearchParams?.error),
     trialCancellationScheduled,
+    subscription?.status === 'inTrial' &&
+      !trialCardSaved &&
+      !trialCardWindowClosed,
   );
 
   if (!subscription) {
@@ -325,6 +352,7 @@ export default async function BillingPage(props?: BillingPageProps) {
       subscription={subscription}
       manageBillingAction={manageBillingAction}
       trialCardSaved={trialCardSaved}
+      trialCardWindowClosed={trialCardWindowClosed}
       banner={banner}
       notice={
         await getTrialPaymentMethodNotice({

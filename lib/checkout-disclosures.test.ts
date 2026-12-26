@@ -149,6 +149,7 @@ describe('checkout disclosure registry', () => {
             plan,
             variant: 'dated_trial',
             trialEndsAt,
+            terms: createCheckoutRenewalTerms(plan, trialEndsAt),
           }) ?? '',
       );
 
@@ -176,6 +177,7 @@ describe('checkout disclosure registry', () => {
           plan,
           variant: 'dated_trial',
           trialEndsAt,
+          terms: trial,
         }),
       ).toBe(trial.disclosureSnapshot);
       expect(
@@ -206,6 +208,10 @@ describe('checkout disclosure registry', () => {
         plan: 'monthly',
         variant: 'dated_trial',
         trialEndsAt: new Date('2027-01-02T21:15:00.000Z'),
+        terms: createCheckoutRenewalTerms(
+          'monthly',
+          new Date('2027-01-02T21:15:00.000Z'),
+        ),
       }),
     ).toBeNull();
   });
@@ -219,6 +225,10 @@ describe('checkout disclosure registry', () => {
         plan: 'monthly',
         variant: 'dated_trial',
         trialEndsAt: new Date('2027-01-02T21:15:00.000Z'),
+        terms: createCheckoutRenewalTerms(
+          'monthly',
+          new Date('2027-01-02T21:15:00.000Z'),
+        ),
       }),
     ).toBeNull();
     for (const variant of ['standard', 'undated_trial'] as const) {

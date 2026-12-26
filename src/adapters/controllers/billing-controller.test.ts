@@ -11,6 +11,7 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 describe('billing-controller', () => {
   describe('createTrialPaymentMethodSetupSession', () => {
     const displayedSetupTerms = {
+      expectedPlan: 'monthly',
       expectedDisclosureVersion: '2026-12-24',
       expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
       renewalOptIn: true,
@@ -35,6 +36,7 @@ describe('billing-controller', () => {
           userId: deps._fixtures.userId,
           // BUG-308: prefilled on Stripe's setup page.
           email: 'user@example.com',
+          expectedPlan: 'monthly',
           expectedDisclosureVersion: '2026-12-24',
           expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
           successUrl:

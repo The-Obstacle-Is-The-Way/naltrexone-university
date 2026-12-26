@@ -1,3 +1,4 @@
+import type { CheckoutDisclosureResolver } from '@/src/adapters/gateways/stripe/stripe-webhook-processor';
 import { formatRenewalNoticeCutoff } from '@/src/application/shared/renewal-notice-email-format';
 
 // DEBT-414 F15: every checkout consent text ever shown, by disclosure version.
@@ -73,10 +74,24 @@ export const CHECKOUT_DISCLOSURE_REGISTRY: Readonly<
 // paid text did not change and stays under its version above.
 const TRIAL_END_PLACEHOLDER = '{trialEnd}';
 
+type DatedTrialDisclosure = Readonly<Record<CheckoutPlan, string>> & {
+  readonly amountCents: Readonly<Record<CheckoutPlan, number>>;
+  readonly termsVersion: string;
+  readonly termsHash: string;
+  readonly cancellationMethod: string;
+};
+
 export const DATED_TRIAL_DISCLOSURE_REGISTRY: Readonly<
-  Record<string, Readonly<Record<CheckoutPlan, string>>>
+  Record<string, DatedTrialDisclosure>
 > = {
   '2026-12-24': {
+    // A late completion must match the terms sold with this version.
+    amountCents: { monthly: 2900, annual: 19900 },
+    termsVersion: '2026-08-09',
+    termsHash:
+      'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+    cancellationMethod:
+      'Billing page in the app or support@addictionboards.com',
     monthly:
       'Plan: Pro Monthly\nTrial: At least 7 full days free, until {trialEnd}. No payment method required. Without one, trial ends with no charge.\nAfter trial: If you add a payment method before trial end: $29 per month starting {trialEnd}, renewing automatically every month until canceled.\nCancel: Before {trialEnd} to avoid the first charge, or later before your next billing date, via the Billing page or support@addictionboards.com.\nCancellation and refunds: Cancellation takes effect at the end of the current trial or paid billing period; you keep access until then. Except where the law requires otherwise, payments are non-refundable.\nI agree that, if I add a payment method, Pro Monthly renews automatically at $29 per month after my trial until I cancel.\nBy selecting "Start free trial", you agree to these renewal terms. Review our Terms of Service and Privacy Policy.',
     annual:
@@ -88,13 +103,7 @@ export const DATED_TRIAL_DISCLOSURE_REGISTRY: Readonly<
  * The text a checkout displayed: a dated trial's needs its end, and an
  * undated one, from before trials had dates, never has one.
  */
-export type CheckoutDisclosureQuery = {
-  disclosureVersion: string;
-  plan: CheckoutPlan;
-} & (
-  | { variant: 'standard' | 'undated_trial' }
-  | { variant: 'dated_trial'; trialEndsAt: Date }
-);
+export type CheckoutDisclosureQuery = Parameters<CheckoutDisclosureResolver>[0];
 
 function registeredVersion<T>(
   registry: Readonly<Record<string, T>>,
@@ -107,15 +116,22 @@ export function resolveCheckoutDisclosure(
   query: CheckoutDisclosureQuery,
 ): string | null {
   if (query.variant === 'dated_trial') {
-    const template = registeredVersion(
+    const entry = registeredVersion(
       DATED_TRIAL_DISCLOSURE_REGISTRY,
       query.disclosureVersion,
-    )?.[query.plan];
-    return (
-      template?.replaceAll(
-        TRIAL_END_PLACEHOLDER,
-        formatRenewalNoticeCutoff(query.trialEndsAt),
-      ) ?? null
+    );
+    if (
+      !entry ||
+      entry.amountCents[query.plan] !== query.terms.amountCents ||
+      entry.termsVersion !== query.terms.termsVersion ||
+      entry.termsHash !== query.terms.termsHash ||
+      entry.cancellationMethod !== query.terms.cancellationMethod
+    ) {
+      return null;
+    }
+    return entry[query.plan].replaceAll(
+      TRIAL_END_PLACEHOLDER,
+      formatRenewalNoticeCutoff(query.trialEndsAt),
     );
   }
   const texts = registeredVersion(

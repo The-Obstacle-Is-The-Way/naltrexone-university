@@ -228,6 +228,7 @@ export async function seedTrialOwnership(
   completion: TrialSetupCompletion,
   input: {
     status?: 'inTrial' | 'active' | 'canceled';
+    plan?: TrialSetupCompletion['plan'];
     currentPeriodEnd?: Date;
     cancelAtPeriodEnd?: boolean;
     stripeCustomerId?: string;
@@ -238,7 +239,7 @@ export async function seedTrialOwnership(
   await harness.subscriptions.upsert({
     userId: completion.userId,
     externalSubscriptionId: completion.externalSubscriptionId,
-    plan: completion.plan,
+    plan: input.plan ?? completion.plan,
     status: input.status ?? 'inTrial',
     currentPeriodEnd: input.currentPeriodEnd ?? completion.trialEndsAt,
     cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
