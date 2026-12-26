@@ -282,6 +282,19 @@ describe('documentation archive command', () => {
     expect(runDocumentationCommand(root, () => {})).toBe(1);
   });
 
+  it('validates a bold lead after extra space but ignores bold dates after body text', () => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, {
+      [file]: [
+        '- [ ]  **Owner · BUG-385 · due 2027-02-30.** Check.',
+        '- [ ]  A note about **due 2027-02-30** in the body.',
+      ].join('\n'),
+    });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:1`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
   it.each([
     'due 2027-02-29',
     'due 2027-01-12 and due 2027-02-12',

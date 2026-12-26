@@ -272,7 +272,7 @@ describe('due checks in a repository', () => {
       path.join(root, 'docs/business/README.md'),
       [
         '- [ ] **Owner · BUG-001 · due 2027-01-10.** Private notes stay here.',
-        '- [ ] **Owner · BUG-002 · due 2027-01-11.** Today.',
+        '- [ ]  **Owner · BUG-002 · due 2027-01-11.** Today.',
         '- [ ] **Owner and QA · DEBT-414 F21 · due 2027-01-12.** Tomorrow.',
         '- [ ] **Owner · DEBT-511 · count due 2027-01-17 even without a sale.** Sunday.',
         '- [ ] **Owner · BUG-003 · due 2027-01-18.** Next Monday.',

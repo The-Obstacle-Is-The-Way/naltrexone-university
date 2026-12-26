@@ -246,7 +246,9 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
         ): void {
           if (node.type === 'listItem' && node.checked === false) {
             const first = node.children?.[0];
-            const lead = first?.children?.[0];
+            const lead = first?.children?.find(
+              (child) => child.type !== 'text' || child.value?.trim(),
+            );
             if (first?.type === 'paragraph' && lead?.type === 'strong') {
               openLeads.push({
                 text: nodeText(lead),
