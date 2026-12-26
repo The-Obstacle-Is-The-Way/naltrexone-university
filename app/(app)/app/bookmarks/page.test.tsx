@@ -628,6 +628,22 @@ describe('app/(app)/app/bookmarks', () => {
     expect(html).toContain('Stem for q1');
   });
 
+  it('shows one removal error without JavaScript even when the response has a signal', async () => {
+    const signal = 'opaque-failure-response';
+    const page = await BookmarksPage({
+      deps: { getBookmarksFn: createGetBookmarksFn() },
+      searchParams: Promise.resolve({ error: 'remove_failed', signal }),
+    });
+    const html = renderToStaticMarkup(page);
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const alerts = document.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.textContent).toBe(
+      'Unable to remove bookmark. Please try again.',
+    );
+    expect(html).not.toContain(signal);
+  });
+
   it('renders a banner when redirected back with missing_question_id', async () => {
     const getBookmarksFn = createGetBookmarksFn();
 
