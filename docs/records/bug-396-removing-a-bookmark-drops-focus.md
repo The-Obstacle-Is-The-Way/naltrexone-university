@@ -1,6 +1,6 @@
 # BUG-396: Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced
 
-**Status:** Open
+**Status:** Verifying — repeat the keyboard checks on the dev preview after merge; due 2026-12-30
 **Priority:** P3
 **Date:** 2026-12-22
 
@@ -21,13 +21,8 @@ On the Bookmarks page, confirming "Remove bookmark" drops keyboard focus to the 
   | Third | not shown | `body` | `?toast=bookmark_removed` |
 
   Focus was also seen on the `body` on the dev preview at `85d273e73`.
-- **Why focus drops, read from the code.** The confirm button closes the dialog and submits a form whose action redirects back to the page (`app/(app)/app/bookmarks/remove-bookmark.ts`). A closing dialog returns focus to the button that opened it. That button is in the row that then goes (`page.tsx`, `RemoveBookmarkControl`), and nothing moves focus on.
-- **Why the later messages are missing, read from the code.** Every removal redirects with the same `toast=bookmark_removed`. `BookmarksToast` (`bookmarks-toast.tsx`) stays mounted, its effect depends on that value, and a ref skips a value it has handled. So a second removal looks like no change, and the address is not cleaned either.
-- **Not covered by a test.** The E2E test removes one bookmark and reads neither the message nor focus.
-- **Not established.**
-  - Where the next Tab goes after a removal. Chromium normally continues from the place of a removed element, so it may not be the top of the page.
-  - Safari and Firefox.
-  - A failed removal. The page then renders a different root element (`page.tsx`, the `errorMessage` branch), so its rows probably remount and lose focus too. A second failure in a row redirects to the same `?error=remove_failed`, so its alert probably does not change and is not announced.
+- **Next Tab, measured before the fix on 2026-12-26.** In local Chromium, removing three bookmarks down to zero left focus on `body` each time. After the first removal the next Tab left the document (`document.hasFocus()` was false). After the second and last it went to “Skip to content”. A failed removal with an invalid question ID also left focus on `body` and the error in the address.
+- **Cause.** The dialog returned focus to the button in the disappearing row. Every success sent the same `toast=bookmark_removed`. The mounted toast skipped a code it had already handled, including the address cleanup. A failed removal changed the page root and repeated the same error code.
 
 ## Impact
 
@@ -42,11 +37,13 @@ The removal itself always works. A screen-reader user can lose their place each 
 
 ## Resolution
 
-Recommended: the per-removal signal, which options 1 and 2 share. Measure where the next Tab goes first, then choose the heading or the next row.
+Option 1. The heading survives the empty state. The redirect uses the form’s idempotency key for a success and a fresh signal for each failure. The heading consumes the query, announces the result and takes focus without scrolling. A replay can remount the page, so the browser remembers successful signals across mounts for the life of the document.
+
+Corrected 2026-12-26: measured the next Tab and failed removal, then verified the fix in local Chromium with `tests/e2e/bookmarks.spec.ts`. The tests check live regions and focus. Screen-reader speech, Safari and Firefox remain unverified.
 
 ## Verification
 
-- [ ] Red first, in E2E, because a browser spec does not run Next's router: by keyboard, remove bookmarks in a row until the list is empty. Each removal is announced, puts focus on the chosen target and leaves no query in the address. Count the messages, or wait for the last one to go, so an earlier message cannot satisfy the check.
-- [ ] Going to a question and back announces nothing and leaves focus alone.
-- [ ] A removal that fails twice in a row is announced each time and keeps focus on the page's content, or this record says why not.
+- [x] Red first in E2E. Three keyboard removals down to zero each produced one status message, focused “Bookmarks” and cleared the query. The next Tab reached “Go to Practice” each time. The test waits for each message to disappear. Replaying a completed request produced no second message.
+- [x] Going to a question and back announced nothing and did not refocus the heading.
+- [x] Two failed removals with the same form key each produced an alert, focused the heading and cleared the query.
 - [ ] On the dev preview, by keyboard, the same.
