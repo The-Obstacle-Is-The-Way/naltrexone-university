@@ -14,10 +14,7 @@ export type DifficultyFilter = QuestionDifficulty;
 export type ResultFilter = 'correct' | 'incorrect';
 export type SourceFilter = 'tutor' | 'exam' | 'adhoc';
 export type QuestionsSort =
-  | 'recent'
-  | 'incorrect-first'
-  | 'correct-first'
-  | 'difficulty';
+  'recent' | 'incorrect-first' | 'correct-first' | 'difficulty';
 
 export type QuestionsFilters = {
   difficulty?: DifficultyFilter | null;

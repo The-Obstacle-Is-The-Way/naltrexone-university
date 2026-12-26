@@ -30,10 +30,7 @@ export class LockfileUnionInputError extends Error {
 
 export type LockfileText = { label: string; text: string };
 export type LockfileSection =
-  | 'importers'
-  | 'packages'
-  | 'snapshots'
-  | 'metadata';
+  'importers' | 'packages' | 'snapshots' | 'metadata';
 export type UnionFinding = {
   section: LockfileSection;
   entry: string;

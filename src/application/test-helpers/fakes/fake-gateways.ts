@@ -57,9 +57,7 @@ export class FakeAuthGateway implements AuthGateway {
 // A scripted result may be a pending promise, for a limiter that has not
 // answered yet.
 type ScriptedRateLimitResult =
-  | RateLimitResult
-  | Error
-  | Promise<RateLimitResult>;
+  RateLimitResult | Error | Promise<RateLimitResult>;
 
 export class FakeRateLimiter implements RateLimiter {
   readonly inputs: RateLimitInput[] = [];

@@ -164,9 +164,7 @@ type ClerkWebhookIdentityResolutionRequest = {
 };
 
 type ClerkWebhookTransactionOutcome =
-  | ClerkWebhookPostCommitAction
-  | ClerkWebhookIdentityResolutionRequest
-  | null;
+  ClerkWebhookPostCommitAction | ClerkWebhookIdentityResolutionRequest | null;
 
 async function claimUnprocessedClerkEvent(
   clerkEvents: ClerkEventRepository,

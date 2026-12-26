@@ -19,10 +19,7 @@ import { STANDARD_READ_TIMEOUT_MS } from '../../../shared/timeout-tiers';
 const BOOKMARK_LOOKUP_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 
 export type QuestionPageBookmarkStatus =
-  | 'idle'
-  | 'loading'
-  | 'saving'
-  | 'error';
+  'idle' | 'loading' | 'saving' | 'error';
 
 export type UseQuestionPageBookmarksInput = {
   mode?: QuestionMode | null | undefined;

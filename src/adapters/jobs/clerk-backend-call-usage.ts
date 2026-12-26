@@ -9,9 +9,7 @@ import type { Logger } from '@/src/application/ports';
 export const CLERK_BACKEND_CALL_USAGE_LOCK = 'clerk_backend_call_usage';
 
 export type ClerkBackendCallUsageOutcome =
-  | 'rolled_up'
-  | 'up_to_date'
-  | 'unavailable';
+  'rolled_up' | 'up_to_date' | 'unavailable';
 
 /** The roll-ups of the Clerk limiter's counters, kept in `clerk_backend_call_usage`. */
 export type ClerkBackendCallUsageRollUps = {

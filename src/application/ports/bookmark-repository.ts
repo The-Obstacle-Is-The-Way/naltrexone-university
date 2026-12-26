@@ -17,8 +17,7 @@ export type UnavailableBookmarkSummary = {
 };
 
 export type BookmarkSummary =
-  | AvailableBookmarkSummary
-  | UnavailableBookmarkSummary;
+  AvailableBookmarkSummary | UnavailableBookmarkSummary;
 
 export interface BookmarkRepository {
   exists(userId: string, questionId: string): Promise<boolean>;

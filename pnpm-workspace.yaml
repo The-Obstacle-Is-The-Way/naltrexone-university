@@ -60,10 +60,10 @@ overrides:
   # test-only: postcss and @tailwindcss/node read repository CSS at build time,
   # and magicast (coverage) runs only in tests; no attacker-supplied source map
   # is parsed, so defense-in-depth. The patched floor is 1.2.2 (DEBT-506); the
-  # pin is 1.2.4 because postcss 8.5.34 declares ^1.2.4, and it satisfies every
+  # pin is 1.3.0 because postcss 8.5.35 declares ^1.3.0, and it satisfies every
   # other consumer's ^1.2.x range (DEBT-546). Aged past the 7-day gate
-  # (published 2026-11-19T12:11:53Z).
-  source-map-js: 1.2.4
+  # (published 2026-11-29T22:53:22Z).
+  source-map-js: 1.3.0
   # Keep a reviewed sharp version across the tree. Earlier floors covered
   # libvips (0.35.0, GHSA-f88m-g3jw-g9cj), AVIF decoding when Next 16.3.4
   # restored it (0.35.4, GHSA-2xp9-vwfh-vxw4), and librsvg (0.35.5,

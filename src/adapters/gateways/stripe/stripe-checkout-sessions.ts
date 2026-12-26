@@ -57,8 +57,7 @@ export const TRIAL_SETUP_SESSION_REPLAY_TRAVERSAL_LIMIT = 10;
 const SUBSCRIPTION_CHECKOUT_REPLAY_ERROR_LOG_DEPTH = 5;
 
 type CheckoutSessionLiveRetrievalPolicy =
-  | 'fallback-to-created'
-  | 'require-verified-status';
+  'fallback-to-created' | 'require-verified-status';
 
 const BLOCKING_SUBSCRIPTION_STATUSES = new Set<StripeSubscriptionStatus>([
   'active',
@@ -480,8 +479,7 @@ function getStringProp(value: unknown, key: string): string | null {
 }
 
 type EndedCheckoutSession =
-  | { status: 'expired' }
-  | { status: 'complete'; subscriptionId: string | null };
+  { status: 'expired' } | { status: 'complete'; subscriptionId: string | null };
 
 // BUG-343: Stripe refuses to expire a Session that is not open with a 400
 // that has no code and names the status only in its message, and an unknown

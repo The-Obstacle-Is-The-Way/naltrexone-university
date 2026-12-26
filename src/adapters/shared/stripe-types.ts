@@ -73,17 +73,11 @@ export type CheckoutSessionCreateParams =
 export type StripeCheckoutSessionStatus = 'open' | 'complete' | 'expired';
 type StripeOtherString = string & Record<never, never>;
 export type StripeCheckoutSessionResponseStatus =
-  | StripeCheckoutSessionStatus
-  | StripeOtherString;
+  StripeCheckoutSessionStatus | StripeOtherString;
 export type StripeCheckoutSessionPaymentMethodCollection =
-  | 'always'
-  | 'if_required'
-  | StripeOtherString;
+  'always' | 'if_required' | StripeOtherString;
 export type StripeCheckoutSessionMode =
-  | 'subscription'
-  | 'payment'
-  | 'setup'
-  | StripeOtherString;
+  'subscription' | 'payment' | 'setup' | StripeOtherString;
 
 export type StripeCheckoutSession = {
   id: string;
@@ -257,8 +251,7 @@ export const STRIPE_SUBSCRIPTION_STATUSES = [
 export type StripeSubscriptionStatus =
   (typeof STRIPE_SUBSCRIPTION_STATUSES)[number];
 export type StripeSubscriptionResponseStatus =
-  | StripeSubscriptionStatus
-  | StripeOtherString;
+  StripeSubscriptionStatus | StripeOtherString;
 
 export function isValidStripeSubscriptionStatus(
   value: string,

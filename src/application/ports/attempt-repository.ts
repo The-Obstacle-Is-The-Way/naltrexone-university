@@ -58,10 +58,7 @@ export type AttemptedQuestionsSourceFilter = 'tutor' | 'exam' | 'adhoc';
  * every graded one (ADR-022 Amendment 2026-10-05).
  */
 export type AttemptedQuestionsSort =
-  | 'recent'
-  | 'incorrect-first'
-  | 'correct-first'
-  | 'difficulty';
+  'recent' | 'incorrect-first' | 'correct-first' | 'difficulty';
 
 export type AttemptedQuestionsFilters = {
   result?: AttemptedQuestionsResultFilter | null;

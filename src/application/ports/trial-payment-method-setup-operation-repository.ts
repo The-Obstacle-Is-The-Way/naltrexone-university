@@ -1,11 +1,7 @@
 import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 export type TrialPaymentMethodSetupOperationStatus =
-  | 'pending'
-  | 'processing'
-  | 'completed'
-  | 'terminal'
-  | 'expired';
+  'pending' | 'processing' | 'completed' | 'terminal' | 'expired';
 
 // BUG-364 (DEBT-414 F22): a completion after a scheduled cancellation, or for
 // a subscription that no longer runs, ends terminal too, since the renewal its

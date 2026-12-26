@@ -36,10 +36,7 @@ export const PRICING_QUERY_PARAMS = {
 
 export type PricingPlan = 'monthly' | 'annual';
 export type PricingCheckoutStatus =
-  | 'already_subscribed'
-  | 'cancel'
-  | 'error'
-  | 'rate_limited';
+  'already_subscribed' | 'cancel' | 'error' | 'rate_limited';
 export type PricingPortalStatus = 'error';
 export type PricingRedirectReason =
   | 'manage_billing'
@@ -88,11 +85,7 @@ export function toPracticeSessionRoute(sessionId: string): string {
 }
 
 export type QuestionOrigin =
-  | 'dashboard'
-  | 'bookmarks'
-  | 'practice'
-  | 'history'
-  | 'summary';
+  'dashboard' | 'bookmarks' | 'practice' | 'history' | 'summary';
 
 export type QuestionMode = 'review';
 

@@ -75,9 +75,7 @@ function assertRequestSequencingHooks(input: {
 }
 
 type EndedSessionConflictRecoveryResult =
-  | 'handled'
-  | 'not-handled'
-  | 'stale-request';
+  'handled' | 'not-handled' | 'stale-request';
 
 async function tryRecoverEndedSessionConflict(input: {
   result: ActionResult<unknown>;

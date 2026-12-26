@@ -8,9 +8,7 @@ import type { QuestionRepository } from '@/src/application/ports/repositories';
 
 /** How the current revision changed from the earlier one. */
 export type RevisionChange =
-  | 'correct choice'
-  | 'stem only'
-  | 'key normalization';
+  'correct choice' | 'stem only' | 'key normalization';
 
 export type AnswerKeyChangeHarness = {
   /** A question with two revisions, the second current, changed as asked. */
