@@ -1,5 +1,6 @@
 import { globSync } from 'node:fs';
 import { createRouteMatcher } from '@clerk/nextjs/server';
+import { isDynamicRoute } from 'next/dist/shared/lib/router/utils';
 import { normalizeAppPath } from 'next/dist/shared/lib/router/utils/app-paths';
 import { NextRequest } from 'next/server';
 import { expect, it } from 'vitest';
@@ -11,12 +12,24 @@ const matchesLegalPage = createRouteMatcher(
   ),
 );
 
+function canMatchLegalPrefix(path: string) {
+  // A root slug can take either prefix. Keep the route template in failures.
+  const first = `/${path.split('/')[1]}`;
+  const candidates = isDynamicRoute(first)
+    ? [
+        path.replace(first, '/privacy-settings'),
+        path.replace(first, '/terms-settings'),
+      ]
+    : [path];
+  return candidates.some((candidate) =>
+    matchesLegalPage(new NextRequest(`https://example.org${candidate}`)),
+  );
+}
+
 function matchedPaths(files: string[]) {
   return files
     .map((file) => normalizeAppPath(file.replace(/\.\w+$/, '')))
-    .filter((path) =>
-      matchesLegalPage(new NextRequest(`https://example.org${path}`)),
-    )
+    .filter(canMatchLegalPrefix)
     .sort();
 }
 
@@ -36,4 +49,14 @@ it('detects a sibling page and a nested handler even inside route groups', () =>
       '(account)/settings/privacy/page.tsx',
     ]),
   ).toEqual(['/privacy-settings', '/terms/export']);
+});
+
+it('detects a first dynamic segment that can take a legal prefix', () => {
+  expect(
+    matchedPaths([
+      '(marketing)/[slug]/page.tsx',
+      '[collection]/export/route.ts',
+      'account/[slug]/page.tsx',
+    ]),
+  ).toEqual(['/[collection]/export', '/[slug]']);
 });
