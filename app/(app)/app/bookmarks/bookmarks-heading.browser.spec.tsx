@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
-import { err } from '@/src/adapters/controllers/action-result';
+import { err, ok } from '@/src/adapters/controllers/action-result';
 import { BookmarksHeading } from './bookmarks-heading';
 
 const originalUrl = window.location.href;
@@ -12,6 +12,60 @@ beforeAll(async () => {
 });
 
 afterEach(() => window.history.replaceState(null, '', originalUrl));
+
+test('leaves focus alone on a normal visit and when cached feedback has no matching URL', async () => {
+  const screen = await render(
+    <NotificationProvider>
+      <BookmarksHeading />
+      <a href="#list">Questions</a>
+    </NotificationProvider>,
+  );
+  const heading = screen.getByRole('heading', { name: 'Bookmarks' });
+  await expect.element(heading).not.toHaveFocus();
+  const link = screen.getByRole('link', { name: 'Questions' });
+  link.element().focus();
+  await screen.rerender(
+    <NotificationProvider>
+      <BookmarksHeading toast="bookmark_removed" signal="previous-visit" />
+      <a href="#list">Questions</a>
+    </NotificationProvider>,
+  );
+  await expect.element(link).toHaveFocus();
+  expect(screen.getByRole('status').elements()).toHaveLength(0);
+});
+
+async function renderRemovalFailure(signal?: string) {
+  const query = new URLSearchParams({ error: 'remove_failed' });
+  if (signal) query.set('signal', signal);
+  window.history.replaceState(null, '', `?${query}`);
+  const page = await BookmarksPage({
+    deps: { getBookmarksFn: async () => ok({ rows: [] }) },
+    searchParams: Promise.resolve(Object.fromEntries(query)),
+  });
+  return render(<NotificationProvider>{page}</NotificationProvider>);
+}
+
+test('announces a failure once without displaying its signal', async () => {
+  const signal = 'retry & <opaque>';
+  const screen = await renderRemovalFailure(signal);
+  await expect
+    .element(screen.getByRole('alert'))
+    .toHaveTextContent('Unable to remove bookmark. Please try again.');
+  await expect
+    .element(screen.getByRole('heading', { name: 'Bookmarks' }))
+    .toHaveFocus();
+  expect(document.body.textContent).not.toContain(signal);
+  expect(window.location.search).toBe('');
+});
+
+test('an older error link keeps its inline alert without a second announcement', async () => {
+  const screen = await renderRemovalFailure();
+  expect(screen.getByRole('alert').elements()).toHaveLength(1);
+  await expect
+    .element(screen.getByRole('heading', { name: 'Bookmarks' }))
+    .not.toHaveFocus();
+  expect(window.location.search).toBe('');
+});
 
 test('announces a completed removal even when reloading the list fails', async () => {
   const query = { toast: 'bookmark_removed', signal: 'list-reload-failed' };
