@@ -29,6 +29,7 @@ import { createAvailableBookmarkRow as createAvailableBookmarkRowShared } from '
 import { CheckEntitlementUseCase } from '@/src/application/use-cases/check-entitlement';
 import type { User } from '@/src/domain/entities';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import { parseHtml } from '@/tests/shared/dom-helpers';
 
 const { fixtureQuestion1Id, fixtureQuestionOrphanedId, fixtureUser1Id } =
   vi.hoisted(() => ({
@@ -635,8 +636,7 @@ describe('app/(app)/app/bookmarks', () => {
       searchParams: Promise.resolve({ error: 'remove_failed', signal }),
     });
     const html = renderToStaticMarkup(page);
-    const document = new DOMParser().parseFromString(html, 'text/html');
-    const alerts = document.querySelectorAll('[role="alert"]');
+    const alerts = parseHtml(html).querySelectorAll('[role="alert"]');
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.textContent).toBe(
       'Unable to remove bookmark. Please try again.',
