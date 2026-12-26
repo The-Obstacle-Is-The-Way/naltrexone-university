@@ -2,9 +2,7 @@
 // it. A scheduled cancellation ends the trial without a charge even when a
 // card is saved, so the app must neither promise a renewal nor offer a card.
 export type TrialEnding =
-  | 'cancellationScheduled'
-  | 'renewsOnSavedCard'
-  | 'needsCard';
+  'cancellationScheduled' | 'renewsOnSavedCard' | 'needsCard';
 
 export function classifyTrialEnding(input: {
   cancelAtPeriodEnd: boolean;

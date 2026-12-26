@@ -94,10 +94,7 @@ export type ScheduledWorkflows = {
 };
 
 export type ScheduledChecksOutcome =
-  | 'running'
-  | 'stopped'
-  | 'unreadable'
-  | 'unavailable';
+  'running' | 'stopped' | 'unreadable' | 'unavailable';
 
 /**
  * DEBT-505: GitHub disables a public repository's scheduled workflows after

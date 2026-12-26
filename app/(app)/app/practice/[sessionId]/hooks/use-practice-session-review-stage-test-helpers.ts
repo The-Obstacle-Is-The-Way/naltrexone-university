@@ -108,8 +108,7 @@ export function createPostExamReviewRow(input: {
 }
 
 type PostExamReviewRowSpec =
-  | string
-  | GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number];
+  string | GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number];
 
 export function createPostExamReview(
   ...rows: [PostExamReviewRowSpec, ...PostExamReviewRowSpec[]]

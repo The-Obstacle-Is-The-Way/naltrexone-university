@@ -95,8 +95,7 @@ export type SyncCheckoutSuccessInput = {
  * in tests.
  */
 export type CheckoutSuccessSyncResult =
-  | { status: SubscriptionStatus }
-  | { purchaseOnAnotherAccount: true };
+  { status: SubscriptionStatus } | { purchaseOnAnotherAccount: true };
 
 export type CheckoutSuccessSearchParams = {
   session_id?: string | string[];

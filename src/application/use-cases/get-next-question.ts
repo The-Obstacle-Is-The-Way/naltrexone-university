@@ -121,9 +121,7 @@ export type UnavailableSessionQuestion = {
 };
 
 export type GetNextQuestionOutput =
-  | NextQuestion
-  | UnavailableSessionQuestion
-  | null;
+  NextQuestion | UnavailableSessionQuestion | null;
 
 export type ExpiredExamFinalizer = {
   execute: (input: { userId: string; sessionId: string }) => Promise<unknown>;

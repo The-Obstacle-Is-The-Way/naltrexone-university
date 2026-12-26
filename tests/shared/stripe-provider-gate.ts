@@ -1,6 +1,5 @@
 export type StripeProviderGateErrorCode =
-  | 'PROVIDER_KEY_INVALID'
-  | 'PROVIDER_PRICE_INVALID';
+  'PROVIDER_KEY_INVALID' | 'PROVIDER_PRICE_INVALID';
 
 type StripeProviderEnvironment = Readonly<Record<string, string | undefined>>;
 

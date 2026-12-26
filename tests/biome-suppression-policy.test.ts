@@ -35,39 +35,35 @@ function lint(filePath: string, contents: string) {
   });
 }
 
-const cases = [
-  {
-    name: 'displayed opt-in label',
-    filePath: 'tests/e2e/helpers/checkout-consent.ts',
-    flagged: "dialog.locator('form > label').innerText()",
-    unflagged: "dialog.locator('form > label').textContent()",
-  },
-  {
-    name: 'displayed consent sentence',
-    filePath: 'tests/e2e/helpers/checkout-consent.ts',
-    flagged: "dialog.locator('form > p').innerText()",
-    unflagged: "dialog.locator('form > p').textContent()",
-  },
-];
+const LINE_SUPPRESSION = '// biome-ignore lint/suspicious/noDebugger: probe';
 
-describe.each(cases)(
-  'Biome suppression for $name',
-  ({ filePath, flagged, unflagged }) => {
-    it('accepts the current intentional exception', () => {
-      expect(lint(filePath, readFileSync(filePath, 'utf8')).status).toBe(0);
-    });
+describe('Biome line lint suppressions', () => {
+  it('reports the probe rule when nothing suppresses it', () => {
+    const result = lint('lib/line-suppression.ts', 'debugger;\n');
 
-    it('rejects the suppression once its expression no longer triggers the rule', () => {
-      const source = readFileSync(filePath, 'utf8');
-      expect(source).toContain(flagged);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('lint/suspicious/noDebugger');
+  });
 
-      const result = lint(filePath, source.replace(flagged, unflagged));
+  it('accepts a suppression while its code triggers the rule', () => {
+    const result = lint(
+      'lib/line-suppression.ts',
+      `${LINE_SUPPRESSION}\ndebugger;\n`,
+    );
 
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('suppressions/unused');
-    });
-  },
-);
+    expect(result.status).toBe(0);
+  });
+
+  it('rejects a suppression once its code no longer triggers the rule', () => {
+    const result = lint(
+      'lib/line-suppression.ts',
+      `${LINE_SUPPRESSION}\nexport const value = 1;\n`,
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('suppressions/unused');
+  });
+});
 
 // Biome reports an unused line lint suppression (`biome-ignore lint/...`), so lint fails
 // once the code stops triggering the rule. It reports neither an unused range

@@ -415,11 +415,7 @@ function tooManyRequests(
 }
 
 export type ClerkBackendCallLimit =
-  | 'address'
-  | 'session'
-  | 'signed-in-address'
-  | 'signed-in-session'
-  | 'site';
+  'address' | 'session' | 'signed-in-address' | 'signed-in-session' | 'site';
 
 type Bucket = {
   limit: ClerkBackendCallLimit;

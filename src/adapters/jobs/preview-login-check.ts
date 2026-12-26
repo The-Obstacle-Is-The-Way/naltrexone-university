@@ -22,11 +22,7 @@ export type SignedOutReader = {
 };
 
 export type PreviewLoginOutcome =
-  | 'login'
-  | 'not_login'
-  | 'misconfigured'
-  | 'unanswered'
-  | 'failed';
+  'login' | 'not_login' | 'misconfigured' | 'unanswered' | 'failed';
 
 // The `dev` branch alias, `naltrexone-university-git-dev-<scope>.vercel.app`.
 // The tree does not hold the scope, so the address comes from Production's

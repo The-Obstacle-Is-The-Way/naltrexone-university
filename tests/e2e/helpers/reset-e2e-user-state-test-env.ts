@@ -1,8 +1,6 @@
 // Environment builder shared by the E2E reset helper's suites.
 export type RequiredEnvKey =
-  | 'DATABASE_URL'
-  | 'CLERK_SECRET_KEY'
-  | 'E2E_CLERK_USER_USERNAME';
+  'DATABASE_URL' | 'CLERK_SECRET_KEY' | 'E2E_CLERK_USER_USERNAME';
 
 export function createEnv(
   overrides: Partial<Record<RequiredEnvKey, string | undefined>> = {},

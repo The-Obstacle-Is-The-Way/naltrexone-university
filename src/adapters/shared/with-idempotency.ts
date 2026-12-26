@@ -25,8 +25,7 @@ const DEFAULT_POLL_INTERVAL_MS = 50;
  * Without that opt-in, stale-claim errors continue to propagate.
  */
 export type IdempotencyOutcomeStoreFailurePolicy =
-  | 'return-result'
-  | 'cache-error-and-throw';
+  'return-result' | 'cache-error-and-throw';
 
 function safeLogError(
   logger: Logger,
