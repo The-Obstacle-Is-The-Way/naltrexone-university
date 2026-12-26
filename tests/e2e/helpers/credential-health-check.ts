@@ -130,8 +130,7 @@ const REQUIRED_ENV_VARS: readonly RequiredEnvVar[] = [
 ] as const;
 
 export type ClerkUserListResponse =
-  | Array<{ id?: string }>
-  | { data?: Array<{ id?: string }> };
+  Array<{ id?: string }> | { data?: Array<{ id?: string }> };
 
 export async function fetchWithTimeout(
   input: string,

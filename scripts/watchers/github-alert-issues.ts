@@ -21,11 +21,7 @@ export type AlertIssues = {
 };
 
 export type AlertIssueSync =
-  | 'none'
-  | 'created'
-  | 'updated'
-  | 'unchanged'
-  | 'closed';
+  'none' | 'created' | 'updated' | 'unchanged' | 'closed';
 
 export type AlertIssueMessages = {
   /** The comment that closes the issue once the condition clears. */

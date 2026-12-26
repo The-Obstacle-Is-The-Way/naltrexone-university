@@ -23,9 +23,7 @@ export type RenewalNoticeFailureClass =
 // accepted. A bounce, a send failure or a suppressed address means the notice
 // did not reach its reader.
 export type RenewalNoticeProviderFailureClass =
-  | 'provider_bounced'
-  | 'provider_send_failed'
-  | 'provider_suppressed';
+  'provider_bounced' | 'provider_send_failed' | 'provider_suppressed';
 
 export type RenewalNoticeProviderOutcome =
   | { kind: 'delivered' }
@@ -38,9 +36,7 @@ export type RenewalNoticeProviderOutcome =
 // 'unknown' means neither the current email ID nor the tag names a notice.
 // 'unchanged' means the outcome stands, even if we saved another failed ID.
 export type RecordRenewalNoticeProviderOutcomeResult =
-  | 'recorded'
-  | 'unchanged'
-  | 'unknown';
+  'recorded' | 'unchanged' | 'unknown';
 
 export type MarkRenewalNoticeDeliveryFailureInput = {
   id: string;

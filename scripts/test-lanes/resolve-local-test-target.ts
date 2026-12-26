@@ -18,10 +18,7 @@ export type LocalTestTarget = {
 };
 
 export type LocalTestTargetOutputFormat =
-  | 'json'
-  | 'database-url'
-  | 'app-url'
-  | 'env';
+  'json' | 'database-url' | 'app-url' | 'env';
 
 type ResolveLocalTestTargetInput = {
   env?: LocalTestTargetEnv;

@@ -9,10 +9,7 @@ import type { PracticeSessionRepository } from '@/src/application/ports/reposito
 // Postgres.
 
 export type QuestionStateNow =
-  | 'available'
-  | 'retired'
-  | 'withdrawn'
-  | 'under_review';
+  'available' | 'retired' | 'withdrawn' | 'under_review';
 
 export type HistoryScoreItem = {
   answer: 'correct' | 'incorrect' | 'unanswered';
