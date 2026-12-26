@@ -40,7 +40,7 @@ import {
   getRemoveBookmarkErrorMessage,
   parseRemoveBookmarkErrorCode,
 } from './bookmarks-errors';
-import { BookmarksToast } from './bookmarks-toast';
+import { type BookmarkFeedback, BookmarksHeading } from './bookmarks-heading';
 
 export const maxDuration = 30;
 
@@ -99,26 +99,17 @@ function RemoveBookmarkControl({
 
 export function BookmarksView({
   rows,
-  toast,
-  signal,
-  errorMessage,
-}: {
-  rows: GetBookmarksOutput['rows'];
-  toast?: string | string[] | undefined;
-  signal?: string | undefined;
-  errorMessage?: string | null;
-}) {
+  ...feedback
+}: { rows: GetBookmarksOutput['rows'] } & BookmarkFeedback) {
   return (
     <div className="space-y-6">
       {/* Older links without a response signal still get their inline error. */}
-      {errorMessage && !signal ? <ErrorCard>{errorMessage}</ErrorCard> : null}
+      {feedback.errorMessage && !feedback.signal ? (
+        <ErrorCard>{feedback.errorMessage}</ErrorCard>
+      ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
-          <BookmarksToast
-            code={toast}
-            signal={signal}
-            errorMessage={errorMessage}
-          />
+          <BookmarksHeading {...feedback} />
           <p className="mt-1 text-base text-muted-foreground">
             Review questions you&apos;ve bookmarked.
           </p>

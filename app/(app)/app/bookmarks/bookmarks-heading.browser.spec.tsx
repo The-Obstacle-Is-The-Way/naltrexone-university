@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
-import { BookmarksToast } from './bookmarks-toast';
+import { BookmarksHeading } from './bookmarks-heading';
 
 const originalUrl = window.location.href;
 afterEach(() => window.history.replaceState(null, '', originalUrl));
@@ -16,7 +16,7 @@ test('announces distinct removals once, cleans replays and never displays the si
     window.history.replaceState(null, '', `?${params}#list`);
     return (
       <NotificationProvider>
-        <BookmarksToast code="bookmark_removed" signal={signal} />
+        <BookmarksHeading toast="bookmark_removed" signal={signal} />
         <a href="#list">Questions</a>
       </NotificationProvider>
     );
@@ -49,7 +49,7 @@ test('shows a toast when a bookmark is removed', async () => {
   window.history.replaceState(null, '', '?toast=bookmark_removed');
   const screen = await render(
     <NotificationProvider>
-      <BookmarksToast code="bookmark_removed" />
+      <BookmarksHeading toast="bookmark_removed" />
       <div>page</div>
     </NotificationProvider>,
   );
@@ -65,7 +65,7 @@ test('shows toast when code is a multi-value array', async () => {
   );
   const screen = await render(
     <NotificationProvider>
-      <BookmarksToast code={['bookmark_removed', 'ignored']} />
+      <BookmarksHeading toast={['bookmark_removed', 'ignored']} />
       <div>page</div>
     </NotificationProvider>,
   );

@@ -5,54 +5,48 @@ import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/f
 import { useNotification } from '@/components/ui/notification-provider';
 import { normalizeSearchParam } from '@/lib/search-params';
 
-type BookmarksToastCode = 'bookmark_removed';
+export type BookmarkFeedback = {
+  toast?: string | string[] | undefined;
+  signal?: string | undefined;
+  errorMessage?: string | null;
+};
 
 // A redirect can remount the page even for an identical submission. Only
 // client effects touch this set, so it lives for this document, across mounts.
 const announcedRemovals = new Set<string>();
 
-function parseBookmarksToastCode(
-  code: string | string[] | undefined,
-): BookmarksToastCode | null {
-  const normalized = normalizeSearchParam(code);
-  if (normalized === 'bookmark_removed') return normalized;
-  return null;
+function consumeRemovalQuery(signal: string | undefined) {
+  const url = new URL(window.location.href);
+  const isCurrent = signal
+    ? url.searchParams.get('signal') === signal
+    : url.searchParams.has('toast') || url.searchParams.has('error');
+  if (!isCurrent) return false;
+
+  url.searchParams.delete('toast');
+  url.searchParams.delete('error');
+  url.searchParams.delete('signal');
+  window.history.replaceState(
+    null,
+    '',
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+  return true;
 }
 
-export function BookmarksToast({
-  code,
+export function BookmarksHeading({
+  toast,
   signal,
   errorMessage,
-}: {
-  code?: string | string[] | undefined;
-  signal?: string | undefined;
-  errorMessage?: string | null | undefined;
-}) {
+}: BookmarkFeedback) {
   const { notify } = useNotification();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // A replay can have identical props. Clean its URL even when its message
   // was already announced, and ignore a cached page's stale props on return.
   useEffect(() => {
-    const toast = parseBookmarksToastCode(code);
-    if (!toast && !errorMessage) return;
-
-    const url = new URL(window.location.href);
-    if (signal && url.searchParams.get('signal') !== signal) return;
-    if (
-      !signal &&
-      !url.searchParams.has('toast') &&
-      !url.searchParams.has('error')
-    )
+    if (normalizeSearchParam(toast) !== 'bookmark_removed' && !errorMessage)
       return;
-    url.searchParams.delete('toast');
-    url.searchParams.delete('error');
-    url.searchParams.delete('signal');
-    window.history.replaceState(
-      null,
-      '',
-      `${url.pathname}${url.search}${url.hash}`,
-    );
+    if (!consumeRemovalQuery(signal)) return;
     if (errorMessage && !signal) return; // The page already rendered the alert.
     if (signal && !errorMessage) {
       if (announcedRemovals.has(signal)) return;

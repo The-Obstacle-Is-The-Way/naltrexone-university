@@ -8,6 +8,37 @@ import { test } from './helpers/clerk-auth-test';
 import { runE2EUserStateReset } from './helpers/reset-e2e-user-state';
 import { ensureSubscribed } from './helpers/subscription';
 
+function removeButtons(page: Page) {
+  return page.getByRole('button', { name: /^Remove bookmark:/ });
+}
+
+function removalStatus(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'Bookmark removed.' });
+}
+
+function firstRemovalField(page: Page, name: 'questionId' | 'idempotencyKey') {
+  return page
+    .getByRole('main')
+    .getByRole('listitem')
+    .first()
+    .locator(`input[name="${name}"]`);
+}
+
+async function setRemovalFields(
+  page: Page,
+  questionId: string,
+  idempotencyKey: string,
+) {
+  for (const name of ['questionId', 'idempotencyKey'] as const) {
+    await firstRemovalField(page, name).evaluate(
+      (input: HTMLInputElement, value) => {
+        input.value = value;
+      },
+      { questionId, idempotencyKey }[name],
+    );
+  }
+}
+
 async function openThreeBookmarks(page: Page) {
   // The reset bookmarks placeholder 01. Add two other seeded questions.
   for (const slug of [
@@ -21,15 +52,11 @@ async function openThreeBookmarks(page: Page) {
     ).toBeEnabled();
   }
   await page.goto('/app/bookmarks');
-  await expect(
-    page.getByRole('button', { name: /^Remove bookmark:/ }),
-  ).toHaveCount(3);
+  await expect(removeButtons(page)).toHaveCount(3);
 }
 
 async function confirmRemovalByKeyboard(page: Page) {
-  const remove = page
-    .getByRole('button', { name: /^Remove bookmark:/ })
-    .first();
+  const remove = removeButtons(page).first();
   await remove.press('Enter');
   const dialog = page.getByRole('alertdialog');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -45,15 +72,15 @@ test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 test.describe('bookmarks', () => {
   // Authenticated E2E flows include Clerk sign-in and seeded subscription setup; allow CI headroom.
   test.setTimeout(120_000);
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
     await runE2EUserStateReset();
+    await signInWithClerkPassword(page);
+    await ensureSubscribed(page);
   });
 
   test('navigates to review when clicking a bookmark row outside nested controls', async ({
     page,
   }) => {
-    await signInWithClerkPassword(page);
-    await ensureSubscribed(page);
     await ensureBookmarkExistsOnBookmarksPage(page);
 
     const availableRow = page
@@ -83,13 +110,9 @@ test.describe('bookmarks', () => {
   test('announces each keyboard removal and focuses the heading through the empty list', async ({
     page,
   }) => {
-    await signInWithClerkPassword(page);
-    await ensureSubscribed(page);
     await openThreeBookmarks(page);
-    const buttons = page.getByRole('button', { name: /^Remove bookmark:/ });
-    const removed = page
-      .getByRole('status')
-      .filter({ hasText: 'Bookmark removed.' });
+    const buttons = removeButtons(page);
+    const removed = removalStatus(page);
     const heading = page.getByRole('heading', { level: 1, name: 'Bookmarks' });
     for (const remaining of [2, 1, 0]) {
       await confirmRemovalByKeyboard(page);
@@ -111,13 +134,9 @@ test.describe('bookmarks', () => {
   test('returning from a question does not replay a removal or focus the heading', async ({
     page,
   }) => {
-    await signInWithClerkPassword(page);
-    await ensureSubscribed(page);
     await openThreeBookmarks(page);
     await confirmRemovalByKeyboard(page);
-    const removed = page
-      .getByRole('status')
-      .filter({ hasText: 'Bookmark removed.' });
+    const removed = removalStatus(page);
     await expect(removed).toBeVisible();
     await expect(removed).toHaveCount(0);
     await page
@@ -141,27 +160,20 @@ test.describe('bookmarks', () => {
   test('does not announce a duplicate submission of a completed removal', async ({
     page,
   }) => {
-    await signInWithClerkPassword(page);
-    await ensureSubscribed(page);
     await openThreeBookmarks(page);
-    const firstRow = page.getByRole('main').getByRole('listitem').first();
-    const hidden = (name: string) => firstRow.locator(`input[name="${name}"]`);
-    const originalQuestion = await hidden('questionId').inputValue();
-    const originalKey = await hidden('idempotencyKey').inputValue();
+    const question = firstRemovalField(page, 'questionId');
+    const originalQuestion = await question.inputValue();
+    const originalKey = await firstRemovalField(
+      page,
+      'idempotencyKey',
+    ).inputValue();
     await confirmRemovalByKeyboard(page);
-    const removed = page
-      .getByRole('status')
-      .filter({ hasText: 'Bookmark removed.' });
+    const removed = removalStatus(page);
     await expect(removed).toBeVisible();
     await expect(removed).toHaveCount(0);
 
     // Replay the same form data once the first response has been consumed.
-    await hidden('questionId').evaluate((el: HTMLInputElement, value) => {
-      el.value = value;
-    }, originalQuestion);
-    await hidden('idempotencyKey').evaluate((el: HTMLInputElement, value) => {
-      el.value = value;
-    }, originalKey);
+    await setRemovalFields(page, originalQuestion, originalKey);
     const response = page.waitForResponse(
       (r) =>
         r.request().method() === 'POST' &&
@@ -169,11 +181,9 @@ test.describe('bookmarks', () => {
     );
     await confirmRemovalByKeyboard(page);
     await (await response).finished();
-    await expect(hidden('questionId')).not.toHaveValue(originalQuestion);
+    await expect(question).not.toHaveValue(originalQuestion);
     await expect(page).toHaveURL('/app/bookmarks');
-    await expect(
-      page.getByRole('button', { name: /^Remove bookmark:/ }),
-    ).toHaveCount(2);
+    await expect(removeButtons(page)).toHaveCount(2);
     expect(await removed.count()).toBe(0);
     await expect(
       page.getByRole('heading', { name: 'Bookmarks' }),
@@ -183,24 +193,17 @@ test.describe('bookmarks', () => {
   test('announces two failed attempts on the same bookmark and keeps focus in the page content', async ({
     page,
   }) => {
-    await signInWithClerkPassword(page);
-    await ensureSubscribed(page);
     await ensureBookmarkExistsOnBookmarksPage(page);
-    const key = page.locator('input[name="idempotencyKey"]');
-    const originalKey = await key.inputValue();
+    const originalKey = await firstRemovalField(
+      page,
+      'idempotencyKey',
+    ).inputValue();
     const failure = page
       .getByRole('alert')
       .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
     for (let attempt = 0; attempt < 2; attempt++) {
       // Reuse the original key even if the router remounts the form.
-      await key.evaluate((input: HTMLInputElement, value) => {
-        input.value = value;
-      }, originalKey);
-      await page
-        .locator('input[name="questionId"]')
-        .evaluate((input: HTMLInputElement) => {
-          input.value = 'not-a-uuid';
-        });
+      await setRemovalFields(page, 'not-a-uuid', originalKey);
       await confirmRemovalByKeyboard(page);
       await expect(failure).toBeVisible();
       await expect(
