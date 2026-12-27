@@ -67,7 +67,7 @@ A floor can also come from outside the code. Instant Rollback serves a deploymen
 
 For renewal notices, [check in-flight sends and pause requeues](../operations/requeue-renewal-notice.md#rollback-and-recovery) before rolling back across DEBT-414 F21 (#1883). The earlier webhook can acknowledge a failure without recording it, and the earlier requeue command loses the replaced email ID.
 
-For trials, never roll back across DEBT-414 F19b (#1906), live since 2026-12-27 00:34:39Z, and never revert it. For a trial sold with its exact end, the earlier webhook gives access but records no consent, sends no acknowledgment and raises no alert. Stopping new checkouts first does not make it safe ([Checkout Rules](../../architecture/integrations/stripe.md#checkout-rules)). Fix forward, in a release that still verifies these trials' consent.
+For trials, never roll back across DEBT-414 F19b (#1906), live since 2026-12-27 00:34:39Z, and never revert it. For a trial sold with its exact end, the earlier webhook gives access but records no consent, sends no acknowledgment and raises no alert. Stopping new checkouts first does not make it safe ([Checkout Rules](../../architecture/integrations/stripe.md#checkout-rules)). Fix forward, in a release that still verifies these trials' consent. Every floor above is older than #1906, so this rule covers them too.
 
 ```text
 1. Promotion PR (dev → main): CI (GitHub Actions)
