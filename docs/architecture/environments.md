@@ -147,7 +147,7 @@ A new price for new customers waits for DEBT-501 item 2's recorded-plan design. 
   - **On every deploy.** `scripts/deploy/check-clerk-jwt-key.ts`, the first step of `vercel.json`'s `buildCommand`, runs before the migrations. It stops the deploy when the keys Clerk publishes for the publishable key's instance do not include it, so a confirmed mismatch blocks deployment. An unreadable key set follows the unchecked path below.
   - **When Clerk cannot be read.** The deploy goes on, and its log says the key is unchecked. A failed read says nothing about the key, and refusing would let a Clerk outage block every fix. Nothing more is needed unless the key was edited since the last checked deploy. If it was, redeploy once Clerk answers.
   - **At runtime,** more than three rejected signatures in a minute raise `clerk_session_tokens_rejected`.
-- **If Clerk changes its signing key,** every visitor is signed out until this is updated. The fastest way back is Vercel's Instant Rollback to a production deployment built without the key; then remove the variable, or set the new key, and redeploy.
+- **If Clerk changes its signing key,** every visitor is signed out until this is updated. Remove the variable, or set the new key, and redeploy. Do not use Instant Rollback: production has had the key since 2026-10-11, so every production deployment built without it is older than the [rollback list](../guides/release/promote-to-production.md#keyed-action-output-compatibility) allows.
 
 ---
 
