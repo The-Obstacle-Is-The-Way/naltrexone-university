@@ -1,6 +1,6 @@
 # ADR-015: Idempotency Strategy
 
-**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)) and 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21))
+**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)) and 2026-12-24 (the pricing form sends no key; see [Amendment](#amendment--2026-12-24))
 **Date:** 2026-02-07
 **Decision Makers:** Engineering
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-006 (Error Handling Strategy), ADR-007 (Dependency Injection)
@@ -148,3 +148,10 @@ Corrections of fact. The claim-execute-store decision is unchanged.
 A correction of fact. The claim-execute-store decision is unchanged.
 
 - **A keyed action cannot omit its cache policy.** `withIdempotency` and `executeIdempotent` take `shouldCacheError` as a required input, so the type checker refuses a keyed action without one (DEBT-529). The 2026-10-13 amendment's sentence on an action without a policy describes the earlier default, under which BUG-289 cached a transient error. A policy that throws still caches the original error, and `executeIdempotent` still caches any `ZodError` whatever the policy returns.
+
+## Amendment — 2026-12-24
+
+One change to Section 3 and one correction of fact (DEBT-414 F19b). The claim-execute-store decision is unchanged.
+
+- **The pricing form sends no key.** This takes checkout creation off Section 3's list of actions that send one. A checkout for another plan or trial end expires the customer's earlier Stripe page. With a key fixed at render, a buyer who went back to the earlier pricing page was sent to that expired page, for up to 24 hours. The gateway already gives repeated and concurrent submits of one offer the same live page (BUG-245, Section 4), so the key added only that risk. `createCheckoutSession` still accepts one from a caller that wants a replay.
+- **Both manage-billing forms send a key.** Section 3 says the default one omits it. Since BUG-232 each opts in with a key fixed when the form renders, so only a resubmit of the same rendered form replays its portal URL.

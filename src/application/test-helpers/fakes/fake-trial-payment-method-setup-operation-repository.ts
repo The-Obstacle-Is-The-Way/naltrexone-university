@@ -10,6 +10,7 @@ import type {
   TrialPaymentMethodSetupOperation,
   TrialPaymentMethodSetupOperationInput,
   TrialPaymentMethodSetupOperationRepository,
+  TrialPaymentMethodSetupOutcome,
   TrialSubscriptionDefaultQuery,
 } from '@/src/application/ports/trial-payment-method-setup-operation-repository';
 
@@ -54,6 +55,7 @@ function immutableSnapshot(operation: TrialPaymentMethodSetupOperationInput) {
 export class FakeTrialPaymentMethodSetupOperationRepository
   implements TrialPaymentMethodSetupOperationRepository
 {
+  // In the order each operation last changed.
   private readonly bySessionId = new Map<
     string,
     TrialPaymentMethodSetupOperation
@@ -84,7 +86,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
       return;
     }
 
-    this.bySessionId.set(input.sessionId, {
+    this.store({
       ...input,
       trialEndsAt: new Date(input.trialEndsAt),
       status: 'pending',
@@ -120,6 +122,20 @@ export class FakeTrialPaymentMethodSetupOperationRepository
     );
   }
 
+  async findLatestOutcome({
+    userId,
+    stripeSubscriptionId,
+  }: TrialSubscriptionDefaultQuery): Promise<TrialPaymentMethodSetupOutcome | null> {
+    const latest = Array.from(this.bySessionId.values()).findLast(
+      (operation) =>
+        operation.userId === userId &&
+        operation.stripeSubscriptionId === stripeSubscriptionId,
+    );
+    return latest
+      ? { status: latest.status, terminalReason: latest.terminalReason }
+      : null;
+  }
+
   async claim({
     sessionId,
     claimId,
@@ -149,7 +165,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
       claimId,
       claimedAt: new Date(claimedAt),
     };
-    this.bySessionId.set(sessionId, claimed);
+    this.store(claimed);
     return cloneOperation(claimed);
   }
 
@@ -160,7 +176,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
     attachedAt,
   }: MarkTrialPaymentMethodAttachedInput): Promise<void> {
     const operation = this.requireClaim(sessionId, claimId);
-    this.bySessionId.set(sessionId, {
+    this.store({
       ...operation,
       stripePaymentMethodId,
       paymentMethodAttachedAt: new Date(attachedAt),
@@ -173,7 +189,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
     selectedAt,
   }: MarkTrialSubscriptionDefaultSetInput): Promise<void> {
     const operation = this.requireClaim(sessionId, claimId);
-    this.bySessionId.set(sessionId, {
+    this.store({
       ...operation,
       subscriptionDefaultSetAt: new Date(selectedAt),
     });
@@ -185,7 +201,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
     completedAt,
   }: CompleteTrialPaymentMethodSetupOperationInput): Promise<void> {
     const operation = this.requireClaim(sessionId, claimId);
-    this.bySessionId.set(sessionId, {
+    this.store({
       ...operation,
       status: 'completed',
       completedAt: new Date(completedAt),
@@ -199,7 +215,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
     terminalAt,
   }: MarkTrialPaymentMethodSetupTerminalInput): Promise<void> {
     const operation = this.requireClaim(sessionId, claimId);
-    this.bySessionId.set(sessionId, {
+    this.store({
       ...operation,
       status: 'terminal',
       terminalReason: reason,
@@ -213,7 +229,7 @@ export class FakeTrialPaymentMethodSetupOperationRepository
   }: MarkTrialPaymentMethodSetupExpiredInput): Promise<boolean> {
     const operation = this.bySessionId.get(sessionId);
     if (operation?.status !== 'pending') return false;
-    this.bySessionId.set(sessionId, {
+    this.store({
       ...operation,
       status: 'expired',
       expiredAt: new Date(expiredAt),
@@ -241,6 +257,11 @@ export class FakeTrialPaymentMethodSetupOperationRepository
       this.bySessionId.delete(operation.sessionId);
     }
     return eligible.length;
+  }
+
+  private store(operation: TrialPaymentMethodSetupOperation): void {
+    this.bySessionId.delete(operation.sessionId);
+    this.bySessionId.set(operation.sessionId, operation);
   }
 
   private requireClaim(

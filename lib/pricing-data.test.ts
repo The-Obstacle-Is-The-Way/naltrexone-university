@@ -1,19 +1,34 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { termsContent } from '@/app/(marketing)/terms/terms-content';
-import consentRuling from '@/docs/policies/legal/consent-rulings/f03-consent-ruling-data.json';
+import paidConsentRuling from '@/docs/policies/legal/consent-rulings/f03-consent-ruling-data.json';
+import trialConsentRuling from '@/docs/policies/legal/consent-rulings/f19b-consent-ruling-data.json';
 import {
   ANNUAL_RENEWAL_NOTICE_VERSION,
   CANCELLATION_METHOD,
   createCheckoutRenewalTerms,
+  createTrialConsent,
+  createTrialPaymentConsent,
   createTrialPaymentRenewalTerms,
   MONTHLY_ANNIVERSARY_NOTICE_VERSION,
   PRICING_DATA,
   TERMS_CONTENT_SHA256,
   TERMS_VERSION,
+  TRIAL_DISCLOSURE_VERSION,
   TRIAL_PAYMENT_DISCLOSURE_VERSION,
 } from '@/lib/pricing-data';
 import { CANCELLATION_AND_REFUND_POLICY } from '@/src/application/shared/renewal-notice-email-format';
+
+const TRIAL_ENDS_AT = new Date(trialConsentRuling.trialEndExample.instant);
+
+function withTrialEnd<T>(ruling: T): T {
+  return JSON.parse(
+    JSON.stringify(ruling).replaceAll(
+      trialConsentRuling.trialEndPlaceholder,
+      trialConsentRuling.trialEndExample.text,
+    ),
+  );
+}
 
 // ROSCA / NY GBL § 527-a: the renewal disclosure must accurately describe the
 // simple cancellation mechanism. The app's actual path is the "Billing" nav
@@ -24,27 +39,29 @@ describe('PRICING_DATA renewal disclosures', () => {
   const disclosures = [
     [
       'monthly.trialDisclosure',
-      createCheckoutRenewalTerms('monthly', true).disclosureSnapshot,
+      createCheckoutRenewalTerms('monthly', TRIAL_ENDS_AT).disclosureSnapshot,
     ],
     [
       'monthly.standardDisclosure',
-      createCheckoutRenewalTerms('monthly', false).disclosureSnapshot,
+      createCheckoutRenewalTerms('monthly', null).disclosureSnapshot,
     ],
     [
       'monthly.trialPaymentDisclosure',
-      PRICING_DATA.monthly.trialPaymentDisclosure,
+      createTrialPaymentRenewalTerms('monthly', TRIAL_ENDS_AT)
+        .disclosureSnapshot,
     ],
     [
       'annual.trialDisclosure',
-      createCheckoutRenewalTerms('annual', true).disclosureSnapshot,
+      createCheckoutRenewalTerms('annual', TRIAL_ENDS_AT).disclosureSnapshot,
     ],
     [
       'annual.standardDisclosure',
-      createCheckoutRenewalTerms('annual', false).disclosureSnapshot,
+      createCheckoutRenewalTerms('annual', null).disclosureSnapshot,
     ],
     [
       'annual.trialPaymentDisclosure',
-      PRICING_DATA.annual.trialPaymentDisclosure,
+      createTrialPaymentRenewalTerms('annual', TRIAL_ENDS_AT)
+        .disclosureSnapshot,
     ],
   ] as const;
 
@@ -107,58 +124,99 @@ describe('PRICING_DATA renewal disclosures', () => {
   });
 
   it.each(['monthly', 'annual'] as const)(
-    'records the exact approved %s consent text and version for both offers',
+    'records the exact approved %s paid consent text and version',
     (plan) => {
-      for (const hasTrial of [true, false]) {
-        const ruling = consentRuling.cases.find(
-          (entry) => entry.plan === plan && entry.trial === hasTrial,
-        );
-        const consent =
-          PRICING_DATA[plan].consent[hasTrial ? 'trial' : 'standard'];
-        expect(ruling).toBeDefined();
-        expect(consent.rows).toEqual(ruling?.rows);
-        // DEBT-414 F03: the separate renewal opt-in, recorded verbatim.
-        expect(consent.optIn).toBe(ruling?.optIn);
-        expect(consent.sentence).toBe(ruling?.sentence);
-        expect(consent.buttonLabel).toBe(ruling?.button);
-        expect(createCheckoutRenewalTerms(plan, hasTrial)).toMatchObject({
-          plan,
-          disclosureSnapshot: ruling?.snapshot,
-          disclosureVersion: consentRuling.disclosureVersion,
-          termsVersion: TERMS_VERSION,
-          termsHash: TERMS_CONTENT_SHA256,
-          cancellationMethod: CANCELLATION_METHOD,
-        });
-      }
+      const ruling = paidConsentRuling.cases.find(
+        (entry) => entry.plan === plan && !entry.trial,
+      );
+      const consent = PRICING_DATA[plan].standardConsent;
+
+      expect(ruling).toBeDefined();
+      expect(consent.rows).toEqual(ruling?.rows);
+      // DEBT-414 F03: the separate renewal opt-in, recorded verbatim.
+      expect(consent.optIn).toBe(ruling?.optIn);
+      expect(consent.sentence).toBe(ruling?.sentence);
+      expect(consent.buttonLabel).toBe(ruling?.button);
+      expect(createCheckoutRenewalTerms(plan, null)).toMatchObject({
+        plan,
+        disclosureSnapshot: ruling?.snapshot,
+        disclosureVersion: paidConsentRuling.disclosureVersion,
+        termsVersion: TERMS_VERSION,
+        termsHash: TERMS_CONTENT_SHA256,
+        cancellationMethod: CANCELLATION_METHOD,
+      });
     },
   );
 
-  // DEBT-414 F03b: the add-card offer is structured consent with its own
-  // separate opt-in, shown in the same dialog as checkout.
+  // DEBT-414 F19b: a trial's consent names the instant it ends.
   it.each(['monthly', 'annual'] as const)(
-    'records the exact %s add-card consent, opt-in included',
+    'records the exact approved %s trial consent text, its end date included',
     (plan) => {
-      const ruling = consentRuling.trialPaymentConsents[plan];
-      const consent = PRICING_DATA[plan].trialPaymentConsent;
+      const ruling = withTrialEnd(trialConsentRuling.trialConsents[plan]);
+      const consent = createTrialConsent(plan, TRIAL_ENDS_AT);
 
       expect(consent.rows).toEqual(ruling.rows);
       expect(consent.optIn).toBe(ruling.optIn);
       expect(consent.sentence).toBe(ruling.sentence);
       expect(consent.buttonLabel).toBe(ruling.button);
-      expect(PRICING_DATA[plan].trialPaymentDisclosure).toBe(ruling.snapshot);
+      expect(TRIAL_DISCLOSURE_VERSION).toBe(
+        trialConsentRuling.disclosureVersion,
+      );
+      expect(createCheckoutRenewalTerms(plan, TRIAL_ENDS_AT)).toMatchObject({
+        plan,
+        disclosureSnapshot: ruling.snapshot,
+        disclosureVersion: TRIAL_DISCLOSURE_VERSION,
+        termsVersion: TERMS_VERSION,
+        termsHash: TERMS_CONTENT_SHA256,
+        cancellationMethod: CANCELLATION_METHOD,
+      });
     },
   );
 
-  it('records the exact proposed add-card text under its own new version', () => {
-    expect(TRIAL_PAYMENT_DISCLOSURE_VERSION).toBe(
-      consentRuling.trialPaymentDisclosureVersion,
+  // DEBT-414 F03b: the add-card offer is structured consent with its own
+  // separate opt-in, shown in the same dialog as checkout; F19b dates it.
+  it.each(['monthly', 'annual'] as const)(
+    'records the exact approved %s add-card consent, its end date included',
+    (plan) => {
+      const ruling = withTrialEnd(
+        trialConsentRuling.trialPaymentConsents[plan],
+      );
+      const consent = createTrialPaymentConsent(plan, TRIAL_ENDS_AT);
+
+      expect(consent.rows).toEqual(ruling.rows);
+      expect(consent.optIn).toBe(ruling.optIn);
+      expect(consent.sentence).toBe(ruling.sentence);
+      expect(consent.buttonLabel).toBe(ruling.button);
+      expect(TRIAL_PAYMENT_DISCLOSURE_VERSION).toBe(
+        trialConsentRuling.trialPaymentDisclosureVersion,
+      );
+      expect(createTrialPaymentRenewalTerms(plan, TRIAL_ENDS_AT)).toEqual({
+        plan,
+        amountCents: PRICING_DATA[plan].amountCents,
+        currency: 'usd',
+        frequency: PRICING_DATA[plan].frequency,
+        disclosureSnapshot: ruling.snapshot,
+        disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
+        termsVersion: TERMS_VERSION,
+        termsHash: TERMS_CONTENT_SHA256,
+        cancellationMethod: CANCELLATION_METHOD,
+      });
+    },
+  );
+
+  // A trial from before this change ends at any second, and the add-card
+  // terms state that exact instant.
+  it('states the seconds of a trial that does not end on a minute', () => {
+    const consent = createTrialPaymentConsent(
+      'monthly',
+      new Date('2027-01-02T21:15:42.000Z'),
     );
-    expect(PRICING_DATA.monthly.trialPaymentDisclosure).toBe(
-      consentRuling.trialPaymentDisclosures.monthly,
-    );
-    expect(PRICING_DATA.annual.trialPaymentDisclosure).toBe(
-      consentRuling.trialPaymentDisclosures.annual,
-    );
+
+    expect(consent.rows).toContainEqual({
+      label: 'After trial',
+      value:
+        '$29 per month starting January 2, 2027 at 9:15:42 PM UTC (4:15:42 PM EST, 1:15:42 PM PST), renewing automatically every month until canceled.',
+    });
   });
 
   it('keeps the annual-notice version independent of checkout consent', () => {
@@ -176,30 +234,5 @@ describe('PRICING_DATA renewal disclosures', () => {
     expect(MONTHLY_ANNIVERSARY_NOTICE_VERSION).not.toBe(
       ANNUAL_RENEWAL_NOTICE_VERSION,
     );
-  });
-
-  it('builds trial-payment renewal snapshots from the pricing source of truth', () => {
-    expect(createTrialPaymentRenewalTerms('monthly')).toEqual({
-      plan: 'monthly',
-      amountCents: 2_900,
-      currency: 'usd',
-      frequency: 'month',
-      disclosureSnapshot: PRICING_DATA.monthly.trialPaymentDisclosure,
-      disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
-      termsVersion: TERMS_VERSION,
-      termsHash: TERMS_CONTENT_SHA256,
-      cancellationMethod: CANCELLATION_METHOD,
-    });
-    expect(createTrialPaymentRenewalTerms('annual')).toEqual({
-      plan: 'annual',
-      amountCents: 19_900,
-      currency: 'usd',
-      frequency: 'year',
-      disclosureSnapshot: PRICING_DATA.annual.trialPaymentDisclosure,
-      disclosureVersion: TRIAL_PAYMENT_DISCLOSURE_VERSION,
-      termsVersion: TERMS_VERSION,
-      termsHash: TERMS_CONTENT_SHA256,
-      cancellationMethod: CANCELLATION_METHOD,
-    });
   });
 });

@@ -6,3 +6,4 @@ export * from './operational-alerts';
 export * from './repositories';
 export * from './sha256-hasher';
 export * from './transactional-email-gateway';
+export * from './trial-offer-signer';

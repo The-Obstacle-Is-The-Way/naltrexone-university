@@ -7,10 +7,16 @@ import {
   subscribeAnnualAction,
   subscribeMonthlyAction,
 } from '@/app/pricing/subscribe-actions';
-import type { PricingBanner } from '@/app/pricing/types';
+import {
+  quotePlanTrialOffers,
+  type TrialOfferQuote,
+} from '@/app/pricing/trial-offers';
+import type { PlanTrialOffers, PricingBanner } from '@/app/pricing/types';
 import { MarketingLayout } from '@/components/marketing/marketing-layout';
 import { getRequestAuthState } from '@/lib/auth-request-cache';
+import { createDepsResolver, loadAppContainer } from '@/lib/controller-helpers';
 import { publicPageMetadata } from '@/lib/public-page-metadata';
+import { lateTrialCardNotice } from '@/lib/refused-trial-card-notices';
 import {
   type PricingBillingRecoveryReason,
   type PricingPlan,
@@ -18,7 +24,11 @@ import {
 } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
 import type { AuthGateway } from '@/src/application/ports/gateways';
-import type { CheckEntitlementUseCase } from '@/src/application/ports/use-cases';
+import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
+import type {
+  CheckEntitlementUseCase,
+  CheckTrialCardSetupUseCase,
+} from '@/src/application/ports/use-cases';
 import type { NonEntitledReason } from '@/src/application/use-cases/check-entitlement';
 import type { SubscriptionStatus } from '@/src/domain/value-objects';
 
@@ -40,6 +50,8 @@ export { PricingView };
 export type PricingPageDeps = {
   authGateway: AuthGateway;
   checkEntitlementUseCase: CheckEntitlementUseCase;
+  quoteTrialOfferUseCase: TrialOfferQuote;
+  checkTrialCardSetupUseCase: CheckTrialCardSetupUseCase;
 };
 
 export type PricingData = {
@@ -48,7 +60,47 @@ export type PricingData = {
   reason: NonEntitledReason | null;
   /** null means no subscription record exists (trial-eligible per DEBT-410 D9). */
   subscriptionStatus: SubscriptionStatus | null;
+  /**
+   * DEBT-414 F19b: what a signed-in, trial-eligible learner can accept; null
+   * for everyone else. A signed-out visitor signs up before seeing terms.
+   */
+  trialOffers: PlanTrialOffers | null;
+  /**
+   * DEBT-414 F19b: why the last card of a learner without access was refused,
+   * if it was. The app no longer opens for them, so its Billing page cannot
+   * say so.
+   */
+  refusedTrialCard: TrialPaymentMethodSetupTerminalReason | null;
 };
+
+const getTrialOfferQuote = createDepsResolver<
+  TrialOfferQuote,
+  { createQuoteTrialOfferUseCase: () => TrialOfferQuote }
+>((container) => container.createQuoteTrialOfferUseCase(), loadAppContainer);
+
+const getTrialCardCheck = createDepsResolver<
+  CheckTrialCardSetupUseCase,
+  { createCheckTrialCardSetupUseCase: () => CheckTrialCardSetupUseCase }
+>(
+  (container) => container.createCheckTrialCardSetupUseCase(),
+  loadAppContainer,
+);
+
+async function readRefusedTrialCard(
+  userId: string,
+  deps: PricingPageDeps | undefined,
+): Promise<TrialPaymentMethodSetupTerminalReason | null> {
+  const check = await getTrialCardCheck(deps?.checkTrialCardSetupUseCase);
+  const setup = await check.execute({ userId });
+  return setup.status === 'refused' ? setup.reason : null;
+}
+
+function isTrialEligible(input: {
+  isEntitled: boolean;
+  subscriptionStatus: SubscriptionStatus | null;
+}): boolean {
+  return !input.isEntitled && input.subscriptionStatus === null;
+}
 
 export async function loadPricingData(
   deps?: PricingPageDeps | undefined,
@@ -61,14 +113,28 @@ export async function loadPricingData(
       isEntitled: false,
       reason: null,
       subscriptionStatus: null,
+      trialOffers: null,
+      refusedTrialCard: null,
     };
   }
 
+  const { isEntitled } = authState.entitlement;
+  const subscriptionStatus = authState.entitlement.subscriptionStatus ?? null;
   return {
     isAuthenticated: true,
-    isEntitled: authState.entitlement.isEntitled,
+    isEntitled,
     reason: authState.entitlement.reason ?? null,
-    subscriptionStatus: authState.entitlement.subscriptionStatus ?? null,
+    subscriptionStatus,
+    trialOffers: isTrialEligible({ isEntitled, subscriptionStatus })
+      ? quotePlanTrialOffers(
+          await getTrialOfferQuote(deps?.quoteTrialOfferUseCase),
+          authState.user.id,
+        )
+      : null,
+    refusedTrialCard:
+      !isEntitled && subscriptionStatus !== null
+        ? await readRefusedTrialCard(authState.user.id, deps)
+        : null,
   };
 }
 
@@ -81,6 +147,7 @@ type PricingSearchParams = {
 
 export type PricingTrialContext = {
   subscriptionStatus: SubscriptionStatus | null;
+  refusedTrialCard?: TrialPaymentMethodSetupTerminalReason | null;
 };
 
 export function getPricingBanner(
@@ -105,6 +172,15 @@ export function getPricingBanner(
     };
   }
 
+  // DEBT-414 F19b: the server refused before it created anything.
+  if (checkout === 'offer_changed') {
+    return {
+      tone: 'info',
+      message:
+        'This offer was updated after you opened the page, so nothing was started. Review the current terms, then try again.',
+    };
+  }
+
   if (checkout === 'cancel') {
     return {
       tone: 'info',
@@ -125,6 +201,13 @@ export function getPricingBanner(
       return {
         tone: 'info',
         message: 'Start your free trial to access the app — no card required.',
+      };
+    }
+    const lateCardNotice = lateTrialCardNotice(trialContext?.refusedTrialCard);
+    if (lateCardNotice) {
+      return {
+        tone: 'info',
+        message: `${lateCardNotice} Choose a plan to continue.`,
       };
     }
     // A lapsed trial cancels with its period already over, so it arrives
@@ -199,7 +282,7 @@ export function buildPricingPresentation(
   resolvedSearchParams: PricingSearchParams,
 ): {
   banner: PricingBanner | null;
-  /** BUG-322: only a failed checkout's message reaches the plan's dialog. */
+  /** BUG-322: only a refused checkout's message reaches the plan's dialog. */
   dialogErrorMessage: string | undefined;
   manageBillingReason: PricingBillingRecoveryReason | null;
   offerManageBillingInBanner: boolean;
@@ -208,6 +291,7 @@ export function buildPricingPresentation(
 } {
   const reason = normalizeSearchParam(resolvedSearchParams.reason);
   const selectedPlan = normalizePricingPlanParam(resolvedSearchParams.plan);
+  const checkout = normalizeSearchParam(resolvedSearchParams.checkout);
   const effectiveReason = pricingData.isAuthenticated
     ? (pricingData.reason ?? undefined)
     : (reason ?? undefined);
@@ -219,6 +303,7 @@ export function buildPricingPresentation(
     },
     {
       subscriptionStatus: pricingData.subscriptionStatus,
+      refusedTrialCard: pricingData.refusedTrialCard,
     },
   );
 
@@ -228,22 +313,20 @@ export function buildPricingPresentation(
     pricingData.isAuthenticated &&
     !pricingData.isEntitled &&
     manageBillingReason === null &&
-    normalizeSearchParam(resolvedSearchParams.checkout) ===
-      'already_subscribed';
+    checkout === 'already_subscribed';
 
   return {
     banner: stripeHoldsUnrecordedSubscription
       ? STRIPE_HOLDS_UNRECORDED_SUBSCRIPTION_BANNER
       : banner,
     dialogErrorMessage:
-      normalizeSearchParam(resolvedSearchParams.checkout) === 'error'
+      checkout === 'error' || checkout === 'offer_changed'
         ? banner?.message
         : undefined,
     manageBillingReason,
     offerManageBillingInBanner: stripeHoldsUnrecordedSubscription,
     selectedPlan,
-    showTrialCtas:
-      !pricingData.isEntitled && pricingData.subscriptionStatus === null,
+    showTrialCtas: isTrialEligible(pricingData),
   };
 }
 
@@ -275,6 +358,7 @@ export async function DeferredPricingView({
       dialogErrorMessage={dialogErrorMessage}
       selectedPlan={selectedPlan}
       showTrialCtas={showTrialCtas}
+      trialOffers={pricingData.trialOffers}
       {...(manageBillingReason
         ? { manageBillingAction, manageBillingReason }
         : {})}
@@ -325,6 +409,7 @@ async function renderInjectedPricingPage(input: {
         dialogErrorMessage={dialogErrorMessage}
         selectedPlan={selectedPlan}
         showTrialCtas={showTrialCtas}
+        trialOffers={pricingData.trialOffers}
         {...(manageBillingReason
           ? { manageBillingAction, manageBillingReason }
           : {})}

@@ -2,37 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { createSubscription } from '@/src/domain/test-helpers';
 import { ApplicationError } from '../errors';
 import {
+  CHECKOUT_NOW,
+  getTestCheckoutTerms,
+  trialCheckoutInput,
+} from '../test-helpers/checkout-session-fixtures';
+import {
   FakeLogger,
   FakeOperationalAlerts,
   FakePaymentGateway,
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
+  FakeTrialOfferSigner,
 } from '../test-helpers/fakes';
 import { CreateCheckoutSessionUseCase } from './create-checkout-session';
-
-const defaultCheckoutInput = {
-  userId: 'user-1',
-  clerkUserId: 'clerk-1',
-  email: 'user@example.com',
-  plan: 'monthly' as const,
-  successUrl:
-    'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
-  cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-};
-
-const getRenewalTerms = (plan: 'monthly' | 'annual', hasTrial: boolean) => ({
-  plan,
-  amountCents: plan === 'monthly' ? 2900 : 19900,
-  currency: 'usd' as const,
-  frequency: plan === 'monthly' ? ('month' as const) : ('year' as const),
-  disclosureVersion: '2026-08-05',
-  termsVersion: '2026-08-05',
-  termsHash: 'terms-hash',
-  disclosureSnapshot: hasTrial
-    ? 'Exact trial renewal disclosure.'
-    : 'Exact immediate renewal disclosure.',
-  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
-});
 
 // BUG-321: Stripe refuses a checkout when the customer already holds a
 // subscription our database lacks. The use case records it from Stripe, so
@@ -80,8 +62,9 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       payments,
       logger,
       alerts,
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
     return { payments, subscriptions, logger, alerts, useCase };
   }
@@ -90,7 +73,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
     const { payments, subscriptions, alerts, useCase } =
       await refusedCheckout();
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toBe(
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toBe(
       stripeRefusal,
     );
 
@@ -109,7 +92,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       blockingCustomerSubscriptionsError: new Error('stripe down'),
     });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toBe(
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toBe(
       stripeRefusal,
     );
 
@@ -134,7 +117,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       blockingCustomerSubscriptions: [{ ...held, userId: 'user-2' }],
     });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toBe(
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toBe(
       stripeRefusal,
     );
     expect(logger.errorCalls[0]?.context).toEqual({
@@ -151,7 +134,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       throw new Error('logger down');
     };
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toBe(
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toBe(
       stripeRefusal,
     );
     expect(alerts.raised).toHaveLength(1);
@@ -162,7 +145,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
 
     await expect(
       useCase.execute({
-        ...defaultCheckoutInput,
+        ...trialCheckoutInput,
         idempotencyKey: '0b9a3f9e-5d55-4bd5-9a52-4d3d0e6f8a11',
       }),
     ).rejects.toBe(stripeRefusal);
@@ -177,7 +160,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       checkoutError: failure,
     });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toBe(failure);
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toBe(failure);
     expect(payments.blockingCustomerSubscriptionInputs).toEqual([]);
   });
 
@@ -192,7 +175,7 @@ describe('CreateCheckoutSessionUseCase when Stripe refuses an already-subscribed
       ]),
     });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toMatchObject({
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toMatchObject({
       code: 'ALREADY_SUBSCRIBED',
       message: 'Subscription already exists for this user',
     });

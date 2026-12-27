@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PlanConsentDialog } from '@/app/pricing/plan-consent-dialog';
 import { AuthAwareCta } from '@/app/pricing/pricing-auth-cta';
-import type { PricingBanner } from '@/app/pricing/types';
+import type { PlanTrialOffers, PricingBanner } from '@/app/pricing/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PRICING_DATA } from '@/lib/pricing-data';
@@ -18,8 +18,13 @@ export type PricingViewProps = {
   isEntitled: boolean;
   banner: PricingBanner | null;
   selectedPlan?: PricingPlan | null;
-  /** Render trial CTAs for trial-eligible visitors (no subscription row, not entitled). */
+  /** Render trial CTAs for signed-out visitors, who sign up to see terms. */
   showTrialCtas?: boolean;
+  /**
+   * DEBT-414 F19b: a signed-in, trial-eligible learner's offers. Without them
+   * the plans' dialogs sell the paid subscription.
+   */
+  trialOffers?: PlanTrialOffers | null;
   manageBillingAction?: (formData: FormData) => Promise<void>;
   manageBillingReason?: PricingBillingRecoveryReason;
   /**
@@ -52,6 +57,7 @@ export function PricingView({
   banner,
   selectedPlan = null,
   showTrialCtas = false,
+  trialOffers = null,
   manageBillingAction,
   manageBillingReason = 'manage_billing',
   bannerManageBillingAction,
@@ -186,7 +192,7 @@ export function PricingView({
                   <PlanConsentDialog
                     key={`monthly:${selectedPlan ?? 'none'}`}
                     plan="monthly"
-                    hasTrial={showTrialCtas}
+                    trialOffer={trialOffers?.monthly ?? null}
                     initiallyOpen={isMonthlySelected}
                     errorMessage={
                       isMonthlySelected ? dialogErrorMessage : undefined
@@ -236,7 +242,7 @@ export function PricingView({
                   <PlanConsentDialog
                     key={`annual:${selectedPlan ?? 'none'}`}
                     plan="annual"
-                    hasTrial={showTrialCtas}
+                    trialOffer={trialOffers?.annual ?? null}
                     initiallyOpen={isAnnualSelected}
                     errorMessage={
                       isAnnualSelected ? dialogErrorMessage : undefined
@@ -257,7 +263,7 @@ export function PricingView({
                 )}
               </Card>
             </div>
-            {isAuthenticated && showTrialCtas ? (
+            {isAuthenticated && trialOffers ? (
               <p className="mt-6 text-center text-sm text-muted-foreground">
                 7-day free trial on either plan. No payment method needed.
                 Cancel anytime.

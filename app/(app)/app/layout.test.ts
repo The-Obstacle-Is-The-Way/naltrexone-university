@@ -290,46 +290,20 @@ describe('app/(app)/app/layout', () => {
     expect(redirectFn).not.toHaveBeenCalled();
   });
 
-  it('getTrialDaysLeft rounds partial days up', () => {
+  // DEBT-414 F19b: a trial runs a little over eight days, so rounding up
+  // would show a day the learner does not have.
+  it.each([
+    ['a trial that has just started', '2026-01-30T23:07:30Z', 8],
+    ['an exact number of days', '2026-02-04T00:00:00Z', 4],
+    ['a partial day', '2026-02-04T12:00:00Z', 3],
+    ['the last full day', '2026-02-07T00:00:00Z', 1],
+    ['the final partial day', '2026-02-07T21:00:00Z', 0],
+    ['the end itself', '2026-02-08T00:00:00Z', 0],
+    ['a render just after the end', '2026-02-08T00:00:05Z', 0],
+  ])('getTrialDaysLeft counts only full days for %s', (_case, now, days) => {
     expect(
-      getTrialDaysLeft(
-        new Date('2026-02-08T00:00:00Z'),
-        new Date('2026-02-04T12:00:00Z'),
-      ),
-    ).toBe(4);
-  });
-
-  it('getTrialDaysLeft returns 7 at the start of a 7-day trial', () => {
-    expect(
-      getTrialDaysLeft(
-        new Date('2026-02-08T00:00:00Z'),
-        new Date('2026-02-01T00:00:00Z'),
-      ),
-    ).toBe(7);
-  });
-
-  it('getTrialDaysLeft returns 1 within the final partial day', () => {
-    expect(
-      getTrialDaysLeft(
-        new Date('2026-02-08T00:00:00Z'),
-        new Date('2026-02-07T21:00:00Z'),
-      ),
-    ).toBe(1);
-  });
-
-  it('getTrialDaysLeft never drops below 1 when render time passes the boundary', () => {
-    expect(
-      getTrialDaysLeft(
-        new Date('2026-02-08T00:00:00Z'),
-        new Date('2026-02-08T00:00:00Z'),
-      ),
-    ).toBe(1);
-    expect(
-      getTrialDaysLeft(
-        new Date('2026-02-08T00:00:00Z'),
-        new Date('2026-02-08T00:00:05Z'),
-      ),
-    ).toBe(1);
+      getTrialDaysLeft(new Date('2026-02-08T00:00:00Z'), new Date(now)),
+    ).toBe(days);
   });
 
   it('redirects paymentProcessing users to payment_processing reason', async () => {

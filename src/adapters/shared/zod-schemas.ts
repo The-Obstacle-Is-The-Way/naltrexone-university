@@ -15,3 +15,6 @@ export const zQuestionProgressStatus = z.enum(AllQuestionProgressStatuses);
 export const zDisclosureVersion = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(\.\d+)?$/);
+
+// A displayed trial offer's signature: an HMAC-SHA-256 in hex (DEBT-414 F19b).
+export const zTrialOfferSignature = z.string().regex(/^[a-f0-9]{64}$/);

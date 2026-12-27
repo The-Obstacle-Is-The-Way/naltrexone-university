@@ -4,11 +4,22 @@ import { createSubscription } from '@/src/domain/test-helpers';
 import type { SubscriptionStatus } from '@/src/domain/value-objects';
 import { ApplicationError } from '../errors';
 import {
+  CHECKOUT_NOW,
+  createCheckoutPaymentGateway,
+  createCheckoutUseCase,
+  defaultCheckoutInput,
+  displayedTrialOffer,
+  getTestCheckoutTerms,
+  TRIAL_ENDS_AT,
+  trialCheckoutInput,
+} from '../test-helpers/checkout-session-fixtures';
+import {
   FakeLogger,
   FakeOperationalAlerts,
   FakePaymentGateway,
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
+  FakeTrialOfferSigner,
 } from '../test-helpers/fakes';
 import { CreateCheckoutSessionUseCase } from './create-checkout-session';
 
@@ -88,44 +99,11 @@ class EmptyAfterConflictStripeCustomerRepository extends FakeStripeCustomerRepos
   }
 }
 
-const defaultCheckoutInput = {
-  userId: 'user-1',
-  clerkUserId: 'clerk-1',
-  email: 'user@example.com',
-  plan: 'monthly' as const,
-  successUrl:
-    'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
-  cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-};
-
-const getRenewalTerms = (plan: 'monthly' | 'annual', hasTrial: boolean) => ({
-  plan,
-  amountCents: plan === 'monthly' ? 2900 : 19900,
-  currency: 'usd' as const,
-  frequency: plan === 'monthly' ? ('month' as const) : ('year' as const),
-  disclosureVersion: '2026-08-05',
-  termsVersion: '2026-08-05',
-  termsHash: 'terms-hash',
-  disclosureSnapshot: hasTrial
-    ? 'Exact trial renewal disclosure.'
-    : 'Exact immediate renewal disclosure.',
-  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
-});
-
-function createPaymentGateway() {
-  return new FakePaymentGateway({
-    externalCustomerId: 'cus_new',
-    checkoutUrl: 'https://stripe/checkout',
-    portalUrl: 'https://stripe/portal',
-    webhookResult: { eventId: 'evt_1', type: 'checkout.session.completed' },
-  });
-}
-
-async function createUseCaseWithExistingCustomer(input: {
+async function createCheckoutUseCaseWithCustomer(input: {
   status?: SubscriptionStatus;
   currentPeriodEnd?: Date;
 }) {
-  const paymentGateway = createPaymentGateway();
+  const paymentGateway = createCheckoutPaymentGateway();
   const stripeCustomers = new FakeStripeCustomerRepository();
   await stripeCustomers.insert('user-1', 'cus_existing');
 
@@ -148,98 +126,16 @@ async function createUseCaseWithExistingCustomer(input: {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     ),
   };
 }
 
-// A use case on 2026-02-01, over the given repositories and renewal terms.
-function createUseCase(
-  deps: {
-    stripeCustomers?: FakeStripeCustomerRepository;
-    subscriptions?: FakeSubscriptionRepository;
-    renewalTerms?: typeof getRenewalTerms;
-  } = {},
-) {
-  const paymentGateway = createPaymentGateway();
-  const useCase = new CreateCheckoutSessionUseCase(
-    deps.stripeCustomers ?? new FakeStripeCustomerRepository(),
-    deps.subscriptions ?? new FakeSubscriptionRepository(),
-    paymentGateway,
-    new FakeLogger(),
-    new FakeOperationalAlerts(),
-    () => new Date('2026-02-01T00:00:00Z'),
-    deps.renewalTerms ?? getRenewalTerms,
-  );
-  return { paymentGateway, useCase };
-}
-
 describe('CreateCheckoutSessionUseCase', () => {
-  it.each([
-    { status: null, expectedTrial: true, version: '2026-01-01' },
-    { status: 'canceled' as const, expectedTrial: true, version: '2026-08-05' },
-    { status: null, expectedTrial: false, version: '2026-08-05' },
-  ])(
-    'rejects stale displayed consent before provider effects: $status/$expectedTrial/$version',
-    async ({ status, expectedTrial, version }) => {
-      const payments = createPaymentGateway();
-      const useCase = new CreateCheckoutSessionUseCase(
-        new FakeStripeCustomerRepository(),
-        new FakeSubscriptionRepository(
-          status ? [createSubscription({ userId: 'user-1', status })] : [],
-        ),
-        payments,
-        new FakeLogger(),
-        new FakeOperationalAlerts(),
-        () => new Date('2026-02-01T00:00:00Z'),
-        getRenewalTerms,
-      );
-      await expect(
-        useCase.execute({
-          ...defaultCheckoutInput,
-          expectedOffer: {
-            hasTrial: expectedTrial,
-            disclosureVersion: version,
-          },
-        }),
-      ).rejects.toEqual(
-        new ApplicationError(
-          'VALIDATION_ERROR',
-          'The displayed subscription offer has changed. Review the current terms before continuing.',
-        ),
-      );
-      expect(payments.customerInputs).toEqual([]);
-      expect(payments.checkoutInputs).toEqual([]);
-    },
-  );
-
-  it.each([true, false])(
-    'creates Checkout when the displayed trial=%s offer still matches',
-    async (hasTrial) => {
-      const { useCase, paymentGateway } =
-        await createUseCaseWithExistingCustomer(
-          hasTrial
-            ? {}
-            : {
-                status: 'canceled',
-                currentPeriodEnd: new Date('2026-01-01T00:00:00Z'),
-              },
-        );
-      await expect(
-        useCase.execute({
-          ...defaultCheckoutInput,
-          expectedOffer: { hasTrial, disclosureVersion: '2026-08-05' },
-        }),
-      ).resolves.toEqual({ url: 'https://stripe/checkout' });
-      expect(paymentGateway.checkoutInputs[0]).toMatchObject(
-        getRenewalTerms('monthly', hasTrial),
-      );
-    },
-  );
-
   it('allows checkout when local row is canceled even with future currentPeriodEnd', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'canceled',
         currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -254,19 +150,17 @@ describe('CreateCheckoutSessionUseCase', () => {
       {
         userId: 'user-1',
         externalCustomerId: 'cus_existing',
-        ...getRenewalTerms('monthly', false),
+        ...getTestCheckoutTerms('monthly', null),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
       },
     ]);
-    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty(
-      'trialPeriodDays',
-    );
+    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty('trialEndsAt');
   });
 
   it('allows checkout when local row is paymentFailed even with future currentPeriodEnd', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'paymentFailed',
         currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -278,13 +172,11 @@ describe('CreateCheckoutSessionUseCase', () => {
     });
 
     expect(paymentGateway.checkoutInputs).toHaveLength(1);
-    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty(
-      'trialPeriodDays',
-    );
+    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty('trialEndsAt');
   });
 
   it('continues to block checkout when local row is active with future currentPeriodEnd', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'active',
         currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -299,7 +191,7 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('continues to block checkout when local row is pastDue with future currentPeriodEnd', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'pastDue',
         currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -314,7 +206,7 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('continues to block checkout when local row is paused with future currentPeriodEnd', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'paused',
         currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -329,11 +221,11 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('continues to allow checkout when no subscription row exists', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {},
     );
 
-    await expect(useCase.execute(defaultCheckoutInput)).resolves.toEqual({
+    await expect(useCase.execute(trialCheckoutInput)).resolves.toEqual({
       url: 'https://stripe/checkout',
     });
 
@@ -341,84 +233,20 @@ describe('CreateCheckoutSessionUseCase', () => {
       expect.objectContaining({
         userId: 'user-1',
         externalCustomerId: 'cus_existing',
-        ...getRenewalTerms('monthly', true),
+        ...getTestCheckoutTerms('monthly', TRIAL_ENDS_AT),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
-        disclosureSnapshot: 'Exact trial renewal disclosure.',
+        trialEndsAt: TRIAL_ENDS_AT,
+
         cancellationMethod:
           'Billing page in the app or support@addictionboards.com',
       }),
     ]);
   });
 
-  it('passes a 7-day trial to the gateway for a first-time user', async () => {
-    const paymentGateway = createPaymentGateway();
-    const stripeCustomers = new FakeStripeCustomerRepository();
-    await stripeCustomers.insert('user-1', 'cus_existing');
-
-    const useCase = new CreateCheckoutSessionUseCase(
-      stripeCustomers,
-      new FakeSubscriptionRepository(),
-      paymentGateway,
-      new FakeLogger(),
-      new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
-    );
-
-    await expect(useCase.execute(defaultCheckoutInput)).resolves.toEqual({
-      url: 'https://stripe/checkout',
-    });
-
-    expect(paymentGateway.checkoutInputs).toEqual([
-      {
-        userId: 'user-1',
-        externalCustomerId: 'cus_existing',
-        ...getRenewalTerms('monthly', true),
-        successUrl:
-          'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
-        cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
-      },
-    ]);
-  });
-
-  it('does not pass a trial to the gateway for a user with an existing subscription row', async () => {
-    const paymentGateway = createPaymentGateway();
-    const stripeCustomers = new FakeStripeCustomerRepository();
-    await stripeCustomers.insert('user-1', 'cus_existing');
-    const subscriptions = new FakeSubscriptionRepository([
-      createSubscription({
-        userId: 'user-1',
-        status: 'canceled',
-        currentPeriodEnd: new Date('2026-01-01T00:00:00Z'),
-      }),
-    ]);
-
-    const useCase = new CreateCheckoutSessionUseCase(
-      stripeCustomers,
-      subscriptions,
-      paymentGateway,
-      new FakeLogger(),
-      new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
-    );
-
-    await expect(useCase.execute(defaultCheckoutInput)).resolves.toEqual({
-      url: 'https://stripe/checkout',
-    });
-
-    expect(paymentGateway.checkoutInputs).toHaveLength(1);
-    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty(
-      'trialPeriodDays',
-    );
-  });
-
   it('continues to allow checkout when currentPeriodEnd is in the past', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'active',
         currentPeriodEnd: new Date('2026-01-01T00:00:00Z'),
@@ -430,13 +258,11 @@ describe('CreateCheckoutSessionUseCase', () => {
     });
 
     expect(paymentGateway.checkoutInputs).toHaveLength(1);
-    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty(
-      'trialPeriodDays',
-    );
+    expect(paymentGateway.checkoutInputs[0]).not.toHaveProperty('trialEndsAt');
   });
 
   it('returns ALREADY_SUBSCRIBED when a subscription is still current', async () => {
-    const { paymentGateway, useCase } = createUseCase({
+    const { paymentGateway, useCase } = createCheckoutUseCase({
       subscriptions: new FakeSubscriptionRepository([
         createSubscription({
           userId: 'user-1',
@@ -458,7 +284,7 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('keeps blocking current subscriptions from starting another checkout', async () => {
-    const paymentGateway = createPaymentGateway();
+    const paymentGateway = createCheckoutPaymentGateway();
     const subscriptions = new FakeSubscriptionRepository([
       createSubscription({
         userId: 'user-1',
@@ -473,8 +299,9 @@ describe('CreateCheckoutSessionUseCase', () => {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
 
     await expect(useCase.execute(defaultCheckoutInput)).rejects.toMatchObject({
@@ -502,8 +329,9 @@ describe('CreateCheckoutSessionUseCase', () => {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
 
     await expect(
@@ -515,6 +343,7 @@ describe('CreateCheckoutSessionUseCase', () => {
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
+        expectedOffer: displayedTrialOffer('annual'),
       }),
     ).resolves.toEqual({ url: 'https://stripe/checkout' });
 
@@ -523,20 +352,22 @@ describe('CreateCheckoutSessionUseCase', () => {
       {
         userId: 'user-1',
         externalCustomerId: 'cus_existing',
-        ...getRenewalTerms('annual', true),
+        ...getTestCheckoutTerms('annual', TRIAL_ENDS_AT),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
+        trialEndsAt: TRIAL_ENDS_AT,
       },
     ]);
   });
 
   it('returns checkout URL and creates stripe customer mapping when missing', async () => {
     const stripeCustomers = new FakeStripeCustomerRepository();
-    const { paymentGateway, useCase } = createUseCase({ stripeCustomers });
+    const { paymentGateway, useCase } = createCheckoutUseCase({
+      stripeCustomers,
+    });
 
-    await expect(useCase.execute(defaultCheckoutInput)).resolves.toEqual({
+    await expect(useCase.execute(trialCheckoutInput)).resolves.toEqual({
       url: 'https://stripe/checkout',
     });
 
@@ -558,11 +389,11 @@ describe('CreateCheckoutSessionUseCase', () => {
       {
         userId: 'user-1',
         externalCustomerId: 'cus_new',
-        ...getRenewalTerms('monthly', true),
+        ...getTestCheckoutTerms('monthly', TRIAL_ENDS_AT),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
+        trialEndsAt: TRIAL_ENDS_AT,
       },
     ]);
   });
@@ -580,8 +411,9 @@ describe('CreateCheckoutSessionUseCase', () => {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
 
     const input = {
@@ -592,6 +424,7 @@ describe('CreateCheckoutSessionUseCase', () => {
       successUrl:
         'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
       cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
+      expectedOffer: displayedTrialOffer(),
     };
 
     await expect(
@@ -614,20 +447,20 @@ describe('CreateCheckoutSessionUseCase', () => {
       {
         userId: 'user-1',
         externalCustomerId: 'cus_winner',
-        ...getRenewalTerms('monthly', true),
+        ...getTestCheckoutTerms('monthly', TRIAL_ENDS_AT),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
+        trialEndsAt: TRIAL_ENDS_AT,
       },
       {
         userId: 'user-1',
         externalCustomerId: 'cus_winner',
-        ...getRenewalTerms('monthly', true),
+        ...getTestCheckoutTerms('monthly', TRIAL_ENDS_AT),
         successUrl:
           'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
         cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
-        trialPeriodDays: 7,
+        trialEndsAt: TRIAL_ENDS_AT,
       },
     ]);
   });
@@ -646,8 +479,9 @@ describe('CreateCheckoutSessionUseCase', () => {
       paymentGateway,
       logger,
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
 
     const input = {
@@ -658,6 +492,7 @@ describe('CreateCheckoutSessionUseCase', () => {
       successUrl:
         'https://app.example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}',
       cancelUrl: 'https://app.example.com/pricing?checkout=cancel',
+      expectedOffer: displayedTrialOffer(),
     };
 
     await Promise.all([useCase.execute(input), useCase.execute(input)]);
@@ -676,9 +511,11 @@ describe('CreateCheckoutSessionUseCase', () => {
 
   it('rethrows non-CONFLICT errors from insert', async () => {
     const stripeCustomers = new FailingInsertStripeCustomerRepository();
-    const { paymentGateway, useCase } = createUseCase({ stripeCustomers });
+    const { paymentGateway, useCase } = createCheckoutUseCase({
+      stripeCustomers,
+    });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toMatchObject({
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',
       message: 'Failed to persist Stripe customer mapping',
     });
@@ -689,9 +526,11 @@ describe('CreateCheckoutSessionUseCase', () => {
 
   it('throws INTERNAL_ERROR with CONFLICT cause when mapping is still missing after conflict reread', async () => {
     const stripeCustomers = new EmptyAfterConflictStripeCustomerRepository();
-    const { paymentGateway, useCase } = createUseCase({ stripeCustomers });
+    const { paymentGateway, useCase } = createCheckoutUseCase({
+      stripeCustomers,
+    });
 
-    const promise = useCase.execute(defaultCheckoutInput);
+    const promise = useCase.execute(trialCheckoutInput);
 
     await expect(promise).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',
@@ -709,7 +548,7 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('allows checkout when the current period ends exactly now', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {
         status: 'active',
         currentPeriodEnd: new Date('2026-02-01T00:00:00Z'),
@@ -723,10 +562,10 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('requires a Clerk user id to create a missing Stripe customer', async () => {
-    const { paymentGateway, useCase } = createUseCase();
+    const { paymentGateway, useCase } = createCheckoutUseCase();
 
     await expect(
-      useCase.execute({ ...defaultCheckoutInput, clerkUserId: null }),
+      useCase.execute({ ...trialCheckoutInput, clerkUserId: null }),
     ).rejects.toEqual(
       new ApplicationError('INTERNAL_ERROR', 'Clerk user id is required'),
     );
@@ -737,11 +576,12 @@ describe('CreateCheckoutSessionUseCase', () => {
   // The renewal terms are the disclosure the learner consents to; terms for
   // another plan would disclose the wrong price.
   it('refuses renewal terms for a plan other than the one selected', async () => {
-    const { paymentGateway, useCase } = createUseCase({
-      renewalTerms: (_plan, hasTrial) => getRenewalTerms('annual', hasTrial),
+    const { paymentGateway, useCase } = createCheckoutUseCase({
+      renewalTerms: (_plan, trialEndsAt) =>
+        getTestCheckoutTerms('annual', trialEndsAt),
     });
 
-    await expect(useCase.execute(defaultCheckoutInput)).rejects.toEqual(
+    await expect(useCase.execute(trialCheckoutInput)).rejects.toEqual(
       new ApplicationError(
         'INTERNAL_ERROR',
         'Checkout renewal terms do not match the selected plan',
@@ -752,12 +592,12 @@ describe('CreateCheckoutSessionUseCase', () => {
   });
 
   it('passes the request key to Checkout, and no request options without one', async () => {
-    const { paymentGateway, useCase } = await createUseCaseWithExistingCustomer(
+    const { paymentGateway, useCase } = await createCheckoutUseCaseWithCustomer(
       {},
     );
 
-    await useCase.execute({ ...defaultCheckoutInput, idempotencyKey: 'req-1' });
-    await useCase.execute(defaultCheckoutInput);
+    await useCase.execute({ ...trialCheckoutInput, idempotencyKey: 'req-1' });
+    await useCase.execute(trialCheckoutInput);
 
     expect(paymentGateway.checkoutOptions).toStrictEqual([
       { idempotencyKey: 'req-1' },

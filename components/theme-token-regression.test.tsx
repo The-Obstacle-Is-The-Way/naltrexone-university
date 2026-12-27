@@ -24,7 +24,11 @@ import {
   collectRawButtonExemptionIssues,
   readProductionUiSources,
 } from '@/components/theme-token-regression-source-scan';
-import { PRICING_DATA } from '@/lib/pricing-data';
+import {
+  createTrialConsent,
+  createTrialPaymentConsent,
+  PRICING_DATA,
+} from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
 import {
   findAnchorByHref,
@@ -55,6 +59,8 @@ let QuestionRatingFooter: typeof import('@/components/question/question-rating-f
 let BillingContent: typeof import('@/app/(app)/app/billing/page').BillingContent;
 let LegalDocument: typeof import('@/components/legal/legal-document').LegalDocument;
 let ConsentTerms: typeof import('@/components/consent-terms').ConsentTerms;
+
+const TRIAL_ENDS_AT = new Date('2027-01-02T14:07:31.000Z');
 
 describe('theme token regression', () => {
   beforeAll(async () => {
@@ -195,8 +201,8 @@ describe('theme token regression', () => {
   // Checkout and the trial add-card offer both render it through
   // ConsentTerms.
   it.each([
-    ['checkout', PRICING_DATA.annual.consent.standard],
-    ['add-card', PRICING_DATA.annual.trialPaymentConsent],
+    ['checkout', PRICING_DATA.annual.standardConsent],
+    ['add-card', createTrialPaymentConsent('annual', TRIAL_ENDS_AT)],
   ])(
     'uses the canonical focus ring and primary accent on the %s renewal opt-in',
     (_surface, consent) => {
@@ -219,8 +225,8 @@ describe('theme token regression', () => {
   );
 
   it.each([
-    ['checkout', PRICING_DATA.monthly.consent.trial],
-    ['add-card', PRICING_DATA.monthly.trialPaymentConsent],
+    ['checkout', createTrialConsent('monthly', TRIAL_ENDS_AT)],
+    ['add-card', createTrialPaymentConsent('monthly', TRIAL_ENDS_AT)],
   ])(
     'uses the shared focus ring utility on %s legal-consent links',
     (_surface, consent) => {

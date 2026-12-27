@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createTestTrialOffers } from '@/app/pricing/pricing-test-helpers';
 import { createCheckoutRenewalTerms, PRICING_DATA } from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
 import { parseHtml } from '@/tests/shared/dom-helpers';
@@ -15,14 +16,19 @@ beforeAll(async () => {
 });
 
 describe('plan consent rendering', () => {
+  const trialOffers = createTestTrialOffers();
+
   for (const plan of ['monthly', 'annual'] as const) {
     for (const hasTrial of [true, false]) {
+      const trialOffer = hasTrial ? trialOffers[plan] : null;
+      const consent = trialOffer?.consent ?? PRICING_DATA[plan].standardConsent;
+
       it(`renders the ${plan} ${hasTrial ? 'trial' : 'standard'} trigger without closed dialog copy`, () => {
         const doc = parseHtml(
           renderToStaticMarkup(
             <PlanConsentDialog
               plan={plan}
-              hasTrial={hasTrial}
+              trialOffer={trialOffer}
               subscribeAction={async () => undefined}
             />,
           ),
@@ -43,7 +49,7 @@ describe('plan consent rendering', () => {
       it(`offers an unchecked, required ${plan} ${hasTrial ? 'trial' : 'standard'} renewal opt-in`, () => {
         const doc = parseHtml(
           renderToStaticMarkup(
-            <PlanConsentDetails plan={plan} hasTrial={hasTrial} />,
+            <PlanConsentDetails plan={plan} trialOffer={trialOffer} />,
           ),
         );
         const checkbox = doc.querySelector<HTMLInputElement>(
@@ -54,15 +60,13 @@ describe('plan consent rendering', () => {
         expect(checkbox?.value).toBe('yes');
         expect(checkbox?.required).toBe(true);
         expect(checkbox?.checked).toBe(false);
-        expect(checkbox?.closest('label')?.textContent).toBe(
-          PRICING_DATA[plan].consent[hasTrial ? 'trial' : 'standard'].optIn,
-        );
+        expect(checkbox?.closest('label')?.textContent).toBe(consent.optIn);
       });
 
       it(`renders ${plan} ${hasTrial ? 'trial' : 'standard'} terms exactly as recorded`, () => {
         const doc = parseHtml(
           renderToStaticMarkup(
-            <PlanConsentDetails plan={plan} hasTrial={hasTrial} />,
+            <PlanConsentDetails plan={plan} trialOffer={trialOffer} />,
           ),
         );
         const rows = Array.from(
@@ -77,7 +81,12 @@ describe('plan consent rendering', () => {
             doc.querySelector('label')?.textContent,
             doc.querySelector('p')?.textContent,
           ].join('\n'),
-        ).toBe(createCheckoutRenewalTerms(plan, hasTrial).disclosureSnapshot);
+        ).toBe(
+          createCheckoutRenewalTerms(
+            plan,
+            trialOffer ? new Date(trialOffer.trialEndsAt) : null,
+          ).disclosureSnapshot,
+        );
         expect(
           doc.querySelector(`a[href="${ROUTES.TERMS}"]`)?.textContent,
         ).toBe('Terms of Service');
@@ -85,7 +94,7 @@ describe('plan consent rendering', () => {
           doc.querySelector(`a[href="${ROUTES.PRIVACY}"]`)?.textContent,
         ).toBe('Privacy Policy');
         expect(doc.querySelector('p')?.textContent).toContain(
-          `"${PRICING_DATA[plan].consent[hasTrial ? 'trial' : 'standard'].buttonLabel}"`,
+          `"${consent.buttonLabel}"`,
         );
       });
     }
