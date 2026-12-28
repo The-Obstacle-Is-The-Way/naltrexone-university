@@ -86,6 +86,7 @@ describe('createStripePortalSession', () => {
       .mockRejectedValueOnce(
         Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }),
       );
+    const logger = new FakeLogger();
     await createStripePortalSession({
       stripe,
       input: {
@@ -94,14 +95,40 @@ describe('createStripePortalSession', () => {
         cancelSubscriptionId: 'sub_current',
         returnUrl: 'https://app.test/app/billing',
       },
-      logger: new FakeLogger(),
+      logger,
     });
+    expect(logger.warnCalls).toMatchObject([
+      { context: { operation: 'billingPortal.sessions.create' } },
+    ]);
     const keys = create.mock.calls.map(
       ([, options]) => options?.idempotencyKey,
     );
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^portal_cancel:/);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('refuses a cancellation review that has no destination URL', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    // A malformed response, outside Stripe's normal contract.
+    vi.spyOn(stripe.billingPortal.sessions, 'create').mockResolvedValueOnce({
+      url: null,
+    });
+    await expect(
+      createStripePortalSession({
+        stripe,
+        input: {
+          profile: 'trial',
+          externalCustomerId: 'cus_123',
+          cancelSubscriptionId: 'sub_current',
+          returnUrl: 'https://app.test/app/billing',
+        },
+        logger: new FakeLogger(),
+      }),
+    ).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+      message: 'Stripe Billing Portal Session URL is missing',
+    });
   });
 
   it('forwards idempotencyKey when provided', async () => {

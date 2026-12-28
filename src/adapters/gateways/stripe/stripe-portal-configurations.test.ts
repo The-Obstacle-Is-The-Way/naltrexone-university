@@ -300,6 +300,8 @@ describe('resolvePortalConfigurationId', () => {
       });
       await expect(resolve(stripe, 'trial')).rejects.toMatchObject({
         code: 'STRIPE_ERROR',
+        message:
+          'Stripe billing portal features do not match the subscription profile',
       });
       expect(stripe.portalConfigurations.createCalls).toHaveLength(0);
     },
@@ -391,7 +393,11 @@ describe('resolvePortalConfigurationId', () => {
         Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }),
       );
 
-    await resolve(stripe, 'trial');
+    const logger = new FakeLogger();
+    await resolvePortalConfigurationId({ stripe, profile: 'trial', logger });
+    expect(logger.warnCalls).toMatchObject([
+      { context: { operation: 'billingPortal.configurations.create' } },
+    ]);
 
     const keys = create.mock.calls.map(
       ([, options]) => options?.idempotencyKey,

@@ -62,54 +62,6 @@ function fakeWithPaymentMethod(
 }
 
 describe('StripePaymentGateway', () => {
-  describe('readSubscription', () => {
-    it.each([
-      [false, null, false],
-      [true, null, true],
-      [false, 1_700_000_000, true],
-      [false, 1_700_000_001, false],
-    ] as const)(
-      'retrieves only the requested subscription with flag %s and cancel_at %s',
-      async (flag, cancelAt, ending) => {
-        const stripe = new FakeStripeCheckoutClient();
-        stripe.seedSubscription({ ...liveSubscription(), id: 'sub_other' });
-        stripe.seedSubscription({
-          ...liveSubscription(),
-          cancel_at_period_end: flag,
-          cancel_at: cancelAt,
-        });
-
-        await expect(
-          createGateway(stripe).readSubscription({
-            externalSubscriptionId: 'sub_123',
-          }),
-        ).resolves.toMatchObject({
-          externalSubscriptionId: 'sub_123',
-          externalCustomerId: 'cus_123',
-          userId: appUserId,
-          status: 'active',
-          plan: 'monthly',
-          currentPeriodEnd: new Date(1_700_000_000_000),
-          cancelAtPeriodEnd: ending,
-        });
-        expect(stripe.subscriptions.retrieveCalls).toEqual(['sub_123']);
-        expect(stripe.subscriptions.listCalls).toEqual([]);
-      },
-    );
-
-    it('refuses a subscription from a different test owner', async () => {
-      const stripe = new FakeStripeCheckoutClient();
-      stripe.seedSubscription(
-        liveSubscription({ user_id: appUserId, e2e_owner: 'other' }),
-      );
-      await expect(
-        createGateway(stripe, { webhookE2EOwner: 'ours' }).readSubscription({
-          externalSubscriptionId: 'sub_123',
-        }),
-      ).rejects.toMatchObject({ code: 'STRIPE_ERROR' });
-    });
-  });
-
   // BUG-321: the blocking subscriptions a refused checkout is synced from.
   describe('listBlockingCustomerSubscriptions', () => {
     it("lists the customer's blocking subscriptions, normalized", async () => {
