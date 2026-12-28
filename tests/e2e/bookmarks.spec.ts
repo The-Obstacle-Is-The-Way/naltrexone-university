@@ -256,5 +256,19 @@ test.describe('bookmarks', () => {
     await expectPersistentFailure();
     // The same text on the previous alert cannot prove a new announcement.
     expect(await firstAlert.isVisible()).toBe(false);
+
+    await openBookmarkedQuestion(page);
+    await expect(failure).toHaveCount(0);
+    // The second failure and the question each add one history entry.
+    const backToFirstFailure = -2;
+    await page.evaluate(
+      (offset) => window.history.go(offset),
+      backToFirstFailure,
+    );
+    await expect(page).toHaveURL('/app/bookmarks');
+    const heading = page.getByRole('heading', { level: 1, name: 'Bookmarks' });
+    await expect(heading).toBeVisible();
+    await expect(heading).not.toBeFocused();
+    expect(await failure.count()).toBe(0);
   });
 });

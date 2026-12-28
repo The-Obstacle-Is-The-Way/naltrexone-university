@@ -1,6 +1,12 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
 import { ErrorCard } from '@/components/error-card';
 import { useNotification } from '@/components/ui/notification-provider';
@@ -13,9 +19,10 @@ export type BookmarkFeedback = {
   errorMessage?: string | null;
 };
 
-// A redirect can remount the page even for an identical submission. Only
-// client effects touch this set, so it lives for this document, across mounts.
+// Redirects and Back can remount the page. Only client effects and event
+// handlers add signals, so these sets last for this document, across mounts.
 const announcedRemovals = new Set<string>();
+const dismissedFailures = new Set<string>();
 
 function consumeRemovalQuery(signal: string | undefined) {
   const url = new URL(window.location.href);
@@ -40,21 +47,27 @@ export function BookmarksContent({
   errorMessage,
   children,
 }: BookmarkFeedback & { children: ReactNode }) {
-  // Older links have no signal. Null means no alert has been dismissed.
+  // Back can remount an older failure after a newer one was dismissed.
+  // Older links have no signal, so dismiss those only in this instance.
   const [dismissed, setDismissed] = useState<string | undefined | null>(null);
+  const dismiss = useCallback(() => {
+    if (!errorMessage) return;
+    if (signal) dismissedFailures.add(signal);
+    setDismissed(signal);
+  }, [errorMessage, signal]);
   useEffect(() => {
     // Next can hide this page and restore its state on Back. Retire the
     // alert on departure, including when React keeps this component mounted.
     return () => {
-      if (errorMessage && window.location.pathname !== ROUTES.APP_BOOKMARKS) {
-        setDismissed(signal);
-      }
+      if (window.location.pathname !== ROUTES.APP_BOOKMARKS) dismiss();
     };
-  }, [errorMessage, signal]);
+  }, [dismiss]);
 
+  const isDismissed =
+    dismissed === signal || (signal && dismissedFailures.has(signal));
   return (
-    <div className="space-y-6" onSubmitCapture={() => setDismissed(signal)}>
-      {errorMessage && dismissed !== signal ? (
+    <div className="space-y-6" onSubmitCapture={dismiss}>
+      {errorMessage && !isDismissed ? (
         <ErrorCard key={signal}>{errorMessage}</ErrorCard>
       ) : null}
       {children}

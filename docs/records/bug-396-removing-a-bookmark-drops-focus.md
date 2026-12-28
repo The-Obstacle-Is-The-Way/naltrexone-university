@@ -41,7 +41,7 @@ Option 1. The heading survives the empty state. The redirect uses the form’s i
 
 Corrected 2026-12-26: measured the next Tab and failed removal, then verified the fix in local Chromium with `tests/e2e/bookmarks.spec.ts`. The tests check live regions and focus. Screen-reader speech, Safari and Firefox remain unverified.
 
-Corrected 2026-12-28: a failure must remain visible beyond the toast lifetime. The first inline version restored an old alert on browser Back. The keyboard tests cover both return paths.
+Corrected 2026-12-28: a failure must remain visible beyond the toast lifetime. The first inline version restored an old alert on browser Back. A second failure could also replace the dismissal of the first. The browser now remembers each dismissed signal across remounts. Keyboard tests cover the return link and Back to both recent and older entries.
 
 ## Verification
 
