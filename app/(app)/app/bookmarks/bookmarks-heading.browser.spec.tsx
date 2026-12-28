@@ -58,6 +58,43 @@ test('announces a failure once without displaying its signal', async () => {
   expect(window.location.search).toBe('');
 });
 
+test('dismisses a failure when the next removal is submitted, before the response', async () => {
+  const query = { error: 'remove_failed', signal: 'first-failure' };
+  window.history.replaceState(
+    null,
+    '',
+    `/app/bookmarks?${new URLSearchParams(query)}`,
+  );
+  const page = await BookmarksPage({
+    deps: {
+      getBookmarksFn: async () =>
+        ok({
+          rows: [
+            {
+              questionId: crypto.randomUUID(),
+              bookmarkedAt: '2026-02-01T00:00:00.000Z',
+              isAvailable: false,
+              availability: null,
+            },
+          ],
+        }),
+    },
+    searchParams: Promise.resolve(query),
+  });
+  const screen = await render(
+    <NotificationProvider>{page}</NotificationProvider>,
+  );
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  const form = document.querySelector('form');
+  if (!form) throw new Error('Expected a bookmark removal form');
+  // Exercise the submit event without running a server action in Browser Mode.
+  form.addEventListener('submit', (event) => event.preventDefault(), {
+    once: true,
+  });
+  form.requestSubmit();
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
 test('an older error link keeps its inline alert without a second announcement', async () => {
   const screen = await renderRemovalFailure();
   expect(screen.getByRole('alert').elements()).toHaveLength(1);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
 import { ErrorCard } from '@/components/error-card';
 import { useNotification } from '@/components/ui/notification-provider';
@@ -35,16 +35,31 @@ function consumeRemovalQuery(signal: string | undefined) {
   return true;
 }
 
-export function BookmarkRemovalError({ message }: { message: string }) {
-  const [dismissed, setDismissed] = useState(false);
+export function BookmarksContent({
+  signal,
+  errorMessage,
+  children,
+}: BookmarkFeedback & { children: ReactNode }) {
+  // Older links have no signal. Null means no alert has been dismissed.
+  const [dismissed, setDismissed] = useState<string | undefined | null>(null);
   useEffect(() => {
     // Next can hide this page and restore its state on Back. Retire the
     // alert on departure, including when React keeps this component mounted.
     return () => {
-      if (window.location.pathname !== ROUTES.APP_BOOKMARKS) setDismissed(true);
+      if (errorMessage && window.location.pathname !== ROUTES.APP_BOOKMARKS) {
+        setDismissed(signal);
+      }
     };
-  }, []);
-  return dismissed ? null : <ErrorCard>{message}</ErrorCard>;
+  }, [errorMessage, signal]);
+
+  return (
+    <div className="space-y-6" onSubmitCapture={() => setDismissed(signal)}>
+      {errorMessage && dismissed !== signal ? (
+        <ErrorCard key={signal}>{errorMessage}</ErrorCard>
+      ) : null}
+      {children}
+    </div>
+  );
 }
 
 export function BookmarksHeading({

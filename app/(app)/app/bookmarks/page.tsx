@@ -42,7 +42,7 @@ import {
 } from './bookmarks-errors';
 import {
   type BookmarkFeedback,
-  BookmarkRemovalError,
+  BookmarksContent,
   BookmarksHeading,
 } from './bookmarks-heading';
 
@@ -106,13 +106,7 @@ export function BookmarksView({
   ...feedback
 }: { rows: GetBookmarksOutput['rows'] } & BookmarkFeedback) {
   return (
-    <div className="space-y-6">
-      {feedback.errorMessage ? (
-        <BookmarkRemovalError
-          key={feedback.signal}
-          message={feedback.errorMessage}
-        />
-      ) : null}
+    <BookmarksContent {...feedback}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
           <BookmarksHeading {...feedback} />
@@ -233,7 +227,7 @@ export function BookmarksView({
           })}
         </ul>
       )}
-    </div>
+    </BookmarksContent>
   );
 }
 
