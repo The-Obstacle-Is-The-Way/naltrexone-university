@@ -15,7 +15,7 @@ rules in [Migration Authoring → Deployed-Code Compatibility](../database/migra
 Preferred order of operations:
 
 1. **Fix forward** by shipping a new migration.
-2. If you must revert the app quickly, roll back application code first.
+2. If you must revert the app quickly, roll back application code first, but only to a deployment the [rollback list](../release/promote-to-production.md#keyed-action-output-compatibility) allows.
 3. If old code is incompatible with the migrated schema, use provider-level recovery such as PITR or snapshot restore.
 
 Treat schema rollback as incident response work, not a routine deploy step.

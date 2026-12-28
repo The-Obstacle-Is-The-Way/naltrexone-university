@@ -120,7 +120,7 @@ export function normalizeStripeSubscriptionUpdate(input: {
   };
 }
 
-export async function retrieveAndNormalizeStripeSubscription(input: {
+type RetrieveStripeSubscriptionInput = {
   stripe: StripeSubscriptionsClient;
   subscriptionRef: StripeSubscriptionRef;
   event: { id: string; type: string };
@@ -128,7 +128,23 @@ export async function retrieveAndNormalizeStripeSubscription(input: {
   logger: Logger;
   budget?: StripeCallBudget | undefined;
   webhookE2EOwner?: string | undefined;
-}): Promise<NonNullable<WebhookEventResult['subscriptionUpdate']>> {
+};
+
+export type RetrievedStripeSubscription = {
+  /** The Subscription as Stripe answered, for facts no observation carries. */
+  subscription: z.infer<typeof stripeSubscriptionSchema>;
+  observation: NonNullable<WebhookEventResult['subscriptionUpdate']>;
+};
+
+export async function retrieveAndNormalizeStripeSubscription(
+  input: RetrieveStripeSubscriptionInput,
+): Promise<RetrievedStripeSubscription['observation']> {
+  return (await retrieveStripeSubscription(input)).observation;
+}
+
+export async function retrieveStripeSubscription(
+  input: RetrieveStripeSubscriptionInput,
+): Promise<RetrievedStripeSubscription> {
   const stripeSubscriptionId =
     typeof input.subscriptionRef === 'string'
       ? input.subscriptionRef
@@ -173,12 +189,15 @@ export async function retrieveAndNormalizeStripeSubscription(input: {
     );
   }
 
-  return normalizeStripeSubscriptionUpdate({
+  return {
     subscription: parsedSubscription.data,
-    eventId: input.event.id,
-    type: input.event.type,
-    priceIds: input.priceIds,
-    logger: input.logger,
-    webhookE2EOwner: input.webhookE2EOwner,
-  });
+    observation: normalizeStripeSubscriptionUpdate({
+      subscription: parsedSubscription.data,
+      eventId: input.event.id,
+      type: input.event.type,
+      priceIds: input.priceIds,
+      logger: input.logger,
+      webhookE2EOwner: input.webhookE2EOwner,
+    }),
+  };
 }

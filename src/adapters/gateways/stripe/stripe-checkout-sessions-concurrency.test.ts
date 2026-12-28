@@ -4,8 +4,18 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { createStripeCheckoutSession } from './stripe-checkout-sessions';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
+
+const TRIAL_ENDS_AT = quoteTrialEnd(new Date());
+const TRIAL_END_SECONDS = TRIAL_ENDS_AT.getTime() / 1_000;
+
+function createFake(): FakeStripeCheckoutClient {
+  const stripe = new FakeStripeCheckoutClient();
+  stripe.seedCustomer({}, { id: 'cus_123' });
+  return stripe;
+}
 
 function sessionUrl(id: string): string {
   return `https://checkout.stripe.test/${id}`;
@@ -59,20 +69,20 @@ describe('createStripeCheckoutSession concurrency', () => {
   });
 
   it('collapses concurrent same-plan creates into one Stripe session', async () => {
-    const stripe = new FakeStripeCheckoutClient();
+    const stripe = createFake();
     holdPreflightListingsUntilBothArrive(stripe);
 
     const [first, second] = await Promise.all([
       createStripeCheckoutSession({
         stripe,
-        input: { ...input, trialPeriodDays: 7 },
+        input: { ...input, trialEndsAt: TRIAL_ENDS_AT },
         priceIds,
         logger,
         operationalAlerts: new FakeOperationalAlerts(),
       }),
       createStripeCheckoutSession({
         stripe,
-        input: { ...input, trialPeriodDays: 7 },
+        input: { ...input, trialEndsAt: TRIAL_ENDS_AT },
         priceIds,
         logger,
         operationalAlerts: new FakeOperationalAlerts(),
@@ -83,22 +93,26 @@ describe('createStripeCheckoutSession concurrency', () => {
     expect(second).toEqual(first);
     await expect(sessionsByStatus(stripe, 'open')).resolves.toHaveLength(1);
     expect(stripe.createCalls.map(({ options }) => options)).toEqual([
-      { idempotencyKey: `checkout_session:${appUserId}:monthly:trial:7` },
-      { idempotencyKey: `checkout_session:${appUserId}:monthly:trial:7` },
+      {
+        idempotencyKey: `checkout_session:${appUserId}:monthly:trial:${TRIAL_END_SECONDS}`,
+      },
+      {
+        idempotencyKey: `checkout_session:${appUserId}:monthly:trial:${TRIAL_END_SECONDS}`,
+      },
     ]);
   });
 
   it('expires superseded concurrent different-plan creates so one completable session survives', async () => {
-    const stripe = new FakeStripeCheckoutClient();
+    const stripe = createFake();
     holdPreflightListingsUntilBothArrive(stripe);
 
-    await Promise.all([
+    const [monthly, annual] = await Promise.allSettled([
       createStripeCheckoutSession({
         stripe,
         input: {
           ...input,
           ...createTestRenewalTerms('monthly', true),
-          trialPeriodDays: 7,
+          trialEndsAt: TRIAL_ENDS_AT,
         },
         priceIds,
         logger,
@@ -109,7 +123,7 @@ describe('createStripeCheckoutSession concurrency', () => {
         input: {
           ...input,
           ...createTestRenewalTerms('annual', true),
-          trialPeriodDays: 7,
+          trialEndsAt: TRIAL_ENDS_AT,
         },
         priceIds,
         logger,
@@ -117,6 +131,16 @@ describe('createStripeCheckoutSession concurrency', () => {
       }),
     ]);
 
+    // Only the buyer whose page survived is sent to it; the other is shown
+    // the current offer again rather than a page for the other plan.
+    expect(monthly).toMatchObject({
+      status: 'rejected',
+      reason: { details: { reason: 'subscription_offer_changed' } },
+    });
+    expect(annual).toEqual({
+      status: 'fulfilled',
+      value: { url: sessionUrl('cs_fake_2') },
+    });
     await expect(sessionsByStatus(stripe, 'open')).resolves.toEqual([
       expect.objectContaining({
         id: 'cs_fake_2',
@@ -132,8 +156,12 @@ describe('createStripeCheckoutSession concurrency', () => {
       }),
     ]);
     expect(stripe.createCalls.map(({ options }) => options)).toEqual([
-      { idempotencyKey: `checkout_session:${appUserId}:monthly:trial:7` },
-      { idempotencyKey: `checkout_session:${appUserId}:annual:trial:7` },
+      {
+        idempotencyKey: `checkout_session:${appUserId}:monthly:trial:${TRIAL_END_SECONDS}`,
+      },
+      {
+        idempotencyKey: `checkout_session:${appUserId}:annual:trial:${TRIAL_END_SECONDS}`,
+      },
     ]);
   });
 });

@@ -41,8 +41,10 @@ import type {
 } from '@/src/application/ports/repositories';
 import type { Sha256Hasher } from '@/src/application/ports/sha256-hasher';
 import type { TransactionalEmailGateway } from '@/src/application/ports/transactional-email-gateway';
+import type { TrialOfferSigner } from '@/src/application/ports/trial-offer-signer';
 import type {
   CheckEntitlementUseCase,
+  CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
@@ -68,6 +70,7 @@ import type {
   GetSessionHistoryUseCase,
   GetUserStatsUseCase,
   PruneRenewalConsentsUseCase,
+  QuoteTrialOfferUseCase,
   RateQuestionUseCase,
   RecordRenewalConsentUseCase,
   RecordRenewalNoticeProviderOutcomeUseCase,
@@ -152,6 +155,7 @@ export type GatewayFactories = {
   createRateLimiter: () => RateLimiter;
   createSha256Hasher: () => Sha256Hasher;
   createTransactionalEmailGateway: () => TransactionalEmailGateway;
+  createTrialOfferSigner: () => TrialOfferSigner;
   createResendWebhookVerifier: () => (
     rawBody: string,
     headers: Headers,
@@ -160,9 +164,11 @@ export type GatewayFactories = {
 
 export type UseCaseFactories = {
   createCheckEntitlementUseCase: () => CheckEntitlementUseCase;
+  createCheckTrialCardSetupUseCase: () => CheckTrialCardSetupUseCase;
   createCheckTrialSavedCardUseCase: () => CheckTrialSavedCardUseCase;
   createCheckoutSessionUseCase: () => CreateCheckoutSessionUseCase;
   createPortalSessionUseCase: () => CreatePortalSessionUseCase;
+  createQuoteTrialOfferUseCase: () => QuoteTrialOfferUseCase;
   createTrialPaymentMethodSetupSessionUseCase: () => CreateTrialPaymentMethodSetupSessionUseCase;
   createDispatchRenewalNoticeDeliveryUseCase: () => DispatchRenewalNoticeDeliveryUseCase;
   createRecordRenewalNoticeProviderOutcomeUseCase: () => RecordRenewalNoticeProviderOutcomeUseCase;

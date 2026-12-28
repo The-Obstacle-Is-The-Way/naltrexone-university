@@ -1,6 +1,6 @@
 # BUG-396: Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced
 
-**Status:** Verifying — repeat the keyboard checks on the dev preview after merge; due 2026-12-30
+**Status:** Verifying — repeat the keyboard checks on the dev preview after merge; due 2026-12-29
 **Priority:** P3
 **Date:** 2026-12-22
 

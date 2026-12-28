@@ -4,6 +4,7 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import {
   createStripeCheckoutSession,
   SUBSCRIPTION_CHECKOUT_REPLAY_TRAVERSAL_LIMIT,
@@ -15,6 +16,8 @@ import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-cl
 // its fallback and walks the bounded recovery-key chain: the same walk the
 // retired stub forced by listing nothing at all.
 const fixedNowMs = 1_700_000_000_000;
+const TRIAL_ENDS_AT = quoteTrialEnd(new Date(fixedNowMs));
+const TRIAL_END_SECONDS = TRIAL_ENDS_AT.getTime() / 1_000;
 const TAIL_SCAN_FALLBACK =
   'Falling back to bounded checkout replay traversal after tail scan was inconclusive';
 const RECOVERY_RETRY =
@@ -85,14 +88,16 @@ describe('createStripeCheckoutSession recovery', () => {
     const stripe = new FakeStripeCheckoutClient(() => fixedNowMs);
     // The primary key was first used with different parameters: the same
     // user, plan and trial, but another customer.
+    stripe.seedCustomer({}, { id: 'cus_stale' });
+    stripe.seedCustomer({}, { id: 'cus_123' });
     await createCheckout(stripe, {
       externalCustomerId: 'cus_stale',
-      trialPeriodDays: 7,
+      trialEndsAt: TRIAL_ENDS_AT,
     });
     const seededCreates = stripe.createCalls.length;
 
     await expect(
-      createCheckout(stripe, { trialPeriodDays: 7 }),
+      createCheckout(stripe, { trialEndsAt: TRIAL_ENDS_AT }),
     ).resolves.toEqual({ url: sessionUrl('cs_fake_2') });
 
     const creates = stripe.createCalls.slice(seededCreates);
@@ -111,11 +116,11 @@ describe('createStripeCheckoutSession recovery', () => {
       }),
     ]);
     expect(creates[0]?.options).toEqual({
-      idempotencyKey: `checkout_session:${appUserId}:monthly:trial:7`,
+      idempotencyKey: `checkout_session:${appUserId}:monthly:trial:${TRIAL_END_SECONDS}`,
     });
     expect(creates[1]?.options?.idempotencyKey).toMatch(
       new RegExp(
-        `^checkout_session_recovery:${appUserId}:monthly:request:[a-f0-9]{16}:trial:7$`,
+        `^checkout_session_recovery:${appUserId}:monthly:request:[a-f0-9]{16}:trial:${TRIAL_END_SECONDS}$`,
       ),
     );
     expect(creates[1]?.options).not.toEqual(creates[0]?.options);

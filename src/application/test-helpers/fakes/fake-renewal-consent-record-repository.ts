@@ -2,6 +2,7 @@ import { ApplicationError } from '@/src/application/errors';
 import type {
   RenewalConsentRecordRepository,
   RenewalConsentSourceLookup,
+  TrialCheckoutConsentQuery,
 } from '@/src/application/ports/repositories';
 import type {
   NewRenewalConsentRecord,
@@ -135,6 +136,19 @@ export class FakeRenewalConsentRecordRepository
   ): Promise<RenewalConsentRecord | null> {
     const record = this.findStoredBySource(source);
     return record ? cloneRecord(record) : null;
+  }
+
+  async hasTrialCheckoutConsent(
+    input: TrialCheckoutConsentQuery,
+  ): Promise<boolean> {
+    return Array.from(this.records.values()).some(
+      (record) =>
+        record.externalSubscriptionId === input.externalSubscriptionId &&
+        record.consentSource === 'stripe_checkout' &&
+        record.userId === input.userId &&
+        record.plan === input.plan &&
+        record.trialEndsAt?.getTime() === input.trialEndsAt.getTime(),
+    );
   }
 
   async markSubscriptionTerminated(input: {

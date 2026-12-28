@@ -6,10 +6,13 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createTrialPaymentMethodSetupSession } from '@/src/adapters/controllers/billing-controller';
 import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
+import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 type CreateSessionFn = (input: {
   idempotencyKey?: string;
+  expectedPlan: SubscriptionPlan;
   expectedDisclosureVersion: string;
+  expectedTrialEndsAt: Date;
   renewalOptIn: true;
 }) => Promise<ActionResult<{ url: string }>>;
 
@@ -18,12 +21,15 @@ export type TrialPaymentMethodActionDeps = {
   redirectFn: (url: string) => never;
 };
 
-// DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
-// the separate renewal opt-in; both are required before Stripe.
+// DEBT-414 F03b: the add-card dialog posts the displayed terms' version, the
+// trial end they name (F19b) and the separate renewal opt-in; all are required
+// before Stripe.
 const TrialPaymentMethodActionInputSchema = z
   .object({
     idempotencyKey: zUuid.optional(),
+    plan: z.enum(['monthly', 'annual']),
     disclosureVersion: zDisclosureVersion,
+    trialEndsAt: z.iso.datetime().transform((value) => new Date(value)),
     renewalOptIn: z.literal('yes'),
   })
   .strict();
@@ -41,7 +47,9 @@ export async function executeCreateTrialPaymentMethodAction(
   const parsed = TrialPaymentMethodActionInputSchema.safeParse({
     idempotencyKey:
       typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : undefined,
+    plan: formData.get('plan'),
     disclosureVersion: formData.get('disclosureVersion'),
+    trialEndsAt: formData.get('trialEndsAt'),
     renewalOptIn: formData.get('renewalOptIn'),
   });
   if (!parsed.success) {
@@ -54,7 +62,9 @@ export async function executeCreateTrialPaymentMethodAction(
     ...(parsed.data.idempotencyKey
       ? { idempotencyKey: parsed.data.idempotencyKey }
       : {}),
+    expectedPlan: parsed.data.plan,
     expectedDisclosureVersion: parsed.data.disclosureVersion,
+    expectedTrialEndsAt: parsed.data.trialEndsAt,
     renewalOptIn: true,
   });
   if (result.ok) return deps.redirectFn(result.data.url);

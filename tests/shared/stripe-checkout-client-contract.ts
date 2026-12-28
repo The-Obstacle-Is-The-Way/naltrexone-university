@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createStripeCheckoutSession } from '@/src/adapters/gateways/stripe/stripe-checkout-sessions';
 import { listStripeBlockingCustomerSubscriptions } from '@/src/adapters/gateways/stripe/stripe-customer-subscriptions';
+import { stripeSeconds } from '@/src/adapters/gateways/stripe/stripe-dated-trial';
 import {
   CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_PARAMS,
   paymentMethodsOn,
@@ -25,6 +26,7 @@ import {
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
 import { createTestRenewalTerms } from '@/src/application/test-helpers/renewal-terms';
+import { quoteTrialEnd } from '@/src/domain/services';
 import { STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES } from './stripe-checkout-client-contract-cases';
 
 type ContractSuite = (name: string, factory: () => void) => void;
@@ -67,9 +69,6 @@ const UNUSED_ANNUAL_PRICE_ID = 'price_contract_unused_annual';
 // year.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LONGEST_BILLING_PERIOD_MS = 366 * DAY_MS;
-// The app's trial length; the reuse case starts trial checkouts, since a paid
-// checkout for the same plan replays its first Session instead of adding one.
-const TRIAL_PERIOD_DAYS = 7;
 const OPEN_SESSION_LISTING_LIMIT = 10;
 
 // The port marks list, cancel, update and detach optional; both halves
@@ -661,6 +660,10 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(retrieved.id).toBe(seeded.id);
       expect(retrieved.deleted).toBeUndefined();
       expect(retrieved.metadata?.user_id).toBe(userId);
+      // DEBT-414 F19b: a trial checkout refuses a customer with a payment
+      // method on file, so a read must say there is none.
+      expect(retrieved.invoice_settings?.default_payment_method).toBeNull();
+      expect(retrieved.default_source).toBeNull();
 
       // A deleted Customer is still answered by id, as deleted and without
       // its metadata; the webhook reads it as gone.
@@ -808,8 +811,11 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
     // subscription listings. Stripe cannot be made to refuse a read or an
     // expire on demand, so the case fails those calls itself for the one
     // request that must fail; every other call reaches the client.
+    // It starts trial checkouts, since a paid checkout for the same plan
+    // replays its first Session instead of adding one, and for a customer of
+    // its own, since a trial needs one with no payment method on file.
     async run(harness) {
-      const { customer } = harness.subscriptionParams;
+      const { id: customer } = await harness.seedCustomer(randomUUID());
       let failReadsAndExpires = false;
       const sessions: StripeClient['checkout']['sessions'] = {
         ...harness.sessions,
@@ -826,7 +832,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         userId: randomUUID(),
         externalCustomerId: customer,
         ...createTestRenewalTerms('monthly', true),
-        trialPeriodDays: TRIAL_PERIOD_DAYS,
+        trialEndsAt: quoteTrialEnd(new Date()),
         successUrl: harness.subscriptionParams.success_url,
         cancelUrl: harness.subscriptionParams.cancel_url,
       };
@@ -834,6 +840,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         createStripeCheckoutSession({
           stripe: {
             checkout: { sessions },
+            customers: harness.customers,
             subscriptions: harness.subscriptions,
           },
           input,
@@ -899,7 +906,7 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
           allowed_payment_method_types: ['card'],
           payment_method_collection: 'if_required',
           subscription_data: {
-            trial_period_days: 7,
+            trial_end: stripeSeconds(quoteTrialEnd(new Date())),
             trial_settings: {
               end_behavior: { missing_payment_method: 'cancel' },
             },
@@ -1047,6 +1054,12 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         subscriptionDefaultType: 'card',
         customerInvoiceDefaultType: 'card',
       });
+      // A trial checkout refuses this customer: a read by id names the
+      // default Stripe would charge (DEBT-414 F19b).
+      const customer = await harness.customers.retrieve(seeded.customer);
+      expect(typeof customer.invoice_settings?.default_payment_method).toBe(
+        'string',
+      );
     },
   },
 ];

@@ -9,6 +9,10 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestTrialCardCheck,
+  createTestTrialOfferQuote,
+} from '@/app/pricing/pricing-test-helpers';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { ROUTES, toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import { FakeAuthGateway } from '@/src/application/test-helpers/fakes';
@@ -84,6 +88,8 @@ async function renderPricingPageWithEntitlementReason(
     authNavFn: () => <div>AuthNav</div>,
     deps: {
       authGateway: new FakeAuthGateway(pricingTestUser),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -103,6 +109,8 @@ async function renderPricingPageWithEntitlement(
     authNavFn: () => <div>AuthNav</div>,
     deps: {
       authGateway: new FakeAuthGateway(pricingTestUser),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -125,6 +133,8 @@ async function renderAnonymousPricingPage(
     authNavFn: () => <div>AuthNav</div>,
     deps: {
       authGateway: new FakeAuthGateway(null),
+      quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+      checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       checkEntitlementUseCase,
     },
   });
@@ -212,6 +222,8 @@ describe('app/pricing', () => {
       authNavFn: () => <div>AuthNav</div>,
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -363,6 +375,8 @@ describe('app/pricing', () => {
       authNavFn: () => <div>AuthNav</div>,
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -384,6 +398,8 @@ describe('app/pricing', () => {
       searchParams: Promise.resolve({ plan: 'lifetime' }),
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: new FakeUseCase<
           CheckEntitlementInput,
           CheckEntitlementOutput
@@ -514,6 +530,8 @@ describe('app/pricing', () => {
       authNavFn: () => <div>AuthNav</div>,
       deps: {
         authGateway: new FakeAuthGateway(null),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase,
       },
     });
@@ -538,6 +556,8 @@ describe('pricing after a checkout Stripe refused as already subscribed', () => 
       authNavFn: () => <div>AuthNav</div>,
       deps: {
         authGateway: new FakeAuthGateway(pricingTestUser),
+        quoteTrialOfferUseCase: createTestTrialOfferQuote(),
+        checkTrialCardSetupUseCase: createTestTrialCardCheck(),
         checkEntitlementUseCase: new FakeUseCase<
           CheckEntitlementInput,
           CheckEntitlementOutput
@@ -610,6 +630,8 @@ describe('the message the reopened plan dialog shows', () => {
     isEntitled: false,
     reason: 'subscription_required' as const,
     subscriptionStatus: null,
+    trialOffers: null,
+    refusedTrialCard: null,
   };
 
   it('is the checkout error after a failed checkout', () => {
@@ -619,6 +641,17 @@ describe('the message the reopened plan dialog shows', () => {
         plan: 'monthly',
       }).dialogErrorMessage,
     ).toBe('Checkout failed. Please try again.');
+  });
+
+  it('explains a changed offer after the server refused the old one', () => {
+    expect(
+      buildPricingPresentation(signedInWithoutSubscription, {
+        checkout: 'offer_changed',
+        plan: 'monthly',
+      }).dialogErrorMessage,
+    ).toBe(
+      'This offer was updated after you opened the page, so nothing was started. Review the current terms, then try again.',
+    );
   });
 
   it.each([

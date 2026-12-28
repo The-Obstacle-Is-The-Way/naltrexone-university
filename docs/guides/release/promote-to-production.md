@@ -58,7 +58,7 @@ puts that writer back in serving traffic. The release that rolls forward must
 then restore the shape's replay parser and fixtures, and keep them for one full
 TTL after the rollback ends.
 
-A floor can also come from outside the code. Instant Rollback serves a deployment with the environment variables it was built with, so a deployment whose webhook secret the provider no longer signs with rejects every delivery. Check this list before any production rollback:
+A floor can also come from outside the code. Instant Rollback serves a deployment with the environment variables it was built with, so a deployment whose webhook secret the provider no longer signs with rejects every delivery. Check this list, and the notes on renewal notices and trials below it, before any production rollback:
 
 | Floor | Shape no longer read | Deployments below it |
 |-------|----------------------|----------------------|
@@ -66,6 +66,8 @@ A floor can also come from outside the code. Instant Rollback serves a deploymen
 | 2026-11-13 00:46:25Z, when production's `STRIPE_WEBHOOK_SECRET` became the Endive endpoint's rolled secret | Stripe webhooks. The Dahlia endpoint `we_1Tejqg…` is disabled. The Endive endpoint `we_1UQ8O6…` stops signing with its pre-roll secret at about 2026-11-14 00:47Z | Any production deployment built before the secret update, including one promoted later: a deployment keeps the variables of its build. Verify the target's actual secret compatibility, not just its assignment or build date. Follow the Stripe doc's [rollback procedure](../../architecture/integrations/stripe.md#endive-migration-2026-10): establish that the target verifies Dahlia, enable that endpoint before switching traffic, recover the backlog in live mode, and confirm Endive delivery when rolling forward before disabling Dahlia. If the target's compatibility cannot be established, roll forward instead |
 
 For renewal notices, [check in-flight sends and pause requeues](../operations/requeue-renewal-notice.md#rollback-and-recovery) before rolling back across DEBT-414 F21 (#1883). The earlier webhook can acknowledge a failure without recording it, and the earlier requeue command loses the replaced email ID.
+
+For trials, never roll back across DEBT-414 F19b (#1906), live since 2026-12-27 00:34:39Z, and never revert it. For a trial sold with its exact end, the earlier webhook gives access but records no consent, sends no acknowledgment and raises no alert. Stopping new checkouts first does not make it safe ([Checkout Rules](../../architecture/integrations/stripe.md#checkout-rules)). Fix forward, in a release that still verifies these trials' consent. Every floor above is older than #1906, so this rule covers them too.
 
 ```text
 1. Promotion PR (dev → main): CI (GitHub Actions)

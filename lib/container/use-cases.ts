@@ -18,6 +18,7 @@ import {
 } from '@/src/application/errors';
 import {
   CheckEntitlementUseCase,
+  CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
@@ -43,6 +44,7 @@ import {
   GetSessionHistoryUseCase,
   GetUserStatsUseCase,
   PruneRenewalConsentsUseCase,
+  QuoteTrialOfferUseCase,
   RateQuestionUseCase,
   RecordRenewalConsentUseCase,
   RecordRenewalNoticeProviderOutcomeUseCase,
@@ -206,6 +208,11 @@ export function createUseCaseFactories(input: {
         repositories.createSubscriptionRepository(),
         primitives.now,
       ),
+    createCheckTrialCardSetupUseCase: () =>
+      new CheckTrialCardSetupUseCase(
+        repositories.createSubscriptionRepository(),
+        repositories.createTrialPaymentMethodSetupOperationRepository(),
+      ),
     createCheckTrialSavedCardUseCase: () =>
       new CheckTrialSavedCardUseCase(
         repositories.createSubscriptionRepository(),
@@ -220,6 +227,13 @@ export function createUseCaseFactories(input: {
         gateways.createOperationalAlerts(),
         primitives.now,
         createCheckoutRenewalTerms,
+        gateways.createTrialOfferSigner(),
+      ),
+    createQuoteTrialOfferUseCase: () =>
+      new QuoteTrialOfferUseCase(
+        gateways.createTrialOfferSigner(),
+        primitives.now,
+        createCheckoutRenewalTerms,
       ),
     createPortalSessionUseCase: () =>
       new CreatePortalSessionUseCase(
@@ -232,6 +246,7 @@ export function createUseCaseFactories(input: {
         repositories.createSubscriptionRepository(),
         repositories.createStripeCustomerRepository(),
         repositories.createTrialPaymentMethodSetupOperationRepository(),
+        repositories.createRenewalConsentRecordRepository(),
         gateways.createPaymentGateway(),
         createTrialPaymentRenewalTerms,
         primitives.logger,

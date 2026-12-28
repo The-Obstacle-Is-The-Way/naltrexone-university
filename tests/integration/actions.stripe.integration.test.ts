@@ -12,30 +12,25 @@ import {
 import { DrizzleIdempotencyKeyRepository } from '@/src/adapters/repositories/drizzle-idempotency-key-repository';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
 import {
+  CHECKOUT_NOW,
+  displayedTrialOffer,
+  getTestCheckoutTerms,
+  TRIAL_ENDS_AT,
+} from '@/src/application/test-helpers/checkout-session-fixtures';
+import {
   FakeAuthGateway,
   FakeCreateTrialPaymentMethodSetupSessionUseCase,
   FakeLogger,
   FakeOperationalAlerts,
   FakePaymentGateway,
   FakeSubscriptionRepository,
+  FakeTrialOfferSigner,
 } from '@/src/application/test-helpers/fakes';
 import {
   CreateCheckoutSessionUseCase,
   CreatePortalSessionUseCase,
 } from '@/src/application/use-cases';
 import type { User } from '@/src/domain/entities';
-
-const getRenewalTerms = (plan: 'monthly' | 'annual', hasTrial: boolean) => ({
-  plan,
-  amountCents: plan === 'monthly' ? 2900 : 19900,
-  currency: 'usd' as const,
-  frequency: plan === 'monthly' ? ('month' as const) : ('year' as const),
-  disclosureVersion: '2026-08-05',
-  termsVersion: '2026-08-05',
-  termsHash: 'terms-hash',
-  disclosureSnapshot: hasTrial ? 'Trial terms.' : 'Immediate terms.',
-  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
-});
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -98,7 +93,7 @@ describe('billing controllers (integration)', () => {
     const stripeCustomerRepository = new DrizzleStripeCustomerRepository(db);
     const idempotencyKeyRepository = new DrizzleIdempotencyKeyRepository(
       db,
-      () => new Date('2026-02-01T00:00:00.000Z'),
+      () => CHECKOUT_NOW,
     );
     const createCheckoutSessionUseCase = new CreateCheckoutSessionUseCase(
       stripeCustomerRepository,
@@ -106,8 +101,9 @@ describe('billing controllers (integration)', () => {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00.000Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
     const createPortalSessionUseCase = new CreatePortalSessionUseCase(
       stripeCustomerRepository,
@@ -118,7 +114,7 @@ describe('billing controllers (integration)', () => {
     const result = await createCheckoutSession(
       {
         plan: 'monthly',
-        expectedOffer: { hasTrial: true, disclosureVersion: '2026-08-05' },
+        expectedOffer: displayedTrialOffer('monthly', TRIAL_ENDS_AT, user.id),
         renewalOptIn: true,
       },
       {
@@ -142,7 +138,7 @@ describe('billing controllers (integration)', () => {
         },
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
-        now: () => new Date('2026-02-01T00:00:00.000Z'),
+        now: () => CHECKOUT_NOW,
       },
     );
 
@@ -160,6 +156,7 @@ describe('billing controllers (integration)', () => {
       userId: user.id,
       externalCustomerId: 'cus_test_1',
       plan: 'monthly',
+      trialEndsAt: TRIAL_ENDS_AT,
     });
     expect(paymentGateway.checkoutInputs[0]?.cancelUrl).toContain(
       'checkout=cancel',
@@ -184,7 +181,7 @@ describe('billing controllers (integration)', () => {
     const stripeCustomerRepository = new DrizzleStripeCustomerRepository(db);
     const idempotencyKeyRepository = new DrizzleIdempotencyKeyRepository(
       db,
-      () => new Date('2026-02-01T00:00:00.000Z'),
+      () => CHECKOUT_NOW,
     );
     const createCheckoutSessionUseCase = new CreateCheckoutSessionUseCase(
       stripeCustomerRepository,
@@ -192,8 +189,9 @@ describe('billing controllers (integration)', () => {
       paymentGateway,
       new FakeLogger(),
       new FakeOperationalAlerts(),
-      () => new Date('2026-02-01T00:00:00.000Z'),
-      getRenewalTerms,
+      () => CHECKOUT_NOW,
+      getTestCheckoutTerms,
+      new FakeTrialOfferSigner(),
     );
     const createPortalSessionUseCase = new CreatePortalSessionUseCase(
       stripeCustomerRepository,
@@ -204,7 +202,7 @@ describe('billing controllers (integration)', () => {
     await createCheckoutSession(
       {
         plan: 'annual',
-        expectedOffer: { hasTrial: true, disclosureVersion: '2026-08-05' },
+        expectedOffer: displayedTrialOffer('annual', TRIAL_ENDS_AT, user.id),
         renewalOptIn: true,
       },
       {
@@ -228,7 +226,7 @@ describe('billing controllers (integration)', () => {
         },
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
-        now: () => new Date('2026-02-01T00:00:00.000Z'),
+        now: () => CHECKOUT_NOW,
       },
     );
 
@@ -255,7 +253,7 @@ describe('billing controllers (integration)', () => {
         },
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
-        now: () => new Date('2026-02-01T00:00:00.000Z'),
+        now: () => CHECKOUT_NOW,
       },
     );
 

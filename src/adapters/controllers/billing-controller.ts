@@ -7,7 +7,11 @@ import {
   CHECKOUT_SESSION_RATE_LIMIT,
   PORTAL_SESSION_RATE_LIMIT,
 } from '@/src/adapters/shared/rate-limits';
-import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
+import {
+  zDisclosureVersion,
+  zTrialOfferSignature,
+  zUuid,
+} from '@/src/adapters/shared/zod-schemas';
 import { ApplicationError } from '@/src/application/errors';
 import type {
   AuthGateway,
@@ -15,6 +19,7 @@ import type {
 } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { IdempotencyKeyRepository } from '@/src/application/ports/repositories';
+import { requireTimeForTrialCardSetup } from '@/src/application/shared/trial-card-setup';
 import type {
   CreateCheckoutSessionInput,
   CreateCheckoutSessionOutput,
@@ -43,6 +48,15 @@ const CreateCheckoutSessionInputSchema = z
       .object({
         hasTrial: z.boolean(),
         disclosureVersion: zDisclosureVersion,
+        // DEBT-414 F19b: absent from a paid offer, and from a form that a
+        // release before dated trials rendered, which the use case refuses.
+        trialOffer: z
+          .object({
+            trialEndsAt: z.date(),
+            signature: zTrialOfferSignature,
+          })
+          .strict()
+          .optional(),
       })
       .strict(),
     // DEBT-414 F03: the separate, affirmative renewal opt-in.
@@ -59,9 +73,12 @@ const CreatePortalSessionInputSchema = z
 const CreateTrialPaymentMethodSetupSessionInputSchema = z
   .object({
     idempotencyKey: zIdempotencyKey.optional(),
-    // DEBT-414 F03b: the add-card terms the learner was shown, and the same
-    // separate, affirmative renewal opt-in as checkout.
+    // DEBT-414 F03b: the add-card terms the learner was shown, with the trial
+    // end they name (F19b), and the same separate, affirmative renewal opt-in
+    // as checkout.
+    expectedPlan: zSubscriptionPlan,
     expectedDisclosureVersion: zDisclosureVersion,
+    expectedTrialEndsAt: z.date(),
     renewalOptIn: z.literal(true),
   })
   .strict();
@@ -174,17 +191,21 @@ export const createTrialPaymentMethodSetupSession = createAction({
   getDeps,
   execute: async (input, d) => {
     const user = await d.authGateway.requireUser();
-    // As checkout does, a replay is scoped to the displayed terms, so another
-    // version always reaches the use case's current-terms check.
+    // As checkout does, a replay is scoped to the displayed terms, so other
+    // terms always reach the use case's current-terms check.
+    const { expectedPlan, expectedDisclosureVersion, expectedTrialEndsAt } =
+      input;
     const idempotencyKey = input.idempotencyKey
-      ? `${input.idempotencyKey}:${input.expectedDisclosureVersion}`
+      ? `${input.idempotencyKey}:${expectedPlan}:${expectedDisclosureVersion}:${expectedTrialEndsAt.getTime()}`
       : input.idempotencyKey;
 
     async function createNewSession(): Promise<CreateTrialPaymentMethodSetupSessionOutput> {
       const setupInput = {
         userId: user.id,
         email: await requireCurrentEmailFor(d, user.id),
-        expectedDisclosureVersion: input.expectedDisclosureVersion,
+        expectedPlan,
+        expectedDisclosureVersion,
+        expectedTrialEndsAt,
         successUrl: toTrialPaymentMethodReturnUrl(d.appUrl, 'success'),
         cancelUrl: toTrialPaymentMethodReturnUrl(d.appUrl, 'cancel'),
       } as const;
@@ -205,7 +226,7 @@ export const createTrialPaymentMethodSetupSession = createAction({
       }
     }
 
-    return executeIdempotent({
+    const session = await executeIdempotent({
       d,
       userId: user.id,
       action: IdempotentActionNames.TrialPaymentMethodSetup,
@@ -215,6 +236,9 @@ export const createTrialPaymentMethodSetupSession = createAction({
       shouldCacheError: shouldCacheTrialPaymentMethodSetupSessionError,
       execute: createNewSession,
     });
+    // A cached URL skips the use case, and storing a new one takes time.
+    requireTimeForTrialCardSetup(expectedTrialEndsAt, d.now());
+    return session;
   },
 });
 
@@ -224,9 +248,21 @@ export const createCheckoutSession = createAction({
   getDeps,
   execute: async (input, d) => {
     const user = await d.authGateway.requireUser();
-    const { plan, expectedOffer } = input;
+    const { plan } = input;
+    const { trialOffer, ...displayedOffer } = input.expectedOffer;
+    const expectedOffer = {
+      ...displayedOffer,
+      ...(trialOffer ? { trialOffer } : {}),
+    };
     const idempotencyKey = input.idempotencyKey
-      ? `${input.idempotencyKey}:${plan}:${expectedOffer.hasTrial ? 'trial' : 'standard'}:${expectedOffer.disclosureVersion}`
+      ? [
+          input.idempotencyKey,
+          plan,
+          expectedOffer.hasTrial ? 'trial' : 'standard',
+          expectedOffer.disclosureVersion,
+          // DEBT-414 F19b: another trial end is another offer.
+          ...(trialOffer ? [trialOffer.trialEndsAt.getTime()] : []),
+        ].join(':')
       : input.idempotencyKey;
 
     async function createNewSession(): Promise<CreateCheckoutSessionOutput> {

@@ -301,12 +301,17 @@ describe('classifyOpenSessionRejection', () => {
 
 describe('sessionHasExpectedRenewalTerms', () => {
   const userId = crypto.randomUUID();
+  const trialEndsAt = new Date('2027-01-02T14:07:31.000Z');
+  const paidAnnual = { plan: 'annual', trialEndsAt: null } as const;
+  const monthlyTrial = { plan: 'monthly', trialEndsAt } as const;
 
-  function renewalMetadata(shape: 'annual' | 'monthly-trial') {
-    const plan = shape === 'annual' ? 'annual' : 'monthly';
-    const terms = createCheckoutRenewalTerms(plan, shape === 'monthly-trial');
+  function renewalMetadata(offer: typeof paidAnnual | typeof monthlyTrial) {
+    const { plan } = offer;
+    const terms = createCheckoutRenewalTerms(plan, offer.trialEndsAt);
     return {
-      checkout_variant: shape === 'annual' ? 'standard' : 'trial:7',
+      ...(offer.trialEndsAt
+        ? { checkout_variant: 'dated_trial', renewal_trial_end: '1798898851' }
+        : { checkout_variant: 'standard' }),
       renewal_user_id: userId,
       renewal_plan: plan,
       renewal_amount_cents: String(terms.amountCents),
@@ -322,42 +327,56 @@ describe('sessionHasExpectedRenewalTerms', () => {
     };
   }
 
-  it.each(['annual', 'monthly-trial'] as const)(
-    'accepts a %s Session carrying the registered consent text as its SHA-256',
-    (shape) => {
+  it.each([
+    ['a paid annual', paidAnnual],
+    ['a dated monthly trial', monthlyTrial],
+  ])(
+    'accepts %s Session carrying the registered consent text as its SHA-256',
+    (_case, offer) => {
       expect(
         sessionHasExpectedRenewalTerms(
-          { metadata: renewalMetadata(shape) },
+          { metadata: renewalMetadata(offer) },
           userId,
-          shape,
+          offer,
         ),
       ).toBe(true);
     },
   );
 
+  it('rejects a trial Session that names another end', () => {
+    const metadata = {
+      ...renewalMetadata(monthlyTrial),
+      renewal_trial_end: '1798898852',
+    };
+
+    expect(
+      sessionHasExpectedRenewalTerms({ metadata }, userId, monthlyTrial),
+    ).toBe(false);
+  });
+
   it('rejects a Session whose hash is of other text', () => {
     const metadata = {
-      ...renewalMetadata('annual'),
+      ...renewalMetadata(paidAnnual),
       renewal_disclosure_hash: createHash('sha256')
         .update('Other text.', 'utf8')
         .digest('hex'),
     };
 
-    expect(sessionHasExpectedRenewalTerms({ metadata }, userId, 'annual')).toBe(
-      false,
-    );
+    expect(
+      sessionHasExpectedRenewalTerms({ metadata }, userId, paidAnnual),
+    ).toBe(false);
   });
 
   // DEBT-414 F15: the text no longer fits Stripe's 500-character metadata limit.
   it('rejects a Session that still carries the consent text verbatim', () => {
     const metadata = {
-      ...renewalMetadata('annual'),
-      renewal_disclosure_snapshot: createCheckoutRenewalTerms('annual', false)
+      ...renewalMetadata(paidAnnual),
+      renewal_disclosure_snapshot: createCheckoutRenewalTerms('annual', null)
         .disclosureSnapshot,
     };
 
-    expect(sessionHasExpectedRenewalTerms({ metadata }, userId, 'annual')).toBe(
-      false,
-    );
+    expect(
+      sessionHasExpectedRenewalTerms({ metadata }, userId, paidAnnual),
+    ).toBe(false);
   });
 });
