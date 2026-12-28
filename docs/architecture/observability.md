@@ -78,9 +78,10 @@ Clerk's Backend API usage outlasts the logs in `clerk_backend_call_usage`
 limiter's per-minute counters up, one row per bucket with no address or session
 in it, before `rate_limits` prunes them a day after their minute. A bucket's row
 starts where its previous row ended, and runs hold an advisory lock, so rows
-never overlap and can be added up. On Vercel's daily schedule, the two jobs'
-runs are always less than a day apart, so the rows also leave no gap. After a
-missed day, a row starts at the oldest minute still kept, and the gap shows
+never overlap and can be added up. With on-time daily starts at 08:00 and
+09:00 UTC, the two jobs run less than a day apart. Delays and missed runs
+can leave a gap. After a missed day, a row starts at the oldest minute
+still kept, and the gap shows
 between one row's `period_end` and the next one's `period_start`.
 
 - `busiest_minute` against `per_minute_limit` is the bucket's headroom.
@@ -129,6 +130,27 @@ If the runtime ever refuses to copy the request, Clerk gets it as it came, and
 the proxy logs `clerk_refresh_cookie_strip_failed` and raises the alert of that
 name. Any such line is a defect to fix, since every signed-in request would then
 go to Clerk unchanged.
+
+## Attributing Vercel CPU
+
+Use `vercel metrics schema` to check available dimensions. Fetch each UTC
+interval promptly. On 2026-12-28 the CLI would go back only 31 days.
+Sum `function_cpu_time_ms` separately for `vercel.function_invocation` and
+`vercel.middleware_invocation`, by project and environment, then by route
+and request path. Count incoming requests with `vercel.cdn_request.count`.
+For attribution join on `requestId` in private, split windows below the
+group limit and check totals against the ungrouped counts. Keep only
+aggregates in reports. A user agent is a label anyone can send.
+
+For example, on production from November 28 through December 17, 2026,
+the home route used 739 function CPU seconds. Restricting the request path
+to `/` left 731 seconds across 1,357 invocations from 911 CDN requests.
+Of those requests, 890 were GETs marked `pprState=resuming`. Each matched
+one function POST and 446 also matched a function GET. The other 21
+requests were HEADs. [Partial prerendering](https://vercel.com/docs/partial-prerendering)
+combines a cached shell and dynamic rendering. None of the matching CDN
+requests was a POST. The navigation and main call to action use the
+visitor's own auth state, cached per request.
 
 ## Operational alerts
 
