@@ -29,6 +29,81 @@ describe('createStripePortalSession', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['trial', 'paid'] as const)(
+    'sends a subscription_cancel deep link for a %s without sharing a management or repeat key',
+    async (profile) => {
+      const stripe = new FakeStripeCheckoutClient();
+      const create = vi.spyOn(stripe.billingPortal.sessions, 'create');
+      const request = {
+        stripe,
+        input: {
+          externalCustomerId: 'cus_123',
+          returnUrl: 'https://app.test/app/billing',
+          profile,
+        },
+        options: { idempotencyKey: crypto.randomUUID() },
+        logger: new FakeLogger(),
+      };
+      const review = {
+        ...request,
+        input: { ...request.input, cancelSubscriptionId: 'sub_current' },
+      };
+
+      await createStripePortalSession(request);
+      await createStripePortalSession(review);
+      await createStripePortalSession(review);
+      expect(create).toHaveBeenCalledTimes(3);
+      const [management, ...reviews] = create.mock.calls;
+      if (!management) throw new Error('Missing management request');
+      expect(management[0]).not.toHaveProperty('flow_data');
+      expect(management[1]).toEqual(request.options);
+      const expectedParams = {
+        customer: 'cus_123',
+        configuration: management[0].configuration,
+        return_url: request.input.returnUrl,
+        flow_data: {
+          type: 'subscription_cancel',
+          subscription_cancel: { subscription: 'sub_current' },
+        },
+      };
+      for (const [params, options] of reviews) {
+        expect(params).toStrictEqual(expectedParams);
+        expect(options?.idempotencyKey).toMatch(
+          /^portal_cancel:[0-9a-f-]{36}$/,
+        );
+      }
+      expect(
+        new Set(create.mock.calls.map(([, options]) => options?.idempotencyKey))
+          .size,
+      ).toBe(3);
+    },
+  );
+
+  it('uses one Stripe key across transient retries of a cancellation review', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const create = vi
+      .spyOn(stripe.billingPortal.sessions, 'create')
+      .mockRejectedValueOnce(
+        Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }),
+      );
+    await createStripePortalSession({
+      stripe,
+      input: {
+        profile: 'trial',
+        externalCustomerId: 'cus_123',
+        cancelSubscriptionId: 'sub_current',
+        returnUrl: 'https://app.test/app/billing',
+      },
+      logger: new FakeLogger(),
+    });
+    const keys = create.mock.calls.map(
+      ([, options]) => options?.idempotencyKey,
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^portal_cancel:/);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
   it('forwards idempotencyKey when provided', async () => {
     const stripe = new FakeStripeCheckoutClient();
     const paid = stripe.portalConfigurations.seed({

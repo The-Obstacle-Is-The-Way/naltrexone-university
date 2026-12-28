@@ -145,6 +145,10 @@ export type StripeCheckoutSessionRetrieved = StripeCheckoutSession & {
 };
 
 export type BillingPortalSessionCreateParams = {
+  flow_data?: {
+    type: 'subscription_cancel';
+    subscription_cancel: { subscription: string };
+  };
   customer: string;
   return_url: string;
   configuration?: string;
