@@ -190,7 +190,7 @@ test.describe('bookmarks', () => {
     ).not.toBeFocused();
   });
 
-  test('announces two failed attempts on the same bookmark and keeps focus in the page content', async ({
+  test('keeps each failed removal visible and announces a fresh alert on retry', async ({
     page,
   }) => {
     await ensureBookmarkExistsOnBookmarksPage(page);
@@ -201,7 +201,7 @@ test.describe('bookmarks', () => {
     const failure = page
       .getByRole('alert')
       .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
-    for (let attempt = 0; attempt < 2; attempt++) {
+    async function failRemoval() {
       // Reuse the original key even if the router remounts the form.
       await setRemovalFields(page, 'not-a-uuid', originalKey);
       await confirmRemovalByKeyboard(page);
@@ -210,7 +210,18 @@ test.describe('bookmarks', () => {
         page.getByRole('heading', { level: 1, name: 'Bookmarks' }),
       ).toBeFocused();
       await expect(page).toHaveURL('/app/bookmarks');
-      await expect(failure).toHaveCount(0);
+      await expect(failure).toHaveCount(1);
+      // Elapsed time is the assertion: outlast the 2.5-second toast without
+      // replacing the page clock used by Clerk during authentication.
+      const beyondToastLifetimeMs = 3_000;
+      await page.waitForTimeout(beyondToastLifetimeMs);
+      await expect(failure).toBeVisible();
     }
+
+    await failRemoval();
+    const firstAlert = await failure.elementHandle();
+    await failRemoval();
+    // The same text on the previous alert cannot prove a new announcement.
+    expect(await firstAlert.isVisible()).toBe(false);
   });
 });

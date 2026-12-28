@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
-import { ErrorCard } from '@/components/error-card';
 import { useNotification } from '@/components/ui/notification-provider';
 import { normalizeSearchParam } from '@/lib/search-params';
 
@@ -49,32 +48,21 @@ export function BookmarksHeading({
       return;
     if (!consumeRemovalQuery(signal)) return;
     if (errorMessage && !signal) return; // The page already rendered the alert.
-    if (signal && !errorMessage) {
-      if (announcedRemovals.has(signal)) return;
-      announcedRemovals.add(signal);
+    if (!errorMessage) {
+      if (signal && announcedRemovals.has(signal)) return;
+      if (signal) announcedRemovals.add(signal);
+      notify({ message: 'Bookmark removed.', tone: 'success' });
     }
-    notify(
-      errorMessage
-        ? { message: errorMessage, tone: 'error' }
-        : { message: 'Bookmark removed.', tone: 'success' },
-    );
     focusElementWithoutScroll(headingRef.current);
   });
 
   return (
-    <>
-      <h1
-        ref={headingRef}
-        className="text-2xl font-bold font-heading tracking-tight text-foreground outline-none ring-focus"
-        tabIndex={-1}
-      >
-        Bookmarks
-      </h1>
-      {signal && errorMessage ? (
-        <noscript>
-          <ErrorCard>{errorMessage}</ErrorCard>
-        </noscript>
-      ) : null}
-    </>
+    <h1
+      ref={headingRef}
+      className="text-2xl font-bold font-heading tracking-tight text-foreground outline-none ring-focus"
+      tabIndex={-1}
+    >
+      Bookmarks
+    </h1>
   );
 }

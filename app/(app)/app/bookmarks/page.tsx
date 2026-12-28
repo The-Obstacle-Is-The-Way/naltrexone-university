@@ -103,9 +103,8 @@ export function BookmarksView({
 }: { rows: GetBookmarksOutput['rows'] } & BookmarkFeedback) {
   return (
     <div className="space-y-6">
-      {/* Older links without a response signal still get their inline error. */}
-      {feedback.errorMessage && !feedback.signal ? (
-        <ErrorCard>{feedback.errorMessage}</ErrorCard>
+      {feedback.errorMessage ? (
+        <ErrorCard key={feedback.signal}>{feedback.errorMessage}</ErrorCard>
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
