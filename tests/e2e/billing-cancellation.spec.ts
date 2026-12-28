@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 import {
   E2E_CLERK_AUTH_STATE_PATH,
   signInWithClerkPassword,
@@ -12,8 +12,23 @@ import {
 
 test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 
-// The persisted cutoff reaches the production Billing page. Both projects
-// attach the rendered notice so its longer date can be reviewed on a phone.
+async function captureBilling(page: Page, testInfo: TestInfo, name: string) {
+  const width = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return {
+      scroll: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    };
+  });
+  expect(width.scroll).toBe(width.viewport);
+  await testInfo.attach(name, {
+    body: await page.getByRole('main').screenshot(),
+    contentType: 'image/png',
+  });
+}
+
+// Both projects exercise the two actions, the entitlement gate and the
+// persisted cutoff. Capture only Billing, without the account controls.
 test(
   'scheduled cancellation states the prior US evening without horizontal overflow',
   {
@@ -24,8 +39,34 @@ test(
     test.setTimeout(120_000);
     await signInWithClerkPassword(page);
     await ensureSubscribed(page);
+    const manage = page.getByRole('button', { name: 'Manage in Stripe' });
+    const cancel = page.getByRole('button', { name: 'Cancel subscription' });
+    const support = page.getByRole('link', {
+      name: 'support@addictionboards.com',
+      exact: true,
+    });
+    await page.goto('/app/billing');
+    await expect(manage).toBeVisible();
+    await expect(cancel).toBeVisible();
+    await expect(support).toHaveAttribute(
+      'href',
+      'mailto:support@addictionboards.com',
+    );
+    await captureBilling(page, testInfo, 'billing-cancellation-actions');
+    await manage.focus();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
+    // The required lane stops at Stripe's origin. The observational lane
+    // exercises the review, confirmation and signed update.
+    await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
+      timeout: 30_000,
+    });
+
     const snapshot = await removeE2EUserEntitlement();
     try {
+      await page.goto('/app/billing');
+      await expect(page).toHaveURL(/\/pricing\?reason=subscription_required$/);
       const year = new Date().getUTCFullYear() + 1;
       await restoreE2EUserEntitlement({
         ...snapshot,
@@ -46,18 +87,10 @@ test(
           { exact: true },
         ),
       ).toBeVisible();
-      const width = await page.evaluate(async () => {
-        await document.fonts.ready;
-        return {
-          scroll: document.documentElement.scrollWidth,
-          viewport: document.documentElement.clientWidth,
-        };
-      });
-      expect(width.scroll).toBe(width.viewport);
-      await testInfo.attach('billing-cancellation-cutoff', {
-        body: await page.screenshot({ fullPage: true }),
-        contentType: 'image/png',
-      });
+      await expect(cancel).toHaveCount(0);
+      await expect(manage).toBeVisible();
+      await expect(support).toBeVisible();
+      await captureBilling(page, testInfo, 'billing-cancellation-cutoff');
     } finally {
       await restoreE2EUserEntitlement(snapshot);
     }
