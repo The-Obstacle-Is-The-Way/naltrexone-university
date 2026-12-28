@@ -3,9 +3,9 @@ import {
   FakeLogger,
   FakeOperationalAlerts,
 } from '@/src/application/test-helpers/fakes';
-import { NobleSha256Hasher } from './noble-sha256-hasher';
-import type { SeededSubscription } from './stripe/test-helpers/fake-stripe-checkout-client';
-import { StripePaymentGateway } from './stripe-payment-gateway';
+import { NobleSha256Hasher } from '../noble-sha256-hasher';
+import type { SeededSubscription } from '../stripe/test-helpers/fake-stripe-checkout-client';
+import { StripePaymentGateway } from '../stripe-payment-gateway';
 
 export const TEST_WEBHOOK_SECRET = 'whsec_1';
 export const TEST_PRICE_IDS = {

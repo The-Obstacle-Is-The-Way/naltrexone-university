@@ -5,7 +5,7 @@ import {
   appUserId,
   createGateway,
   liveSubscription,
-} from './stripe-payment-gateway-test-helpers';
+} from './test-helpers/stripe-payment-gateway-fixtures';
 
 describe('StripePaymentGateway.readSubscription', () => {
   it.each([

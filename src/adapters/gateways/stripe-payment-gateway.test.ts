@@ -25,7 +25,7 @@ import {
   liveSubscription,
   TEST_PRICE_IDS,
   TEST_WEBHOOK_SECRET,
-} from './stripe-payment-gateway-test-helpers';
+} from './test-helpers/stripe-payment-gateway-fixtures';
 
 type StripeWebhookEventFixture<TObject> = {
   id: string;
