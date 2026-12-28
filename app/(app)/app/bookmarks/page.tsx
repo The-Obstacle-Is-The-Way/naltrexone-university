@@ -238,7 +238,7 @@ export function renderBookmarks(
   redirectIfUnsubscribed([result]);
   if (!result.ok) {
     return (
-      <div className="space-y-6">
+      <BookmarksContent {...feedback}>
         <div>
           <BookmarksHeading {...feedback} />
           <p className="mt-1 text-base text-muted-foreground">
@@ -249,7 +249,7 @@ export function renderBookmarks(
         <Button asChild className="rounded-full">
           <Link href={ROUTES.APP_PRACTICE}>Go to Practice</Link>
         </Button>
-      </div>
+      </BookmarksContent>
     );
   }
 

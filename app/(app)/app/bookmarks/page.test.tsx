@@ -730,6 +730,26 @@ describe('app/(app)/app/bookmarks', () => {
     expect(html).not.toContain('Unable to remove bookmark');
   });
 
+  it('keeps the removal alert when reloading the list also fails', async () => {
+    const getBookmarksFn = createGetBookmarksFn(
+      err('INTERNAL_ERROR', 'Load failed'),
+    );
+    const page = await BookmarksPage({
+      deps: { getBookmarksFn },
+      searchParams: Promise.resolve({
+        error: 'remove_failed',
+        signal: 'opaque',
+      }),
+    });
+    const alerts = parseHtml(renderToStaticMarkup(page)).querySelectorAll(
+      '[role="alert"]',
+    );
+    const messages = Array.from(alerts, (alert) => alert.textContent);
+    expect(messages).toHaveLength(2);
+    expect(messages).toContain('Unable to remove bookmark. Please try again.');
+    expect(messages).toContain('Load failed');
+  });
+
   it('renders an error view when the injected loader fails to load bookmarks', async () => {
     const getBookmarksFn = createGetBookmarksFn(err('INTERNAL_ERROR', 'Boom'));
 
