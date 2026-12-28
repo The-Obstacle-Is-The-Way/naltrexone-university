@@ -59,7 +59,9 @@ The redacted database target goes to stderr. Stdout names the row, its `queued` 
 
 ## 4. Run dispatch and confirm delivery
 
-If the next daily run fits the deadline, confirm it ran and inspect the row after it completes. For manual recovery first coordinate with other operators. Leave five minutes clear before 09:00 UTC and avoid 09:00–10:05 UTC. The extra hour after the scheduled start allows for a delayed run and time to identify its result. Check for overlap even outside that buffer. If the scheduled run is unaccounted for, investigate it before attributing a request to a manual invocation.
+If the next daily run fits the deadline, confirm it ran and inspect the row after it completes. For either manual method, coordinate with other operators and rule out overlap. Normally keep 08:55–10:05 UTC clear. This leaves five minutes for a manual run to finish before 09:00 and allows for a delayed start and time to identify the scheduled run's result.
+
+If waiting until 10:05 would miss the cutoff, first confirm the scheduled run has finished and identify its result. Check that no other run is in progress. Recheck the row and the provider evidence in steps 1 and 2, including expiry of any failed send's key. If the row is still due and there is time to dispatch, run the job manually and confirm delivery below. If timing, overlap or the outcome is uncertain, [escalate to the owner](../../business/README.md#dated-and-recurring-checks) immediately (DEBT-414 F07). Never attribute an ambiguous request to a manual invocation.
 
 For an urgent recovery with the secret, the authenticated POST invokes the same production job:
 
