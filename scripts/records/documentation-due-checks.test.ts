@@ -286,6 +286,7 @@ describe('due checks in a repository', () => {
     '- Owner · BUG-385 · 2027-01-12. Check.',
     '- Pay the tax due 2027-01-12. Check.',
     '- Check U.S. taxes due 2027-01-12.',
+    '- Owner · A.J. Smith · due 2027-01-12. Check.',
     '- **Owner · due 2027-01-12.** Check.',
   ])(
     'rejects a malformed checklist item before making a report: %s',

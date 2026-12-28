@@ -444,9 +444,13 @@ function plainLead(text: string): string {
         )
       )
         continue;
+      const rest = text.slice(end.index + 1);
+      if (/\b[a-z]\.[a-z]$/i.test(lead) && /^\s+[a-z]/.test(rest)) continue;
+      // A name field can start with a title and initials ("Dr. A.J. Smith"),
+      // even after a broken checkbox. Prose ending in "the U.S." still stops.
       if (
-        /\b[a-z]\.[a-z]$/i.test(lead) &&
-        /^\s+[a-z]/.test(text.slice(end.index + 1))
+        /(?:^|[·\]])\s*(?:\p{L}+\.\s*)*\p{Lu}$/u.test(lead) &&
+        /^\s+\p{Lu}/u.test(rest)
       )
         continue;
     }

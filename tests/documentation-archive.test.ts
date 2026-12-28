@@ -345,6 +345,10 @@ describe('documentation archive command', () => {
   it.each([
     '- Pay the tax due 2027-01-12. Check.',
     '- Check U.S. taxes due 2027-01-12.',
+    '- Owner · A.J. Smith · due 2027-01-12. Check.',
+    '- [] Owner · A. J. Smith · due 2027-01-12. Check.',
+    '- [] A.J. Smith · due 2027-01-12. Check.',
+    '- Owner · Dr. A.J. Smith · due 2027-01-12. Check.',
     '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [] **Owner · BUG-385 · 2027-01-12.** Check.',
