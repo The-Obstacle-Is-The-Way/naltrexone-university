@@ -9,8 +9,10 @@ import {
   createCheckoutSession,
   createPortalSession,
 } from '@/src/adapters/controllers/billing-controller';
+import { createBillingControllerDeps } from '@/src/adapters/controllers/test-helpers/billing-controller-deps';
 import { DrizzleIdempotencyKeyRepository } from '@/src/adapters/repositories/drizzle-idempotency-key-repository';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
+import { DrizzleSubscriptionRepository } from '@/src/adapters/repositories/drizzle-subscription-repository';
 import {
   CHECKOUT_NOW,
   displayedTrialOffer,
@@ -161,6 +163,91 @@ describe('billing controllers (integration)', () => {
     expect(paymentGateway.checkoutInputs[0]?.successUrl).toContain(
       'session_id=',
     );
+  });
+
+  it('resolves only the signed-in subscriber from Postgres and refuses a repeat after cancellation is scheduled', async () => {
+    const user = await createUser();
+    const other = await createUser();
+    const now = () => CHECKOUT_NOW;
+    const customers = new DrizzleStripeCustomerRepository(db);
+    const subscriptions = new DrizzleSubscriptionRepository(
+      db,
+      { monthly: 'price_monthly', annual: 'price_annual' },
+      now,
+    );
+    const current = {
+      externalCustomerId: `cus_${randomUUID()}`,
+      externalSubscriptionId: `sub_${randomUUID()}`,
+      userId: user.id,
+      plan: 'monthly',
+      status: 'inTrial',
+      currentPeriodEnd: TRIAL_ENDS_AT,
+      cancelAtPeriodEnd: false,
+      startedAt: CHECKOUT_NOW,
+      billingCycleAnchor: TRIAL_ENDS_AT,
+    } as const;
+    for (const observation of [
+      {
+        ...current,
+        userId: other.id,
+        externalSubscriptionId: `sub_${randomUUID()}`,
+        externalCustomerId: `cus_${randomUUID()}`,
+      },
+      current,
+    ]) {
+      await customers.insert(
+        observation.userId,
+        observation.externalCustomerId,
+      );
+      await expect(
+        subscriptions.upsert({ ...observation, expectedVersion: null }),
+      ).resolves.toEqual({ persisted: true });
+    }
+    const payments = new FakePaymentGateway({
+      externalCustomerId: current.externalCustomerId,
+      checkoutUrl: 'https://stripe.test/checkout',
+      portalUrl: 'https://stripe.test/review',
+      subscription: current,
+      webhookResult: {
+        eventId: 'evt_portal',
+        type: 'customer.subscription.updated',
+      },
+    });
+    const deps = {
+      ...createBillingControllerDeps({ user, now }),
+      idempotencyKeyRepository: new DrizzleIdempotencyKeyRepository(db, now),
+      createPortalSessionUseCase: new CreatePortalSessionUseCase(
+        customers,
+        subscriptions,
+        payments,
+        now,
+      ),
+    };
+    const input = { intent: 'cancel', idempotencyKey: randomUUID() };
+    await expect(createPortalSession(input, deps)).resolves.toEqual({
+      ok: true,
+      data: { url: 'https://stripe.test/review' },
+    });
+    expect(payments.portalInputs).toStrictEqual([
+      {
+        externalCustomerId: current.externalCustomerId,
+        cancelSubscriptionId: current.externalSubscriptionId,
+        returnUrl: 'https://app.example.com/app/billing',
+        profile: 'trial',
+      },
+    ]);
+    await expect(
+      subscriptions.upsert({
+        ...current,
+        cancelAtPeriodEnd: true,
+        expectedVersion: 1,
+      }),
+    ).resolves.toEqual({ persisted: true });
+    await expect(createPortalSession(input, deps)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(payments.portalInputs).toHaveLength(1);
   });
 
   it('creates a portal session for an existing stripe customer mapping', async () => {
