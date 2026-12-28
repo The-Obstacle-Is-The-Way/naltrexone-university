@@ -42,6 +42,25 @@ describe('StripePaymentGateway.readSubscription', () => {
     },
   );
 
+  it('reports an unreadable portal response as a Stripe read failure', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    stripe.seedSubscription(liveSubscription());
+    stripe.subscriptions.retrieveOverride = (subscription) => ({
+      ...subscription,
+      items: { data: [] },
+    });
+
+    await expect(
+      createGateway(stripe).readSubscription({
+        externalSubscriptionId: 'sub_123',
+      }),
+    ).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+      message: 'Stripe returned an unreadable subscription',
+      cause: { code: 'INVALID_WEBHOOK_PAYLOAD' },
+    });
+  });
+
   it('refuses missing owner metadata and identifies the portal read in diagnostics', async () => {
     const stripe = new FakeStripeCheckoutClient();
     stripe.seedSubscription(liveSubscription({}));
@@ -51,7 +70,10 @@ describe('StripePaymentGateway.readSubscription', () => {
       createGateway(stripe, { logger }).readSubscription({
         externalSubscriptionId: 'sub_123',
       }),
-    ).rejects.toMatchObject({ code: 'STRIPE_ERROR' });
+    ).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+      message: 'Stripe subscription metadata.user_id is required',
+    });
     expect(logger.errorCalls).toMatchObject([
       {
         context: {
