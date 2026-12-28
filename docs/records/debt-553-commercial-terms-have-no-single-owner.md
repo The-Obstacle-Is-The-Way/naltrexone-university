@@ -1,6 +1,6 @@
 # DEBT-553: Commercial Terms Have No Single Owner
 
-**Status:** Open — build one inner offer module, and tests that tie live copy to it, before the next offer change
+**Status:** In Progress — the offer, consent and status checks passed, ready to close
 **Priority:** P3
 **Date:** 2026-12-27
 
@@ -48,10 +48,12 @@ Option 1, as DEBT-530 decided on 2026-11-15, updated for #1906. Each step starts
 
 ## Verification
 
-- [ ] Trial days, amounts, saving and support address each have one source, and a test fails when live copy or current legal text states another value.
-- [ ] A test compares the literal Terms date with `TERMS_VERSION`, every registered disclosure and the add-card consent are unchanged, and a test pins the terms each dated entry keeps.
-- [ ] Checkout and the reconcile read one Stripe-side list, and a test shows the reconcile still skips another listed subscription with an unknown status.
-- [ ] `determineNonEntitledReason` reads the domain list, with tests for all eight statuses in current and expired periods.
+- [x] Trial days, amounts, saving and support address each have one source, and a test fails when live copy or current legal text states another value.
+- [x] A test compares the literal Terms date with `TERMS_VERSION`, every registered disclosure and the add-card consent are unchanged, and a test pins the terms each dated entry keeps.
+- [x] Checkout and the reconcile read one Stripe-side list, and a test shows the reconcile still skips another listed subscription with an unknown status.
+- [x] `determineNonEntitledReason` reads the domain list, with tests for all eight statuses in current and expired periods.
+
+Verified locally on 2026-12-28. The offer and pricing tests caught duplicate literals, compared the published date in UTC and pinned the amounts, saving and support address. The 15 checked legal, test and registry files matched the dev baseline byte for byte. Both plans matched across 2,963 serialized comparisons of pricing, consent and renewal terms, including daylight saving time changes and a leap day. Changing a historical amount by one cent failed its independent pin. Checkout, the other-subscription skip and all 16 status and period combinations passed.
 
 ## Related
 

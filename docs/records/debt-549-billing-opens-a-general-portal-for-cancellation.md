@@ -1,6 +1,6 @@
 # DEBT-549: Billing Opens a General Portal for Cancellation
 
-**Status:** Open — test the path from Billing and renewal emails before relying on it for direct cancellation
+**Status:** Verifying — on the merged dev preview, verify the return after sign-in, Billing & Entitlement steps 1–17 and the consent and webhook rows; due 2026-12-30
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -40,13 +40,15 @@ Option 1. Keep management, email, approved copy, trial card restrictions and acc
 
 ## Verification
 
-- [ ] Check the two email links, the return to Billing after sign-in for an entitled learner, Pricing recovery otherwise, keyboard access, mobile and desktop, repeat visits and GET safety. Confirm support remains available without completing the online flow.
-- [ ] Refuse missing, stale, changed-owner and already ending targets. Distinguish a later scheduled stop. Prove separate general and cancellation requests and keys. Exercise trial and paid direct review, reason and confirmation in Stripe TEST, retain Wallet and plan restrictions, and verify the intended subscription, period end, signed update, continued access and scheduled UI.
-- [ ] Run Billing & Entitlement QA on the merged dev preview. Keep any owner-only steps explicit on the checklist.
+- [x] Check the two email links, the sign-in destination, Pricing recovery without entitlement, keyboard access, mobile and desktop, repeat visits and GET safety. Confirm support remains available without completing the online flow.
+- [x] Refuse missing, stale, changed-owner and already ending targets. Distinguish a later scheduled stop. Prove separate general and cancellation requests and keys. Exercise trial and paid direct review, reason and confirmation in Stripe TEST, retain Wallet and plan restrictions, and verify the intended subscription, period end, signed update, continued access and scheduled UI.
+- [ ] Run [Billing & Entitlement QA](../guides/qa/billing-and-entitlement.md) steps 1–17 on the merged dev preview. Complete sign-in from the Billing link, confirm the entitled learner returns there, verify the three webhook and consent outcomes and restore renewal. The owner enters the test card in steps 10a and 12.
+
+Verified locally on 2026-12-28. Both renewal message tests passed. Desktop and mobile E2E reached Stripe by keyboard and checked the scheduled state and support link. The signed-out check verified the sign-in destination. The server tests rejected stale mappings and checked separate keys. In Stripe TEST the paid and trial cases left review, returned and confirmed without answering the optional question. Both kept their period end and access. Only the signed replay updated local Billing. Wallet and plan card controls were present for paid and absent for trial. These cases check immediate access, not the passage of time to expiry.
 
 ## Related
 
-ADR-027, R11, DEBT-414 F04 and F16, BUG-364.
+ADR-015, ADR-027, R11, R38, DEBT-414 F04 and F16, BUG-364.
 
 Corrected 2026-12-23: distinguished the tested portal from manual support and recorded the owner’s trial verification decision.
 
