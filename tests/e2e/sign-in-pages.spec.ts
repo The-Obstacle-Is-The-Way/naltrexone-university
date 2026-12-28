@@ -30,6 +30,7 @@ function returnPath(target: URL): string | null {
     target.searchParams.get('redirect_url') ?? fragment.get('redirect_url');
   if (!back) return null;
   const url = new URL(back, target);
+  expect(url.origin).toBe(target.origin);
   return `${url.pathname}${url.search}`;
 }
 
