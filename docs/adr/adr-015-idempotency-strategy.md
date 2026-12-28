@@ -1,6 +1,6 @@
 # ADR-015: Idempotency Strategy
 
-**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)) and 2026-12-24 (the pricing form sends no key; see [Amendment](#amendment--2026-12-24))
+**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)), 2026-12-24 (the pricing form sends no key) and 2026-12-28 ([direct cancellation review](#amendment--2026-12-28))
 **Date:** 2026-02-07
 **Decision Makers:** Engineering
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-006 (Error Handling Strategy), ADR-007 (Dependency Injection)
@@ -155,3 +155,9 @@ One change to Section 3 and one correction of fact (DEBT-414 F19b). The claim-ex
 
 - **The pricing form sends no key.** This takes checkout creation off Section 3's list of actions that send one. A checkout for another plan or trial end expires the customer's earlier Stripe page. With a key fixed at render, a buyer who went back to the earlier pricing page was sent to that expired page, for up to 24 hours. The gateway already gives repeated and concurrent submits of one offer the same live page (BUG-245, Section 4), so the key added only that risk. `createCheckoutSession` still accepts one from a caller that wants a replay.
 - **Both manage-billing forms send a key.** Section 3 says the default one omits it. Since BUG-232 each opts in with a key fixed when the form renders, so only a resubmit of the same rendered form replays its portal URL.
+
+## Amendment — 2026-12-28
+
+Sections 3 and 4 distinguish a direct cancellation review from management (DEBT-549). The two management forms keep their render-time keys. The separate **Cancel subscription** action sends no key or subscription ID. The controller ignores any supplied key and checks the rate limit, current subscription and ownership on each visit. Replaying a URL could bypass those checks after the subscription changed.
+
+The gateway gives a cancellation review a fresh `portal_cancel:` key, reused only for transport retries of that request. This separates the [Stripe deep link](https://docs.stripe.com/customer-management/portal-deep-links) from a management session with different parameters. Opening a review makes no subscription change. Stripe asks the subscriber to confirm.

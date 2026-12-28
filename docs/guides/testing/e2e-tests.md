@@ -167,7 +167,8 @@ Current repo posture:
 | `tests/e2e/stripe-hosted-trial-start.spec.ts` | Scheduled/manual observational no-card hosted Checkout journey |
 | `tests/e2e/stripe-hosted-paid-checkout.spec.ts` | Scheduled/manual observational paid annual hosted Checkout journey |
 | `tests/e2e/stripe-hosted-trial-add-card.spec.ts` | Scheduled/manual observational trial add-card journey: opt-in, hosted setup-mode card save, replayed completion, recorded consent and renewing card (DEBT-414 F03b) |
-| `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` | Scheduled/manual observational Billing-portal cancellation for paid and trial subscriptions (DEBT-414 F04) |
+| `tests/e2e/billing-cancellation.spec.ts` | Required desktop and mobile checks of keyboard access through the Stripe redirect, Pricing recovery and scheduled cancellation |
+| `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` | Scheduled/manual trial and paid checks of portal restrictions, direct review, abandonment, confirmation, signed update, continuing access and the reactivation link (DEBT-414 F04, DEBT-549) |
 | `tests/e2e/subscribe-and-practice.spec.ts` | Subscribe + answer a question |
 | `tests/e2e/practice.spec.ts` | Practice session answering flow |
 | `tests/e2e/session-continuation.spec.ts` | Resume incomplete session |
