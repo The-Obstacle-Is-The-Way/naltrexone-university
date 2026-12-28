@@ -1,7 +1,7 @@
 // The manage-billing form actions' logic, outside their 'use server' modules
 // so a client cannot reach its test seams: an exported server action takes only
 // its form data, because a client can call one with any arguments (BUG-324).
-// Both billing forms submit here, each with its own redirects (DEBT-528).
+// Each billing action has its own redirects (DEBT-528).
 import { redirect } from 'next/navigation';
 import { logger as appLogger } from '@/lib/logger';
 import { runManageBillingAction } from '@/lib/manage-billing/manage-billing-core';
@@ -11,7 +11,12 @@ import type {
   ManageBillingRedirects,
   RedirectFn,
 } from '@/lib/manage-billing/manage-billing-types';
-import { ROUTES, toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
+import {
+  ROUTES,
+  toPricingRoute,
+  toSignInRedirectRoute,
+  toSignUpRedirectRoute,
+} from '@/lib/routes';
 import { createPortalSession } from '@/src/adapters/controllers/billing-controller';
 
 // Each form's redirects, named here so its action can pass them and the test
@@ -25,7 +30,7 @@ export const PRICING_MANAGE_BILLING_REDIRECTS: ManageBillingRedirects = {
 
 export const APP_MANAGE_BILLING_REDIRECTS: ManageBillingRedirects = {
   failure: `${ROUTES.APP_BILLING}?error=portal_failed`,
-  unauthenticated: toSignUpRedirectRoute(ROUTES.APP_BILLING),
+  unauthenticated: toSignInRedirectRoute(ROUTES.APP_BILLING),
 };
 
 export type ManageBillingActionDeps = {
@@ -33,6 +38,21 @@ export type ManageBillingActionDeps = {
   redirectFn: RedirectFn;
   logger: ManageBillingLogger;
 };
+
+export async function submitCancelSubscription(
+  deps?: Partial<ManageBillingActionDeps>,
+): Promise<void> {
+  const create = deps?.createPortalSessionFn ?? createPortalSession;
+  return runManageBillingAction({
+    createPortalSessionFn: () => create({ intent: 'cancel' }),
+    redirectFn: deps?.redirectFn ?? redirect,
+    logger: deps?.logger ?? appLogger,
+    redirects: {
+      ...APP_MANAGE_BILLING_REDIRECTS,
+      failure: `${ROUTES.APP_BILLING}?error=cancellation_failed`,
+    },
+  });
+}
 
 export async function submitManageBilling(
   formData: FormData,

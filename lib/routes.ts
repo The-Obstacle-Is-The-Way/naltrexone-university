@@ -74,6 +74,12 @@ export function toPricingRoute(options: PricingRouteOptions = {}): string {
   return qs ? `${ROUTES.PRICING}?${qs}` : ROUTES.PRICING;
 }
 
+export function toSignInRedirectRoute(returnDestination: string): string {
+  const params = new URLSearchParams();
+  params.set(AUTH_REDIRECT_QUERY_PARAM, returnDestination);
+  return `${ROUTES.SIGN_IN}?${params.toString()}`;
+}
+
 export function toSignUpRedirectRoute(returnDestination: string): string {
   const params = new URLSearchParams();
   params.set(AUTH_REDIRECT_QUERY_PARAM, returnDestination);

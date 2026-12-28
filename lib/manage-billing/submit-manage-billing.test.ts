@@ -8,6 +8,7 @@ import type {
 import {
   APP_MANAGE_BILLING_REDIRECTS,
   PRICING_MANAGE_BILLING_REDIRECTS,
+  submitCancelSubscription,
   submitManageBilling,
 } from './submit-manage-billing';
 
@@ -51,7 +52,7 @@ describe.each([
     route: 'app billing',
     redirects: APP_MANAGE_BILLING_REDIRECTS,
     failure: '/app/billing?error=portal_failed',
-    unauthenticated: '/sign-up?redirect_url=%2Fapp%2Fbilling',
+    unauthenticated: '/sign-in?redirect_url=%2Fapp%2Fbilling',
   },
 ])(
   'submitManageBilling with the $route redirects',
@@ -62,7 +63,7 @@ describe.each([
       ).rejects.toMatchObject({ url: PORTAL_URL });
     });
 
-    it('sends a signed-out user to sign-up, to return to the page they left', async () => {
+    it('returns a signed-out user to the page they left after authentication', async () => {
       await expect(
         submit(redirects, async () => err('UNAUTHENTICATED', 'Not signed in')),
       ).rejects.toMatchObject({ url: unauthenticated });
@@ -96,6 +97,8 @@ describe.each([
       );
       const formData = new FormData();
       formData.set('idempotencyKey', IDEMPOTENCY_KEY);
+      formData.set('intent', 'cancel');
+      formData.set('cancelSubscriptionId', 'sub_other');
 
       await expect(
         submit(redirects, createPortalSessionFn, formData),
@@ -106,6 +109,34 @@ describe.each([
     });
   },
 );
+
+describe('submitCancelSubscription', () => {
+  it('asks only for cancellation review without supplying a target or key', async () => {
+    const createPortalSessionFn = vi.fn<CreatePortalSessionFn>(async () =>
+      ok({ url: PORTAL_URL }),
+    );
+    await expect(
+      submitCancelSubscription({ createPortalSessionFn, redirectFn }),
+    ).rejects.toMatchObject({ url: PORTAL_URL });
+    expect(createPortalSessionFn.mock.calls).toStrictEqual([
+      [{ intent: 'cancel' }],
+    ]);
+  });
+
+  it.each([
+    ['UNAUTHENTICATED', '/sign-in?redirect_url=%2Fapp%2Fbilling'],
+    ['CONFLICT', '/app/billing?error=cancellation_failed'],
+    ['NOT_FOUND', '/app/billing?error=cancellation_failed'],
+    ['STRIPE_ERROR', '/app/billing?error=cancellation_failed'],
+  ] as const)('returns to Billing on %s', async (code, url) => {
+    await expect(
+      submitCancelSubscription({
+        createPortalSessionFn: async () => err(code, 'Cannot open review'),
+        redirectFn,
+      }),
+    ).rejects.toMatchObject({ url });
+  });
+});
 
 describe('submitManageBilling', () => {
   it('sends no idempotencyKey when the form has none', async () => {
