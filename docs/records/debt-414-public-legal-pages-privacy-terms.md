@@ -1,6 +1,6 @@
 # DEBT-414: Trial Dates, Renewal Notices and Delivery Evidence
 
-**Status:** Open — F19a before the first annual notice window, F21 tag check due 2027-01-12 and the public route comment
+**Status:** Open — F19a before the first annual notice window, F21 tag check due 2027-01-12
 **Priority:** P1
 **Date:** 2026-06-10
 
@@ -10,7 +10,7 @@
 
 ## Summary
 
-Add the second annual notice, confirm one production report after the tagging change and move the public route rule into code. The [owner checklist](../business/README.md) and [legal and tax brief](../business/legal-review.md) hold the outside work. The price freeze and engineering trigger are in Waiting.
+Add the second annual notice and confirm one production report after the tagging change. The [owner checklist](../business/README.md) and [legal and tax brief](../business/legal-review.md) hold the outside work. The price freeze and engineering trigger are in Waiting.
 
 ## Evidence
 
@@ -83,7 +83,7 @@ What this record asked for, and what differs from its earlier plan:
 
 ### Public routes
 
-In `lib/public-routes.ts`, put the rule beside `PUBLIC_PAGE_POLICY`. It generates `/privacy(.*)` and `/terms(.*)` in `PUBLIC_ROUTE_PATTERNS`. Both prefixes are public (accepted 2026-08-05). A new route under either must tighten the pattern or add a boundary test.
+The rule is beside `PUBLIC_PAGE_POLICY` in `lib/public-routes.ts`. The policy generates `/privacy(.*)` and `/terms(.*)` in `PUBLIC_ROUTE_PATTERNS`. Both prefixes are public (accepted 2026-08-05). A new route under either must tighten the pattern or add a boundary test.
 
 ## Verification
 
@@ -94,7 +94,7 @@ In `lib/public-routes.ts`, put the rule beside `PUBLIC_PAGE_POLICY`. It generate
 - [x] F19b is built, with the duration guarantee, dated evidence and both consent paths proven by tests and in Stripe test mode.
 - [x] F19b is promoted to `main`: #1906, in #1912 on 2026-12-27. The [billing QA procedure](../guides/qa/billing-and-entitlement.md) passed on it first, with one trial end across the dialog, both agreements, their queued email texts, the app and Stripe.
 - [ ] F19a ships with its migration and independent delivery and deadline tests.
-- [ ] The public route comment ships.
+- [x] The public route comment ships with a guard in `tests/public-route-policy.test.ts`.
 
 ## Related
 

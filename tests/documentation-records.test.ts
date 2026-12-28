@@ -476,6 +476,7 @@ describe('records command', () => {
   function populate(root: string, files: Record<string, string>): void {
     files[RECORDS.index] ??= '# Records\n\n**Now** — fixture';
     files[RECORDS.ledger] ??= '# Closed records';
+    files['docs/business/README.md'] ??= '# Owner checklist';
     for (const [file, contents] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       writeFileSync(path.join(root, file), contents);
