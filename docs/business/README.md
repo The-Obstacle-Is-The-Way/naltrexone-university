@@ -1,6 +1,6 @@
 # Owner checklist
 
-Start with the [brief for counsel and the tax adviser](./legal-review.md). Review these dates and triggers with the [engineering queue](../records/README.md#how-records-work) every week. The weekly GitHub reminder includes overdue items and items due today or in the next seven days. Put `due YYYY-MM-DD` in the bold lead of an open item (`- [ ]`). Checked items and dates in the body schedule nothing. Check the dated and recurring actions now, even if the first sale is months away.
+Start with the [brief for counsel and the tax adviser](./legal-review.md). Review these dates and triggers with the [engineering queue](../records/README.md#how-records-work) every week. The weekly GitHub reminder includes overdue items and items due today or in the next seven days. Start each open item (`- [ ]`) with one bold lead. Put any deadline there as `due YYYY-MM-DD`. Checked items and dates in the body schedule nothing. Check the dated and recurring actions now, even if the first sale is months away.
 
 Record the date, outcome and next action here. For new questions raised by the brief, confirm the proposed action with the decision maker. Keep advice, specimens, personal details, business facts, counts and provider identifiers private. Report only the conclusion needed for a decision. When a fix needs code, tests, scripts or CI, give engineering the requirement and track it by record ID. Moving an item here leaves it open.
 

@@ -241,6 +241,8 @@ describe('due checks in a repository', () => {
 
   it.each([
     null,
+    'due January 12, 2027',
+    'due by Jan 12',
     'due 2027-02-29',
     'due 2027-01-12-99',
     'due 2027-01-12 and 2027-02-12',
@@ -263,6 +265,23 @@ describe('due checks in a repository', () => {
         expect(errors.join('\n')).toContain('docs/business/README.md');
         expect(calls()).toEqual([]);
       });
+    },
+  );
+
+  it.each([
+    '- [ ] Owner · BUG-385. Check.',
+    '- [ ] *Owner · due 2027-01-12.* Check.',
+    '- [ ] **Owner** · **due 2027-01-12.** Check.',
+    '- [] **Owner · due 2027-01-12.** Check.',
+    '- **Owner · due 2027-01-12.** Check.',
+  ])(
+    'rejects a malformed checklist item before making a report: %s',
+    (item) => {
+      const root = repository('Open');
+      writeFileSync(path.join(root, 'docs/business/README.md'), item);
+      expect(() => repositoryDueChecks(root)).toThrow(
+        'docs/business/README.md:1',
+      );
     },
   );
 
@@ -297,6 +316,10 @@ describe('due checks in a repository', () => {
         '- [x] **Owner · BUG-004 · due 2027-01-01.** Done.',
         '- [x] **Owner · BUG-005 · 2027-02-30.** Done.',
         '- [ ] **Owner · BUG-006.** A body date **due 2027-01-11**.',
+        '  - **Note.** A body date due 2027-01-11.',
+        '  - No deadline here. Body text due January 11.',
+        '  1. If content changed since the 2026-11-11 comparison, repeat the check.',
+        '- [X] Completed item due by Jan 12.',
         '',
         '```md',
         '- [ ] **Owner · BUG-007 · due 2027-01-11.** Example.',

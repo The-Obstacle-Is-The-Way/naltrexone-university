@@ -288,7 +288,7 @@ describe('documentation archive command', () => {
     populate(root, {
       [file]: [
         '- [ ]  **Owner · BUG-385 · due 2027-02-30.** Check.',
-        '- [ ]  A note about **due 2027-02-30** in the body.',
+        '- [ ]  **Owner · BUG-386.** A note about **due 2027-02-30** in the body.',
       ].join('\n'),
     });
     expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:1`]);
@@ -296,6 +296,42 @@ describe('documentation archive command', () => {
   });
 
   it.each([
+    '- [ ] Owner · BUG-385. Check.',
+    '- [ ] Owner · BUG-385 · due 2027-01-12. Check.',
+    '- [ ] *Owner · BUG-385 · due 2027-01-12.* Check.',
+    '- [ ] **Owner · BUG-385 ·** **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** · **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** — **due 2027-01-12.** Check.',
+    '- [ ] **Owner** · BUG-385 · due 2027-01-12. Check.',
+  ])('requires one bold lead on each open checklist item: %s', (item) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, { [file]: `# Owner checklist\n\n${item}` });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:3`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- [] **Owner · BUG-385 · 2027-01-12.** Check.',
+    '- **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- **Owner · BUG-385 · 2027-01-12.** Check.',
+    '- Owner · BUG-385 · due 2027-01-12. Check.',
+    '- *Owner · BUG-385 · due January 12, 2027.* Check.',
+  ])('blocks a dated checklist lead missing a valid checkbox: %s', (item) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, { [file]: item });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:1`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    'due January 12, 2027',
+    'due by Jan 12',
+    'due',
+    'due by Jan 12 and due 2027-01-12',
     'due 2027-02-29',
     'due 2027-01-12-99',
     'due 2027-01-12.5',

@@ -204,7 +204,7 @@ type MarkdownScan = {
   absoluteLinks: DocumentationLink[];
   codeSpans: CodeSpan[];
   labels: StanzaLabel[];
-  openLeads: { text: string; line: number }[];
+  ownerItems: MarkdownNode[];
 };
 
 // Only the records index and owner checklist need a second parse for the
@@ -214,7 +214,7 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
   const absoluteLinks: DocumentationLink[] = [];
   const codeSpans: CodeSpan[] = [];
   const labels: StanzaLabel[] = [];
-  const openLeads: MarkdownScan['openLeads'] = [];
+  const ownerItems: MarkdownNode[] = [];
   // Use the installed first-party application Markdown seam, including GFM
   // tables. Code examples are not links; definitions cover reference links.
   Markdown({
@@ -244,17 +244,12 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
           inTable = false,
           rowId?: string,
         ): void {
-          if (node.type === 'listItem' && node.checked === false) {
-            const first = node.children?.[0];
-            const lead = first?.children?.find(
-              (child) => child.type !== 'text' || child.value?.trim(),
-            );
-            if (first?.type === 'paragraph' && lead?.type === 'strong') {
-              openLeads.push({
-                text: nodeText(lead),
-                line: lead.position?.start.line ?? 1,
-              });
-            }
+          if (
+            file === OWNER_CHECKLIST &&
+            node.type === 'listItem' &&
+            node.checked !== true
+          ) {
+            ownerItems.push(node);
           }
           if (
             node.type === 'html' &&
@@ -326,7 +321,7 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
       },
     ],
   });
-  return { links, absoluteLinks, codeSpans, labels, openLeads };
+  return { links, absoluteLinks, codeSpans, labels, ownerItems };
 }
 
 function recordStatus(file: string, contents: string): string {
@@ -425,6 +420,32 @@ export function queueReviewDue(index: string): string | undefined {
     : undefined;
 }
 
+function boldLead(item: MarkdownNode): string | undefined {
+  const first = item.children?.[0];
+  if (first?.type !== 'paragraph') return;
+  const parts =
+    first.children?.filter(
+      (child) => child.type !== 'text' || child.value?.trim(),
+    ) ?? [];
+  // GFM leaves a malformed checkbox such as [] in the opening text.
+  if (
+    item.checked !== false &&
+    /^\s*\[[^\]]*\]\s*$/.test(parts[0]?.value ?? '')
+  ) {
+    parts.shift();
+  }
+  const [lead, next] = parts;
+  // Adjacent bold spans or a separator outside the bold span split the lead.
+  if (
+    lead?.type !== 'strong' ||
+    next?.type === 'strong' ||
+    /^\s*·/.test(next?.value ?? '') ||
+    (parts[2]?.type === 'strong' && /^\s*[-–—:]\s*$/.test(next?.value ?? ''))
+  )
+    return;
+  return nodeText(lead);
+}
+
 function auditOwnerChecklist(
   contents: string | undefined,
   result: DocumentationAudit,
@@ -433,14 +454,28 @@ function auditOwnerChecklist(
     result.invalidOwnerChecks.push(OWNER_CHECKLIST);
     return;
   }
-  for (const { text, line } of scanMarkdown(OWNER_CHECKLIST, contents)
-    .openLeads) {
+  for (const item of scanMarkdown(OWNER_CHECKLIST, contents).ownerItems) {
+    const line = item.position?.start.line ?? 1;
+    const lead = boldLead(item);
+    if (item.checked === false && !lead) {
+      result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
+      continue;
+    }
+    // Plain substeps can refer to past dates. Only "due" in the opening
+    // sentence signals a deadline when there is no bold lead.
+    const text =
+      lead ?? nodeText(item.children?.[0]).split(/\.(?:\s|$)/, 1)[0] ?? '';
     // An extra date without "due" still makes a lead ambiguous.
     const dates = text.match(/\d{4}-\d+-\d+/g) ?? [];
-    const attempts = text.match(/\bdue\s+\d/gi) ?? [];
-    if (!dates.length && !attempts.length) continue;
+    const attempts = text.match(/\bdue\b/gi) ?? [];
+    if (!attempts.length && (!lead || !dates.length)) continue;
     const due = parseDeadline(text);
-    if (dates.length !== 1 || attempts.length !== 1 || !due) {
+    if (
+      item.checked !== false ||
+      dates.length !== 1 ||
+      attempts.length !== 1 ||
+      !due
+    ) {
       result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
     } else {
       result.ownerChecks.push({ lead: text, due });

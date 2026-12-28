@@ -107,7 +107,7 @@ export function repositoryDueChecks(
   }
   if (result.invalidOwnerChecks.length > 0) {
     throw new QueueReviewError(
-      `Missing checklist or invalid owner deadline in ${result.invalidOwnerChecks.join(', ')}`,
+      `Missing checklist or invalid owner item in ${result.invalidOwnerChecks.join(', ')}`,
     );
   }
   // The queue review moves at most seven days at a time.
