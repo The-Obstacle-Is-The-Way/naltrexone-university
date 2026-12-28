@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
+import { ErrorCard } from '@/components/error-card';
 import { useNotification } from '@/components/ui/notification-provider';
+import { ROUTES } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
 
 export type BookmarkFeedback = {
@@ -31,6 +33,18 @@ function consumeRemovalQuery(signal: string | undefined) {
     `${url.pathname}${url.search}${url.hash}`,
   );
   return true;
+}
+
+export function BookmarkRemovalError({ message }: { message: string }) {
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    // Next can hide this page and restore its state on Back. Retire the
+    // alert on departure, including when React keeps this component mounted.
+    return () => {
+      if (window.location.pathname !== ROUTES.APP_BOOKMARKS) setDismissed(true);
+    };
+  }, []);
+  return dismissed ? null : <ErrorCard>{message}</ErrorCard>;
 }
 
 export function BookmarksHeading({

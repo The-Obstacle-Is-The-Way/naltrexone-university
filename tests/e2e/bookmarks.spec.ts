@@ -157,6 +157,45 @@ test.describe('bookmarks', () => {
     await expect(removed).toHaveCount(0);
   });
 
+  for (const via of ['link', 'browser Back']) {
+    test(`returning from a question by ${via} does not restore a removal error`, async ({
+      page,
+    }) => {
+      await ensureBookmarkExistsOnBookmarksPage(page);
+      const key = await firstRemovalField(page, 'idempotencyKey').inputValue();
+      await setRemovalFields(page, 'not-a-uuid', key);
+      await confirmRemovalByKeyboard(page);
+      const failure = page
+        .getByRole('alert')
+        .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
+      await expect(failure).toBeVisible();
+      await expect(page).toHaveURL('/app/bookmarks');
+      const heading = page.getByRole('heading', {
+        level: 1,
+        name: 'Bookmarks',
+      });
+      await expect(heading).toBeFocused();
+
+      await page
+        .getByRole('main')
+        .getByRole('listitem')
+        .getByRole('link')
+        .first()
+        .press('Enter');
+      const back = page
+        .getByTestId('bottom-action-bar')
+        .getByRole('link', { name: 'Back to Bookmarks' });
+      await expect(back).toBeVisible();
+      await expect(failure).toHaveCount(0);
+      if (via === 'link') await back.press('Enter');
+      else await page.goBack();
+      await expect(page).toHaveURL('/app/bookmarks');
+      await expect(heading).toBeVisible();
+      await expect(heading).not.toBeFocused();
+      expect(await failure.count()).toBe(0);
+    });
+  }
+
   test('does not announce a duplicate submission of a completed removal', async ({
     page,
   }) => {

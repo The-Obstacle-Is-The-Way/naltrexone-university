@@ -40,7 +40,11 @@ import {
   getRemoveBookmarkErrorMessage,
   parseRemoveBookmarkErrorCode,
 } from './bookmarks-errors';
-import { type BookmarkFeedback, BookmarksHeading } from './bookmarks-heading';
+import {
+  type BookmarkFeedback,
+  BookmarkRemovalError,
+  BookmarksHeading,
+} from './bookmarks-heading';
 
 export const maxDuration = 30;
 
@@ -104,7 +108,10 @@ export function BookmarksView({
   return (
     <div className="space-y-6">
       {feedback.errorMessage ? (
-        <ErrorCard key={feedback.signal}>{feedback.errorMessage}</ErrorCard>
+        <BookmarkRemovalError
+          key={feedback.signal}
+          message={feedback.errorMessage}
+        />
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
