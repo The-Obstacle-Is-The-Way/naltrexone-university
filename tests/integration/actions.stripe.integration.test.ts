@@ -23,6 +23,7 @@ import {
   FakeLogger,
   FakeOperationalAlerts,
   FakePaymentGateway,
+  FakeRateLimiter,
   FakeSubscriptionRepository,
   FakeTrialOfferSigner,
 } from '@/src/application/test-helpers/fakes';
@@ -128,15 +129,7 @@ describe('billing controllers (integration)', () => {
             url: 'https://stripe.test/setup',
           }),
         idempotencyKeyRepository,
-        rateLimiter: {
-          limit: async () => ({
-            success: true,
-            limit: 10,
-            remaining: 9,
-            retryAfterSeconds: 0,
-          }),
-          pruneExpiredWindows: async () => 0,
-        },
+        rateLimiter: new FakeRateLimiter(),
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
         now: () => CHECKOUT_NOW,
@@ -217,15 +210,7 @@ describe('billing controllers (integration)', () => {
             url: 'https://stripe.test/setup',
           }),
         idempotencyKeyRepository,
-        rateLimiter: {
-          limit: async () => ({
-            success: true,
-            limit: 10,
-            remaining: 9,
-            retryAfterSeconds: 0,
-          }),
-          pruneExpiredWindows: async () => 0,
-        },
+        rateLimiter: new FakeRateLimiter(),
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
         now: () => CHECKOUT_NOW,
@@ -244,15 +229,7 @@ describe('billing controllers (integration)', () => {
             url: 'https://stripe.test/setup',
           }),
         idempotencyKeyRepository,
-        rateLimiter: {
-          limit: async () => ({
-            success: true,
-            limit: 10,
-            remaining: 9,
-            retryAfterSeconds: 0,
-          }),
-          pruneExpiredWindows: async () => 0,
-        },
+        rateLimiter: new FakeRateLimiter(),
         getClerkUserId: async () => user.clerkUserId,
         appUrl: 'http://localhost:3000',
         now: () => CHECKOUT_NOW,

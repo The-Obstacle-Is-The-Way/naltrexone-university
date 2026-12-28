@@ -196,6 +196,8 @@ export const UNKNOWN_DOUBLE_CAST_FLOORS = new Map<string, number>([
 // FakeLogger. The route's logger is typed from the Logger port, so the
 // post-deletion integration suite passes its FakeLogger as it is. 3 to 0: 18
 // sites across 6 files.
+// 2026-12-28 UTC: DEBT-549 moves all three rate-limit stubs in the Stripe
+// controller integration tests to FakeRateLimiter.
 export const HAND_ROLLED_PORT_DOUBLE_FLOORS = new Map<string, number>([
   ['app/(app)/app/layout.test.ts', 6],
   ['app/api/webhooks/clerk/route.test.ts', 2],
@@ -210,5 +212,4 @@ export const HAND_ROLLED_PORT_DOUBLE_FLOORS = new Map<string, number>([
     'src/adapters/controllers/stripe-webhook-controller-renewal-acknowledgment.test.ts',
     2,
   ],
-  ['tests/integration/actions.stripe.integration.test.ts', 3],
 ]);
