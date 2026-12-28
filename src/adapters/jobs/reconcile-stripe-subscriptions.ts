@@ -1,6 +1,7 @@
 import {
   callStripeWithRetry,
   isAlreadyCanceledError,
+  isBlockingStripeSubscriptionStatus,
   retrieveAndNormalizeStripeSubscription,
 } from '@/src/adapters/gateways/stripe';
 import type {
@@ -19,14 +20,6 @@ export const RECONCILE_STRIPE_SUBSCRIPTIONS_MAX_LIMIT = 500;
 export const RECONCILE_STRIPE_SUBSCRIPTIONS_DEFAULT_CONCURRENCY = 10;
 export const RECONCILE_STRIPE_SUBSCRIPTIONS_MAX_CONCURRENCY = 25;
 const SUBSCRIPTION_LIST_LIMIT = 100;
-const BLOCKING_STATUSES = new Set([
-  'active',
-  'trialing',
-  'past_due',
-  'unpaid',
-  'incomplete',
-  'paused',
-]);
 
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
@@ -37,10 +30,6 @@ function toSafeInt(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   if (!Number.isInteger(value)) return fallback;
   return value;
-}
-
-function isBlockingStatus(status: unknown): status is string {
-  return typeof status === 'string' && BLOCKING_STATUSES.has(status);
 }
 
 export async function reconcileStripeSubscriptions(
@@ -130,7 +119,9 @@ export async function reconcileStripeSubscriptions(
           });
 
           const blockingSubscriptionIds = listedSubscriptions.data
-            .filter((subscription) => isBlockingStatus(subscription.status))
+            .filter((subscription) =>
+              isBlockingStripeSubscriptionStatus(subscription.status),
+            )
             .map((subscription) => subscription.id)
             .filter((id): id is string => typeof id === 'string');
 
