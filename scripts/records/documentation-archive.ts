@@ -420,6 +420,11 @@ export function queueReviewDue(index: string): string | undefined {
     : undefined;
 }
 
+// Recognize common numeric and English dates even without "due". Only
+// parseDeadline accepts a date for scheduling.
+const LEAD_DATE =
+  /\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}\b/gi;
+
 function boldLead(item: MarkdownNode): string | undefined {
   const first = item.children?.[0];
   if (first?.type !== 'paragraph') return;
@@ -440,7 +445,7 @@ function boldLead(item: MarkdownNode): string | undefined {
     lead?.type !== 'strong' ||
     next?.type === 'strong' ||
     /^\s*·/.test(next?.value ?? '') ||
-    (parts[2]?.type === 'strong' && /^\s*[-–—:]\s*$/.test(next?.value ?? ''))
+    (parts[2]?.type === 'strong' && /^[\s\p{P}]+$/u.test(next?.value ?? ''))
   )
     return;
   return nodeText(lead);
@@ -461,14 +466,15 @@ function auditOwnerChecklist(
       result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
       continue;
     }
-    // Plain substeps can refer to past dates. Only "due" in the opening
-    // sentence signals a deadline when there is no bold lead.
+    // Plain substeps can refer to past dates. A checkbox, separator or record
+    // ID marks a checklist lead even when its author also dropped the bold.
     const text =
       lead ?? nodeText(item.children?.[0]).split(/\.(?:\s|$)/, 1)[0] ?? '';
     // An extra date without "due" still makes a lead ambiguous.
-    const dates = text.match(/\d{4}-\d+-\d+/g) ?? [];
+    const dates = text.match(LEAD_DATE) ?? [];
     const attempts = text.match(/\bdue\b/gi) ?? [];
-    if (!attempts.length && (!lead || !dates.length)) continue;
+    const hasLead = lead || /^\s*\[|·|\b[A-Z]+-\d+\b/.test(text);
+    if (!attempts.length && (!hasLead || !dates.length)) continue;
     const due = parseDeadline(text);
     if (
       item.checked !== false ||

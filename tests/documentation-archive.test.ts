@@ -302,6 +302,7 @@ describe('documentation archive command', () => {
     '- [ ] **Owner · BUG-385 ·** **due 2027-01-12.** Check.',
     '- [ ] **Owner · BUG-385** · **due 2027-01-12.** Check.',
     '- [ ] **Owner · BUG-385** — **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385**, **due 2027-01-12.** Check.',
     '- [ ] **Owner** · BUG-385 · due 2027-01-12. Check.',
   ])('requires one bold lead on each open checklist item: %s', (item) => {
     const root = fixture();
@@ -315,6 +316,10 @@ describe('documentation archive command', () => {
     '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [] **Owner · BUG-385 · 2027-01-12.** Check.',
+    '- [] Owner · BUG-385 · 2027-01-12. Check.',
+    '- [] **Owner · BUG-385** · **2027-01-12.** Check.',
+    '- Owner · BUG-385 · 2027-01-12. Check.',
+    '- BUG-385 2027-01-12. Check.',
     '- **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- **Owner · BUG-385 · 2027-01-12.** Check.',
     '- Owner · BUG-385 · due 2027-01-12. Check.',
@@ -330,6 +335,11 @@ describe('documentation archive command', () => {
   it.each([
     'due January 12, 2027',
     'due by Jan 12',
+    'January 12, 2027',
+    'Jan 12',
+    '2027/01/12',
+    '01/12/2027',
+    'due 2027-01-12 and Jan 13',
     'due',
     'due by Jan 12 and due 2027-01-12',
     'due 2027-02-29',
