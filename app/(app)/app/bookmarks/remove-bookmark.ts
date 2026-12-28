@@ -5,6 +5,13 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ROUTES } from '@/lib/routes';
 import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
+import type { RemoveBookmarkErrorCode } from './bookmarks-errors';
+
+function failureUrl(error: RemoveBookmarkErrorCode) {
+  // The form keeps its key after a failed attempt. Each retry needs a new alert.
+  const query = new URLSearchParams({ error, signal: crypto.randomUUID() });
+  return `${ROUTES.APP_BOOKMARKS}?${query}`;
+}
 
 export async function removeBookmark(
   formData: FormData,
@@ -20,7 +27,7 @@ export async function removeBookmark(
 
   const questionId = formData.get('questionId');
   if (typeof questionId !== 'string' || questionId === '') {
-    return redirectFn(`${ROUTES.APP_BOOKMARKS}?error=missing_question_id`);
+    return redirectFn(failureUrl('missing_question_id'));
   }
 
   const rawKey = formData.get('idempotencyKey');
@@ -32,9 +39,13 @@ export async function removeBookmark(
     idempotencyKey,
   });
   if (!result.ok) {
-    return redirectFn(`${ROUTES.APP_BOOKMARKS}?error=remove_failed`);
+    return redirectFn(failureUrl('remove_failed'));
   }
 
   revalidatePathFn(ROUTES.APP_BOOKMARKS);
-  return redirectFn(`${ROUTES.APP_BOOKMARKS}?toast=bookmark_removed`);
+  const query = new URLSearchParams({
+    toast: 'bookmark_removed',
+    signal: idempotencyKey ?? crypto.randomUUID(),
+  });
+  return redirectFn(`${ROUTES.APP_BOOKMARKS}?${query}`);
 }

@@ -13,9 +13,11 @@ export const RECORDS = {
   ledger: 'docs/records/closed.md',
   pattern: /^(?:bug|debt)-\d+.*\.md$/i,
 };
+const OWNER_CHECKLIST = 'docs/business/README.md';
 
 type MarkdownNode = {
   type: string;
+  checked?: boolean | null;
   value?: string;
   url?: string;
   children?: MarkdownNode[];
@@ -48,10 +50,12 @@ export type DocumentationAudit = {
   unnamedVerifying: string[];
   invalidScheduledChecks: string[];
   invalidQueueReview: string[];
+  invalidOwnerChecks: string[];
   invalidStatus: string[];
   longStatus: string[];
   scheduledOverdue: { file: string; due: string }[];
   scheduledFarFuture: { file: string; due: string }[];
+  ownerChecks: { lead: string; due: string }[];
   missingLiveRows: string[];
   missingRowTargets: string[];
   brokenLive: DocumentationLink[];
@@ -74,6 +78,7 @@ export const DOCUMENTATION_BLOCKING_FINDINGS = [
   'unnamedVerifying',
   'invalidScheduledChecks',
   'invalidQueueReview',
+  'invalidOwnerChecks',
   'invalidStatus',
   'longStatus',
   'missingLiveRows',
@@ -199,16 +204,17 @@ type MarkdownScan = {
   absoluteLinks: DocumentationLink[];
   codeSpans: CodeSpan[];
   labels: StanzaLabel[];
+  ownerItems: MarkdownNode[];
 };
 
-// One parse yields a file's links, its code spans and its top-level labelled
-// stanzas. The full audit parses each file once, apart from the records
-// index, which the lifecycle check parses a second time (BUG-339).
+// Only the records index and owner checklist need a second parse for the
+// lifecycle check. All other files are scanned once (BUG-339).
 function scanMarkdown(file: string, contents: string): MarkdownScan {
   const links: DocumentationLink[] = [];
   const absoluteLinks: DocumentationLink[] = [];
   const codeSpans: CodeSpan[] = [];
   const labels: StanzaLabel[] = [];
+  const ownerItems: MarkdownNode[] = [];
   // Use the installed first-party application Markdown seam, including GFM
   // tables. Code examples are not links; definitions cover reference links.
   Markdown({
@@ -238,6 +244,13 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
           inTable = false,
           rowId?: string,
         ): void {
+          if (
+            file === OWNER_CHECKLIST &&
+            node.type === 'listItem' &&
+            node.checked !== true
+          ) {
+            ownerItems.push(node);
+          }
           if (
             node.type === 'html' &&
             /\b(?:href|src)\s*=/i.test(node.value ?? '')
@@ -308,7 +321,7 @@ function scanMarkdown(file: string, contents: string): MarkdownScan {
       },
     ],
   });
-  return { links, absoluteLinks, codeSpans, labels };
+  return { links, absoluteLinks, codeSpans, labels, ownerItems };
 }
 
 function recordStatus(file: string, contents: string): string {
@@ -367,7 +380,8 @@ const LIVE_STATUS_WORD = /^(?:open|in progress|blocked|verifying)\b/i;
 const SCHEDULING_ATTEMPT = /\bdue \d/i;
 const OPEN_STATUS =
   /^(?:open|in progress|blocked|verifying)(?:$|\s+[—–-]\s+.+)/i;
-const DUE_DATE = /\bdue (\d{4}-\d{2}-\d{2})\b/gi;
+// A final period is punctuation. Extra numeric components belong to the date.
+const DUE_DATE = /\bdue (\d{4}-\d{2}-\d{2})\b(?![./-]\d)/gi;
 const HISTORY_LABEL = /^(?:latest|earlier|update history)\b/i;
 // A status line followed by a plain text line was hard-wrapped.
 const WRAPPED_STATUS =
@@ -378,6 +392,12 @@ function isCalendarDate(value: string): boolean {
   return (
     !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
   );
+}
+
+function parseDeadline(text: string): string | undefined {
+  const matches = [...text.matchAll(DUE_DATE)];
+  const due = matches[0]?.[1];
+  return matches.length === 1 && due && isCalendarDate(due) ? due : undefined;
 }
 
 export function addDays(day: string, days: number): string {
@@ -400,6 +420,113 @@ export function queueReviewDue(index: string): string | undefined {
     : undefined;
 }
 
+// Recognize common numeric and English dates even without "due". Only
+// parseDeadline accepts a date for scheduling.
+const MONTH_NAME =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DAY_OF_MONTH = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
+const LEAD_DATE = new RegExp(
+  String.raw`\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b` +
+    String.raw`|\b${MONTH_NAME}\.?\s+${DAY_OF_MONTH}\b` +
+    // Treat lowercase "may" before another lowercase word as prose ("3 may need review").
+    String.raw`|\b${DAY_OF_MONTH}\s+(?!(?-i:may\s+[a-z]))${MONTH_NAME}\b`,
+  'gi',
+);
+
+function plainLead(text: string): string {
+  for (const end of text.matchAll(/[.!?][\p{Pf}\p{Pe}"']*(?=\s|$)/gu)) {
+    const lead = text.slice(0, end.index);
+    if (end[0] === '.') {
+      // Keep "Dr. Smith", "Jan. 12" and "U.S. taxes" in one sentence.
+      if (
+        /\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)$/i.test(
+          lead,
+        )
+      )
+        continue;
+      const rest = text.slice(end.index + 1);
+      if (/\b[a-z]\.[a-z]$/i.test(lead) && /^\s+[a-z]/.test(rest)) continue;
+      // A name field can start with a title and initials ("Dr. A.J. Smith"),
+      // even after a broken checkbox. Prose ending in "the U.S." still stops.
+      if (
+        /(?:^|[·\]])\s*(?:\p{L}+\.\s*)*\p{Lu}$/u.test(lead) &&
+        /^\s+\p{Lu}/u.test(rest)
+      )
+        continue;
+    }
+    return lead;
+  }
+  return text;
+}
+
+function boldLead(item: MarkdownNode): string | undefined {
+  const first = item.children?.[0];
+  if (first?.type !== 'paragraph') return;
+  const parts =
+    first.children?.filter(
+      (child) => child.type !== 'text' || child.value?.trim(),
+    ) ?? [];
+  // GFM leaves a malformed checkbox such as [] in the opening text.
+  if (
+    item.checked !== false &&
+    /^\s*\[[^\]]*\]\s*$/.test(parts[0]?.value ?? '')
+  ) {
+    parts.shift();
+  }
+  const [lead, next] = parts;
+  // Adjacent bold spans or a separator outside the bold span split the lead.
+  if (
+    lead?.type !== 'strong' ||
+    next?.type === 'strong' ||
+    /^\s*·/.test(next?.value ?? '') ||
+    (parts[2]?.type === 'strong' &&
+      /^[\s\p{P}\p{S}]+$/u.test(next?.value ?? ''))
+  )
+    return;
+  return nodeText(lead);
+}
+
+function auditOwnerChecklist(
+  contents: string | undefined,
+  result: DocumentationAudit,
+) {
+  if (contents === undefined) {
+    result.invalidOwnerChecks.push(OWNER_CHECKLIST);
+    return;
+  }
+  for (const item of scanMarkdown(OWNER_CHECKLIST, contents).ownerItems) {
+    const line = item.position?.start.line ?? 1;
+    const lead = boldLead(item);
+    if (item.checked === false && !lead) {
+      result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
+      continue;
+    }
+    // Plain substeps can refer to past dates. A checkbox, separator or record
+    // ID marks a checklist lead even when its author also dropped the bold.
+    const text = lead ?? plainLead(nodeText(item.children?.[0]));
+    // An extra date without "due" still makes a lead ambiguous.
+    const dates = text.match(LEAD_DATE) ?? [];
+    const attempts = text.match(/\bdue\b/gi) ?? [];
+    const hasLead = lead || /^\s*\[|·|\b[A-Z]+-\d+\b/.test(text);
+    // In ordinary substeps, "due" alone can mean "due to" or "due diligence".
+    const needsDeadlineCheck = hasLead
+      ? attempts.length > 0 || dates.length > 0
+      : attempts.length > 0 && dates.length > 0;
+    if (!needsDeadlineCheck) continue;
+    const due = parseDeadline(text);
+    if (
+      item.checked !== false ||
+      dates.length !== 1 ||
+      attempts.length !== 1 ||
+      !due
+    ) {
+      result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
+    } else {
+      result.ownerChecks.push({ lead: text, due });
+    }
+  }
+}
+
 export function auditRecordLifecycle(
   files: ReadonlyMap<string, string>,
   exists: (file: string) => boolean,
@@ -418,10 +545,12 @@ export function auditRecordLifecycle(
     unnamedVerifying: [],
     invalidScheduledChecks: [],
     invalidQueueReview: [],
+    invalidOwnerChecks: [],
     invalidStatus: [],
     longStatus: [],
     scheduledOverdue: [],
     scheduledFarFuture: [],
+    ownerChecks: [],
     missingLiveRows: [],
     missingRowTargets: [],
     brokenLive: [],
@@ -434,6 +563,7 @@ export function auditRecordLifecycle(
   const scan = scanMarkdown(RECORDS.index, index);
   if (files.has(RECORDS.index) && !queueReviewDue(index))
     result.invalidQueueReview.push(RECORDS.index);
+  auditOwnerChecklist(files.get(OWNER_CHECKLIST), result);
   for (const [file, contents] of files) {
     if (
       file === RECORDS.index &&
@@ -530,19 +660,12 @@ export function auditRecordLifecycle(
     // a calendar date, and the status must name the action it schedules.
     if (VERIFYING_STATUS.test(status) || SCHEDULING_ATTEMPT.test(status)) {
       const attempts = status.match(new RegExp(SCHEDULING_ATTEMPT, 'gi')) ?? [];
-      const dues = [...status.matchAll(DUE_DATE)].map((match) => match[1]);
-      const due = dues[0];
+      const due = parseDeadline(status);
       const check = status
         .replace(LIVE_STATUS_WORD, '')
         .replace(DUE_DATE, '')
         .replace(/^[\s—–-]+|[\s;]+$/g, '');
-      if (
-        attempts.length !== 1 ||
-        dues.length !== 1 ||
-        !due ||
-        !isCalendarDate(due) ||
-        !/[\p{L}\p{N}]/u.test(check)
-      )
+      if (attempts.length !== 1 || !due || !/[\p{L}\p{N}]/u.test(check))
         result.invalidScheduledChecks.push(record);
       else if (due < today) result.scheduledOverdue.push({ file: record, due });
       else if (due > addDays(today, VERIFYING_HORIZON_DAYS))

@@ -268,11 +268,141 @@ describe('documentation archive command', () => {
       files[RECORDS.index] ?? '# Records\n\n**Now** — fixture',
     );
     files[RECORDS.ledger] ??= '# Closed records';
+    files['docs/business/README.md'] ??= '# Owner checklist';
     for (const [file, contents] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       writeFileSync(path.join(root, file), contents);
     }
   }
+
+  it('blocks the audit if the owner checklist is missing', () => {
+    const root = fixture();
+    populate(root, {});
+    rmSync(path.join(root, 'docs/business/README.md'));
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    'Pay any tax due before the first sale.',
+    'Paused due to counsel being away.',
+    'Do the due diligence first.',
+    'Do the due diligence first. See the 2027-01-12 notes.',
+    'Is any tax due? See the 2027-01-12 notes.',
+    'Ask “Is any tax due?” See the 2027-01-12 notes.',
+    'Do the due diligence in the U.S. See the 2027-01-12 notes.',
+    'Finish by 2027-01-12! Do the due diligence first.',
+  ])('allows ordinary checklist substeps: %s', (step) => {
+    const root = fixture();
+    populate(root, {
+      'docs/business/README.md': `- [ ] **Owner.** Check.\n  - ${step}`,
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(0);
+    expect(readDocumentation(root).ownerChecks).toEqual([]);
+  });
+
+  it('keeps an undated lead when "may" follows a number in prose', () => {
+    const root = fixture();
+    populate(root, {
+      'docs/business/README.md':
+        '- [ ] **Owner · DEBT-502 · items 2 and 3 may need review.** Check.',
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(0);
+    expect(readDocumentation(root).ownerChecks).toEqual([]);
+  });
+
+  it('validates a bold lead after extra space but ignores bold dates after body text', () => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, {
+      [file]: [
+        '- [ ]  **Owner · BUG-385 · due 2027-02-30.** Check.',
+        '- [ ]  **Owner · BUG-386.** A note about **due 2027-02-30** in the body.',
+      ].join('\n'),
+    });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:1`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    '- [ ] Owner · BUG-385. Check.',
+    '- [ ] Owner · BUG-385 · due 2027-01-12. Check.',
+    '- [ ] *Owner · BUG-385 · due 2027-01-12.* Check.',
+    '- [ ] **Owner · BUG-385 ·** **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** · **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** — **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385**, **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** | **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** → **due 2027-01-12.** Check.',
+    '- [ ] **Owner** · BUG-385 · due 2027-01-12. Check.',
+  ])('requires one bold lead on each open checklist item: %s', (item) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, { [file]: `# Owner checklist\n\n${item}` });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:3`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    '- Pay the tax due 2027-01-12. Check.',
+    '- Check U.S. taxes due 2027-01-12.',
+    '- Owner · A.J. Smith · due 2027-01-12. Check.',
+    '- [] Owner · A. J. Smith · due 2027-01-12. Check.',
+    '- [] A.J. Smith · due 2027-01-12. Check.',
+    '- Owner · Dr. A.J. Smith · due 2027-01-12. Check.',
+    '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- [] **Owner · BUG-385 · 2027-01-12.** Check.',
+    '- [] Owner · BUG-385 · 2027-01-12. Check.',
+    '- [] Owner · Dr. Smith · due 2027-01-12. Check.',
+    '- Owner · Dr. Smith · due 2027-01-12. Check.',
+    '- [] Owner · BUG-385 · Jan. 12, 2027. Check.',
+    '- [] **Owner · BUG-385** · **2027-01-12.** Check.',
+    '- Owner · BUG-385 · 2027-01-12. Check.',
+    '- BUG-385 2027-01-12. Check.',
+    '- **Owner · BUG-385 · due 2027-01-12.** Check.',
+    '- **Owner · BUG-385 · 2027-01-12.** Check.',
+    '- Owner · BUG-385 · due 2027-01-12. Check.',
+    '- *Owner · BUG-385 · due January 12, 2027.* Check.',
+  ])('blocks a dated checklist lead missing a valid checkbox: %s', (item) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, { [file]: item });
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:1`]);
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+  });
+
+  it.each([
+    'due January 12, 2027',
+    'due by Jan 12',
+    'January 12, 2027',
+    '12 January 2027',
+    '12 May review',
+    '12 may 2027',
+    'January 12th, 2027',
+    'Jan 12',
+    '2027/01/12',
+    '01/12/2027',
+    'due 2027-01-12 and Jan 13',
+    'due',
+    'due by Jan 12 and due 2027-01-12',
+    'due 2027-02-29',
+    'due 2027-01-12-99',
+    'due 2027-01-12.5',
+    'due 2027-01-12/15',
+    'due 2027-01-12 and due 2027-02-12',
+    'due 2027-01-12 and 2027-02-12',
+    'next 2026-12-30',
+    '2027-01-12',
+    'due 2027-1-2',
+  ])('blocks an invalid date in an open checklist lead: %s', (date) => {
+    const root = fixture();
+    const file = 'docs/business/README.md';
+    populate(root, {
+      [file]: `# Owner checklist\n\n- [ ] **Owner · BUG-385 · ${date}.** Check.`,
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(1);
+    expect(readDocumentation(root).invalidOwnerChecks).toEqual([`${file}:3`]);
+  });
 
   it.each([
     [
@@ -450,14 +580,17 @@ describe('repository documentation', () => {
     result = auditRecordLifecycle(files, exists);
   });
 
-  it('blocks every audit finding except the two scheduled-date reports and counts', () => {
+  it('blocks every audit finding except scheduled dates and counts', () => {
     expect([...DOCUMENTATION_BLOCKING_FINDINGS].sort()).toEqual(
       Object.keys(result)
         .filter(
           (field) =>
-            !['scheduledOverdue', 'scheduledFarFuture', 'counts'].includes(
-              field,
-            ),
+            ![
+              'scheduledOverdue',
+              'scheduledFarFuture',
+              'ownerChecks',
+              'counts',
+            ].includes(field),
         )
         .sort(),
     );

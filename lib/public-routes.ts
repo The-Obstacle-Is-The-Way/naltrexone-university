@@ -14,6 +14,9 @@ export const PUBLIC_RESOURCE_PATHS: readonly string[] = [
 ];
 
 // Preserve Clerk's existing prefix matchers; sitemap entries use only the keys.
+// /privacy(.*) and /terms(.*) also make siblings like /privacy-settings
+// public. Tighten the matcher before adding any other route with either
+// prefix. tests/public-route-policy.test.ts checks pages and handlers.
 export const PUBLIC_PAGE_POLICY = {
   [ROUTES.HOME]: { matchScope: 'exact', indexable: true },
   [ROUTES.PRICING]: { matchScope: 'prefix', indexable: true },
