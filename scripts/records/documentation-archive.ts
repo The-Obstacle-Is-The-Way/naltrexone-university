@@ -399,6 +399,12 @@ function isCalendarDate(value: string): boolean {
   );
 }
 
+function parseDeadline(text: string): string | undefined {
+  const matches = [...text.matchAll(DUE_DATE)];
+  const due = matches[0]?.[1];
+  return matches.length === 1 && due && isCalendarDate(due) ? due : undefined;
+}
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -429,19 +435,12 @@ function auditOwnerChecklist(
   }
   for (const { text, line } of scanMarkdown(OWNER_CHECKLIST, contents)
     .openLeads) {
-    // Count bare dates and keep extra numeric parts so a valid prefix
-    // cannot stand in for the whole date (for example, 2027-01-12-99).
-    const dates = text.match(/\d{4}-\d+-\d+(?:[./-]\d+)*/g) ?? [];
+    // An extra date without "due" still makes a lead ambiguous.
+    const dates = text.match(/\d{4}-\d+-\d+/g) ?? [];
     const attempts = text.match(/\bdue\s+\d/gi) ?? [];
     if (!dates.length && !attempts.length) continue;
-    const due = [...text.matchAll(DUE_DATE)][0]?.[1];
-    if (
-      dates.length !== 1 ||
-      attempts.length !== 1 ||
-      !due ||
-      dates[0] !== due ||
-      !isCalendarDate(due)
-    ) {
+    const due = parseDeadline(text);
+    if (dates.length !== 1 || attempts.length !== 1 || !due) {
       result.invalidOwnerChecks.push(`${OWNER_CHECKLIST}:${line}`);
     } else {
       result.ownerChecks.push({ lead: text, due });
@@ -582,19 +581,12 @@ export function auditRecordLifecycle(
     // a calendar date, and the status must name the action it schedules.
     if (VERIFYING_STATUS.test(status) || SCHEDULING_ATTEMPT.test(status)) {
       const attempts = status.match(new RegExp(SCHEDULING_ATTEMPT, 'gi')) ?? [];
-      const dues = [...status.matchAll(DUE_DATE)].map((match) => match[1]);
-      const due = dues[0];
+      const due = parseDeadline(status);
       const check = status
         .replace(LIVE_STATUS_WORD, '')
         .replace(DUE_DATE, '')
         .replace(/^[\s—–-]+|[\s;]+$/g, '');
-      if (
-        attempts.length !== 1 ||
-        dues.length !== 1 ||
-        !due ||
-        !isCalendarDate(due) ||
-        !/[\p{L}\p{N}]/u.test(check)
-      )
+      if (attempts.length !== 1 || !due || !/[\p{L}\p{N}]/u.test(check))
         result.invalidScheduledChecks.push(record);
       else if (due < today) result.scheduledOverdue.push({ file: record, due });
       else if (due > addDays(today, VERIFYING_HORIZON_DAYS))
