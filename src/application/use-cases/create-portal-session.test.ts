@@ -240,6 +240,7 @@ describe('Direct cancellation review', () => {
     subscriptions.markUserMissing(userId);
     await expect(useCase.execute(cancel)).rejects.toMatchObject({
       code: 'NOT_FOUND',
+      message: 'Subscription not found',
     });
     expect(payments.subscriptionReads).toEqual([]);
     expect(payments.portalInputs).toEqual([]);
@@ -293,6 +294,53 @@ describe('Direct cancellation review', () => {
     expect(payments.portalInputs).toEqual([]);
   });
 
+  // Make the new observation agree with both repositories. Only the
+  // identity that began the request can distinguish it from a valid review.
+  it('refuses a replacement subscription even if it became current during the read', async () => {
+    const { useCase, payments, subscriptions, observation } =
+      await cancellationFixture({
+        live: {
+          externalSubscriptionId: 'sub_replacement',
+          currentPeriodEnd: new Date('2027-02-01T00:00:00Z'),
+        },
+      });
+    payments.onRead = async () => {
+      const write = await subscriptions.upsert({
+        ...observation,
+        expectedVersion: 0,
+      });
+      expect(write.persisted).toBe(true);
+    };
+    await expect(useCase.execute(cancel)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Subscription is no longer available for cancellation',
+    });
+    expect(payments.portalInputs).toEqual([]);
+  });
+
+  it('refuses a subscription reassigned to a different learner on both sides', async () => {
+    const { useCase, payments, subscriptions, customers, observation } =
+      await cancellationFixture({
+        live: { userId: crypto.randomUUID(), externalCustomerId: 'cus_new' },
+      });
+    payments.onRead = async () => {
+      subscriptions.markUserMissing(userId);
+      await customers.insert(
+        observation.userId,
+        observation.externalCustomerId,
+      );
+      const write = await subscriptions.upsert({
+        ...observation,
+        expectedVersion: null,
+      });
+      expect(write.persisted).toBe(true);
+    };
+    await expect(useCase.execute(cancel)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(payments.portalInputs).toEqual([]);
+  });
+
   it('checks the local owner again after the provider read', async () => {
     const { useCase, payments, subscriptions, observation } =
       await cancellationFixture();
@@ -319,6 +367,7 @@ describe('Direct cancellation review', () => {
       });
     await expect(useCase.execute(cancel)).rejects.toMatchObject({
       code: 'CONFLICT',
+      message: 'Subscription changed. Refresh Billing before trying again.',
     });
     expect(payments.portalInputs).toHaveLength(1);
   });
