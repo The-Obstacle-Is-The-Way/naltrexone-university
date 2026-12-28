@@ -204,7 +204,7 @@ describe('runRequeueRenewalNotice', () => {
       [
         `Requeued renewal notice ${deliveryId}; its status is now queued.`,
         `Audit entry: {"reason":"Resend shows no email for this notice","requeuedAt":"${now.toISOString()}","requeuedBy":"${OPERATOR}","confirmedNoSend":true,"priorStatus":"outcome_unknown","priorAttemptCount":1,"priorProviderEventId":null}`,
-        'The next daily renewal-notice run, which starts between 09:00 and 10:00 UTC, rechecks it before sending it.',
+        'The daily renewal job is scheduled for 09:00 UTC. Check the run, this row and Resend to confirm delivery.',
         '',
       ].join('\n'),
     );

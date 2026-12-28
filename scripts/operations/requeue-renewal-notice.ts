@@ -12,8 +12,8 @@ import { isMain } from '../lib/entry-point.mts';
 // DEBT-414 F23: the supported way to send a quarantined renewal notice again.
 // It goes through RequeueRenewalNoticeDeliveryUseCase, so an unknown outcome
 // still needs confirmation that nothing was sent (ADR-027), and the operator,
-// reason and prior status land in the row's audit fields. The next renewal-
-// notice run picks the row up and rechecks it before sending.
+// reason and prior status land in the row's audit fields. Dispatch rechecks
+// scheduled notices when selected. Acknowledgments keep their destination.
 
 const OPERATOR_ENV = 'RENEWAL_NOTICE_OPERATOR';
 const SQL_END_TIMEOUT_SECONDS = 5;
@@ -151,7 +151,7 @@ export async function runRequeueRenewalNotice({
         output.write(
           `Requeued renewal notice ${delivery.id}; its status is now ${delivery.status}.\n` +
             `Audit entry: ${JSON.stringify(delivery.requeueAudit.at(-1))}\n` +
-            'The next daily renewal-notice run, which starts between 09:00 and 10:00 UTC, rechecks it before sending it.\n',
+            'The daily renewal job is scheduled for 09:00 UTC. Check the run, this row and Resend to confirm delivery.\n',
         );
       } finally {
         await close();
