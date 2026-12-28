@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
-import { manageBillingAction } from '@/app/(app)/app/billing/manage-billing-actions';
+import {
+  cancelSubscriptionAction,
+  manageBillingAction,
+} from '@/app/(app)/app/billing/manage-billing-actions';
 import { awaitRequestBoundary } from '@/app/(app)/app/request-boundary';
 import { ErrorCard } from '@/components/error-card';
 import { Card } from '@/components/ui/card';
@@ -13,7 +16,7 @@ import type {
   CheckTrialSavedCardUseCase,
 } from '@/src/application/ports/use-cases';
 import type { Subscription } from '@/src/domain/entities';
-import { canStillSaveTrialCard } from '@/src/domain/services';
+import { canStillSaveTrialCard, isEntitled } from '@/src/domain/services';
 import { BillingContent, type BillingContentProps } from './billing-content';
 
 export { BillingContent, type BillingContentProps };
@@ -61,7 +64,8 @@ export async function loadBillingData(deps?: BillingPageDeps): Promise<{
   return { userId: user.id, subscription, trialCardSaved };
 }
 
-type BillingPageErrorCode = 'portal_failed' | 'trial_payment_method_failed';
+type BillingPageErrorCode =
+  'cancellation_failed' | 'portal_failed' | 'trial_payment_method_failed';
 
 type BillingBanner = { tone: 'error'; message: string };
 
@@ -107,7 +111,11 @@ function parseBillingErrorCode(
   error: string | string[] | undefined,
 ): BillingPageErrorCode | undefined {
   const value = normalizeSearchParam(error);
-  if (value === 'portal_failed' || value === 'trial_payment_method_failed') {
+  if (
+    value === 'cancellation_failed' ||
+    value === 'portal_failed' ||
+    value === 'trial_payment_method_failed'
+  ) {
     return value;
   }
   return undefined;
@@ -120,6 +128,12 @@ function getBillingBanner(
 ): BillingBanner | null {
   if (!code) return null;
   switch (code) {
+    case 'cancellation_failed':
+      return {
+        tone: 'error',
+        message:
+          "We couldn't open cancellation review. Refresh Billing to check your subscription or email support for help.",
+      };
     case 'portal_failed':
       return {
         tone: 'error',
@@ -198,11 +212,12 @@ export default async function BillingPage(props?: BillingPageProps) {
 
   const [{ subscription, trialCardSaved }, resolvedSearchParams] =
     await Promise.all([loadBillingData(props?.deps), searchParamsPromise]);
+  const now = new Date();
   const trialCancellationScheduled =
     subscription?.status === 'inTrial' && subscription.cancelAtPeriodEnd;
   const trialCardWindowClosed =
     subscription?.status === 'inTrial' &&
-    !canStillSaveTrialCard(subscription.currentPeriodEnd, new Date());
+    !canStillSaveTrialCard(subscription.currentPeriodEnd, now);
   const banner = getBillingBanner(
     parseBillingErrorCode(resolvedSearchParams?.error),
     trialCancellationScheduled,
@@ -219,6 +234,9 @@ export default async function BillingPage(props?: BillingPageProps) {
     <BillingPageView
       subscription={subscription}
       manageBillingAction={manageBillingAction}
+      {...(isEntitled(subscription, now) && !subscription.cancelAtPeriodEnd
+        ? { cancelSubscriptionAction }
+        : {})}
       trialCardSaved={trialCardSaved}
       trialCardWindowClosed={trialCardWindowClosed}
       banner={banner}

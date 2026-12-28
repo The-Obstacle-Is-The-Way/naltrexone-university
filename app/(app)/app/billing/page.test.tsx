@@ -96,6 +96,93 @@ describe('app/(app)/app/billing/page', () => {
 
       expect(html).toContain('No subscription found');
       expect(html).not.toContain('Manage in Stripe');
+      expect(html).not.toContain('Cancel subscription');
+      expect(html).toContain('mailto:support@addictionboards.com');
+    });
+
+    async function renderSubscriber(
+      overrides: Parameters<typeof createSubscription>[0],
+      error?: string,
+    ) {
+      const user = createUser({ id: fixtureUser1Id });
+      const subscriptionRepository = new FakeSubscriptionRepository([
+        {
+          subscription: createSubscription({
+            userId: user.id,
+            currentPeriodEnd: new Date('2099-02-01T00:00:00Z'),
+            ...overrides,
+          }),
+          externalSubscriptionId: 'sub_server_only',
+        },
+      ]);
+      const element = await BillingPage({
+        deps: {
+          authGateway: new FakeAuthGateway(user),
+          subscriptionRepository,
+          ...checkTrialCards(subscriptionRepository),
+        },
+        searchParams: Promise.resolve(error ? { error } : {}),
+      });
+      return parseHtml(renderToStaticMarkup(element));
+    }
+
+    it('offers separate management and cancellation forms and an email link for trial and paid subscribers', async () => {
+      for (const status of ['inTrial', 'active', 'pastDue'] as const) {
+        const doc = await renderSubscriber({ status });
+        const manage = findButtonByText(doc, 'Manage in Stripe')?.closest(
+          'form',
+        );
+        const cancel = findButtonByText(doc, 'Cancel subscription')?.closest(
+          'form',
+        );
+        expect(
+          manage?.querySelector('input[name="idempotencyKey"]'),
+        ).toBeTruthy();
+        expect(cancel).toBeTruthy();
+        expect(cancel).not.toBe(manage);
+        expect(cancel?.querySelectorAll('input')).toHaveLength(0);
+        expect(doc.body.innerHTML).not.toContain('sub_server_only');
+        expect(doc.body.textContent).toContain(
+          'Review and confirm cancellation in Stripe.',
+        );
+        expect(
+          doc.querySelector('a[href="mailto:support@addictionboards.com"]')
+            ?.textContent,
+        ).toBe('support@addictionboards.com');
+      }
+    });
+
+    it.each([
+      { cancelAtPeriodEnd: true },
+      { status: 'inTrial', cancelAtPeriodEnd: true },
+      { status: 'canceled' },
+      { status: 'paused' },
+      { currentPeriodEnd: new Date('2020-01-01T00:00:00Z') },
+    ] as const)(
+      'omits direct review for an ending or ineligible subscription %#',
+      async (options) => {
+        const doc = await renderSubscriber(options);
+        expect(findButtonByText(doc, 'Cancel subscription')).toBeNull();
+        expect(findButtonByText(doc, 'Manage in Stripe')).not.toBeNull();
+        expect(
+          doc.querySelector('a[href="mailto:support@addictionboards.com"]'),
+        ).not.toBeNull();
+      },
+    );
+
+    it('keeps management and email available when a cancellation review cannot open', async () => {
+      const doc = await renderSubscriber(
+        { status: 'active' },
+        'cancellation_failed',
+      );
+      expect(doc.querySelector('[role="alert"]')?.textContent).toContain(
+        "couldn't open cancellation review",
+      );
+      expect(findButtonByText(doc, 'Manage in Stripe')).not.toBeNull();
+      expect(
+        doc.querySelector('a[href="mailto:support@addictionboards.com"]'),
+      ).not.toBeNull();
+      expect(doc.body.textContent).not.toContain('Cancellation scheduled');
     });
 
     it('renders an error banner when redirected back with portal_failed', async () => {

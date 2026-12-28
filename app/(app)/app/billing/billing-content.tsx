@@ -1,4 +1,5 @@
 import { IdempotencyKeyField } from '@/components/idempotency-key-field';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { TRIAL_CARD_WINDOW_CLOSED } from '@/lib/refused-trial-card-notices';
@@ -26,12 +27,14 @@ export type BillingContentProps =
   | {
       subscription: Subscription;
       manageBillingAction: (formData: FormData) => Promise<void>;
+      cancelSubscriptionAction?: (formData: FormData) => Promise<void>;
       trialCardSaved?: boolean;
       trialCardWindowClosed?: boolean;
     }
   | {
       subscription: null;
       manageBillingAction?: never;
+      cancelSubscriptionAction?: never;
       trialCardSaved?: never;
     };
 
@@ -83,7 +86,7 @@ export function BillingContent(props: BillingContentProps) {
 
   return (
     <Card className="gap-0 rounded-2xl p-6 shadow-sm">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
           <div className="text-sm font-medium text-foreground">
             Subscription
@@ -110,10 +113,17 @@ export function BillingContent(props: BillingContentProps) {
         </div>
 
         {subscription ? (
-          <form action={props.manageBillingAction}>
-            <IdempotencyKeyField />
-            <ManageBillingButton />
-          </form>
+          <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+            <form action={props.manageBillingAction}>
+              <IdempotencyKeyField />
+              <ManageBillingButton />
+            </form>
+            {props.cancelSubscriptionAction ? (
+              <form action={props.cancelSubscriptionAction}>
+                <ManageBillingButton intent="cancel" />
+              </form>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -129,6 +139,21 @@ export function BillingContent(props: BillingContentProps) {
           </div>
         </div>
       ) : null}
+      <p className="mt-4 border-t border-border pt-4 text-sm text-muted-foreground">
+        {props.cancelSubscriptionAction
+          ? 'Review and confirm cancellation in Stripe. You can also cancel by emailing '
+          : 'For billing help, email '}
+        <Button
+          asChild
+          variant="link"
+          className="h-auto max-w-full whitespace-normal break-all p-0 underline underline-offset-4"
+        >
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+        </Button>
+        {props.cancelSubscriptionAction
+          ? ' from the email address on your account.'
+          : '.'}
+      </p>
     </Card>
   );
 }
