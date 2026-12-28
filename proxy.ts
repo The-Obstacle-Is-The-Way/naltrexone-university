@@ -113,6 +113,13 @@ const CONTENT_SECURITY_POLICY_SOURCES = {
   nodeEnv: process.env.NODE_ENV,
 };
 
+function policyHeadersFor(request: NextRequest) {
+  return contentSecurityPolicyHeaders(CONTENT_SECURITY_POLICY_SOURCES, {
+    url: request.url,
+    referrer: request.headers.get('referer'),
+  });
+}
+
 let cachedClerkMiddleware: NextMiddleware | null = null;
 let hasLoggedSkipClerkProductionWarning = false;
 const CHECKOUT_SUCCESS_PATHNAME = ROUTES.CHECKOUT_SUCCESS;
@@ -370,10 +377,7 @@ export function createProxy({
     const clerkMw = await getClerkMiddleware();
     const response = await clerkMw(clerkRequest, event);
     if (response) {
-      for (const [name, value] of contentSecurityPolicyHeaders(
-        CONTENT_SECURITY_POLICY_SOURCES,
-        { url: request.url, referrer: request.headers.get('referer') },
-      )) {
+      for (const [name, value] of policyHeadersFor(request)) {
         response.headers.set(name, value);
       }
       logCheckoutSuccessAuthBounce(request, response);
