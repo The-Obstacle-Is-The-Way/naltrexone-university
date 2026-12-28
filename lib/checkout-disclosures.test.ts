@@ -44,13 +44,16 @@ const PINNED_SHA256: Record<string, Record<string, string>> = {
   },
 };
 
-// DEBT-414 F19b: a trial's text names its end, so its template is pinned, and
-// so are whole rendered texts.
-const PINNED_DATED_TRIAL_TEMPLATE_SHA256: Record<
-  string,
-  { monthly: string; annual: string }
-> = {
+// Keep the terms sold with each version alongside its template hashes. A
+// late completion must still resolve after the live offer changes.
+const PINNED_DATED_TRIALS = {
   '2026-12-24': {
+    amountCents: { monthly: 2900, annual: 19900 },
+    termsVersion: '2026-08-09',
+    termsHash:
+      'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+    cancellationMethod:
+      'Billing page in the app or support@addictionboards.com',
     monthly: '62f12708cea6bf991f56fbcf7ebb18b89edd6736c2a1ab616d4b2cc9a040bcf9',
     annual: '5101ff86928f8965405f126be2bc749e61890070a508b2bc7cfdb1814d3c3a0a',
   },
@@ -122,17 +125,21 @@ describe('checkout disclosure registry', () => {
     expect(actual).toEqual(PINNED_SHA256);
   });
 
-  it('never changes a registered dated trial template', () => {
+  it('never changes a registered dated trial template or its terms', () => {
     expect(
       Object.fromEntries(
         Object.entries(DATED_TRIAL_DISCLOSURE_REGISTRY).map(
           ([version, plans]) => [
             version,
-            { monthly: sha256(plans.monthly), annual: sha256(plans.annual) },
+            {
+              ...plans,
+              monthly: sha256(plans.monthly),
+              annual: sha256(plans.annual),
+            },
           ],
         ),
       ),
-    ).toEqual(PINNED_DATED_TRIAL_TEMPLATE_SHA256);
+    ).toEqual(PINNED_DATED_TRIALS);
   });
 
   // The webhook rebuilds the text a buyer saw days or a deploy ago, so the
@@ -142,14 +149,21 @@ describe('checkout disclosure registry', () => {
     'renders the trial end %s as %s, to the byte',
     (instant, text, monthlySha256, annualSha256) => {
       const trialEndsAt = new Date(instant);
+      const disclosureVersion = '2026-12-24';
+      const sold = PINNED_DATED_TRIALS[disclosureVersion];
       const [monthly, annual] = (['monthly', 'annual'] as const).map(
         (plan) =>
           resolveCheckoutDisclosure({
-            disclosureVersion: '2026-12-24',
+            disclosureVersion,
             plan,
             variant: 'dated_trial',
             trialEndsAt,
-            terms: createCheckoutRenewalTerms(plan, trialEndsAt),
+            terms: {
+              amountCents: sold.amountCents[plan],
+              termsVersion: sold.termsVersion,
+              termsHash: sold.termsHash,
+              cancellationMethod: sold.cancellationMethod,
+            },
           }) ?? '',
       );
 
