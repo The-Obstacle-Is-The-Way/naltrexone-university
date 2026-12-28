@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { CARD_ONLY_PAYMENT_METHOD_CONFIGURATION_NAME } from '@/src/adapters/gateways/stripe/stripe-payment-method-configurations';
 import { PORTAL_CONFIGURATION_VERSION } from '@/src/adapters/gateways/stripe/stripe-portal-configurations';
 import { STRIPE_SUBSCRIPTION_METADATA_E2E_OWNER_FIELD } from '@/src/adapters/shared/stripe-subscription-errors';
-import type { StripeClient } from '@/src/adapters/shared/stripe-types';
 import {
   FakeLogger,
   FakeOperationalAlerts,
@@ -20,9 +19,13 @@ import {
 } from './stripe/test-helpers/fake-stripe-checkout-client';
 import { StripePaymentGateway } from './stripe-payment-gateway';
 
-const TEST_WEBHOOK_SECRET = 'whsec_1';
-const TEST_PRICE_IDS = { monthly: 'price_m', annual: 'price_a' } as const;
-const appUserId = crypto.randomUUID();
+import {
+  appUserId,
+  createGateway,
+  liveSubscription,
+  TEST_PRICE_IDS,
+  TEST_WEBHOOK_SECRET,
+} from './stripe-payment-gateway-test-helpers';
 
 type StripeWebhookEventFixture<TObject> = {
   id: string;
@@ -45,56 +48,6 @@ function withSubscriptionUserId<T extends StripeSubscriptionFixtureObject>(
     metadata: {
       ...(subscription.metadata ?? {}),
       user_id: userId,
-    },
-  };
-}
-
-function createGateway(
-  stripe: StripeClient,
-  options?: {
-    logger?: FakeLogger;
-    consentStateSecret?: string;
-    webhookE2EOwner?: string;
-    nextWebhookSecret?: string;
-  },
-) {
-  return new StripePaymentGateway({
-    stripe,
-    webhookSecret: TEST_WEBHOOK_SECRET,
-    nextWebhookSecret: options?.nextWebhookSecret,
-    consentStateSecret:
-      options?.consentStateSecret ?? 'consent-state-secret-at-least-32-bytes',
-    priceIds: TEST_PRICE_IDS,
-    logger: options?.logger ?? new FakeLogger(),
-    operationalAlerts: new FakeOperationalAlerts(),
-    resolveCheckoutDisclosure: () => null,
-    sha256Hasher: new NobleSha256Hasher(),
-    ...(options?.webhookE2EOwner
-      ? { webhookE2EOwner: options.webhookE2EOwner }
-      : {}),
-  });
-}
-
-// The live Subscription the fake serves: the monthly TEST price, owned by the
-// test user unless the metadata says otherwise.
-function liveSubscription(
-  metadata: Record<string, string> = { user_id: appUserId },
-): SeededSubscription {
-  return {
-    id: 'sub_123',
-    customer: 'cus_123',
-    status: 'active',
-    cancel_at_period_end: false,
-    start_date: 1_696_000_000,
-    billing_cycle_anchor: 1_696_604_800,
-    metadata,
-    items: {
-      data: [
-        {
-          current_period_end: 1_700_000_000,
-          price: { id: TEST_PRICE_IDS.monthly },
-        },
-      ],
     },
   };
 }
