@@ -1,3 +1,4 @@
+import { Activity, StrictMode } from 'react';
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
@@ -56,6 +57,39 @@ test('announces a failure once without displaying its signal', async () => {
     .toHaveFocus();
   expect(document.body.textContent).not.toContain(signal);
   expect(window.location.search).toBe('');
+});
+
+test('a cached page does not restore an error or focus on return', async () => {
+  const query = { error: 'remove_failed', signal: 'cached-failure' };
+  window.history.replaceState(
+    null,
+    '',
+    `/app/bookmarks?${new URLSearchParams(query)}`,
+  );
+  const page = await BookmarksPage({
+    deps: { getBookmarksFn: async () => ok({ rows: [] }) },
+    searchParams: Promise.resolve(query),
+  });
+  const view = (mode: 'visible' | 'hidden') => (
+    <StrictMode>
+      <NotificationProvider>
+        <Activity mode={mode}>{page}</Activity>
+        <a href="#question">Question</a>
+      </NotificationProvider>
+    </StrictMode>
+  );
+  const screen = await render(view('visible'));
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  expect(window.location.search).toBe('');
+  window.history.replaceState(null, '', '/app/questions/q-1');
+  await screen.rerender(view('hidden'));
+  const question = screen.getByRole('link', { name: 'Question' });
+  question.element().focus();
+  await expect.element(question).toHaveFocus();
+  window.history.replaceState(null, '', '/app/bookmarks');
+  await screen.rerender(view('visible'));
+  await expect.element(question).toHaveFocus();
+  expect(screen.getByRole('alert').elements()).toHaveLength(0);
 });
 
 test('dismisses a failure when the next removal is submitted, before the response', async () => {
