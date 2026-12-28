@@ -10,6 +10,7 @@ import {
   createStripeTrialPaymentMethodSetupSession,
   expireOtherOpenSubscriptionCheckoutSessions,
   processStripeWebhookEvent,
+  retrieveAndNormalizeStripeSubscription,
 } from '@/src/adapters/gateways/stripe';
 import {
   STRIPE_SUBSCRIPTION_STATUSES,
@@ -313,6 +314,20 @@ export class StripePaymentGateway implements PaymentGateway {
         ),
       logger: this.deps.logger,
       budget: this.deps.budget,
+    });
+  }
+
+  async readSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<SubscriptionObservation> {
+    return retrieveAndNormalizeStripeSubscription({
+      stripe: this.deps.stripe,
+      subscriptionRef: input.externalSubscriptionId,
+      event: { id: 'billing_portal_review', type: 'subscriptions.retrieve' },
+      priceIds: this.deps.priceIds,
+      logger: this.deps.logger,
+      budget: this.deps.budget,
+      webhookE2EOwner: this.deps.webhookE2EOwner,
     });
   }
 

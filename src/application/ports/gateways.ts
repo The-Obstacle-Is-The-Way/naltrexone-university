@@ -251,6 +251,10 @@ export interface PaymentGateway {
     input: SetTrialSubscriptionDefaultPaymentMethodInput,
   ): Promise<void>;
 
+  readSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<SubscriptionObservation>;
+
   createPortalSession(
     input: PortalSessionInput,
     options?: PaymentGatewayRequestOptions,
