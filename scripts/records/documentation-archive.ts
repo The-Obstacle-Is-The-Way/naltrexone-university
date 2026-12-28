@@ -425,6 +425,11 @@ export function queueReviewDue(index: string): string | undefined {
 const LEAD_DATE =
   /\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}\b/gi;
 
+// A plain list item can have a title or month abbreviation ("Dr. Smith",
+// "Jan. 12") before the period that separates its lead from the body.
+const PLAIN_LEAD_END =
+  /(?<!\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec))\.(?:\s|$)/i;
+
 function boldLead(item: MarkdownNode): string | undefined {
   const first = item.children?.[0];
   if (first?.type !== 'paragraph') return;
@@ -445,7 +450,8 @@ function boldLead(item: MarkdownNode): string | undefined {
     lead?.type !== 'strong' ||
     next?.type === 'strong' ||
     /^\s*·/.test(next?.value ?? '') ||
-    (parts[2]?.type === 'strong' && /^[\s\p{P}]+$/u.test(next?.value ?? ''))
+    (parts[2]?.type === 'strong' &&
+      /^[\s\p{P}\p{S}]+$/u.test(next?.value ?? ''))
   )
     return;
   return nodeText(lead);
@@ -469,7 +475,7 @@ function auditOwnerChecklist(
     // Plain substeps can refer to past dates. A checkbox, separator or record
     // ID marks a checklist lead even when its author also dropped the bold.
     const text =
-      lead ?? nodeText(item.children?.[0]).split(/\.(?:\s|$)/, 1)[0] ?? '';
+      lead ?? nodeText(item.children?.[0]).split(PLAIN_LEAD_END, 1)[0] ?? '';
     // An extra date without "due" still makes a lead ambiguous.
     const dates = text.match(LEAD_DATE) ?? [];
     const attempts = text.match(/\bdue\b/gi) ?? [];

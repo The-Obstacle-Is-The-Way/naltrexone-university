@@ -303,6 +303,8 @@ describe('documentation archive command', () => {
     '- [ ] **Owner · BUG-385** · **due 2027-01-12.** Check.',
     '- [ ] **Owner · BUG-385** — **due 2027-01-12.** Check.',
     '- [ ] **Owner · BUG-385**, **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** | **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** → **due 2027-01-12.** Check.',
     '- [ ] **Owner** · BUG-385 · due 2027-01-12. Check.',
   ])('requires one bold lead on each open checklist item: %s', (item) => {
     const root = fixture();
@@ -317,6 +319,9 @@ describe('documentation archive command', () => {
     '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [] **Owner · BUG-385 · 2027-01-12.** Check.',
     '- [] Owner · BUG-385 · 2027-01-12. Check.',
+    '- [] Owner · Dr. Smith · due 2027-01-12. Check.',
+    '- Owner · Dr. Smith · due 2027-01-12. Check.',
+    '- [] Owner · BUG-385 · Jan. 12, 2027. Check.',
     '- [] **Owner · BUG-385** · **2027-01-12.** Check.',
     '- Owner · BUG-385 · 2027-01-12. Check.',
     '- BUG-385 2027-01-12. Check.',

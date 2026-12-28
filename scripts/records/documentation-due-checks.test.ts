@@ -275,8 +275,12 @@ describe('due checks in a repository', () => {
     '- [ ] *Owner · due 2027-01-12.* Check.',
     '- [ ] **Owner** · **due 2027-01-12.** Check.',
     '- [ ] **Owner · BUG-385**, **due 2027-01-12.** Check.',
+    '- [ ] **Owner · BUG-385** | **due 2027-01-12.** Check.',
+    '- [] **Owner · BUG-385** + **due 2027-01-12.** Check.',
     '- [] **Owner · due 2027-01-12.** Check.',
     '- [] Owner · BUG-385 · 2027-01-12. Check.',
+    '- [] Owner · Dr. Smith · due 2027-01-12. Check.',
+    '- Owner · BUG-385 · Jan. 12, 2027. Check.',
     '- Owner · BUG-385 · 2027-01-12. Check.',
     '- **Owner · due 2027-01-12.** Check.',
   ])(
