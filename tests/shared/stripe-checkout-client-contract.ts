@@ -603,6 +603,13 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(first.metadata?.contract_marker).toBe(marker);
       expect(first.features.payment_method_update.enabled).toBe(false);
       expect(first.features.subscription_update.enabled).toBe(false);
+      const cancellation = {
+        enabled: true,
+        mode: 'at_period_end',
+        proration_behavior: 'none',
+        cancellation_reason: { enabled: true },
+      };
+      expect(first.features.subscription_cancel).toMatchObject(cancellation);
 
       const replay = await harness.portalConfigurations.create(params, options);
       expect(replay.id === first.id).toBe(true);
@@ -643,6 +650,9 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         (configuration) => configuration.metadata?.contract_marker === marker,
       );
       expect(found).toHaveLength(1);
+      expect(found[0]?.features.subscription_cancel).toMatchObject(
+        cancellation,
+      );
       expect(found[0]?.id === first.id).toBe(true);
     },
   },

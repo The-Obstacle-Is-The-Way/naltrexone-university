@@ -193,6 +193,12 @@ export type StripeBillingPortalConfiguration = {
       enabled: boolean;
       payment_method_configuration?: string | null;
     };
+    subscription_cancel: {
+      enabled: boolean;
+      mode: string;
+      proration_behavior: string;
+      cancellation_reason: { enabled: boolean };
+    };
     subscription_update: { enabled: boolean };
   };
 };

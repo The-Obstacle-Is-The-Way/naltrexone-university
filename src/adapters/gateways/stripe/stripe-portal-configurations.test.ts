@@ -264,6 +264,7 @@ describe('resolvePortalConfigurationId', () => {
     const stripe = new FakeStripeCheckoutClient();
     const trial = stripe.portalConfigurations.seed({
       metadata: appMetadata('trial'),
+      paymentMethodUpdate: false,
     });
     const paid = stripe.portalConfigurations.seed({
       metadata: appMetadata('paid'),
@@ -273,6 +274,64 @@ describe('resolvePortalConfigurationId', () => {
     await expect(resolve(stripe, 'trial')).resolves.toBe(trial);
     await expect(resolve(stripe, 'paid')).resolves.toBe(paid);
     expect(stripe.portalConfigurations.createCalls).toEqual([]);
+  });
+
+  it.each([
+    ['immediate cancellation', { subscriptionCancel: { mode: 'immediately' } }],
+    ['no cancellation', { subscriptionCancel: { enabled: false } }],
+    [
+      'proration',
+      { subscriptionCancel: { proration_behavior: 'create_prorations' } },
+    ],
+    [
+      'no reason collection',
+      { subscriptionCancel: { cancellation_reason: { enabled: false } } },
+    ],
+    ['trial card updates', { paymentMethodUpdate: true }],
+    ['plan changes', { subscriptionUpdate: true }],
+  ] as const)(
+    'refuses a matching trial configuration with %s',
+    async (_, overrides) => {
+      const stripe = new FakeStripeCheckoutClient();
+      stripe.portalConfigurations.seed({
+        metadata: appMetadata('trial'),
+        paymentMethodUpdate: false,
+        ...overrides,
+      });
+      await expect(resolve(stripe, 'trial')).rejects.toMatchObject({
+        code: 'STRIPE_ERROR',
+      });
+      expect(stripe.portalConfigurations.createCalls).toHaveLength(0);
+    },
+  );
+
+  it('refuses immediate cancellation on the paid profile even with the correct card settings', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    stripe.portalConfigurations.seed({
+      metadata: appMetadata('paid'),
+      paymentMethodConfiguration: seedCardsOnly(stripe),
+      subscriptionCancel: { mode: 'immediately' },
+    });
+    await expect(resolve(stripe, 'paid')).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+    });
+    expect(stripe.portalConfigurations.createCalls).toHaveLength(0);
+  });
+
+  it('checks the configuration Stripe returns on creation too', async () => {
+    const stripe = new FakeStripeCheckoutClient();
+    const configs = stripe.billingPortal.configurations;
+    const create = configs.create.bind(configs);
+    vi.spyOn(configs, 'create').mockImplementationOnce(
+      async (params, options) => {
+        const result = await create(params, options);
+        result.features.payment_method_update.enabled = true;
+        return result;
+      },
+    );
+    await expect(resolve(stripe, 'trial')).rejects.toMatchObject({
+      code: 'STRIPE_ERROR',
+    });
   });
 
   it('ignores inactive, other-version and unmarked configurations', async () => {
