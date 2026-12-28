@@ -1,6 +1,6 @@
 # BUG-396: Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced
 
-**Status:** Verifying — repeat the keyboard checks on the dev preview after merge; due 2026-12-29
+**Status:** Resolved — fixed in #1910, verified on the dev preview and promoted in #1917
 **Priority:** P3
 **Date:** 2026-12-22
 
@@ -48,4 +48,6 @@ Corrected 2026-12-28: a failure must remain visible beyond the toast lifetime. T
 - [x] Red first in E2E. Three keyboard removals down to zero each produced one status message, focused “Bookmarks” and cleared the query. The next Tab reached “Go to Practice” each time. The test waits for each message to disappear. Replaying a completed request produced no second message.
 - [x] Going to a question and back announced nothing and did not refocus the heading.
 - [x] Two failed removals with the same form key each produced a distinct alert that outlasted the toast, focused the heading and cleared the query. Returning by link or browser Back restored neither the alert nor heading focus.
-- [ ] On the dev preview, by keyboard, the same.
+- [x] On 2026-12-28 on the dev preview after #1910, four keyboard removals reached an empty list, including three in a row. Each produced one status and focused “Bookmarks”. Tab reached “Go to Practice” even on the empty page. Replaying a success produced no new status or focus change. Two failures with the same key each focused the heading and produced a new alert that stayed visible past 3.1 seconds. Each response cleared the query. Returning by link or Back, including Back to an older failure, restored no alert and did not refocus the heading.
+
+All 25 Practice Core Flows checks passed in Chromium on the dev preview. One extra failure after two Back presses took over 12 seconds to show its alert and focus the heading. Repeating the sequence took 279 ms. The cause of the delay is unknown. #1917 has the QA and production checks.
