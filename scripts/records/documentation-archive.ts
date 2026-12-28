@@ -422,8 +422,15 @@ export function queueReviewDue(index: string): string | undefined {
 
 // Recognize common numeric and English dates even without "due". Only
 // parseDeadline accepts a date for scheduling.
-const LEAD_DATE =
-  /\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}\b/gi;
+const MONTH_NAME =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DAY_OF_MONTH = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
+const LEAD_DATE = new RegExp(
+  String.raw`\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b` +
+    String.raw`|\b${MONTH_NAME}\.?\s+${DAY_OF_MONTH}\b` +
+    String.raw`|\b${DAY_OF_MONTH}\s+${MONTH_NAME}\b`,
+  'gi',
+);
 
 // A plain list item can have a title or month abbreviation ("Dr. Smith",
 // "Jan. 12") before the period that separates its lead from the body.

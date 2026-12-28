@@ -244,6 +244,8 @@ describe('due checks in a repository', () => {
     'due January 12, 2027',
     'due by Jan 12',
     'January 12, 2027',
+    '12 January 2027',
+    'January 12th, 2027',
     '2027/01/12',
     'due 2027-02-29',
     'due 2027-01-12-99',
