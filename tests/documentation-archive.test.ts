@@ -282,6 +282,22 @@ describe('documentation archive command', () => {
     expect(runDocumentationCommand(root, () => {})).toBe(1);
   });
 
+  it.each([
+    'Pay any tax due before the first sale.',
+    'Paused due to counsel being away.',
+    'Do the due diligence first.',
+    'Do the due diligence first. See the 2027-01-12 notes.',
+    'Is any tax due? See the 2027-01-12 notes.',
+    'Finish by 2027-01-12! Do the due diligence first.',
+  ])('allows ordinary checklist substeps: %s', (step) => {
+    const root = fixture();
+    populate(root, {
+      'docs/business/README.md': `- [ ] **Owner.** Check.\n  - ${step}`,
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(0);
+    expect(readDocumentation(root).ownerChecks).toEqual([]);
+  });
+
   it('keeps an undated lead when "may" follows a number in prose', () => {
     const root = fixture();
     populate(root, {
@@ -325,6 +341,7 @@ describe('documentation archive command', () => {
   });
 
   it.each([
+    '- Pay the tax due 2027-01-12. Check.',
     '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [] **Owner · BUG-385 · 2027-01-12.** Check.',

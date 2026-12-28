@@ -436,7 +436,7 @@ const LEAD_DATE = new RegExp(
 // A plain list item can have a title or month abbreviation ("Dr. Smith",
 // "Jan. 12") before the period that separates its lead from the body.
 const PLAIN_LEAD_END =
-  /(?<!\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec))\.(?:\s|$)/i;
+  /(?:(?<!\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec))\.|[!?])(?:\s|$)/i;
 
 function boldLead(item: MarkdownNode): string | undefined {
   const first = item.children?.[0];
@@ -488,7 +488,11 @@ function auditOwnerChecklist(
     const dates = text.match(LEAD_DATE) ?? [];
     const attempts = text.match(/\bdue\b/gi) ?? [];
     const hasLead = lead || /^\s*\[|·|\b[A-Z]+-\d+\b/.test(text);
-    if (!attempts.length && (!hasLead || !dates.length)) continue;
+    // In ordinary substeps, "due" alone can mean "due to" or "due diligence".
+    const needsDeadlineCheck = hasLead
+      ? attempts.length > 0 || dates.length > 0
+      : attempts.length > 0 && dates.length > 0;
+    if (!needsDeadlineCheck) continue;
     const due = parseDeadline(text);
     if (
       item.checked !== false ||

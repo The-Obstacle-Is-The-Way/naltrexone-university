@@ -284,6 +284,7 @@ describe('due checks in a repository', () => {
     '- [] Owner · Dr. Smith · due 2027-01-12. Check.',
     '- Owner · BUG-385 · Jan. 12, 2027. Check.',
     '- Owner · BUG-385 · 2027-01-12. Check.',
+    '- Pay the tax due 2027-01-12. Check.',
     '- **Owner · due 2027-01-12.** Check.',
   ])(
     'rejects a malformed checklist item before making a report: %s',
@@ -330,6 +331,7 @@ describe('due checks in a repository', () => {
         '- [ ] **Owner · BUG-006.** A body date **due 2027-01-11**.',
         '  - **Note.** A body date due 2027-01-11.',
         '  - No deadline here. Body text due January 11.',
+        '  - Pay any tax due before the first sale.',
         '  1. If content changed since the 2026-11-11 comparison, repeat the check.',
         '- [X] Completed item due by Jan 12.',
         '',
