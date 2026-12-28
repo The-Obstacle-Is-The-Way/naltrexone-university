@@ -428,7 +428,8 @@ const DAY_OF_MONTH = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 const LEAD_DATE = new RegExp(
   String.raw`\d{4}[-./]\d+[-./]\d+|\b\d{1,2}[-./]\d{1,2}[-./]\d{4}\b` +
     String.raw`|\b${MONTH_NAME}\.?\s+${DAY_OF_MONTH}\b` +
-    String.raw`|\b${DAY_OF_MONTH}\s+${MONTH_NAME}\b`,
+    // Treat lowercase "may" before another lowercase word as prose ("3 may need review").
+    String.raw`|\b${DAY_OF_MONTH}\s+(?!(?-i:may\s+[a-z]))${MONTH_NAME}\b`,
   'gi',
 );
 

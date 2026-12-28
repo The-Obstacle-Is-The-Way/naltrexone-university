@@ -282,6 +282,16 @@ describe('documentation archive command', () => {
     expect(runDocumentationCommand(root, () => {})).toBe(1);
   });
 
+  it('keeps an undated lead when "may" follows a number in prose', () => {
+    const root = fixture();
+    populate(root, {
+      'docs/business/README.md':
+        '- [ ] **Owner · DEBT-502 · items 2 and 3 may need review.** Check.',
+    });
+    expect(runDocumentationCommand(root, () => {})).toBe(0);
+    expect(readDocumentation(root).ownerChecks).toEqual([]);
+  });
+
   it('validates a bold lead after extra space but ignores bold dates after body text', () => {
     const root = fixture();
     const file = 'docs/business/README.md';
@@ -342,6 +352,8 @@ describe('documentation archive command', () => {
     'due by Jan 12',
     'January 12, 2027',
     '12 January 2027',
+    '12 May review',
+    '12 may 2027',
     'January 12th, 2027',
     'Jan 12',
     '2027/01/12',

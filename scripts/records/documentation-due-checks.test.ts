@@ -326,6 +326,7 @@ describe('due checks in a repository', () => {
         '- [ ] **Owner · DEBT-414 F14 · due 2027-08-27.** Annual.',
         '- [x] **Owner · BUG-004 · due 2027-01-01.** Done.',
         '- [x] **Owner · BUG-005 · 2027-02-30.** Done.',
+        '- [ ] **Owner · DEBT-502 · items 2 and 3 may need review.** Check.',
         '- [ ] **Owner · BUG-006.** A body date **due 2027-01-11**.',
         '  - **Note.** A body date due 2027-01-11.',
         '  - No deadline here. Body text due January 11.',
