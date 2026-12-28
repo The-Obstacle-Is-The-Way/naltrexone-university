@@ -37,13 +37,15 @@ The removal itself always works. A screen-reader user can lose their place each 
 
 ## Resolution
 
-Option 1. The heading survives the empty state. The redirect uses the form’s idempotency key for a success and a fresh signal for each failure. The heading consumes the query, announces the result and takes focus without scrolling. A replay can remount the page, so the browser remembers successful signals across mounts for the life of the document.
+Option 1. The heading survives the empty state. The redirect uses the form’s idempotency key for a success and a fresh signal for each failure. The heading consumes the query and takes focus without scrolling. A replay can remount the page, so the browser remembers successful signals across mounts for the life of the document and shows one toast per success. Each failure gets its own server-rendered `ErrorCard`. The page dismisses it at the next submission or on departure, even when Next.js caches the page.
 
 Corrected 2026-12-26: measured the next Tab and failed removal, then verified the fix in local Chromium with `tests/e2e/bookmarks.spec.ts`. The tests check live regions and focus. Screen-reader speech, Safari and Firefox remain unverified.
+
+Corrected 2026-12-28: a failure must remain visible beyond the toast lifetime. The first inline version restored an old alert on browser Back. The keyboard tests cover both return paths.
 
 ## Verification
 
 - [x] Red first in E2E. Three keyboard removals down to zero each produced one status message, focused “Bookmarks” and cleared the query. The next Tab reached “Go to Practice” each time. The test waits for each message to disappear. Replaying a completed request produced no second message.
 - [x] Going to a question and back announced nothing and did not refocus the heading.
-- [x] Two failed removals with the same form key each produced an alert, focused the heading and cleared the query.
+- [x] Two failed removals with the same form key each produced a distinct alert that outlasted the toast, focused the heading and cleared the query. Returning by link or browser Back restored neither the alert nor heading focus.
 - [ ] On the dev preview, by keyboard, the same.
