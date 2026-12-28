@@ -327,6 +327,26 @@ describe('due checks in a repository', () => {
     );
   });
 
+  it.each(['2027-01-12-99', '2027-01-12.5', '2027-01-12/15'])(
+    'refuses a malformed record deadline instead of raising its valid prefix: %s',
+    (date) => {
+      const root = repository(`Open — review; due ${date}`, '2027-01-14');
+      expect(() => repositoryDueChecks(root, '2027-01-12')).toThrow(
+        'docs/records/bug-001-x.md',
+      );
+    },
+  );
+
+  it.each(['2027-01-12', '2027-01-12.'])(
+    'raises a record due today with or without a final period: %s',
+    (date) => {
+      const root = repository(`Open — review; due ${date}`, '2027-01-14');
+      expect(repositoryDueChecks(root, '2027-01-12').overdue).toEqual([
+        { file: 'docs/records/bug-001-x.md', due: '2027-01-12' },
+      ]);
+    },
+  );
+
   it('finds overdue and far-off Verifying records', () => {
     const root = repository('Verifying — check; due 2026-10-19', '2026-10-21');
 

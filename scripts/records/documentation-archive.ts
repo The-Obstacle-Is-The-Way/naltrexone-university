@@ -385,7 +385,8 @@ const LIVE_STATUS_WORD = /^(?:open|in progress|blocked|verifying)\b/i;
 const SCHEDULING_ATTEMPT = /\bdue \d/i;
 const OPEN_STATUS =
   /^(?:open|in progress|blocked|verifying)(?:$|\s+[—–-]\s+.+)/i;
-const DUE_DATE = /\bdue (\d{4}-\d{2}-\d{2})\b/gi;
+// A final period is punctuation. Extra numeric components belong to the date.
+const DUE_DATE = /\bdue (\d{4}-\d{2}-\d{2})\b(?![./-]\d)/gi;
 const HISTORY_LABEL = /^(?:latest|earlier|update history)\b/i;
 // A status line followed by a plain text line was hard-wrapped.
 const WRAPPED_STATUS =

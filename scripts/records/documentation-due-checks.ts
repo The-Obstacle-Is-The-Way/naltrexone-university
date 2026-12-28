@@ -100,6 +100,11 @@ export function repositoryDueChecks(
       'Queue review due must name one valid calendar date in docs/records/README.md',
     );
   }
+  if (result.invalidScheduledChecks.length > 0) {
+    throw new QueueReviewError(
+      `Invalid scheduled check in ${result.invalidScheduledChecks.join(', ')}`,
+    );
+  }
   if (result.invalidOwnerChecks.length > 0) {
     throw new QueueReviewError(
       `Missing checklist or invalid owner deadline in ${result.invalidOwnerChecks.join(', ')}`,

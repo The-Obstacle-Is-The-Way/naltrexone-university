@@ -113,6 +113,9 @@ describe('documentation register conventions', () => {
   it.each([
     ['Open — fix the parser; due 10-14'],
     ['Blocked — owner decision; due 2026-1-5'],
+    ['Open — review; due 2027-01-12-99'],
+    ['In Progress — review; due 2027-01-12.5'],
+    ['Verifying — review; due 2027-01-12/15'],
   ])('rejects the unreadable date in "%s"', (status) => {
     expect(
       audit({
