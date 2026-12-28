@@ -109,6 +109,7 @@ describe('billing controllers (integration)', () => {
       stripeCustomerRepository,
       new FakeSubscriptionRepository(),
       paymentGateway,
+      () => CHECKOUT_NOW,
     );
 
     const result = await createCheckoutSession(
@@ -197,6 +198,7 @@ describe('billing controllers (integration)', () => {
       stripeCustomerRepository,
       new FakeSubscriptionRepository(),
       paymentGateway,
+      () => CHECKOUT_NOW,
     );
 
     await createCheckoutSession(

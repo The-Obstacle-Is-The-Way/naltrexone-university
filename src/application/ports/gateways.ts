@@ -120,6 +120,7 @@ export type PortalSessionInput = {
   externalCustomerId: string; // opaque external id
   returnUrl: string;
   profile: PortalProfile;
+  cancelSubscriptionId?: string;
 };
 
 export type PortalSessionOutput = { url: string };
