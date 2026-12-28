@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
 import { supportMailtoHref } from '@/lib/support';
+import { TRIAL_DAYS } from '@/src/domain/value-objects/commercial-offer';
 import { CheckoutSuccessRedirect } from './checkout-success-redirect';
 import {
   type CheckoutSuccessDeps,
@@ -58,7 +59,7 @@ export async function runCheckoutSuccessPage(
       <div className="w-full max-w-md space-y-4 px-4 text-center">
         <h1 className="text-xl font-semibold font-heading tracking-tight text-foreground">
           {trialStarted
-            ? 'Your 7-day free trial has started — no charge today'
+            ? `Your ${TRIAL_DAYS}-day free trial has started — no charge today`
             : 'You’re all set — your subscription is active'}
         </h1>
         {trialStarted ? (

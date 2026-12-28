@@ -12,6 +12,8 @@ import {
   toPricingRoute,
   toSignUpRedirectRoute,
 } from '@/lib/routes';
+import { SUPPORT_EMAIL } from '@/lib/support';
+import { TRIAL_DAYS } from '@/src/domain/value-objects/commercial-offer';
 
 export type PricingViewProps = {
   isAuthenticated?: boolean;
@@ -265,15 +267,15 @@ export function PricingView({
             </div>
             {isAuthenticated && trialOffers ? (
               <p className="mt-6 text-center text-sm text-muted-foreground">
-                7-day free trial on either plan. No payment method needed.
-                Cancel anytime.
+                {TRIAL_DAYS}-day free trial on either plan. No payment method
+                needed. Cancel anytime.
               </p>
             ) : null}
             {isAuthenticated ? (
               <noscript>
                 <p className="mt-6 text-center text-sm text-muted-foreground">
                   Enable JavaScript to review subscription terms and continue.
-                  For help, contact support@addictionboards.com.
+                  For help, contact {SUPPORT_EMAIL}.
                 </p>
               </noscript>
             ) : null}

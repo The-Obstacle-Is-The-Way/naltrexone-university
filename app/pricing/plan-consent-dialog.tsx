@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import type { PricingPlan } from '@/lib/routes';
+import { TRIAL_DAYS } from '@/src/domain/value-objects/commercial-offer';
 
 type PlanConsentDetailsProps = {
   plan: PricingPlan;
@@ -103,7 +104,7 @@ export function PlanConsentDialog({
             className="rounded-sm ring-focus"
           >
             {hasTrial
-              ? 'Start your 7-day free trial'
+              ? `Start your ${TRIAL_DAYS}-day free trial`
               : `Subscribe to ${pricing.name}`}
           </DialogTitle>
           <DialogDescription id={descriptionId}>

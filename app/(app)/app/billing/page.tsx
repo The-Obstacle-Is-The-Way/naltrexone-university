@@ -11,6 +11,7 @@ import {
   TRIAL_CARD_WINDOW_CLOSED,
 } from '@/lib/refused-trial-card-notices';
 import { normalizeSearchParam } from '@/lib/search-params';
+import { SUPPORT_EMAIL } from '@/lib/support';
 import type { AuthGateway } from '@/src/application/ports/gateways';
 import type { SubscriptionRepository } from '@/src/application/ports/repositories';
 import type {
@@ -107,8 +108,8 @@ function trialRenewalCopy(
     // Without a card, undoing it alone still ends the trial.
     case 'cancellationScheduled':
       return cardSaved
-        ? 'Your trial ends without a charge. To keep access after it, undo the cancellation in Stripe, or email support@addictionboards.com.'
-        : 'Your trial ends without a charge. To keep access after it, undo the cancellation in Stripe and then add a card, or email support@addictionboards.com.';
+        ? `Your trial ends without a charge. To keep access after it, undo the cancellation in Stripe, or email ${SUPPORT_EMAIL}.`
+        : `Your trial ends without a charge. To keep access after it, undo the cancellation in Stripe and then add a card, or email ${SUPPORT_EMAIL}.`;
     case 'renewsOnSavedCard':
       return `Renews at ${pricing.price} per ${pricing.frequency} on your saved card when your trial ends, until you cancel.`;
     case 'needsCard':
@@ -273,8 +274,8 @@ function getBillingBanner(
       return {
         tone: 'error',
         message: canReviewTrialTerms
-          ? "We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email support@addictionboards.com."
-          : "We couldn't start adding your card. Email support@addictionboards.com for help.",
+          ? `We couldn't start adding your card. Review the current terms from the trial banner and try again. If it keeps happening, email ${SUPPORT_EMAIL}.`
+          : `We couldn't start adding your card. Email ${SUPPORT_EMAIL} for help.`,
       };
   }
 

@@ -2,6 +2,12 @@ import {
   CANCELLATION_AND_REFUND_POLICY,
   formatRenewalNoticeCutoff,
 } from '@/src/application/shared/renewal-notice-email-format';
+import type { SubscriptionPlan } from '@/src/domain/value-objects';
+import {
+  PLAN_AMOUNT_CENTS,
+  SUPPORT_EMAIL,
+  TRIAL_DAYS,
+} from '@/src/domain/value-objects/commercial-offer';
 
 export const MONTHLY_PLAN_FEATURES = [
   'Access to all questions',
@@ -17,8 +23,7 @@ export const ANNUAL_PLAN_FEATURES = [
 export const TERMS_VERSION = '2026-08-09';
 export const TERMS_CONTENT_SHA256 =
   'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f';
-export const CANCELLATION_METHOD =
-  'Billing page in the app or support@addictionboards.com';
+export const CANCELLATION_METHOD = `Billing page in the app or ${SUPPORT_EMAIL}`;
 
 // DEBT-414 F19b: the trial texts name the exact instant the trial ends.
 export const TRIAL_DISCLOSURE_VERSION = '2026-12-24';
@@ -30,33 +35,41 @@ export const MONTHLY_ANNIVERSARY_NOTICE_VERSION = '2026-09-27';
 // It is the paid text's version; a trial has its own above.
 const CHECKOUT_DISCLOSURE_VERSION = '2026-09-28.2';
 
+const CENTS_PER_DOLLAR = 100;
+const MONTHS_PER_YEAR = 12;
+const annualSavingCents =
+  MONTHS_PER_YEAR * PLAN_AMOUNT_CENTS.monthly - PLAN_AMOUNT_CENTS.annual;
+const trialCta = `Start ${TRIAL_DAYS}-day free trial`;
+
+function displayPrice(cents: number): string {
+  return `$${cents / CENTS_PER_DOLLAR}`;
+}
+
 const PRICING_PLANS = {
   monthly: {
     name: 'Pro Monthly',
-    price: '$29',
+    price: displayPrice(PLAN_AMOUNT_CENTS.monthly),
     period: '/mo',
-    amountCents: 2900,
+    amountCents: PLAN_AMOUNT_CENTS.monthly,
     currency: 'usd',
     frequency: 'month',
     disclosureVersion: CHECKOUT_DISCLOSURE_VERSION,
     features: MONTHLY_PLAN_FEATURES,
-    trialCta: 'Start 7-day free trial',
+    trialCta,
   },
   annual: {
     name: 'Pro Annual',
-    price: '$199',
+    price: displayPrice(PLAN_AMOUNT_CENTS.annual),
     period: '/yr',
-    amountCents: 19900,
+    amountCents: PLAN_AMOUNT_CENTS.annual,
     currency: 'usd',
     frequency: 'year',
     disclosureVersion: CHECKOUT_DISCLOSURE_VERSION,
-    savings: 'Save $149 per year',
+    savings: `Save ${displayPrice(annualSavingCents)} per year`,
     features: ANNUAL_PLAN_FEATURES,
-    trialCta: 'Start 7-day free trial',
+    trialCta,
   },
 } as const;
-
-type SubscriptionPlan = 'monthly' | 'annual';
 
 export type CheckoutConsent = {
   rows: ReadonlyArray<{ label: string; value: string }>;
@@ -73,8 +86,7 @@ const CANCELLATION_AND_REFUNDS_ROW = {
   label: 'Cancellation and refunds',
   value: CANCELLATION_AND_REFUND_POLICY,
 };
-const CANCELLATION_PATH =
-  'via the Billing page or support@addictionboards.com.';
+const CANCELLATION_PATH = `via the Billing page or ${SUPPORT_EMAIL}.`;
 
 function trialCancelRow(trialEnd: string) {
   return {
@@ -123,7 +135,7 @@ export function createTrialConsent(
       { label: 'Plan', value: pricing.name },
       {
         label: 'Trial',
-        value: `At least 7 full days free, until ${trialEnd}. No payment method required. Without one, trial ends with no charge.`,
+        value: `At least ${TRIAL_DAYS} full days free, until ${trialEnd}. No payment method required. Without one, trial ends with no charge.`,
       },
       {
         label: 'After trial',
