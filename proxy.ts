@@ -302,6 +302,15 @@ export function createProxy({
       );
     }
 
+    // Stripe authenticates with the signed raw body. Its public POST needs
+    // no Clerk session. Leave rate limiting and verification to the route.
+    if (
+      request.method === 'POST' &&
+      request.nextUrl?.pathname === '/api/stripe/webhook'
+    ) {
+      return NextResponse.next({ headers: policyHeadersFor(request) });
+    }
+
     // These exact public machine resources must not require even Clerk's
     // anonymous dev-browser handshake, which redirects HTML requests.
     if (

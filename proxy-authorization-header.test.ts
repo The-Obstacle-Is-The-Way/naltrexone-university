@@ -16,8 +16,14 @@ const ORIGINAL_ENV = snapshotProcessEnv();
 function invocation(
   url: string,
   headers: Record<string, string> = {},
+  method = 'GET',
+  body?: string,
 ): [NextRequest, NextFetchEvent] {
-  const request = new NextRequest(url, { headers });
+  const request = new NextRequest(url, {
+    headers,
+    method,
+    ...(body ? { body } : {}),
+  });
   return [
     request,
     new NextFetchEvent({ request, page: '/', context: undefined }),
@@ -108,6 +114,57 @@ describe('the Authorization header', () => {
       expect(clerkRuns).not.toHaveBeenCalled();
     },
   );
+
+  it('passes a Stripe webhook POST to the route untouched without a Clerk session', async () => {
+    const { proxy, clerkRuns } = await proxyOverClerk();
+    const raw = '{ "signed": "body" }\n';
+    const [request, event] = invocation(
+      'https://example.com/api/stripe/webhook?delivery=test',
+      { 'stripe-signature': 'signature-for-the-route' },
+      'POST',
+      raw,
+    );
+
+    const response = await proxy(request, event);
+
+    expect(response?.headers.get('x-middleware-next')).toBe('1');
+    expect(
+      response?.headers.get('content-security-policy-report-only'),
+    ).toContain('default-src');
+    expect(request.headers.get('stripe-signature')).toBe(
+      'signature-for-the-route',
+    );
+    expect(await request.text()).toBe(raw);
+    expect(clerkRuns).not.toHaveBeenCalled();
+  });
+
+  it('refuses Authorization on a Stripe webhook POST before the route or Clerk runs', async () => {
+    const { proxy, clerkRuns } = await proxyOverClerk();
+    const response = await proxy(
+      ...invocation(
+        'https://example.com/api/stripe/webhook',
+        {
+          authorization: 'Bearer token',
+        },
+        'POST',
+      ),
+    );
+    expect(response?.status).toBe(401);
+    expect(clerkRuns).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['GET', '/api/stripe/webhook'],
+    ['POST', '/api/stripe/webhook/'],
+    ['POST', '/api/stripe/webhook/extra'],
+    ['POST', '/api/stripe/webhook-other'],
+    ['POST', '/api/webhooks/clerk'],
+    ['POST', '/app/billing'],
+  ])('keeps %s %s on the Clerk path', async (method, path) => {
+    const { proxy, clerkRuns } = await proxyOverClerk();
+    await proxy(...invocation(`https://example.com${path}`, {}, method));
+    expect(clerkRuns).toHaveBeenCalledOnce();
+  });
 
   it('leaves a request without the header to Clerk', async () => {
     const { proxy, clerkRuns } = await proxyOverClerk();
