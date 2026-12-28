@@ -67,6 +67,35 @@ async function confirmRemovalByKeyboard(page: Page) {
   await page.keyboard.press('Enter');
 }
 
+async function failRemoval(page: Page, key: string) {
+  await setRemovalFields(page, 'not-a-uuid', key);
+  await confirmRemovalByKeyboard(page);
+  const failure = page
+    .getByRole('alert')
+    .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
+  await expect(failure).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Bookmarks' }),
+  ).toBeFocused();
+  await expect(page).toHaveURL('/app/bookmarks');
+  await expect(failure).toHaveCount(1);
+  return failure;
+}
+
+async function openBookmarkedQuestion(page: Page) {
+  await page
+    .getByRole('main')
+    .getByRole('listitem')
+    .getByRole('link')
+    .first()
+    .press('Enter');
+  const back = page
+    .getByTestId('bottom-action-bar')
+    .getByRole('link', { name: 'Back to Bookmarks' });
+  await expect(back).toBeVisible();
+  return back;
+}
+
 test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 
 test.describe('bookmarks', () => {
@@ -139,16 +168,7 @@ test.describe('bookmarks', () => {
     const removed = removalStatus(page);
     await expect(removed).toBeVisible();
     await expect(removed).toHaveCount(0);
-    await page
-      .getByRole('main')
-      .getByRole('listitem')
-      .getByRole('link')
-      .first()
-      .press('Enter');
-    const back = page
-      .getByTestId('bottom-action-bar')
-      .getByRole('link', { name: 'Back to Bookmarks' });
-    await expect(back).toBeVisible();
+    const back = await openBookmarkedQuestion(page);
     await back.press('Enter');
     await expect(page).toHaveURL('/app/bookmarks');
     const heading = page.getByRole('heading', { level: 1, name: 'Bookmarks' });
@@ -163,29 +183,12 @@ test.describe('bookmarks', () => {
     }) => {
       await ensureBookmarkExistsOnBookmarksPage(page);
       const key = await firstRemovalField(page, 'idempotencyKey').inputValue();
-      await setRemovalFields(page, 'not-a-uuid', key);
-      await confirmRemovalByKeyboard(page);
-      const failure = page
-        .getByRole('alert')
-        .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
-      await expect(failure).toBeVisible();
-      await expect(page).toHaveURL('/app/bookmarks');
+      const failure = await failRemoval(page, key);
       const heading = page.getByRole('heading', {
         level: 1,
         name: 'Bookmarks',
       });
-      await expect(heading).toBeFocused();
-
-      await page
-        .getByRole('main')
-        .getByRole('listitem')
-        .getByRole('link')
-        .first()
-        .press('Enter');
-      const back = page
-        .getByTestId('bottom-action-bar')
-        .getByRole('link', { name: 'Back to Bookmarks' });
-      await expect(back).toBeVisible();
+      const back = await openBookmarkedQuestion(page);
       await expect(failure).toHaveCount(0);
       if (via === 'link') await back.press('Enter');
       else await page.goBack();
@@ -237,29 +240,20 @@ test.describe('bookmarks', () => {
       page,
       'idempotencyKey',
     ).inputValue();
-    const failure = page
-      .getByRole('alert')
-      .filter({ hasText: 'Unable to remove bookmark. Please try again.' });
-    async function failRemoval() {
+    async function expectPersistentFailure() {
       // Reuse the original key even if the router remounts the form.
-      await setRemovalFields(page, 'not-a-uuid', originalKey);
-      await confirmRemovalByKeyboard(page);
-      await expect(failure).toBeVisible();
-      await expect(
-        page.getByRole('heading', { level: 1, name: 'Bookmarks' }),
-      ).toBeFocused();
-      await expect(page).toHaveURL('/app/bookmarks');
-      await expect(failure).toHaveCount(1);
+      const failure = await failRemoval(page, originalKey);
       // Elapsed time is the assertion: outlast the 2.5-second toast without
       // replacing the page clock used by Clerk during authentication.
       const beyondToastLifetimeMs = 3_000;
       await page.waitForTimeout(beyondToastLifetimeMs);
       await expect(failure).toBeVisible();
+      return failure;
     }
 
-    await failRemoval();
+    const failure = await expectPersistentFailure();
     const firstAlert = await failure.elementHandle();
-    await failRemoval();
+    await expectPersistentFailure();
     // The same text on the previous alert cannot prove a new announcement.
     expect(await firstAlert.isVisible()).toBe(false);
   });
