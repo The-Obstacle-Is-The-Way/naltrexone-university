@@ -629,7 +629,7 @@ describe('app/(app)/app/bookmarks', () => {
     expect(html).toContain('Stem for q1');
   });
 
-  it('shows one removal error without JavaScript even when the response has a signal', async () => {
+  it('renders one removal alert in the server HTML without exposing the signal', async () => {
     const signal = 'opaque-failure-response';
     const page = await BookmarksPage({
       deps: { getBookmarksFn: createGetBookmarksFn() },
