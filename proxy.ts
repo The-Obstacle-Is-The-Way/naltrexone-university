@@ -354,9 +354,9 @@ export function createProxy({
         ? withoutRefreshCookies(
             request,
             () => {
-              // The log line lasts an hour, and while the copy fails Clerk
-              // can refresh what the limiter did not count: the owner hears
-              // of it, after the response.
+              // While the copy fails, Clerk can refresh what the limiter
+              // did not count. Retaining a log cannot notify the owner,
+              // so raise the alert after the response.
               event.waitUntil(
                 raiseOperationalAlert(
                   loadOperationalAlerts,

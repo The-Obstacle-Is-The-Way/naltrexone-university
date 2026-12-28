@@ -267,7 +267,7 @@ Replace `<branch-name>` with a verified override target; if there is no override
 
 After resetting, redeploy the affected Preview and Production targets. Env changes do not repair an already-created deployment.
 
-Verify only value-free metadata after the update (present, length, header-safe). The current schedules in `vercel.json` are **08:00 UTC** for reconciliation and **09:00 UTC** for renewal notices, not two 08:00 runs. Confirm each next scheduled production invocation returns `200` in Vercel logs; a deployment becoming Ready or a manual unauthorized probe does not supply that receipt. On the Hobby plan, allow the scheduled hour per [Vercel's cron accuracy contract](https://vercel.com/docs/cron-jobs/manage-cron-jobs#cron-jobs-accuracy).
+Verify only value-free metadata after the update (present, length, header-safe). `vercel.json` schedules daily reconciliation for **08:00 UTC** and renewal notices for **09:00 UTC** with [per-minute precision on Pro](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing). Allow up to 60 and 300 seconds respectively after each actual start. Confirm each next scheduled production invocation returns `200` in Vercel logs. A Ready deployment or a manual unauthorized probe cannot supply that receipt. Investigate a missing or failed run promptly. [Vercel does not automatically retry it](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs). Check job results separately.
 
 ### A Missed Clerk Webhook Leaves a Stale Email or a Deleted User's Row
 

@@ -40,7 +40,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-024](./adr-024-review-merge-and-promotion.md) | Review, Merge and Promotion | Accepted (amended 2026-10-16 and 2026-12-06) | 2026-10-11 |
 | [ADR-025](./adr-025-test-doubles-by-shape-or-behaviour.md) | Test Doubles by Shape or Behaviour | Accepted | 2026-10-11 |
 | [ADR-026](./adr-026-error-monitoring-with-sentry.md) | Error Monitoring with Sentry | Accepted (amended 2026-10-13) | 2026-10-12 |
-| [ADR-027](./adr-027-free-trial-renewal-consent-and-notices.md) | Free Trial, Renewal Consent and Renewal Notices | Proposed (amended 2026-12-23, pending [licensed review](../business/legal-review.md)) | 2026-10-12 |
+| [ADR-027](./adr-027-free-trial-renewal-consent-and-notices.md) | Free Trial, Renewal Consent and Renewal Notices | Proposed (amended 2026-12-28, pending [licensed review](../business/legal-review.md)) | 2026-10-12 |
 
 ## ADR Statuses
 

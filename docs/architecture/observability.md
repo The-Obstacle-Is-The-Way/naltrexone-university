@@ -212,13 +212,18 @@ which would copy the scope's user past `scrubEvent`.
   not gone out.
 - **Watcher.** Neither the alerts nor the drill notice their own absence: a
   stopped cron raises nothing. The renewal job checks in with the Sentry cron
-  monitor `send-renewal-notices` on each run it admits, and a daily GitHub
-  Actions job, "Operational alert watcher"
-  (`scripts/watchers/operational-alert-watcher.ts`), reads Sentry at 11:37 UTC. This is
-  the one list of its checks. It keeps one GitHub issue, "Operational alerts
-  may not be reaching the owner", open while:
-  - the job has not checked in for 25 hours, or its last run's status is not
-    `ok`;
+  monitor `send-renewal-notices` on each run it admits. The job is scheduled
+  for 09:00 UTC with [per-minute precision on Pro](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing).
+  Keep the monitor's 90-minute grace for a late start or delayed check-in,
+  and six minutes for completion (five minutes of runtime plus a minute for
+  reporting). These are alert tolerances. A missed run gets no automatic retry.
+  The daily GitHub Actions job "Operational alert watcher"
+  (`scripts/watchers/operational-alert-watcher.ts`) is scheduled to read
+  Sentry at 11:37 UTC. Allow one hour beyond the daily interval for delays.
+  At the scheduled read, a normal 09:00 check-in from yesterday is already
+  over 26 hours old. The watcher keeps one GitHub issue, "Operational alerts
+  may not be reaching the owner", open while any of the following holds.
+  - the last check-in is more than 25 hours old or its status is not `ok`;
   - the monitor is disabled or muted;
   - the uptime monitor or its workflow (Uptime, below) is missing, disabled or
     differs from its recorded setup;
@@ -363,11 +368,13 @@ which would copy the scope's user past `scrubEvent`.
   `reconcile` is `running`, `stopped` or `unreadable` (the runs could not be
   read, which is only logged), and `failingRows` counts the subscriptions
   that failed every time. Only a sent stop alert marks its runs reported, so a
-  suppressed or failed one is raised again the next day. A start recorded in
-  the first seconds after 09:00 UTC, read by a watch in those same seconds,
-  can still be reported as a stop. The table is empty until the first
-  scheduled run after the release, so a release promoted between that day's
-  08:00 and 10:00 UTC hours can send one false stop.
+  suppressed or failed one leaves unfinished runs for the next watch. Keep
+  the 24-hour threshold. With daily starts at 08:00 and checks at 09:00 UTC,
+  yesterday's on-time start is already about 25 hours old, so a missed start
+  can alert the same day. A sufficiently delayed run can race the watch.
+  Check the actual timestamps. Read all unreported unfinished runs so a later
+  success cannot hide one after a missed watch. At initial setup with an
+  empty table, a watch before the first recorded start also alerts.
 - **A known repeat.** A drill whose send Sentry did not confirm gives its
   cycle back even if Sentry received it, so while flushes fail the owner may
   get a drill email each day.
@@ -412,7 +419,7 @@ which would copy the scope's user past `scrubEvent`.
 | `trial_consent_unusable` | A trial started, but its checkout evidence does not prove what the buyer agreed to: the trial end or the accepted text is missing or differs, or the trial is shorter than seven days (DEBT-414 F19b). No consent was recorded and no acknowledgment was sent. The app refuses a card for that trial, so without one it ends unpaid. Or a card the app refused was already in use on a subscription past its trial, so it may have been charged with no consent on record. A different or unrecognized paid plan also alerts when the app recovers the original agreement for a card saved in time. | For "The paid plan does not match the saved trial card agreement", compare the charge with the original agreement and follow the support procedure below. For a refused card, find "A refused trial card may already have been charged without its consent on record" in Vercel's logs for the subscription, and refund any charge. Otherwise, in Vercel's logs, find "Stripe subscription Checkout consent does not match the trial Stripe ran", or the consent warning beside it, for the Session ID. Search promptly, before the trial ends. The [runtime log window](#retention-and-verification) is up to 30 days with Observability Plus or one day on Pro without it. If the logs have expired, search Stripe's recent trials for one with no consent record. Follow [the support procedure](../policies/security/support-cancellation-procedure.md#6-a-trial-whose-consent-record-does-not-match) before the trial ends. A burst means the app and Stripe disagree on the offer: stop new trials and fix it. Silence after a rollback proves nothing, because a build from before F19b records no consent for these trials and has no such alert ([Stripe guide](integrations/stripe.md#checkout-rules)). |
 | `scheduled_checks_unreadable` | GitHub refused the renewal job's read of the repository's workflows, or answered in a shape it cannot read. | Check `GITHUB_READ_TOKEN` in Vercel Production: it may be missing, expired or revoked. Replace it with a fine-grained token, read-only Actions access to this repository only, and redeploy. If the token is fine, GitHub's API may have changed. |
 | `scheduled_checks_stopped` | A scheduled GitHub workflow is disabled for inactivity; the operational alert watcher is not active or has not succeeded for three days; or the release watch or the advisory watch is missing, not active, or has had no successful scheduled run for a day. | The alert carries only a count, so start in GitHub's Actions tab. Re-enable each disabled workflow (`gh workflow enable <file>`), and open the watcher's latest run to see why it failed. For a watch, list its scheduled runs with `gh run list --workflow <file> --event schedule --limit 100 --json createdAt,conclusion`. The check dates a run by `createdAt`, which a re-run keeps; the plain listing shows a re-run's latest start instead. If runs were created in the day before the alert and failed or have not finished, read the latest one. If there were none, the schedule is late or has stopped, since GitHub has left more than a day between a watch's runs (DEBT-543). Dispatch the watch by hand meanwhile (`gh workflow run <file> --ref main`); neither a dispatch nor a re-run of an old run clears the alert. In this no-run case only, a successful scheduled run created after the alert means the schedule was late, and nothing needs repair until another daily check alerts; a failed one is read as above. If none comes, the next promotion's merge into `main` usually resyncs GitHub's schedules. A workflow other than the watcher and the two watches that is disabled by hand is not alerted on. |
-| `preview_login_unconfirmed` | The daily check could not confirm that Vercel Authentication guards the `dev` preview. Every preview shares the real question bank. | Keep the incident private. Check Deployment Protection immediately. If Vercel Authentication is off, restore it and tell the owner privately. Run the signed-out check above and visit the health route in a signed-out private window. The app's own health JSON means the preview is reachable now. Tell the owner privately at once. Never print the Vercel project record. It holds the bypass value. Read "Preview login check" in the renewal job's runtime logs within one hour. If the line has expired, continue with the configuration checks. Count the Production entry with `vercel env ls production 2>/dev/null \| grep -c '^ *PREVIEW_LOGIN_CHECK_ORIGIN '`. Expect 1. Confirm in the dashboard that its value matches this project's current `dev` alias and was in place before the running Production deployment was built. Correct a missing or wrong setting and redeploy Production. An error page, an expired log, or a later login leaves the earlier response unconfirmed. Tell the owner and watch for the next renewal invocation in the scheduled hour (`vercel.json`). Make the signed-out request during that invocation and compare its result with the job log. Both requests must reach the login to close the alert. If they disagree, investigate how the function sent its request. A `failed` line points to the job or reader. If Vercel appears to have changed its redirect, independently verify the new destination as Vercel's sign-in page before updating the rule. |
+| `preview_login_unconfirmed` | The daily check could not confirm that Vercel Authentication guards the `dev` preview. Every preview shares the real question bank. | Keep the incident private. Check Deployment Protection immediately. If Vercel Authentication is off, restore it and tell the owner privately. Run the signed-out check above and visit the health route in a signed-out private window. The app's own health JSON means the preview is reachable now. Tell the owner privately at once. Never print the Vercel project record. It holds the bypass value. Read "Preview login check" in the renewal job's runtime logs within one hour of the alert. This response target still applies with [longer retention](#retention-and-verification). If the line is unavailable, continue with the configuration checks. Count the Production entry with `vercel env ls production 2>/dev/null \| grep -c '^ *PREVIEW_LOGIN_CHECK_ORIGIN '`. Expect 1. Confirm in the dashboard that its value matches this project's current `dev` alias and was in place before the running Production deployment was built. Correct a missing or wrong setting and redeploy Production. An error page, an expired log, or a later login leaves the earlier response unconfirmed. Tell the owner and watch for the next renewal invocation scheduled for 09:00 UTC (`vercel.json`), allowing for a delayed start. Make the signed-out request during that invocation and compare its result with the job log. Both requests must reach the login to close the alert. If they disagree, investigate how the function sent its request. A `failed` line points to the job or reader. If Vercel appears to have changed its redirect, independently verify the new destination as Vercel's sign-in page before updating the rule. |
 | `operational_alert_drill` | A drill: the renewal job sends one per fixed 30-day cycle, through the same path as the deadline alerts. | None; its email proves the path works. If the workflow sends none for 32 days, the watcher's issue says so; treat the alert path as broken: check the server project's recent issues for `alert.kind:operational_alert_drill`, its "Operational alerts — email the owner (DEBT-505)" workflow, and `SENTRY_DSN`. |
 
 ## Practices
