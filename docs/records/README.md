@@ -27,7 +27,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
 |[DEBT-552](./debt-552-checkout-can-finish-without-consent-evidence.md)|A Checkout with missing consent evidence can finish without an acknowledgment|P2|Open — detect missing evidence on current Checkout completions and test recovery without inventing consent|
 |[DEBT-553](./debt-553-commercial-terms-have-no-single-owner.md)|Commercial terms have no single owner|P3|Open — build one inner offer module, and tests that tie live copy to it, before the next offer change|
-|[DEBT-554](./debt-554-postgres-driver-two-updates-behind.md)|The Postgres driver needs a security update now and v4 later|P3|Open — move `postgres` to 3.4.12 once it clears the 7-day gate; due 2027-01-02. Then check for a v4 release on 2027-01-12|
+|[DEBT-554](./debt-554-postgres-driver-two-updates-behind.md)|The Postgres driver needs a security update, then v4|P3|Open — move `postgres` to 3.4.12 once it clears the 7-day gate; due 2027-01-02. Then check for a v4 release on 2027-01-12|
 
 ## Waiting
 
