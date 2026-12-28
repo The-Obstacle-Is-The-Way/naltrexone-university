@@ -23,6 +23,7 @@ export default defineConfig({
       'drizzle-orm',
       'drizzle-orm/pg-core',
       'drizzle-orm/postgres-js',
+      'next/cache',
       'next/dist/client/components/unrecognized-action-error',
       'next/dist/shared/lib/hooks-client-context.shared-runtime',
       'next/server',

@@ -540,6 +540,7 @@ Empty states SHOULD include a helpful CTA guiding the user to take action:
 |--------|--------------|
 | Bookmark toggled (practice) | Toast: `"Question bookmarked."` / `"Bookmark removed."` |
 | Bookmark removed (bookmarks page) | Redirect-backed success toast after revalidation; toast message is `"Bookmark removed."` |
+| Bookmark removal failed (bookmarks page) | One inline `ErrorCard` per response. Keep it visible until the next submission or until the user leaves. |
 | Session started | Navigation to session page |
 | Session ended | Summary view renders |
 | Answer submitted | Inline Feedback component |
@@ -721,7 +722,7 @@ We do **not** require a repo-wide wrapper such as `useMountEffect()`. The guardr
 #### What's fine
 
 - **Error boundary logging** — React provides `error` as a prop; logging on mount is the intended pattern.
-- **URL-driven one-time side effects** — Toast from search params, URL cleanup. Use a dedup ref guard.
+- **URL-driven feedback** — Match the response to the current URL and clear its feedback parameters even on a replay. Identify a success by its request key across remounts so a replay stays silent. Give each failure a fresh response signal. Treat signals as opaque and keep them out of the rendered content. A cached page with a clean URL must neither announce old feedback nor take focus.
 - **SSR hydration guards** — `useEffect(() => setMounted(true), [])` for `next-themes` and similar.
 - **DOM interactions** — Focus management, scroll-into-view after state transitions.
 - **Cleanup on unmount** — Timer cleanup, subscription teardown. Idiomatic.

@@ -126,9 +126,10 @@ Never change `NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY` or `NEXT_PUBLIC_STRIPE_PRICE_
 - its webhooks answer 500;
 - reads of it throw;
 - the reconcile job fails its row;
-- the success page sends its buyer to an error.
+- the success page sends its buyer to an error;
+- a trial learner cannot save a card: a setup already open on Stripe's page ends with the card removed (DEBT-414 F19b). Unless another payment method is already on file, the trial then ends unpaid.
 
-A Session keeps the price it was created with (`line_items`, `src/adapters/gateways/stripe/stripe-checkout-sessions.ts:1508`) and stays completable until Stripe's default expiry, 24 hours after creation, since the create sets no `expires_at`, and the live deployment keeps creating Sessions on the old IDs until the new ones are deployed. So no check made before the deploy settles it. After the deploy, expire every subscription Session still open on an old ID (`checkout.sessions.expire`), then check Stripe again for subscriptions on the old IDs: one completed in between fails as above, and the owner decides its remedy. DEBT-501 item 2 removes that race, for Prices of our product: it takes a subscription's plan from its Stripe Price, not the ID.
+A Session keeps the price it was created with (`line_items`, `src/adapters/gateways/stripe/stripe-checkout-sessions.ts:1622`) and stays completable until Stripe's default expiry, 24 hours after creation, since the create sets no `expires_at`, and the live deployment keeps creating Sessions on the old IDs until the new ones are deployed. So no check made before the deploy settles it. After the deploy, expire every subscription Session still open on an old ID (`checkout.sessions.expire`), then check Stripe again for subscriptions on the old IDs: one completed in between fails as above, and the owner decides its remedy. DEBT-501 item 2 removes that race, for Prices of our product: it takes a subscription's plan from its Stripe Price, not the ID.
 
 A new price for new customers waits for DEBT-501 item 2's recorded-plan design. Nothing enforces this rule yet.
 
@@ -146,7 +147,7 @@ A new price for new customers waits for DEBT-501 item 2's recorded-plan design. 
   - **On every deploy.** `scripts/deploy/check-clerk-jwt-key.ts`, the first step of `vercel.json`'s `buildCommand`, runs before the migrations. It stops the deploy when the keys Clerk publishes for the publishable key's instance do not include it, so a confirmed mismatch blocks deployment. An unreadable key set follows the unchecked path below.
   - **When Clerk cannot be read.** The deploy goes on, and its log says the key is unchecked. A failed read says nothing about the key, and refusing would let a Clerk outage block every fix. Nothing more is needed unless the key was edited since the last checked deploy. If it was, redeploy once Clerk answers.
   - **At runtime,** more than three rejected signatures in a minute raise `clerk_session_tokens_rejected`.
-- **If Clerk changes its signing key,** every visitor is signed out until this is updated. The fastest way back is Vercel's Instant Rollback to a production deployment built without the key; then remove the variable, or set the new key, and redeploy.
+- **If Clerk changes its signing key,** every visitor is signed out until this is updated. Remove the variable, or set the new key, and redeploy. Do not use Instant Rollback: production has had the key since 2026-10-11, so every production deployment built without it is older than the [rollback list](../guides/release/promote-to-production.md#keyed-action-output-compatibility) allows.
 
 ---
 

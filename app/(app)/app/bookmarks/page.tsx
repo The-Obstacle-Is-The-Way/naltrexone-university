@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDate } from '@/lib/format-date';
 import { ROUTES, toQuestionRoute } from '@/lib/routes';
+import { normalizeSearchParam } from '@/lib/search-params';
 import { headerActionLinkClasses } from '@/lib/shared-styles';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import {
@@ -39,7 +40,11 @@ import {
   getRemoveBookmarkErrorMessage,
   parseRemoveBookmarkErrorCode,
 } from './bookmarks-errors';
-import { BookmarksToast } from './bookmarks-toast';
+import {
+  type BookmarkFeedback,
+  BookmarksContent,
+  BookmarksHeading,
+} from './bookmarks-heading';
 
 export const maxDuration = 30;
 
@@ -96,14 +101,15 @@ function RemoveBookmarkControl({
   );
 }
 
-export function BookmarksView({ rows }: { rows: GetBookmarksOutput['rows'] }) {
+export function BookmarksView({
+  rows,
+  ...feedback
+}: { rows: GetBookmarksOutput['rows'] } & BookmarkFeedback) {
   return (
-    <div className="space-y-6">
+    <BookmarksContent {...feedback}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight text-foreground">
-            Bookmarks
-          </h1>
+          <BookmarksHeading {...feedback} />
           <p className="mt-1 text-base text-muted-foreground">
             Review questions you&apos;ve bookmarked.
           </p>
@@ -221,19 +227,20 @@ export function BookmarksView({ rows }: { rows: GetBookmarksOutput['rows'] }) {
           })}
         </ul>
       )}
-    </div>
+    </BookmarksContent>
   );
 }
 
-export function renderBookmarks(result: ActionResult<GetBookmarksOutput>) {
+export function renderBookmarks(
+  result: ActionResult<GetBookmarksOutput>,
+  feedback: BookmarkFeedback = {},
+) {
   redirectIfUnsubscribed([result]);
   if (!result.ok) {
     return (
-      <div className="space-y-6">
+      <BookmarksContent {...feedback}>
         <div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight text-foreground">
-            Bookmarks
-          </h1>
+          <BookmarksHeading {...feedback} />
           <p className="mt-1 text-base text-muted-foreground">
             Unable to load bookmarks.
           </p>
@@ -242,11 +249,11 @@ export function renderBookmarks(result: ActionResult<GetBookmarksOutput>) {
         <Button asChild className="rounded-full">
           <Link href={ROUTES.APP_PRACTICE}>Go to Practice</Link>
         </Button>
-      </div>
+      </BookmarksContent>
     );
   }
 
-  return <BookmarksView rows={result.data.rows} />;
+  return <BookmarksView rows={result.data.rows} {...feedback} />;
 }
 
 export type BookmarksPageDeps = {
@@ -258,6 +265,7 @@ export type BookmarksPageProps = {
   searchParams?: Promise<{
     error?: string | string[];
     toast?: string | string[];
+    signal?: string | string[];
     [key: string]: string | string[] | undefined;
   }>;
 };
@@ -275,23 +283,9 @@ export default async function BookmarksPage(props?: BookmarksPageProps) {
   const errorMessage = getRemoveBookmarkErrorMessage(
     parseRemoveBookmarkErrorCode(searchParams?.error),
   );
-  const toast = searchParams?.toast;
-  if (!result.ok) return renderBookmarks(result);
-
-  if (!errorMessage) {
-    return (
-      <>
-        <BookmarksToast code={toast} />
-        <BookmarksView rows={result.data.rows} />
-      </>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <BookmarksToast code={toast} />
-      <ErrorCard>{errorMessage}</ErrorCard>
-      <BookmarksView rows={result.data.rows} />
-    </div>
-  );
+  return renderBookmarks(result, {
+    toast: searchParams?.toast,
+    signal: normalizeSearchParam(searchParams?.signal),
+    errorMessage,
+  });
 }
