@@ -156,6 +156,6 @@ The weekly review covers both lists. The automated due check reads dates only in
 
 ## Amendment — 2026-12-26
 
-This replaces the scheduling rule in the 2026-10-11 and 2026-12-23 amendments. The Monday job uses one issue for dated record actions, the queue review and open [owner checklist](../business/README.md) items. It keeps the timing for records and the queue review. Only the checklist gets reminders for deadlines through Sunday, so a deadline between runs is raised in time.
+This replaces the scheduling rule in the 2026-10-11 and 2026-12-23 amendments. The weekly job uses one issue for dated record actions, the queue review and open [owner checklist](../business/README.md) items. It keeps the timing for records and the queue review. The checklist reminder includes overdue items and those due today or in the next seven days. That covers next Monday even if its scheduled run starts on Tuesday.
 
 Put `due YYYY-MM-DD` in the bold lead of an open item. Checked items and body dates schedule nothing. A missing checklist or an invalid, duplicate or unmarked lead date fails the audit and the job. Annual reviews belong on the checklist, so the 90-day warning applies only to records.

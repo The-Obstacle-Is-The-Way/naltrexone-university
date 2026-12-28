@@ -266,8 +266,24 @@ describe('due checks in a repository', () => {
     },
   );
 
-  it('raises open checklist leads through Sunday without bringing the records or queue forward', async () => {
-    // Monday Jan 11 is the last run before a Tuesday Jan 12 deadline.
+  it('includes the following Monday even if the next scheduled run starts late', () => {
+    const root = repository('Open — check due 2026-12-28', '2026-12-28');
+    writeFileSync(
+      path.join(root, 'docs/business/README.md'),
+      [
+        '- [ ] **Owner · BUG-001 · due 2026-12-28.** Next Monday.',
+        '- [ ] **Owner · BUG-002 · due 2026-12-29.** Next Tuesday.',
+      ].join('\n'),
+    );
+
+    expect(repositoryDueChecks(root, '2026-12-21')).toEqual({
+      ownerLeads: ['Owner · BUG-001 · due 2026-12-28.'],
+      overdue: [],
+      farFuture: [],
+    });
+  });
+
+  it('raises checklist leads for the next seven days without bringing the records or queue forward', async () => {
     const root = repository('Open — check due 2027-01-12', '2027-01-12');
     writeFileSync(
       path.join(root, 'docs/business/README.md'),
@@ -276,7 +292,7 @@ describe('due checks in a repository', () => {
         '- [ ]  **Owner · BUG-002 · due 2027-01-11.** Today.',
         '- [ ] **Owner and QA · DEBT-414 F21 · due 2027-01-12.** Tomorrow.',
         '- [ ] **Owner · DEBT-511 · count due 2027-01-17 even without a sale.** Sunday.',
-        '- [ ] **Owner · BUG-003 · due 2027-01-18.** Next Monday.',
+        '- [ ] **Owner · BUG-003 · due 2027-01-19.** Beyond the window.',
         '- [ ] **Owner · DEBT-414 F14 · due 2027-08-27.** Annual.',
         '- [x] **Owner · BUG-004 · due 2027-01-01.** Done.',
         '- [x] **Owner · BUG-005 · 2027-02-30.** Done.',
@@ -295,7 +311,9 @@ describe('due checks in a repository', () => {
       'Overdue production checks on Verifying records',
     );
     const body = issues.issues[0]?.body;
-    expect(body).toContain('Owner checklist');
+    expect(body).toContain(
+      'Owner checklist — overdue, due today or in the next seven days',
+    );
     expect(body).toContain('Owner · BUG-001 · due 2027-01-10.');
     expect(body).toContain('Owner · BUG-002 · due 2027-01-11.');
     expect(body).toContain(

@@ -21,8 +21,8 @@ import {
 export const DUE_CHECKS_ISSUE_TITLE =
   'Overdue production checks on Verifying records';
 
-// Monday's run is the last reminder before deadlines through Sunday.
-const OWNER_LOOKAHEAD_DAYS = 6;
+// Include next Monday in case that week's scheduled run starts on Tuesday.
+const OWNER_LOOKAHEAD_DAYS = 7;
 
 export type DueCheck = { file: string; due: string };
 
@@ -43,7 +43,7 @@ function describeReport({
     checks.map(({ file, due }) => `- \`${file}\` (due ${due})\n`).join('');
   return (
     (ownerLeads.length > 0
-      ? `**Owner checklist — overdue, due today or in the next six days** (\`docs/business/README.md\`)\n\n${ownerLeads.map((lead) => `- **${lead}**\n`).join('')}\n`
+      ? `**Owner checklist — overdue, due today or in the next seven days** (\`docs/business/README.md\`)\n\n${ownerLeads.map((lead) => `- **${lead}**\n`).join('')}\n`
       : '') +
     (overdue.length > 0 ? `**Due or overdue:**\n\n${list(overdue)}\n` : '') +
     (farFuture.length > 0

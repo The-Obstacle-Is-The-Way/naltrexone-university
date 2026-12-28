@@ -195,7 +195,7 @@ The non-content families are grouped below. The content family (the seed and imp
 | --- | --- | --- |
 | `records/next-record-id.ts` | Prints the next free BUG or DEBT ID. | `pnpm record:next`; By hand, per `AGENTS.md` |
 | `records/documentation-archive.ts` | Audits records, owner checklist dates and documentation links. Its CLI exits 1 for blocking findings and reports scheduled actions separately. The live policy suites assert all blocking categories (BUG-356). | `pnpm docs:audit`; Imported by the documentation tests and `records/documentation-due-checks.ts` |
-| `records/documentation-due-checks.ts` | Keeps one issue for due or far-off record actions and queue reviews, plus open owner checklist items due through the next six days. A missing checklist or invalid checklist or queue date fails the job before it updates the issue. | `documentation-due-checks.yml` |
+| `records/documentation-due-checks.ts` | Keeps one issue for due or far-off record actions and queue reviews, plus overdue owner checklist items and those due today or in the next seven days. A missing checklist or invalid checklist or queue date fails the job before it updates the issue. | `documentation-due-checks.yml` |
 
 ### Scheduled Watchers
 

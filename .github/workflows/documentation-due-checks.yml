@@ -1,8 +1,8 @@
 name: Documentation due checks
 
 # One issue covers scheduled record actions, the human queue review and
-# open owner checklist items due through Sunday. The default branch runs it.
-# See docs/records/README.md.
+# open owner checklist items. Only the checklist looks seven days ahead.
+# The default branch runs it. See docs/records/README.md.
 
 on:
   schedule:
@@ -45,7 +45,7 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
-      - name: Raise overdue documentation checks
+      - name: Raise documentation reminders
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
