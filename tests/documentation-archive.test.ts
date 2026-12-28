@@ -288,6 +288,8 @@ describe('documentation archive command', () => {
     'Do the due diligence first.',
     'Do the due diligence first. See the 2027-01-12 notes.',
     'Is any tax due? See the 2027-01-12 notes.',
+    'Ask “Is any tax due?” See the 2027-01-12 notes.',
+    'Do the due diligence in the U.S. See the 2027-01-12 notes.',
     'Finish by 2027-01-12! Do the due diligence first.',
   ])('allows ordinary checklist substeps: %s', (step) => {
     const root = fixture();
@@ -342,6 +344,7 @@ describe('documentation archive command', () => {
 
   it.each([
     '- Pay the tax due 2027-01-12. Check.',
+    '- Check U.S. taxes due 2027-01-12.',
     '- [] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [o] **Owner · BUG-385 · due 2027-01-12.** Check.',
     '- [] **Owner · BUG-385 · 2027-01-12.** Check.',

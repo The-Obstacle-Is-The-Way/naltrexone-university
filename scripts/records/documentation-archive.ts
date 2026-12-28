@@ -433,10 +433,27 @@ const LEAD_DATE = new RegExp(
   'gi',
 );
 
-// A plain list item can have a title or month abbreviation ("Dr. Smith",
-// "Jan. 12") before the period that separates its lead from the body.
-const PLAIN_LEAD_END =
-  /(?:(?<!\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec))\.|[!?])(?:\s|$)/i;
+function plainLead(text: string): string {
+  for (const end of text.matchAll(/[.!?][\p{Pf}\p{Pe}"']*(?=\s|$)/gu)) {
+    const lead = text.slice(0, end.index);
+    if (end[0] === '.') {
+      // Keep "Dr. Smith", "Jan. 12" and "U.S. taxes" in one sentence.
+      if (
+        /\b(?:dr|mr|mrs|ms|prof|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)$/i.test(
+          lead,
+        )
+      )
+        continue;
+      if (
+        /\b[a-z]\.[a-z]$/i.test(lead) &&
+        /^\s+[a-z]/.test(text.slice(end.index + 1))
+      )
+        continue;
+    }
+    return lead;
+  }
+  return text;
+}
 
 function boldLead(item: MarkdownNode): string | undefined {
   const first = item.children?.[0];
@@ -482,8 +499,7 @@ function auditOwnerChecklist(
     }
     // Plain substeps can refer to past dates. A checkbox, separator or record
     // ID marks a checklist lead even when its author also dropped the bold.
-    const text =
-      lead ?? nodeText(item.children?.[0]).split(PLAIN_LEAD_END, 1)[0] ?? '';
+    const text = lead ?? plainLead(nodeText(item.children?.[0]));
     // An extra date without "due" still makes a lead ambiguous.
     const dates = text.match(LEAD_DATE) ?? [];
     const attempts = text.match(/\bdue\b/gi) ?? [];
