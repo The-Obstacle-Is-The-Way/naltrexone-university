@@ -281,7 +281,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-completion-sweep.test.ts`: `throws when an open Session cannot be expired, so the webhook is retried`
 - `src/adapters/controllers/stripe-webhook-controller-completion-sweep.test.ts`: `asks the gateway to expire the customer's other open Checkout Sessions created before the event, after storing the subscription`
 - `src/adapters/controllers/stripe-webhook-controller-completion-sweep.test.ts`: `fails the delivery when the sweep fails, and sweeps again when Stripe sends the event again`
-- `tests/integration/stripe-checkout-consent.integration.test.ts`: `never sweeps newer checkouts when the signed event lacks a usable time, even on replay`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `never sweeps newer checkouts when the signed event lacks a usable time (%s), even on replay`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-completion-sweep.test.ts`: `keeps a Session created after the completion's event, which belongs to a later checkout`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-completion-sweep.test.ts`: `logs an error, and goes on, when another Session completed too`
 - `src/domain/services/subscription-canonicalization.test.ts`: `sorts entitled candidates ahead of later non-entitled candidates`
@@ -345,7 +345,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/renewal-consent-records.integration.test.ts`: `detects a subscription with no completion after grace, including a returning user with an old creation date`
 - `tests/integration/renewal-consent-records.integration.test.ts`: `requires an initial Checkout record for that subscription even with setup, price-change or earlier subscription evidence`
 - `tests/integration/renewal-consent-records.integration.test.ts`: `reports an older agreement without a linked acknowledgment and accepts any delivery status or destination`
-- `src/adapters/jobs/send-due-renewal-notices.test.ts`: `reports an unreadable Checkout consent check without stopping notices or reporting a clean run`
+- `tests/integration/cron-routes.integration.test.ts`: `reports an unreadable Checkout consent check without stopping notices or reporting a clean run`
 
 ### R30. The first observed subscription termination starts the retention clock. Replay preserves existing evidence and starts retention for a newly recovered agreement on a canceled subscription. Consent evidence is kept for at least three UTC calendar years after acceptance or one year after that termination, whichever is later. A longer stored floor is preserved. February 29 plus one year is March 1.
 

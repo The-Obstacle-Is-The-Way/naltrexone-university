@@ -190,17 +190,6 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
     });
   });
 
-  it('identifies a conflict between the signed end and the running trial', async () => {
-    const result = await complete({
-      subscription: { trial_end: trialEnd + 1 },
-    });
-    expect(result.completedSubscriptionCheckout?.consent).toEqual({
-      kind: 'unusable',
-      datedTrial: true,
-      reason: 'consent_trial_end_mismatch',
-    });
-  });
-
   it('accepts a trial of exactly seven days', async () => {
     const result = await complete({
       acceptedAt: trialEnd - sevenDays,
@@ -307,15 +296,6 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       'an older kind of Session names an end',
       { metadata: { ...datedMetadata, checkout_variant: 'trial:7' } },
     ],
-    [
-      'the trial starts after service',
-      { subscription: { trial_start: trialEnd - sevenDays } },
-    ],
-    [
-      'acceptance precedes service',
-      { acceptedAt: trialEnd - sevenDays - HOUR - 1 },
-    ],
-    ['acceptance falls on the trial end', { acceptedAt: trialEnd }],
     ['the Session carries the text without its hash', { metadata: inlineText }],
     [
       'Stripe ends the trial later',

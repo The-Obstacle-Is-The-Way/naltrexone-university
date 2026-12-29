@@ -168,6 +168,8 @@ describe('signed subscription Checkout evidence', () => {
 
   it.each([
     { case: 'no marker', metadata: null },
+    { case: 'a different plan', metadata: { renewal_plan: 'annual' } },
+    { case: 'a different frequency', metadata: { renewal_frequency: 'year' } },
     { case: 'a wrong amount', metadata: { renewal_amount_cents: '19900' } },
     {
       case: 'a wrong Terms hash',
@@ -252,29 +254,69 @@ describe('signed subscription Checkout evidence', () => {
     },
   );
 
-  it('never sweeps newer checkouts when the signed event lacks a usable time, even on replay', async () => {
-    const checkout = await fixture({ invalidEventTime: true });
-    const newer = await checkout.stripe.checkout.sessions.create({
-      mode: 'subscription',
-      customer: checkout.customerId,
-      line_items: [{ price: 'price_original_monthly', quantity: 1 }],
-      success_url: 'https://example.com/success',
-      cancel_url: 'https://example.com/cancel',
-    });
+  it('records one agreement when the signed completion expands both references', async () => {
+    const checkout = await fixture({ sessionReferences: 'expanded' });
     await checkout.deliver();
+    await expectOneAgreement(checkout);
+    expect(checkout.logger.warnCalls).toEqual([]);
+  });
+
+  it('withholds the sibling sweep and buyer copy for a different customer on the signed Session', async () => {
+    const checkout = await fixture({ sessionReferences: 'different_customer' });
     await checkout.deliver();
     expect(checkout.stripe.listCalls).toEqual([]);
     expect(checkout.stripe.expireCalls).toEqual([]);
-    expect(
-      await checkout.stripe.checkout.sessions.retrieve(newer.id),
-    ).toMatchObject({ status: 'open' });
-    expect(checkout.alerts.raised).toEqual([exception, exception]);
+    expect(checkout.alerts.raised).toEqual([exception]);
+    expect(checkout.logger.errorCalls).toContainEqual({
+      msg: 'Checkout consent needs review',
+      context: {
+        eventId: checkout.eventId,
+        reason: 'consent_identity_mismatch',
+      },
+    });
     expect(await checkout.read()).toMatchObject({
       stored: { stripeSubscriptionId: checkout.subscriptionId },
       consents: [],
       deliveries: [],
     });
+    expect(checkout.email.sendInputs).toEqual([]);
   });
+
+  it.each([0, 1_798_286_400.5, 9_000_000_000_000])(
+    'never sweeps newer checkouts when the signed event lacks a usable time (%s), even on replay',
+    {
+      meta: {
+        ruleProof: {
+          file: 'tests/integration/stripe-checkout-consent.integration.test.ts',
+          title:
+            'never sweeps newer checkouts when the signed event lacks a usable time (%s), even on replay',
+        },
+      },
+    },
+    async (eventTime) => {
+      const checkout = await fixture({ eventTime });
+      const newer = await checkout.stripe.checkout.sessions.create({
+        mode: 'subscription',
+        customer: checkout.customerId,
+        line_items: [{ price: 'price_original_monthly', quantity: 1 }],
+        success_url: 'https://example.com/success',
+        cancel_url: 'https://example.com/cancel',
+      });
+      await checkout.deliver();
+      await checkout.deliver();
+      expect(checkout.stripe.listCalls).toEqual([]);
+      expect(checkout.stripe.expireCalls).toEqual([]);
+      expect(
+        await checkout.stripe.checkout.sessions.retrieve(newer.id),
+      ).toMatchObject({ status: 'open' });
+      expect(checkout.alerts.raised).toEqual([exception, exception]);
+      expect(await checkout.read()).toMatchObject({
+        stored: { stripeSubscriptionId: checkout.subscriptionId },
+        consents: [],
+        deliveries: [],
+      });
+    },
+  );
 
   it('rejects a bad delivery signature without an event or a write, then accepts the original', async () => {
     const checkout = await fixture();

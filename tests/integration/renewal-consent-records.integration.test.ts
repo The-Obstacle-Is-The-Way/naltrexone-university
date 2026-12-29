@@ -9,7 +9,10 @@ import {
   users,
 } from '@/db/schema';
 import { FakeStripeCheckoutClient } from '@/src/adapters/gateways/stripe/test-helpers/fake-stripe-checkout-client';
-import { countCheckoutConsentGaps } from '@/src/adapters/jobs/checkout-consent-watch';
+import {
+  checkCheckoutConsent,
+  countCheckoutConsentGaps,
+} from '@/src/adapters/jobs/checkout-consent-watch';
 import { reconcileStripeSubscriptions } from '@/src/adapters/jobs/reconcile-stripe-subscriptions';
 import { DrizzleRenewalConsentRecordRepository } from '@/src/adapters/repositories/drizzle-renewal-consent-record-repository';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
@@ -412,6 +415,67 @@ describe('daily Checkout consent check', () => {
     });
     return { userId: user.id, externalSubscriptionId: stripeSubscriptionId };
   }
+
+  it('reports both Checkout gaps at one hour and logs a clean check before then', async () => {
+    const isolated = createIntegrationDb();
+    const logger = new FakeLogger();
+    const alerts = new FakeOperationalAlerts();
+    const run = (at: Date) =>
+      checkCheckoutConsent({
+        now: at,
+        countGaps: (window) =>
+          countCheckoutConsentGaps(window, { db: isolated.db }),
+        logger,
+        alerts,
+      });
+    try {
+      // The watch scans every current subscription. Give this connection
+      // its own rows for an exact zero, independent of other fixtures.
+      await isolated.sql`CREATE TEMPORARY TABLE stripe_subscriptions
+        (LIKE public.stripe_subscriptions INCLUDING ALL)`;
+      const repo = new DrizzleRenewalConsentRecordRepository(db);
+      for (const withAgreement of [true, true, false, false, false]) {
+        const user = await createUser(db, cleanup);
+        const externalSubscriptionId = `sub_${randomUUID()}`;
+        await isolated.db.insert(stripeSubscriptions).values({
+          userId: user.id,
+          stripeSubscriptionId: externalSubscriptionId,
+          status: 'active',
+          priceId: 'price_monthly',
+          startedAt: startedBy,
+          currentPeriodEnd: future,
+        });
+        if (withAgreement) {
+          const record = await repo.save({
+            ...consentInput(user.id),
+            externalSubscriptionId,
+          });
+          consentIds.push(record.id);
+        }
+      }
+      const clean = { missingConsents: 0, missingAcknowledgments: 0 };
+      expect(await run(new Date(now.getTime() - 1))).toEqual(clean);
+      expect(alerts.raised).toEqual([]);
+      expect(logger.infoCalls).toContainEqual({
+        msg: 'Checkout consent check completed',
+        context: clean,
+      });
+      expect(await run(now)).toEqual({
+        missingConsents: 3,
+        missingAcknowledgments: 2,
+      });
+      expect(alerts.raised).toEqual([
+        { kind: 'checkout_consent_missing', count: 3 },
+        { kind: 'checkout_acknowledgment_missing', count: 2 },
+      ]);
+      expect(logger.errorCalls).toEqual([
+        { msg: 'Initial Checkout consent missing', context: { count: 3 } },
+        { msg: 'Checkout acknowledgment missing', context: { count: 2 } },
+      ]);
+    } finally {
+      await closeConnection(isolated.sql);
+    }
+  });
 
   it('detects a subscription with no completion after grace, including a returning user with an old creation date', async () => {
     const before = await count();

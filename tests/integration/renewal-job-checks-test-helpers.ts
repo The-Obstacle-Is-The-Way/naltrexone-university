@@ -1,5 +1,12 @@
 import { and, eq } from 'drizzle-orm';
-import { rateLimits } from '@/db/schema';
+import pino from 'pino';
+import { createSendRenewalNoticesCronHandler } from '@/app/api/cron/send-renewal-notices/route';
+import {
+  rateLimits,
+  renewalNoticeDeliveries,
+  stripeSubscriptions,
+} from '@/db/schema';
+import { type ContainerPrimitives, createContainer } from '@/lib/container';
 import type { SignedOutReader } from '@/src/adapters/jobs/preview-login-check';
 import {
   OPERATIONAL_ALERT_WATCHER_WORKFLOW,
@@ -9,6 +16,18 @@ import {
   UPSTREAM_ADVISORY_WATCH_WORKFLOW,
 } from '@/src/adapters/jobs/scheduled-checks';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
+import {
+  FakeOperationalAlerts,
+  FakeTransactionalEmailGateway,
+} from '@/src/application/test-helpers/fakes';
+import { DAY_MS } from '@/src/domain/services';
+import {
+  type CleanupState,
+  closeConnection,
+  createIntegrationDb,
+  createUser,
+  type IntegrationDb,
+} from './helpers';
 
 // The renewal job's outside checks, answered without leaving the test.
 
@@ -62,4 +81,113 @@ export async function previewAlertCount(
     ),
   });
   return row?.count ?? 0;
+}
+
+// Real cron wiring, with outside reads confined to test fixtures.
+export function createRenewalJobHarness(input: {
+  db: IntegrationDb;
+  now: Date;
+  env: ContainerPrimitives['env'];
+  cleanup: CleanupState;
+  renewalSubscriptionIds: string[];
+}) {
+  const { db, env, now, cleanup } = input;
+  function renewalHandler(
+    email: FakeTransactionalEmailGateway,
+    requested?: string[],
+    check?: {
+      db: IntegrationDb;
+      alerts: FakeOperationalAlerts;
+      logger: ContainerPrimitives['logger'];
+    },
+  ) {
+    cleanup.rateLimitKeys.push(
+      'cron:send-renewal-notices',
+      'operational-alert:operational_alert_drill',
+      'operational-alert:checkout_consent_missing',
+      'operational-alert:checkout_acknowledgment_missing',
+    );
+    return createSendRenewalNoticesCronHandler(() =>
+      createContainer({
+        primitives: {
+          db: check?.db ?? db,
+          env,
+          now: () => now,
+          ...(check ? { logger: check.logger } : {}),
+        },
+        gateways: {
+          ...(check ? { createOperationalAlerts: () => check.alerts } : {}),
+          createTransactionalEmailGateway: () => email,
+          createScheduledWorkflows: () => scheduledWorkflowsRunningAt(now),
+          createSignedOutReader: () =>
+            requested
+              ? recordOpenPreviewRead(requested)
+              : previewAnsweringWithLogin,
+        },
+      }),
+    );
+  }
+
+  async function runWithUnreadableConsent(request: Request) {
+    const user = await createUser(db, cleanup);
+    const subscriptionId = `sub_${crypto.randomUUID()}`;
+    input.renewalSubscriptionIds.push(subscriptionId);
+    await db.insert(stripeSubscriptions).values({
+      userId: user.id,
+      stripeSubscriptionId: subscriptionId,
+      status: 'active',
+      startedAt: new Date(now.getTime() - DAY_MS),
+      priceId: env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL,
+      currentPeriodEnd: new Date(now.getTime() + 30 * DAY_MS),
+      cancelAtPeriodEnd: false,
+    });
+    const alerts = new FakeOperationalAlerts();
+    // Return the drill's claim as the normal test alert channel does.
+    alerts.nextOutcomes('failed');
+    const checkoutAlerts = () =>
+      alerts.raised.filter(({ kind }) => kind.startsWith('checkout_'));
+    const alertsAtDispatch: number[] = [];
+    const email = new FakeTransactionalEmailGateway({
+      configured: true,
+      onSend: () => {
+        alertsAtDispatch.push(checkoutAlerts().length);
+      },
+    });
+    const errors: unknown[] = [];
+    const logger = pino(
+      { level: 'error' },
+      {
+        write(line: string) {
+          const entry = JSON.parse(line);
+          if (entry.msg === 'Checkout consent check failed')
+            errors.push(entry.error);
+        },
+      },
+    );
+    // Only this connection sees the incomplete table. Postgres rejects
+    // the watch's SELECT while dispatch still uses the real delivery rows.
+    const isolated = createIntegrationDb();
+    try {
+      await isolated.sql`CREATE TEMPORARY TABLE renewal_consent_records (id uuid)`;
+      const handler = renewalHandler(email, undefined, {
+        db: isolated.db,
+        alerts,
+        logger,
+      });
+      const response = await handler(request);
+      const deliveries = await db.query.renewalNoticeDeliveries.findMany({
+        where: eq(renewalNoticeDeliveries.stripeSubscriptionId, subscriptionId),
+      });
+      return {
+        response,
+        alertsAtDispatch,
+        checkoutAlerts: checkoutAlerts(),
+        statuses: deliveries.map(({ status }) => status),
+        errors,
+      };
+    } finally {
+      await closeConnection(isolated.sql);
+    }
+  }
+  return { renewalHandler, runWithUnreadableConsent };
 }

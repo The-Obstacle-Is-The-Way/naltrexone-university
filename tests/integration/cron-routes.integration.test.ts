@@ -28,11 +28,9 @@ import {
   createUser,
 } from './helpers';
 import {
+  createRenewalJobHarness,
   PREVIEW_LOGIN_CHECK_ORIGIN,
   previewAlertCount,
-  previewAnsweringWithLogin,
-  recordOpenPreviewRead,
-  scheduledWorkflowsRunningAt,
 } from './renewal-job-checks-test-helpers';
 import { resetToRecentReconcileRun } from './stripe-reconcile-run-test-helpers';
 
@@ -49,7 +47,6 @@ const CRON_SECRET = 'debt468-cron-integration-only';
 const MONTHLY_PRICE_ID = 'price_debt468_monthly';
 const ANNUAL_PRICE_ID = 'price_debt468_annual';
 const NOW = new Date('2026-08-16T12:00:00.000Z');
-const runningScheduledWorkflows = scheduledWorkflowsRunningAt(NOW);
 
 type StripeSubscriptionFixture = {
   id: string;
@@ -482,30 +479,13 @@ describe('reconcile Stripe subscriptions cron route drain wiring', () => {
   });
 });
 
-function renewalHandler(
-  email: FakeTransactionalEmailGateway,
-  requested?: string[],
-) {
-  cleanup.rateLimitKeys.push(
-    'cron:send-renewal-notices',
-    'operational-alert:operational_alert_drill',
-    'operational-alert:checkout_consent_missing',
-    'operational-alert:checkout_acknowledgment_missing',
-  );
-  return createSendRenewalNoticesCronHandler(() =>
-    createContainer({
-      primitives: { db, env: createTestEnv(), now: () => NOW },
-      gateways: {
-        createTransactionalEmailGateway: () => email,
-        createScheduledWorkflows: () => runningScheduledWorkflows,
-        createSignedOutReader: () =>
-          requested
-            ? recordOpenPreviewRead(requested)
-            : previewAnsweringWithLogin,
-      },
-    }),
-  );
-}
+const { renewalHandler, runWithUnreadableConsent } = createRenewalJobHarness({
+  db,
+  now: NOW,
+  env: createTestEnv(),
+  cleanup,
+  renewalSubscriptionIds,
+});
 
 describe('send renewal notices cron route', () => {
   it('waits longer than the health route may run', () => {
@@ -513,6 +493,26 @@ describe('send renewal notices cron route', () => {
     expect(SIGNED_OUT_READ_TIMEOUT_MS).toBeGreaterThan(
       healthMaxDurationSeconds * 1000,
     );
+  });
+
+  it('reports an unreadable Checkout consent check without stopping notices or reporting a clean run', async () => {
+    const result = await runWithUnreadableConsent(
+      authorizedRequest('http://localhost/api/cron/send-renewal-notices'),
+    );
+    expect(result.response.status).toBe(200);
+    await expect(result.response.json()).resolves.toMatchObject({
+      checkoutConsent: 'unreadable',
+      queued: 2,
+      dispatchFailures: 0,
+    });
+    expect(result.alertsAtDispatch).toEqual([0, 0]);
+    expect(result.checkoutAlerts).toEqual([
+      { kind: 'checkout_consent_check_failed', count: 1 },
+    ]);
+    expect(result.statuses).toEqual(['accepted', 'accepted']);
+    expect(result.errors).toEqual([
+      { name: expect.any(String), sqlState: '42703' },
+    ]);
   });
 
   it.each(['annual', 'monthly'] as const)(

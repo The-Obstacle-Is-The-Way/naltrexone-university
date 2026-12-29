@@ -94,7 +94,8 @@ export async function checkoutFixture(
     metadata?: Record<string, string> | null;
     missingUser?: boolean;
     foreignOwner?: boolean;
-    invalidEventTime?: boolean;
+    eventTime?: number;
+    sessionReferences?: 'expanded' | 'different_customer';
     status?: string;
   } = {},
 ) {
@@ -203,8 +204,21 @@ export async function checkoutFixture(
     id: eventId,
     object: 'event',
     type: 'checkout.session.completed',
-    created: options.invalidEventTime ? 0 : start,
-    data: { object: session },
+    created: options.eventTime ?? start,
+    data: {
+      object: {
+        ...session,
+        ...(options.sessionReferences === 'expanded'
+          ? {
+              customer: { id: customerId },
+              subscription: { id: subscriptionId },
+            }
+          : {}),
+        ...(options.sessionReferences === 'different_customer'
+          ? { customer: `cus_${randomUUID()}` }
+          : {}),
+      },
+    },
   };
   const syncSuccess = () =>
     syncCheckoutSuccess(

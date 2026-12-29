@@ -75,7 +75,6 @@ function consentCheckoutEvent(
   id: string,
   sessionId: string,
   metadata: Record<string, string>,
-  customer = 'cus_123',
 ): WebhookEvent {
   return {
     id,
@@ -85,7 +84,7 @@ function consentCheckoutEvent(
       object: {
         id: sessionId,
         mode: 'subscription',
-        customer,
+        customer: 'cus_123',
         client_reference_id: appUserId,
         subscription: 'sub_123',
         consent: { terms_of_service: 'accepted' },
@@ -310,6 +309,8 @@ describe('processStripeWebhookEvent', () => {
       event: {
         id: 'evt_checkout',
         type: 'checkout.session.completed',
+        // An invalid timestamp must not produce an epoch sweep boundary.
+        created: 0,
         data: { object: { subscription: 'sub_123' } },
       },
       subscriptionIds: ['sub_123'],
@@ -377,28 +378,6 @@ describe('processStripeWebhookEvent', () => {
     expect(result.completedSubscriptionCheckout).toMatchObject({
       externalCustomerId: null,
       consent: { kind: 'unusable' },
-    });
-  });
-
-  it('withholds the sibling sweep for another customer and refuses the evidence', async () => {
-    const stripe = createStripe({
-      event: consentCheckoutEvent(
-        'evt_wrong_customer',
-        'cs_wrong_customer',
-        fullRenewalMetadata,
-        'cus_other',
-      ),
-      subscriptionIds: ['sub_123'],
-    });
-    const result = await processEvent(stripe);
-    expect(result.completedSubscriptionCheckout).toEqual({
-      sessionId: 'cs_wrong_customer',
-      externalCustomerId: null,
-      consent: {
-        kind: 'unusable',
-        reason: 'consent_identity_mismatch',
-        datedTrial: false,
-      },
     });
   });
 
