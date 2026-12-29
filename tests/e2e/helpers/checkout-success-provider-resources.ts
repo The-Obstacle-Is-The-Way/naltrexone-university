@@ -162,7 +162,7 @@ export function sessionHasExpectedRenewalTerms(
     plan,
     ...(trialEndsAt
       ? { variant: 'dated_trial', trialEndsAt, terms }
-      : { variant: 'standard' }),
+      : { variant: 'standard', terms }),
   });
   if (registeredText === null) return false;
   const expectedMetadata = {

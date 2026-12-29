@@ -50,6 +50,12 @@ export const OPERATIONAL_ALERT_KINDS = [
   // subscription until a person corrects it. Or a refused add-card page's card
   // was already in use past its trial, so a charge may need refunding.
   'trial_consent_unusable',
+  // DEBT-552: a completion needs review, or the daily check found a
+  // missing Checkout agreement, a missing buyer copy or an unreadable check.
+  'checkout_consent_unusable',
+  'checkout_consent_missing',
+  'checkout_acknowledgment_missing',
+  'checkout_consent_check_failed',
   // A scheduled GitHub check, the alert watcher among them, has stopped.
   'scheduled_checks_stopped',
   // The check that the scheduled checks run needs a person: GitHub refused

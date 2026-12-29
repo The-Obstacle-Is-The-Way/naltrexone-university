@@ -133,6 +133,10 @@ export function createDeps(): {
       now: () => now,
       monotonicNow,
       renewalQueries: {
+        countCheckoutConsentGaps: async () => ({
+          missingConsents: 0,
+          missingAcknowledgments: 0,
+        }),
         listDue,
         listPastNoticeDeadline,
         listActiveMonthly,

@@ -147,6 +147,39 @@ export type SubscriptionObservation = {
   billingCycleAnchor: Date;
 };
 
+export type InitialSubscriptionConsent = RenewalTermsSnapshot & {
+  checkoutSessionId: string;
+  userId: string;
+  externalCustomerId: string;
+  externalSubscriptionId: string;
+  acceptedAt: Date;
+  trialEndsAt: Date | null;
+  // The original deadline, even when the completion is redelivered later.
+  cancellationDeadline: Date;
+};
+
+export type CheckoutConsentResult =
+  | { kind: 'verified'; evidence: InitialSubscriptionConsent }
+  | {
+      // Compare a recorded paid agreement, never write one without its deadline.
+      kind: 'unusable';
+      reason: 'consent_paid_period_advanced';
+      datedTrial: false;
+      currentPeriodStart: Date;
+      offer: Omit<InitialSubscriptionConsent, 'cancellationDeadline'>;
+    }
+  | {
+      kind: 'unusable';
+      datedTrial: boolean;
+      reason:
+        | 'consent_marker_missing'
+        | 'consent_evidence_invalid'
+        | 'consent_identity_mismatch'
+        | 'consent_trial_end_mismatch'
+        | 'consent_disclosure_unverified'
+        | 'consent_period_unverified';
+    };
+
 export type WebhookEventResult = {
   eventId: string;
   occurredAt?: Date;
@@ -157,27 +190,13 @@ export type WebhookEventResult = {
     | 'customer.subscription.deleted'
     | (string & {});
   subscriptionUpdate?: SubscriptionObservation;
-  // BUG-343: a completed subscription Checkout, whose customer's other open
-  // subscription Sessions the webhook ends.
+  // The evidence decision is mandatory even if a malformed Session leaves
+  // no safe customer or Session ID for the sibling Checkout sweep.
   completedSubscriptionCheckout?: {
-    sessionId: string;
-    externalCustomerId: string;
+    sessionId: string | null;
+    externalCustomerId: string | null;
+    consent: CheckoutConsentResult;
   };
-  initialSubscriptionConsent?: RenewalTermsSnapshot & {
-    checkoutSessionId: string;
-    userId: string;
-    externalCustomerId: string;
-    externalSubscriptionId: string;
-    acceptedAt: Date;
-    // DEBT-414 F19b: the exact trial end the accepted text named, which the
-    // provider confirmed. Absent for a paid checkout and for a trial sold
-    // before offers named one.
-    trialEndsAt?: Date;
-  };
-  // DEBT-414 F19b: a trial sold with an exact end, whose evidence is missing
-  // or does not match the trial the provider ran. A person must look, and no
-  // card can be added to it.
-  unusableTrialConsent?: true;
   trialPaymentMethodSetupCompletion?: {
     sessionId: string;
     userId: string;

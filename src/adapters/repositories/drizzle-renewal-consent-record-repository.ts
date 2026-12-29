@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm';
 import { renewalConsentRecords } from '@/db/schema';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
+import { immutableEvidenceMatches } from '@/src/adapters/shared/renewal-consent-evidence';
 import { ApplicationError } from '@/src/application/errors';
 import type {
   RenewalConsentRecordRepository,
@@ -42,44 +43,6 @@ function toRecord(row: ConsentRow): RenewalConsentRecord {
     currency: row.currency,
     frequency: row.frequency,
   };
-}
-
-function dateMatches(left: Date | null, right: Date | null): boolean {
-  if (left === null || right === null) return left === right;
-  return left.getTime() === right.getTime();
-}
-
-function immutableEvidenceMatches(
-  row: ConsentRow,
-  input: NewRenewalConsentRecord,
-): boolean {
-  return (
-    (row.userId === null || row.userId === input.userId) &&
-    row.consumerReference === input.consumerReference &&
-    row.stripeCustomerId === input.externalCustomerId &&
-    row.stripeSubscriptionId === input.externalSubscriptionId &&
-    row.checkoutSessionId === input.checkoutSessionId &&
-    row.setupSessionId === input.setupSessionId &&
-    row.applicationSourceId === input.applicationSourceId &&
-    row.plan === input.plan &&
-    row.amountCents === input.amountCents &&
-    row.currency === input.currency &&
-    row.frequency === input.frequency &&
-    dateMatches(row.trialEndsAt, input.trialEndsAt) &&
-    row.cancellationDeadline.getTime() ===
-      input.cancellationDeadline.getTime() &&
-    row.cancellationMethod === input.cancellationMethod &&
-    row.disclosureSnapshot === input.disclosureSnapshot &&
-    row.disclosureVersion === input.disclosureVersion &&
-    row.termsVersion === input.termsVersion &&
-    row.termsHash === input.termsHash &&
-    row.consentSource === input.consentSource &&
-    row.acceptedAt.getTime() === input.acceptedAt.getTime() &&
-    row.consentKind === input.consentKind &&
-    row.priorAmountCents === input.priorAmountCents &&
-    row.proposedAmountCents === input.proposedAmountCents &&
-    dateMatches(row.effectiveRenewalAt, input.effectiveRenewalAt)
-  );
 }
 
 export class DrizzleRenewalConsentRecordRepository
@@ -127,13 +90,14 @@ export class DrizzleRenewalConsentRecordRepository
         'Renewal consent disappeared after source conflict',
       );
     }
-    if (!immutableEvidenceMatches(existing, input)) {
+    const record = toRecord(existing);
+    if (!immutableEvidenceMatches(record, input)) {
       throw new ApplicationError(
         'CONFLICT',
         'Renewal consent source is already bound to different evidence',
       );
     }
-    return toRecord(existing);
+    return record;
   }
 
   async findById(id: string): Promise<RenewalConsentRecord | null> {

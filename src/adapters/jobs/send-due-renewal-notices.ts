@@ -31,6 +31,11 @@ import type { RenewalNoticeDeliveryStatus } from '@/src/domain/entities';
 import { DAY_MS, nextAnniversaryRenewalAt } from '@/src/domain/services';
 import type { CronMonitor } from '../shared/cron-monitor';
 import {
+  type CheckoutConsentWatchOutcome,
+  type CountCheckoutConsentGaps,
+  checkCheckoutConsent,
+} from './checkout-consent-watch';
+import {
   type ClerkBackendCallUsageOutcome,
   type ClerkBackendCallUsageRollUps,
   rollUpClerkBackendCallUsage,
@@ -195,6 +200,7 @@ const SENT_STATUSES: ReadonlySet<RenewalNoticeDeliveryStatus> = new Set([
 
 // The renewal reads the job schedules from and checks deadlines with.
 export type RenewalNoticeQueries = {
+  countCheckoutConsentGaps: CountCheckoutConsentGaps;
   listDue: (input: {
     renewalAtOrAfter: Date;
     renewalAtOrBefore: Date;
@@ -386,6 +392,7 @@ export type SendDueRenewalNoticesJobResult = SendDueRenewalNoticesResult & {
   scheduledChecks: ScheduledChecksOutcome;
   previewLogin: PreviewLoginOutcome;
   stripeReconcile: StripeReconcileWatchOutcome;
+  checkoutConsent: CheckoutConsentWatchOutcome;
   clerkBackendCallUsage: ClerkBackendCallUsageOutcome;
 };
 
@@ -512,6 +519,14 @@ export async function sendDueRenewalNotices(
       deps,
     );
   }
+  // Run after dispatch and deadline checks so even a stalled query cannot
+  // hold back a buyer's notice.
+  const checkoutConsent = await checkCheckoutConsent({
+    now: observedAt,
+    countGaps: deps.renewalQueries.countCheckoutConsentGaps,
+    alerts: deps.alerts,
+    logger: deps.logger,
+  });
   return {
     subscriptions: subscriptions.length,
     anniversaries: anniversaryNotices.length,
@@ -522,6 +537,7 @@ export async function sendDueRenewalNotices(
     scheduledChecks,
     previewLogin,
     stripeReconcile,
+    checkoutConsent,
     clerkBackendCallUsage,
   };
 }

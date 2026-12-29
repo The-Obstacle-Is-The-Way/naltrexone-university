@@ -36,12 +36,17 @@ class SequencedPaymentGateway extends FakePaymentGateway {
   }
 }
 
+const unusable = {
+  kind: 'unusable',
+  datedTrial: true,
+  reason: 'consent_trial_end_mismatch',
+} as const;
+
 function completion(
   userId: string,
-  evidence: Pick<
-    WebhookEventResult,
-    'initialSubscriptionConsent' | 'unusableTrialConsent'
-  >,
+  consent: NonNullable<
+    WebhookEventResult['completedSubscriptionCheckout']
+  >['consent'],
 ): WebhookEventResult {
   return {
     eventId: 'evt_dated_trial',
@@ -51,21 +56,43 @@ function completion(
       status: 'inTrial',
       currentPeriodEnd: trialEndsAt,
     }),
-    ...evidence,
+    completedSubscriptionCheckout: {
+      sessionId: 'cs_dated_trial',
+      externalCustomerId: 'cus_123',
+      consent,
+    },
   };
 }
 
 function verified(userId: string): WebhookEventResult {
   return completion(userId, {
-    initialSubscriptionConsent: createTestWebhookInitialSubscriptionConsent({
+    kind: 'verified',
+    evidence: createTestWebhookInitialSubscriptionConsent({
       userId,
       checkoutSessionId: 'cs_dated_trial',
       trialEndsAt,
+      cancellationDeadline: trialEndsAt,
     }),
   });
 }
 
 describe('processStripeWebhook for a trial sold with an exact end', () => {
+  it('rejects a subscription completion that drops the evidence decision on refresh', async () => {
+    const userId = crypto.randomUUID();
+    const missing = verified(userId);
+    delete missing.completedSubscriptionCheckout;
+    const harness = createStripeWebhookTestHarness({
+      paymentGateway: new SequencedPaymentGateway(verified(userId), missing),
+    });
+    await expect(
+      processStripeWebhook(harness.deps, signedPayload),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    await expect(
+      harness.subscriptions.findByUserId(userId),
+    ).resolves.toBeNull();
+  });
+
   it('records the accepted end as the trial end and the cancellation deadline, even once a paid period has begun', async () => {
     const userId = crypto.randomUUID();
     const late = verified(userId);
@@ -96,7 +123,7 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
     const harness = createStripeWebhookTestHarness({
       paymentGateway: new SequencedPaymentGateway(
         verified(userId),
-        completion(userId, { unusableTrialConsent: true }),
+        completion(userId, unusable),
       ),
     });
 
@@ -115,7 +142,7 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
     const userId = crypto.randomUUID();
     const harness = createStripeWebhookTestHarness({
       paymentGateway: new SequencedPaymentGateway(
-        completion(userId, { unusableTrialConsent: true }),
+        completion(userId, unusable),
         verified(userId),
       ),
     });
@@ -131,9 +158,7 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
   it('raises the alert again when Stripe delivers the event again', async () => {
     const userId = crypto.randomUUID();
     const harness = createStripeWebhookTestHarness({
-      paymentGateway: new SequencedPaymentGateway(
-        completion(userId, { unusableTrialConsent: true }),
-      ),
+      paymentGateway: new SequencedPaymentGateway(completion(userId, unusable)),
     });
 
     await processStripeWebhook(harness.deps, signedPayload);
@@ -145,12 +170,63 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
     ]);
   });
 
-  it('raises no alert again for a subscription that is no longer stored', async () => {
+  it('uses the refreshed reading when recovering a processed completion exactly once', async () => {
     const userId = crypto.randomUUID();
+    const missing = completion(userId, unusable);
     const harness = createStripeWebhookTestHarness({
       paymentGateway: new SequencedPaymentGateway(
-        completion(userId, { unusableTrialConsent: true }),
+        missing,
+        missing,
+        missing,
+        verified(userId),
       ),
+    });
+    await processStripeWebhook(harness.deps, signedPayload);
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    const version =
+      await harness.subscriptions.findObservationVersionByUserId(userId);
+    await processStripeWebhook(harness.deps, signedPayload);
+    await processStripeWebhook(harness.deps, signedPayload);
+    expect(harness.renewalConsents.snapshot()).toEqual([
+      expect.objectContaining({
+        userId,
+        trialEndsAt,
+        cancellationDeadline: trialEndsAt,
+      }),
+    ]);
+    expect(harness.renewalNoticeDeliveries.records).toHaveLength(1);
+    expect(
+      await harness.subscriptions.findObservationVersionByUserId(userId),
+    ).toBe(version);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
+
+  it('never recovers from an earlier reading when the fresh trial evidence fails', async () => {
+    const userId = crypto.randomUUID();
+    const missing = completion(userId, unusable);
+    const harness = createStripeWebhookTestHarness({
+      paymentGateway: new SequencedPaymentGateway(
+        missing,
+        missing,
+        verified(userId),
+        missing,
+      ),
+    });
+    await processStripeWebhook(harness.deps, signedPayload);
+    await processStripeWebhook(harness.deps, signedPayload);
+    expect(harness.renewalConsents.snapshot()).toEqual([]);
+    expect(harness.renewalNoticeDeliveries.records).toHaveLength(0);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual(
+      Array(2).fill({ kind: 'trial_consent_unusable', count: 1 }),
+    );
+  });
+
+  it('reports a missing agreement without repeating the conversion alert for a replaced trial', async () => {
+    const userId = crypto.randomUUID();
+    const harness = createStripeWebhookTestHarness({
+      paymentGateway: new SequencedPaymentGateway(completion(userId, unusable)),
     });
     await processStripeWebhook(harness.deps, signedPayload);
     await harness.subscriptions.upsert({
@@ -163,6 +239,9 @@ describe('processStripeWebhook for a trial sold with an exact end', () => {
 
     await processStripeWebhook(harness.deps, signedPayload);
 
-    expect(harness.acknowledgment.operationalAlerts.raised).toHaveLength(1);
+    expect(harness.acknowledgment.operationalAlerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+      { kind: 'checkout_consent_unusable', count: 1 },
+    ]);
   });
 });

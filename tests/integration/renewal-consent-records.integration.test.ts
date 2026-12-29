@@ -9,6 +9,10 @@ import {
   users,
 } from '@/db/schema';
 import { FakeStripeCheckoutClient } from '@/src/adapters/gateways/stripe/test-helpers/fake-stripe-checkout-client';
+import {
+  checkCheckoutConsent,
+  countCheckoutConsentGaps,
+} from '@/src/adapters/jobs/checkout-consent-watch';
 import { reconcileStripeSubscriptions } from '@/src/adapters/jobs/reconcile-stripe-subscriptions';
 import { DrizzleRenewalConsentRecordRepository } from '@/src/adapters/repositories/drizzle-renewal-consent-record-repository';
 import { DrizzleStripeCustomerRepository } from '@/src/adapters/repositories/drizzle-stripe-customer-repository';
@@ -383,3 +387,191 @@ runRenewalConsentTerminationContract(
     },
   }),
 );
+
+describe('daily Checkout consent check', () => {
+  const now = new Date('2026-12-27T09:00:00Z');
+  const startedBy = new Date('2026-12-27T08:00:00Z');
+  const old = new Date('2026-01-01T00:00:00Z');
+  const recent = new Date(startedBy.getTime() + 1);
+  const future = new Date(now.getTime() + 1);
+  const gaps = () => countCheckoutConsentGaps({ now, startedBy }, { db });
+  const count = async () => (await gaps()).missingConsents;
+
+  async function seed(
+    overrides: Partial<typeof stripeSubscriptions.$inferInsert> = {},
+  ) {
+    const user = await createUser(db, cleanup);
+    const stripeSubscriptionId = `sub_${randomUUID()}`;
+    await db.insert(stripeSubscriptions).values({
+      userId: user.id,
+      stripeSubscriptionId,
+      priceId: 'price_monthly',
+      status: 'active',
+      currentPeriodEnd: future,
+      startedAt: startedBy,
+      createdAt: old,
+      updatedAt: now,
+      ...overrides,
+    });
+    return { userId: user.id, externalSubscriptionId: stripeSubscriptionId };
+  }
+
+  it('reports both Checkout gaps at one hour and logs a clean check before then', async () => {
+    const isolated = createIntegrationDb();
+    const logger = new FakeLogger();
+    const alerts = new FakeOperationalAlerts();
+    const run = (at: Date) =>
+      checkCheckoutConsent({
+        now: at,
+        countGaps: (window) =>
+          countCheckoutConsentGaps(window, { db: isolated.db }),
+        logger,
+        alerts,
+      });
+    try {
+      // The watch scans every current subscription. Give this connection
+      // its own rows for an exact zero, independent of other fixtures.
+      await isolated.sql`CREATE TEMPORARY TABLE stripe_subscriptions
+        (LIKE public.stripe_subscriptions INCLUDING ALL)`;
+      const repo = new DrizzleRenewalConsentRecordRepository(db);
+      for (const withAgreement of [true, true, false, false, false]) {
+        const user = await createUser(db, cleanup);
+        const externalSubscriptionId = `sub_${randomUUID()}`;
+        await isolated.db.insert(stripeSubscriptions).values({
+          userId: user.id,
+          stripeSubscriptionId: externalSubscriptionId,
+          status: 'active',
+          priceId: 'price_monthly',
+          startedAt: startedBy,
+          currentPeriodEnd: future,
+        });
+        if (withAgreement) {
+          const record = await repo.save({
+            ...consentInput(user.id),
+            externalSubscriptionId,
+          });
+          consentIds.push(record.id);
+        }
+      }
+      const clean = { missingConsents: 0, missingAcknowledgments: 0 };
+      expect(await run(new Date(now.getTime() - 1))).toEqual(clean);
+      expect(alerts.raised).toEqual([]);
+      expect(logger.infoCalls).toContainEqual({
+        msg: 'Checkout consent check completed',
+        context: clean,
+      });
+      expect(await run(now)).toEqual({
+        missingConsents: 3,
+        missingAcknowledgments: 2,
+      });
+      expect(alerts.raised).toEqual([
+        { kind: 'checkout_consent_missing', count: 3 },
+        { kind: 'checkout_acknowledgment_missing', count: 2 },
+      ]);
+      expect(logger.errorCalls).toEqual([
+        { msg: 'Initial Checkout consent missing', context: { count: 3 } },
+        { msg: 'Checkout acknowledgment missing', context: { count: 2 } },
+      ]);
+    } finally {
+      await closeConnection(isolated.sql);
+    }
+  });
+
+  it('detects a subscription with no completion after grace, including a returning user with an old creation date', async () => {
+    const before = await count();
+    await seed({ startedAt: recent });
+    await seed({ startedAt: null, createdAt: recent });
+    await seed({ currentPeriodEnd: now });
+    await seed({ currentPeriodEnd: old });
+    for (const status of [
+      'incomplete',
+      'incomplete_expired',
+      'canceled',
+    ] as const)
+      await seed({ status });
+    expect(await count()).toBe(before);
+    await seed({ startedAt: null, createdAt: startedBy });
+    expect(await count()).toBe(before + 1);
+    for (const status of [
+      'active',
+      'past_due',
+      'trialing',
+      'paused',
+      'unpaid',
+    ] as const) {
+      await seed({ status, cancelAtPeriodEnd: true });
+    }
+    expect(await count()).toBe(before + 6);
+  });
+
+  it('reports an older agreement without a linked acknowledgment and accepts any delivery status or destination', async () => {
+    const before = await gaps();
+    const current = await seed();
+    const repo = new DrizzleRenewalConsentRecordRepository(db);
+    const record = await repo.save({
+      ...consentInput(current.userId),
+      ...current,
+    });
+    consentIds.push(record.id);
+    expect(await gaps()).toEqual({
+      ...before,
+      missingAcknowledgments: before.missingAcknowledgments + 1,
+    });
+    await db.insert(renewalNoticeDeliveries).values({
+      noticeKind: 'acknowledgment',
+      consentRecordId: record.id,
+      disclosureVersion: record.disclosureVersion,
+      destination: 'original@example.com',
+      providerIdempotencyKey: randomUUID(),
+      payloadSnapshot: 'Original copy',
+      payloadHash: 'a'.repeat(64),
+      status: 'queued',
+    });
+    expect(await gaps()).toEqual(before);
+    await db
+      .update(renewalNoticeDeliveries)
+      .set({ status: 'terminal_failure' })
+      .where(eq(renewalNoticeDeliveries.consentRecordId, record.id));
+    expect(await gaps()).toEqual(before);
+  });
+
+  it('requires an initial Checkout record for that subscription even with setup, price-change or earlier subscription evidence', async () => {
+    const before = await count();
+    const current = await seed();
+    const repo = new DrizzleRenewalConsentRecordRepository(db);
+    const initial = { ...consentInput(current.userId), ...current };
+    const save = async (input: typeof initial) => {
+      const row = await repo.save(input);
+      consentIds.push(row.id);
+    };
+    await save({
+      ...initial,
+      externalSubscriptionId: `sub_${randomUUID()}`,
+      checkoutSessionId: `cs_${randomUUID()}`,
+    });
+    await save({
+      ...initial,
+      consentSource: 'stripe_setup',
+      setupSessionId: `cs_${randomUUID()}`,
+      checkoutSessionId: null,
+    });
+    await save({
+      ...initial,
+      consentKind: 'price_increase',
+      checkoutSessionId: `cs_${randomUUID()}`,
+      priorAmountCents: 2000,
+      proposedAmountCents: 2900,
+      effectiveRenewalAt: future,
+    });
+    expect(await count()).toBe(before + 1);
+    const originalBuyer = await createUser(db, cleanup);
+    await save({ ...initial, userId: originalBuyer.id });
+    await db.delete(users).where(eq(users.id, originalBuyer.id));
+    expect(
+      await repo.findBySource({
+        checkoutSessionId: initial.checkoutSessionId ?? '',
+      }),
+    ).toMatchObject({ userId: null });
+    expect(await count()).toBe(before);
+  });
+});
