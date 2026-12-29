@@ -41,7 +41,7 @@ class ObservingDeliveryRepository extends FakeRenewalNoticeDeliveryRepository {
   }
 }
 
-function checkoutEvent(userId: string) {
+function checkoutEvent(userId: string): WebhookEventResult {
   return {
     eventId: 'evt_checkout_ack',
     type: 'checkout.session.completed',
@@ -49,22 +49,31 @@ function checkoutEvent(userId: string) {
       userId,
       currentPeriodEnd: new Date('2026-09-07T12:00:00.000Z'),
     }),
-    initialSubscriptionConsent: {
-      checkoutSessionId: 'cs_123',
-      userId,
+    completedSubscriptionCheckout: {
+      sessionId: 'cs_123',
       externalCustomerId: 'cus_123',
-      externalSubscriptionId: 'sub_123',
-      plan: 'monthly' as const,
-      amountCents: 2900,
-      currency: 'usd' as const,
-      frequency: 'month' as const,
-      disclosureSnapshot: 'Renews monthly at $29 until canceled.',
-      disclosureVersion: '2026-08-05',
-      termsVersion: '2026-08-05',
-      termsHash: 'terms-hash',
-      cancellationMethod:
-        'Cancel on the Billing page in the app or email support@addictionboards.com.',
-      acceptedAt: new Date('2026-08-07T11:55:00.000Z'),
+      consent: {
+        kind: 'verified',
+        evidence: {
+          trialEndsAt: null,
+          cancellationDeadline: new Date('2026-09-07T12:00:00.000Z'),
+          checkoutSessionId: 'cs_123',
+          userId,
+          externalCustomerId: 'cus_123',
+          externalSubscriptionId: 'sub_123',
+          plan: 'monthly' as const,
+          amountCents: 2900,
+          currency: 'usd' as const,
+          frequency: 'month' as const,
+          disclosureSnapshot: 'Renews monthly at $29 until canceled.',
+          disclosureVersion: '2026-08-05',
+          termsVersion: '2026-08-05',
+          termsHash: 'terms-hash',
+          cancellationMethod:
+            'Cancel on the Billing page in the app or email support@addictionboards.com.',
+          acceptedAt: new Date('2026-08-07T11:55:00.000Z'),
+        },
+      },
     },
   };
 }
@@ -170,6 +179,8 @@ function createHarness(input?: {
           },
           renewalNoticeDeliveries: renewalDeliveries,
           users: {
+            acquireSubscriptionWriteLock: new FakeUserRepository()
+              .acquireSubscriptionWriteLock,
             findById:
               input?.findUserById ??
               (async (id: string) => ({
@@ -229,23 +240,13 @@ class SweepObservingPaymentGateway extends FakePaymentGateway {
   }
 }
 
-function completedCheckoutEvent(userId: string): WebhookEventResult {
-  return {
-    ...checkoutEvent(userId),
-    completedSubscriptionCheckout: {
-      sessionId: 'cs_123',
-      externalCustomerId: 'cus_123',
-    },
-  };
-}
-
 describe('Stripe webhook renewal acknowledgment and the completion sweep', () => {
   it("sweeps the customer's other Sessions before sending the acknowledgment", async () => {
     const observed: { gateway?: SweepObservingPaymentGateway } = {};
     const userId = crypto.randomUUID();
     const harness = createHarness({
       userId,
-      webhookResult: completedCheckoutEvent(userId),
+      webhookResult: checkoutEvent(userId),
       paymentGateway: (webhookResult) => {
         observed.gateway = new SweepObservingPaymentGateway(
           webhookResult,
@@ -268,7 +269,7 @@ describe('Stripe webhook renewal acknowledgment and the completion sweep', () =>
     const userId = crypto.randomUUID();
     const harness = createHarness({
       userId,
-      webhookResult: completedCheckoutEvent(userId),
+      webhookResult: checkoutEvent(userId),
       paymentGateway: (webhookResult) =>
         new SweepObservingPaymentGateway(
           webhookResult,
@@ -327,7 +328,7 @@ describe('Stripe webhook renewal acknowledgment and the card-only invoice step',
     const userId = crypto.randomUUID();
     const harness = createHarness({
       userId,
-      webhookResult: completedCheckoutEvent(userId),
+      webhookResult: checkoutEvent(userId),
       paymentGateway: (webhookResult) => {
         observed.gateway = new InvoiceStepObservingPaymentGateway(
           webhookResult,
@@ -406,6 +407,58 @@ describe('Stripe webhook renewal acknowledgment and the card-only invoice step',
 });
 
 describe('Stripe webhook renewal acknowledgment', () => {
+  it('reports missing paid evidence on commit and replay, then recovers once without reapplying the subscription', async () => {
+    const userId = crypto.randomUUID();
+    const event = checkoutEvent(userId);
+    const alerts = new FakeOperationalAlerts();
+    const harness = createHarness({
+      userId,
+      webhookResult: {
+        ...event,
+        completedSubscriptionCheckout: {
+          sessionId: 'cs_123',
+          externalCustomerId: 'cus_123',
+          consent: {
+            kind: 'unusable',
+            datedTrial: false,
+            reason: 'consent_disclosure_unverified',
+          },
+        },
+      },
+    });
+    const input = { rawBody: 'raw', signature: 'sig' };
+    const deps = { ...harness.deps, operationalAlerts: alerts };
+    await processStripeWebhook(deps, input);
+    await processStripeWebhook(deps, input);
+    expect(alerts.raised).toEqual(
+      Array(2).fill({ kind: 'checkout_consent_unusable', count: 1 }),
+    );
+    expect(harness.renewalConsents.snapshot()).toHaveLength(0);
+    expect(harness.emailGateway.sendInputs).toHaveLength(0);
+    const version =
+      await harness.subscriptions.findObservationVersionByUserId(userId);
+    const recovered = {
+      ...deps,
+      paymentGateway: new FakePaymentGateway({
+        externalCustomerId: 'cus_123',
+        checkoutUrl: 'https://stripe/checkout',
+        portalUrl: 'https://stripe/portal',
+        webhookResult: event,
+      }),
+    };
+    await processStripeWebhook(recovered, input);
+    await processStripeWebhook(recovered, input);
+    expect(harness.renewalConsents.snapshot()).toHaveLength(1);
+    expect(harness.renewalDeliveries.records).toHaveLength(1);
+    expect(harness.renewalDeliveries.savedDuringTransaction).toBe(true);
+    expect(harness.providerObservedTransactionActive()).toBe(false);
+    expect(harness.emailGateway.sendInputs).toHaveLength(1);
+    expect(
+      await harness.subscriptions.findObservationVersionByUserId(userId),
+    ).toBe(version);
+    expect(alerts.raised).toHaveLength(2);
+  });
+
   it('commits the consent and acknowledgment together before provider dispatch', async () => {
     const harness = createHarness();
 

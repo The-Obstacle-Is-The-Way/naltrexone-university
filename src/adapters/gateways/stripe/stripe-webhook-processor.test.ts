@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
+import { resolveCheckoutDisclosure } from '@/lib/checkout-disclosures';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
 import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
@@ -29,6 +30,7 @@ function subscriptionFixture(id = 'sub_123') {
     items: {
       data: [
         {
+          current_period_start: 1_696_000_000,
           current_period_end: 1_800_000_000,
           price: { id: priceIds.monthly },
         },
@@ -64,9 +66,7 @@ function processEvent(
     signature: 'sig_test',
     priceIds,
     logger: overrides.logger ?? new FakeLogger(),
-    // Sessions here carry their consent text verbatim; the hash-carried
-    // path is stripe-webhook-processor-consent-disclosure.test.ts.
-    resolveCheckoutDisclosure: () => null,
+    resolveCheckoutDisclosure,
     sha256Hasher: new NobleSha256Hasher(),
   });
 }
@@ -75,6 +75,7 @@ function consentCheckoutEvent(
   id: string,
   sessionId: string,
   metadata: Record<string, string>,
+  customer = 'cus_123',
 ): WebhookEvent {
   return {
     id,
@@ -84,7 +85,7 @@ function consentCheckoutEvent(
       object: {
         id: sessionId,
         mode: 'subscription',
-        customer: 'cus_123',
+        customer,
         client_reference_id: appUserId,
         subscription: 'sub_123',
         consent: { terms_of_service: 'accepted' },
@@ -116,6 +117,16 @@ function invoiceEvent(
   };
 }
 
+const missingEvidence = {
+  sessionId: null,
+  externalCustomerId: null,
+  consent: {
+    kind: 'unusable',
+    datedTrial: false,
+    reason: 'consent_marker_missing',
+  },
+};
+
 const fullRenewalMetadata = {
   checkout_variant: 'standard',
   renewal_user_id: appUserId,
@@ -123,10 +134,12 @@ const fullRenewalMetadata = {
   renewal_amount_cents: '2900',
   renewal_currency: 'usd',
   renewal_frequency: 'month',
-  renewal_disclosure_snapshot: 'Exact immediate disclosure.',
+  renewal_disclosure_snapshot:
+    '$29 is charged when Pro Monthly starts and it renews automatically every month until canceled. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Subscribe Monthly, you authorize recurring monthly charges.',
   renewal_disclosure_version: '2026-08-05',
   renewal_terms_version: '2026-08-05',
-  renewal_terms_hash: 'terms-hash',
+  renewal_terms_hash:
+    'e6914e723d963b5342dee652c342fb1f748fa5fcfa8067c8d5cf79248c732eb8',
   renewal_cancellation_method:
     'Billing page in the app or support@addictionboards.com',
 };
@@ -251,21 +264,45 @@ describe('processStripeWebhookEvent', () => {
     expect(stripe.subscriptions.retrieveCalls).toEqual([]);
   });
 
-  it('returns base result for checkout completion when subscription reference is null', async () => {
+  it('refuses a subscription-mode completion with no subscription or evidence marker', async () => {
     const stripe = createStripe({
       event: {
-        id: 'evt_checkout',
+        id: 'evt_missing_subscription',
         type: 'checkout.session.completed',
-        data: { object: { subscription: null } },
+        data: {
+          object: {
+            mode: 'subscription',
+            id: 'cs_incomplete',
+            customer: 'cus_123',
+            subscription: null,
+          },
+        },
       },
     });
-
-    await expect(processEvent(stripe)).resolves.toEqual({
-      eventId: 'evt_checkout',
-      type: 'checkout.session.completed',
+    await expect(processEvent(stripe)).rejects.toMatchObject({
+      code: 'INVALID_WEBHOOK_PAYLOAD',
+      message: 'Stripe consent completion has no subscription',
     });
-    expect(stripe.subscriptions.retrieveCalls).toEqual([]);
   });
+
+  it.each([{ subscription: null }, { id: 'cs_test_1' }])(
+    'returns the base result for a non-subscription completion with %o',
+    async (object) => {
+      const stripe = createStripe({
+        event: {
+          id: 'evt_checkout',
+          type: 'checkout.session.completed',
+          data: { object },
+        },
+      });
+
+      await expect(processEvent(stripe)).resolves.toEqual({
+        eventId: 'evt_checkout',
+        type: 'checkout.session.completed',
+      });
+      expect(stripe.subscriptions.retrieveCalls).toEqual([]);
+    },
+  );
 
   it('retrieves and includes subscriptionUpdate for checkout session events', async () => {
     const logger = new FakeLogger();
@@ -282,6 +319,7 @@ describe('processStripeWebhookEvent', () => {
       eventId: 'evt_checkout',
       type: 'checkout.session.completed',
       subscriptionUpdate: subscriptionUpdateFor('sub_123'),
+      completedSubscriptionCheckout: missingEvidence,
     });
     expect(stripe.subscriptions.retrieveCalls).toEqual(['sub_123']);
     expect(logger.warnCalls).toEqual([
@@ -311,13 +349,13 @@ describe('processStripeWebhookEvent', () => {
 
     const result = await processEvent(stripe);
 
-    expect(result.completedSubscriptionCheckout).toEqual({
+    expect(result.completedSubscriptionCheckout).toMatchObject({
       sessionId: 'cs_checkout_123',
       externalCustomerId: 'cus_123',
     });
   });
 
-  it('names no completed subscription Checkout without a customer id', async () => {
+  it('offers no sweep but still reports consent failure without a customer id', async () => {
     const stripe = createStripe({
       event: {
         id: 'evt_checkout_no_customer',
@@ -336,7 +374,32 @@ describe('processStripeWebhookEvent', () => {
 
     const result = await processEvent(stripe);
 
-    expect(result.completedSubscriptionCheckout).toBeUndefined();
+    expect(result.completedSubscriptionCheckout).toMatchObject({
+      externalCustomerId: null,
+      consent: { kind: 'unusable' },
+    });
+  });
+
+  it('withholds the sibling sweep for another customer and refuses the evidence', async () => {
+    const stripe = createStripe({
+      event: consentCheckoutEvent(
+        'evt_wrong_customer',
+        'cs_wrong_customer',
+        fullRenewalMetadata,
+        'cus_other',
+      ),
+      subscriptionIds: ['sub_123'],
+    });
+    const result = await processEvent(stripe);
+    expect(result.completedSubscriptionCheckout).toEqual({
+      sessionId: 'cs_wrong_customer',
+      externalCustomerId: null,
+      consent: {
+        kind: 'unusable',
+        reason: 'consent_identity_mismatch',
+        datedTrial: false,
+      },
+    });
   });
 
   it('names no completed subscription Checkout for an expired one', async () => {
@@ -368,22 +431,29 @@ describe('processStripeWebhookEvent', () => {
     });
 
     await expect(processEvent(stripe)).resolves.toMatchObject({
-      initialSubscriptionConsent: {
-        checkoutSessionId: 'cs_checkout_123',
-        userId: appUserId,
-        externalCustomerId: 'cus_123',
-        externalSubscriptionId: 'sub_123',
-        plan: 'monthly',
-        amountCents: 2900,
-        currency: 'usd',
-        frequency: 'month',
-        disclosureSnapshot: 'Exact immediate disclosure.',
-        disclosureVersion: '2026-08-05',
-        termsVersion: '2026-08-05',
-        termsHash: 'terms-hash',
-        cancellationMethod:
-          'Billing page in the app or support@addictionboards.com',
-        acceptedAt: new Date('2026-04-08T12:00:00.000Z'),
+      completedSubscriptionCheckout: {
+        consent: {
+          kind: 'verified',
+          evidence: {
+            checkoutSessionId: 'cs_checkout_123',
+            userId: appUserId,
+            externalCustomerId: 'cus_123',
+            externalSubscriptionId: 'sub_123',
+            plan: 'monthly',
+            amountCents: 2900,
+            currency: 'usd',
+            frequency: 'month',
+            disclosureSnapshot: fullRenewalMetadata.renewal_disclosure_snapshot,
+            disclosureVersion: '2026-08-05',
+            termsVersion: '2026-08-05',
+            termsHash: fullRenewalMetadata.renewal_terms_hash,
+            cancellationMethod:
+              'Billing page in the app or support@addictionboards.com',
+            acceptedAt: new Date('2026-04-08T12:00:00.000Z'),
+            cancellationDeadline: new Date(1_800_000_000 * 1000),
+            trialEndsAt: null,
+          },
+        },
       },
     });
   });
@@ -428,7 +498,11 @@ describe('processStripeWebhookEvent', () => {
         eventId,
         subscriptionUpdate: { externalSubscriptionId: 'sub_123' },
       });
-      expect(result).not.toHaveProperty('initialSubscriptionConsent');
+      expect(result.completedSubscriptionCheckout?.consent).toEqual({
+        kind: 'unusable',
+        reason,
+        datedTrial: false,
+      });
       expect(logger.warnCalls).toEqual([
         expect.objectContaining({
           context: expect.objectContaining({ eventId, sessionId, reason }),
@@ -601,6 +675,9 @@ describe('processStripeWebhookEvent', () => {
         type,
         occurredAt: new Date(1_700_000_000 * 1000),
         subscriptionUpdate: subscriptionUpdateFor('sub_123'),
+        ...(type === 'checkout.session.completed'
+          ? { completedSubscriptionCheckout: missingEvidence }
+          : {}),
       });
       expect(stripe.subscriptions.retrieveCalls).toEqual(['sub_123']);
     },
@@ -620,24 +697,9 @@ describe('processStripeWebhookEvent', () => {
       eventId: 'evt_checkout_object_reference',
       type: 'checkout.session.completed',
       subscriptionUpdate: subscriptionUpdateFor('sub_123'),
+      completedSubscriptionCheckout: missingEvidence,
     });
     expect(stripe.subscriptions.retrieveCalls).toEqual(['sub_123']);
-  });
-
-  it('returns base result for checkout completion without a subscription key', async () => {
-    const stripe = createStripe({
-      event: {
-        id: 'evt_checkout_no_key',
-        type: 'checkout.session.completed',
-        data: { object: { id: 'cs_test_1' } },
-      },
-    });
-
-    await expect(processEvent(stripe)).resolves.toEqual({
-      eventId: 'evt_checkout_no_key',
-      type: 'checkout.session.completed',
-    });
-    expect(stripe.subscriptions.retrieveCalls).toEqual([]);
   });
 
   it.each(['invoice.payment_failed', 'checkout.session.completed'])(

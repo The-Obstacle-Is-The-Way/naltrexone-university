@@ -113,11 +113,18 @@ describe('processStripeWebhook observation-version fence', () => {
         status,
         currentPeriodEnd: new Date('2026-11-07T12:00:00Z'),
       }),
-      initialSubscriptionConsent: createTestWebhookInitialSubscriptionConsent({
-        userId,
-        externalSubscriptionId: 'sub_new',
-        checkoutSessionId: 'cs_checkout_new',
-      }),
+      completedSubscriptionCheckout: {
+        sessionId: 'cs_checkout_new',
+        externalCustomerId: 'cus_123',
+        consent: {
+          kind: 'verified',
+          evidence: createTestWebhookInitialSubscriptionConsent({
+            userId,
+            externalSubscriptionId: 'sub_new',
+            checkoutSessionId: 'cs_checkout_new',
+          }),
+        },
+      },
     }));
     const completion = createStripeWebhookTestHarness({
       paymentGateway: completionGateway,

@@ -1,6 +1,6 @@
 # DEBT-552: A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment
 
-**Status:** In Progress — verify each offer, report missing evidence and recover from the original event
+**Status:** Verifying — check the first scheduled production Checkout consent report after promotion; due 2027-01-03
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -13,6 +13,8 @@ A buyer can have an active subscription without proof of the initial agreement o
 Corrected 2026-12-28: separated write refusals from transaction failures, dated trials from older offers, and missing webhooks from redelivery. After independent review, included the older acknowledgment gap and the write race on resend.
 
 ## Evidence
+
+The audit found the following behavior before the fix.
 
 - In `stripe-webhook-processor.ts` a signed subscription completion can yield a subscription update but no usable evidence. Only a trial sold with an exact end sets `unusableTrialConsent`. For other offers even an absent marker produces at most a warning about consent. Invalid signatures and failed subscription reads take separate error paths.
 - `resolveCheckoutDisclosure` checks the amount, Terms version and hash, and cancellation method for dated trials. For paid and undated offers it selects only the text. A matching disclosure hash can accompany the wrong amount or Terms hash. Inline snapshots bypass the registry. The old hash test even supplies the monthly amount for an annual offer.
@@ -36,16 +38,18 @@ A warning can expire, and an absent delivery cannot be requeued. A later deadlin
 1. Return verified evidence or an explicit refusal reason for each subscription completion. Check the signed event, buyer, customer, subscription, plan, frequency, currency, accepted checkbox, registered text and commercial terms together. Preserve historical inline evidence by exact match. The August 5 disclosure spanned the August 5, 8 and 9 Terms. September's versions used the August 9 Terms. Pin those historical pairs from `lib/pricing-data.ts` in Git. Change no offer or registered text.
 2. Use the event's acceptance time. For a paid offer require the subscription item's period to start at the service start and contain acceptance. Refuse an unproven or later period even on first delivery. For a trial use its verified original end, including after conversion. Keep the exact-end checks and require the historical seven-day trial to match Stripe's trial dates. Both require the trial to begin with service and contain acceptance.
 3. Preserve subscription synchronization. Alert on unusable evidence for a stored completion, retaining the existing dated-trial signal. A refused competing completion without its own record needs operator review, including a late canceled or expired one. Never substitute the winning subscription or send to an unverified owner. Keep termination retention from observation time. Log each refusal privately, including those during alert cooldown. Alerts carry only kind and count.
-4. In the daily renewal job in the 09:00 UTC hour count current subscriptions without a `stripe_checkout` / `initial_offer` record by Stripe subscription ID, even when the consent's user reference has been cleared. Include active, trialing, past-due, paused and unpaid rows with time left, even if canceling. Exclude pending initial payment and terminal rows. Allow one hour for delivery from `started_at`, falling back to `created_at` only for older null starts. A reused row keeps its old creation date and routine sync moves its update date. Separately report a Checkout agreement without any linked acknowledgment, regardless of destination or delivery status. Refer it to the owner without automatically sending. Report each gap again while it persists. Report a failed check separately and continue notices.
+4. In the daily renewal job scheduled for 09:00 UTC, count current subscriptions without a `stripe_checkout` / `initial_offer` record by Stripe subscription ID, even when the consent's user reference has been cleared. Include active, trialing, past-due, paused and unpaid rows with time left, even if canceling. Exclude pending initial payment and terminal rows. Allow one hour for delivery from `started_at`, falling back to `created_at` only for older null starts. A reused row keeps its old creation date and routine sync moves its update date. Separately report a Checkout agreement without any linked acknowledgment, regardless of destination or delivery status. Refer it to the owner without automatically sending. Report each gap again while it persists. Report a failed check separately and continue notices.
 5. On a Stripe resend, verify the original completion afresh. Lock the event and the subscription writer, retry a stale observation, check local ownership and plan, and recover only an absent Session for the same stored subscription. Never rewrite the subscription on a processed event. Save consent and queue one acknowledgment atomically, then dispatch through the existing claim and retry path. Skip an existing Session on either path, even under a different event ID or after an email change. Report conflicting evidence. If the evidence or ownership cannot be established, give the operator an exception and the owner a private escalation path. Do not change billing.
 
 ## Verification
 
-- [ ] Prove paid and trial offers on both plans, older versions and inline evidence, absent or inconsistent fields, a valid text hash with wrong amount, Terms or cancellation method, failed verification and an unproven original period.
-- [ ] On real Postgres prove correct persistence, out-of-order delivery, concurrent duplicates, rollback and retry after interruption, processed-event recovery exactly once, existing conflicting evidence and refusal after renewal. Check the recipient and no duplicate send.
-- [ ] On real Postgres cover a late canceled or expired completion rejected beside a different current subscription and redelivered, missing or foreign ownership, and retention on termination and deletion. Require one correct consent and acknowledgment or an operator-visible exception for each local completion.
-- [ ] Prove the daily query on real Postgres including a missing webhook, grace boundaries, a returning user, null starts, setup-only and retained evidence, and an existing consent without a delivery. Check failure isolation, identifier-free alerts, the recovery runbook and owner escalation.
-- [ ] Check the first scheduled production renewal job after promotion. Record the outcome without identifiers or a production count.
+The [fix and test evidence](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/pull/1921) cover local behavior. The scheduled check remains open.
+
+- [x] Prove paid and trial offers on both plans, older versions and inline evidence, absent or inconsistent fields, a valid text hash with wrong amount, Terms or cancellation method, failed verification and an unproven original period.
+- [x] On real Postgres prove correct persistence, out-of-order delivery, concurrent duplicates, rollback and retry after interruption, processed-event recovery exactly once, existing conflicting evidence and refusal after renewal. Check the recipient and no duplicate send.
+- [x] On real Postgres cover a late canceled or expired completion rejected beside a different current subscription and redelivered, missing or foreign ownership, and retention on termination and deletion. Require one correct consent and acknowledgment or an operator-visible exception for each local completion.
+- [x] Prove the daily query on real Postgres including a missing webhook, grace boundaries, a returning user, null starts, setup-only and retained evidence, and an existing consent without a delivery. Check failure isolation, identifier-free alerts, the recovery runbook and owner escalation.
+- [ ] After promotion, check the first scheduled production renewal job on the deployed revision. Follow the [operator guide](../architecture/observability.md#operational-alerts). Confirm `Checkout consent check completed` and route any exceptions privately to Ray. A failed or missing check stays open. Record the promotion and the outcome without identifiers or a production count. If promotion slips, revisit the date on 2027-01-03.
 
 ## Related
 

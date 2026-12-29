@@ -67,6 +67,7 @@ A major release can also remove a request field, and the SDK release that pins i
 | `id` | `subscription.id` | Webhook handler | Subscription ID |
 | `customer` | `subscription.customer` | Webhook handler | Customer ID |
 | `status` | `subscription.status` | Webhook, billing page | `active`, `past_due`, etc. |
+| `start_date`, `current_period_start` | `subscription.start_date`, `subscription.items.data[0].current_period_start` | Paid Checkout consent | The item's period must start with service and contain the original event time. |
 | `current_period_end` | **`subscription.items.data[0].current_period_end`** | Webhook, checkout success | **MOVED in 2025-03-31** |
 | `cancel_at_period_end` | `subscription.cancel_at_period_end` | Billing page | Boolean |
 | `items.data[].price.id` | `subscription.items.data[0].price.id` | Webhook handler, add-card completion | A new trial card requires exactly one price matching the accepted plan |
@@ -81,7 +82,8 @@ A major release can also remove a request field, and the SDK release that pins i
 
 | Field | Location | Used In | Notes |
 |-------|----------|---------|-------|
-| `id` | `session.id` | Checkout success | Session ID |
+| `id` | `session.id` | Checkout success and consent recovery | Immutable source key for Checkout evidence |
+| `client_reference_id`, `customer`, `consent`, `metadata` | Original signed Session | Consent verification | Require the same buyer, customer, subscription and offer, including Terms acceptance and the exact registered disclosure |
 | `url` | `session.url` | Subscribe action | Redirect URL |
 | `status` | `session.status` | Session reuse and live-retrieval checks | `open` / `complete` / `expired`; unknown values are treated as not reusable |
 | `subscription` | `session.subscription` | Checkout success | Expanded subscription |
@@ -180,6 +182,35 @@ The gateway's `processWebhookEvent` delegates to `processStripeWebhookEvent` in 
 **Webhook secret:** `STRIPE_WEBHOOK_SECRET` env var. While a [major-release migration](#major-release-migration) overlaps two live endpoints, the route also verifies `STRIPE_WEBHOOK_SECRET_NEXT`.
 
 ---
+
+## Recovering Checkout consent
+
+**Owner and scope.** Ray owns the exception. Use the correct Stripe account, mode and endpoint. Get approval before a production lookup or live resend. Keep event, Session, subscription and customer identifiers, addresses and payloads in the authorized private tools. Do not paste them into alerts, tickets or PRs. The [alerts](../observability.md#operational-alerts) carry a kind and count at the application boundary. They can be suppressed for six hours. One notification can cover several cases.
+
+1. **Find every affected completion.** For a webhook alert, search the private application logs for `Checkout consent needs review` across the whole window. Use each event ID to open its original `checkout.session.completed` in Stripe. For unusable evidence the companion warning carries the reason and, when available, the Session ID. A processed event or a successful checkout page alone proves no agreement. For a missing webhook or daily alert, use the read-only lookup below. Match the subscription to its original completed subscription Session and event in Stripe. If logs expired, also inspect Stripe's completions in the affected interval and compare each Session with its own consent. This catches rejected competitors absent from the current-subscription table. The local `stripe_events` ledger retains processed events for 90 days and holds IDs and times, not the original payload.
+2. **Check the original evidence.** Confirm the buyer, local customer mapping, stored Stripe subscription and plan. Inspect the original event time, checked Terms consent, metadata, registered disclosure and commercial terms. Check the sole item's original period for paid service. For a trial check the original trial dates and any exact-end markers. A later paid period cannot prove the original deadline. A converted trial can still prove its original end. Never substitute the winning subscription, reconstruct evidence from current copy, edit a registered disclosure or create a substitute event.
+3. **Check the Session first.** Look up `renewal_consent_records.checkout_session_id`. If it exists, leave it untouched. Compare its evidence and inspect all acknowledgment rows by `consent_record_id`, regardless of destination. A queued row is retried by the renewal job. For a quarantined send follow the [notice requeue procedure](../../guides/operations/requeue-renewal-notice.md). A conflicting agreement or a missing delivery beside existing consent needs owner review. Resending the event will never overwrite the record or queue a second copy.
+4. **Recover only a missing agreement.** Correct the failing reader or delivery configuration first. With the original event verified and ownership confirmed, use **Resend** on that event for the app's `/api/stripe/webhook` endpoint. [Stripe's manual retry windows](https://docs.stripe.com/webhooks#manual-retries) are 15 days in the Dashboard and 30 days with the CLI. A retry can overlap automatic redelivery. The app verifies the signature again and refreshes Stripe under the subscription version check. For a processed event it can add the missing consent and acknowledgment together without rewriting the event or subscription.
+5. **Verify the result privately.** Check one matching Checkout consent with the original acceptance time, text, Terms and deadline, one linked acknowledgment and its delivery outcome. A 2xx response alone is insufficient. Check the next scheduled watch. If the evidence, ownership or event is unavailable, the deadline cannot be proved, or an exception remains, escalate promptly to [Ray and counsel](../../business/README.md) for the billing and access decision before another charge. This procedure neither authorizes nor automates cancellation, a refund or blocking access.
+
+### Current subscriptions missing a Checkout agreement or copy
+
+Use this query only in an authorized, read-only session. It mirrors the daily check at query time. A missing agreement produces a null Session column. A non-null Session identifies an agreement without any acknowledgment row. A setup agreement can also say `initial_offer`, and account deletion can clear the buyer reference. Match by subscription, source and kind.
+
+```sql
+SELECT DISTINCT s.stripe_subscription_id, c.checkout_session_id
+FROM stripe_subscriptions AS s
+LEFT JOIN renewal_consent_records AS c
+  ON c.stripe_subscription_id = s.stripe_subscription_id
+ AND c.consent_source = 'stripe_checkout'
+ AND c.consent_kind = 'initial_offer'
+LEFT JOIN renewal_notice_deliveries AS d
+  ON d.consent_record_id = c.id AND d.notice_kind = 'acknowledgment'
+WHERE s.status IN ('active', 'trialing', 'past_due', 'paused', 'unpaid')
+  AND s.current_period_end > CURRENT_TIMESTAMP
+  AND COALESCE(s.started_at, s.created_at) <= CURRENT_TIMESTAMP - INTERVAL '1 hour'
+  AND d.id IS NULL
+```
 
 ## Webhook Endpoint API Versions
 

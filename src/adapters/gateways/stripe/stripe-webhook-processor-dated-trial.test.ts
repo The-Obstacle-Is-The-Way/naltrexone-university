@@ -40,6 +40,7 @@ function olderTrialText(): string {
     disclosureVersion: OLDER_DISCLOSURE_VERSION,
     plan: 'monthly',
     variant: 'undated_trial',
+    terms: createCheckoutRenewalTerms('monthly', null),
   });
   if (text === null) throw new Error('Expected a registered older text.');
   return text;
@@ -87,6 +88,7 @@ function complete(
     session?: Record<string, unknown>;
     plan?: 'monthly' | 'annual';
     periodEnd?: number;
+    acceptedAt?: number;
   } = {},
   logger = new FakeLogger(),
 ) {
@@ -94,7 +96,7 @@ function complete(
   stripe.setWebhookEvent({
     id: 'evt_dated_trial',
     type: 'checkout.session.completed',
-    created: trialEnd - sevenDays - HOUR,
+    created: input.acceptedAt ?? trialEnd - sevenDays - HOUR,
     data: {
       object: {
         id: 'cs_dated_trial',
@@ -158,12 +160,18 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
           },
         }),
       ).resolves.toMatchObject({
-        initialSubscriptionConsent: {
-          checkoutSessionId: 'cs_dated_trial',
-          ...terms,
-          disclosureSnapshot: datedText(plan),
-          disclosureVersion: DISCLOSURE_VERSION,
-          trialEndsAt,
+        completedSubscriptionCheckout: {
+          consent: {
+            kind: 'verified',
+            evidence: {
+              checkoutSessionId: 'cs_dated_trial',
+              ...terms,
+              disclosureSnapshot: datedText(plan),
+              disclosureVersion: DISCLOSURE_VERSION,
+              trialEndsAt,
+              cancellationDeadline: trialEndsAt,
+            },
+          },
         },
       });
     },
@@ -176,15 +184,33 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       periodEnd: trialEnd + 30 * 24 * HOUR,
     });
 
-    expect(result.initialSubscriptionConsent?.trialEndsAt).toEqual(trialEndsAt);
+    expect(result.completedSubscriptionCheckout?.consent).toMatchObject({
+      kind: 'verified',
+      evidence: { trialEndsAt, cancellationDeadline: trialEndsAt },
+    });
+  });
+
+  it('identifies a conflict between the signed end and the running trial', async () => {
+    const result = await complete({
+      subscription: { trial_end: trialEnd + 1 },
+    });
+    expect(result.completedSubscriptionCheckout?.consent).toEqual({
+      kind: 'unusable',
+      datedTrial: true,
+      reason: 'consent_trial_end_mismatch',
+    });
   });
 
   it('accepts a trial of exactly seven days', async () => {
     const result = await complete({
-      subscription: { trial_start: trialEnd - sevenDays },
+      acceptedAt: trialEnd - sevenDays,
+      subscription: {
+        trial_start: trialEnd - sevenDays,
+        start_date: trialEnd - sevenDays,
+      },
     });
 
-    expect(result).toHaveProperty('initialSubscriptionConsent');
+    expect(result.completedSubscriptionCheckout?.consent.kind).toBe('verified');
   });
 
   const inlineText = {
@@ -281,6 +307,15 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       'an older kind of Session names an end',
       { metadata: { ...datedMetadata, checkout_variant: 'trial:7' } },
     ],
+    [
+      'the trial starts after service',
+      { subscription: { trial_start: trialEnd - sevenDays } },
+    ],
+    [
+      'acceptance precedes service',
+      { acceptedAt: trialEnd - sevenDays - HOUR - 1 },
+    ],
+    ['acceptance falls on the trial end', { acceptedAt: trialEnd }],
     ['the Session carries the text without its hash', { metadata: inlineText }],
     [
       'Stripe ends the trial later',
@@ -327,14 +362,16 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       expect(result.subscriptionUpdate).toMatchObject({
         externalSubscriptionId: 'sub_123',
       });
-      expect(result).not.toHaveProperty('initialSubscriptionConsent');
-      expect(result.unusableTrialConsent).toBe(true);
+      expect(result.completedSubscriptionCheckout?.consent).toMatchObject({
+        kind: 'unusable',
+        datedTrial: true,
+        reason: expect.any(String),
+      });
       expect(logger.warnCalls).toHaveLength(1);
     },
   );
 
-  // DEBT-552 tracks trials sold before offers had exact ends.
-  it('does not report an older trial without usable evidence', async () => {
+  it('reports an older trial without usable evidence separately from a dated trial', async () => {
     const result = await complete({
       metadata: {
         ...without(datedMetadata, 'renewal_trial_end'),
@@ -343,7 +380,9 @@ describe('processStripeWebhookEvent for a trial sold with an exact end', () => {
       subscription: { metadata: undatedMarker },
     });
 
-    expect(result).not.toHaveProperty('initialSubscriptionConsent');
-    expect(result).not.toHaveProperty('unusableTrialConsent');
+    expect(result.completedSubscriptionCheckout?.consent).toMatchObject({
+      kind: 'unusable',
+      datedTrial: false,
+    });
   });
 });

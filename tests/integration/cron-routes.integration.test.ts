@@ -14,6 +14,7 @@ import { createContainer } from '@/lib/container';
 import { env } from '@/lib/env';
 import { STRIPE_API_VERSION } from '@/lib/stripe-api-version';
 import { SIGNED_OUT_READ_TIMEOUT_MS } from '@/src/adapters/gateways/signed-out-reader';
+import { countCheckoutConsentGaps } from '@/src/adapters/jobs/checkout-consent-watch';
 import { operationalAlertDrillCycle } from '@/src/adapters/jobs/operational-alert-drill';
 import { CLERK_BACKEND_CALL_USAGE_BUCKETS } from '@/src/adapters/shared/clerk-backend-call-keys';
 import { FakeTransactionalEmailGateway } from '@/src/application/test-helpers/fakes';
@@ -481,6 +482,31 @@ describe('reconcile Stripe subscriptions cron route drain wiring', () => {
   });
 });
 
+function renewalHandler(
+  email: FakeTransactionalEmailGateway,
+  requested?: string[],
+) {
+  cleanup.rateLimitKeys.push(
+    'cron:send-renewal-notices',
+    'operational-alert:operational_alert_drill',
+    'operational-alert:checkout_consent_missing',
+    'operational-alert:checkout_acknowledgment_missing',
+  );
+  return createSendRenewalNoticesCronHandler(() =>
+    createContainer({
+      primitives: { db, env: createTestEnv(), now: () => NOW },
+      gateways: {
+        createTransactionalEmailGateway: () => email,
+        createScheduledWorkflows: () => runningScheduledWorkflows,
+        createSignedOutReader: () =>
+          requested
+            ? recordOpenPreviewRead(requested)
+            : previewAnsweringWithLogin,
+      },
+    }),
+  );
+}
+
 describe('send renewal notices cron route', () => {
   it('waits longer than the health route may run', () => {
     expect(healthMaxDurationSeconds).toBeGreaterThan(0);
@@ -528,20 +554,7 @@ describe('send renewal notices cron route', () => {
         });
       }
       const email = new FakeTransactionalEmailGateway({ configured: true });
-      cleanup.rateLimitKeys.push(
-        'cron:send-renewal-notices',
-        'operational-alert:operational_alert_drill',
-      );
-      const handler = createSendRenewalNoticesCronHandler(() =>
-        createContainer({
-          primitives: { db, env: createTestEnv(), now: () => NOW },
-          gateways: {
-            createTransactionalEmailGateway: () => email,
-            createScheduledWorkflows: () => runningScheduledWorkflows,
-            createSignedOutReader: () => previewAnsweringWithLogin,
-          },
-        }),
-      );
+      const handler = renewalHandler(email);
       const response = await handler(
         authorizedRequest('http://localhost/api/cron/send-renewal-notices'),
       );
@@ -585,6 +598,13 @@ describe('send renewal notices cron route', () => {
   );
 
   it('runs the production URL through container wiring and persists deliveries', async () => {
+    const priorGaps = await countCheckoutConsentGaps(
+      {
+        now: NOW,
+        startedBy: new Date(NOW.getTime() - DAY_MS / 24),
+      },
+      { db },
+    );
     const user = await createUser(db, cleanup);
     const externalSubscriptionId = `sub_${randomUUID().replaceAll('-', '')}`;
     renewalSubscriptionIds.push(externalSubscriptionId);
@@ -592,6 +612,7 @@ describe('send renewal notices cron route', () => {
       userId: user.id,
       stripeSubscriptionId: externalSubscriptionId,
       status: 'active',
+      startedAt: new Date(NOW.getTime() - DAY_MS),
       priceId: ANNUAL_PRICE_ID,
       currentPeriodEnd: new Date(NOW.getTime() + 30 * DAY_MS),
       cancelAtPeriodEnd: false,
@@ -600,26 +621,8 @@ describe('send renewal notices cron route', () => {
     const alertKey = 'operational-alert:preview_login_unconfirmed';
     const priorCount = await previewAlertCount(db, alertKey, NOW);
     const email = new FakeTransactionalEmailGateway({ configured: true });
-    cleanup.rateLimitKeys.push(
-      alertKey,
-      'cron:send-renewal-notices',
-      'operational-alert:operational_alert_drill',
-    );
-    const handler = createSendRenewalNoticesCronHandler(() =>
-      createContainer({
-        primitives: {
-          db,
-          env: createTestEnv(),
-          now: () => NOW,
-        },
-        gateways: {
-          createTransactionalEmailGateway: () => email,
-          createScheduledWorkflows: () => runningScheduledWorkflows,
-          createSignedOutReader: () => recordOpenPreviewRead(requested),
-        },
-      }),
-    );
-
+    cleanup.rateLimitKeys.push(alertKey);
+    const handler = renewalHandler(email, requested);
     const response = await handler(
       authorizedRequest('http://localhost/api/cron/send-renewal-notices'),
     );
@@ -636,6 +639,10 @@ describe('send renewal notices cron route', () => {
       alertDrill: 'not_sent',
       scheduledChecks: 'running',
       previewLogin: 'not_login',
+      checkoutConsent: {
+        ...priorGaps,
+        missingConsents: priorGaps.missingConsents + 1,
+      },
       stripeReconcile: { reconcile: 'running', failingRows: 0 },
       clerkBackendCallUsage: ROLLED_UP_OR_CURRENT,
     });
@@ -692,25 +699,7 @@ describe('send renewal notices cron route: monthly anniversary', () => {
       billingCycleAnchor: anchor,
     });
     const email = new FakeTransactionalEmailGateway({ configured: true });
-    cleanup.rateLimitKeys.push(
-      'cron:send-renewal-notices',
-      'operational-alert:operational_alert_drill',
-    );
-    const handler = createSendRenewalNoticesCronHandler(() =>
-      createContainer({
-        primitives: {
-          db,
-          env: createTestEnv(),
-          now: () => NOW,
-        },
-        gateways: {
-          createTransactionalEmailGateway: () => email,
-          createScheduledWorkflows: () => runningScheduledWorkflows,
-          createSignedOutReader: () => previewAnsweringWithLogin,
-        },
-      }),
-    );
-
+    const handler = renewalHandler(email);
     const response = await handler(
       authorizedRequest('http://localhost/api/cron/send-renewal-notices'),
     );

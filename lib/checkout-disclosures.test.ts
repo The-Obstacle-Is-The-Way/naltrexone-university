@@ -12,6 +12,16 @@ const sha256 = (text: string) =>
 
 // DEBT-414 F15: registered consent texts are evidence and never change.
 const PINNED_SHA256: Record<string, Record<string, string>> = {
+  '2026-08-05': {
+    'monthly/trial':
+      '689db514ae55024b4e29aad2f064f18271313dd77023c1286d9a4c55d5c573fd',
+    'monthly/standard':
+      '07bbf0dbd416f7975a949ff5d6f4e506cb75346442e87d8a0054bc5c033fe79c',
+    'annual/trial':
+      '92d883ba186c1516f5b48e14d967190c71bf8ad1fe320f66f6d8eb86c65173b4',
+    'annual/standard':
+      '38bc170ac1485673e992b2c6f8266e14d2f5554f5b26be5b3e8881702046c1af',
+  },
   '2026-09-28.2': {
     'monthly/trial':
       'b8fef087e0ead28a82967a88a27c432ef71cff8d9b808aad1da85b30d1204166',
@@ -103,6 +113,92 @@ const RENDERED_TRIAL_ENDS: ReadonlyArray<
   ],
 ];
 
+// Historical values independent of today's pricing and Terms.
+const soldMonthly = {
+  amountCents: 2900,
+  termsVersion: '2026-08-09',
+  termsHash: 'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
+};
+const augustTerms = [
+  {
+    termsVersion: '2026-08-05',
+    termsHash:
+      'e6914e723d963b5342dee652c342fb1f748fa5fcfa8067c8d5cf79248c732eb8',
+  },
+  {
+    termsVersion: '2026-08-08',
+    termsHash:
+      '58242b58d7e680e8e3211043bc3174b97327d8a091bd61c02a6366b1cb6121da',
+  },
+  { termsVersion: soldMonthly.termsVersion, termsHash: soldMonthly.termsHash },
+];
+
+describe('historical Checkout terms', () => {
+  it.each(augustTerms)(
+    'matches the August inline disclosure only to the hash of Terms $termsVersion',
+    (pair) => {
+      const offer = {
+        plan: 'monthly',
+        variant: 'standard',
+        disclosureVersion: '2026-08-05',
+      } as const;
+      for (const { termsHash } of augustTerms) {
+        const text = resolveCheckoutDisclosure({
+          ...offer,
+          terms: { ...soldMonthly, ...pair, termsHash },
+        });
+        if (termsHash === pair.termsHash) {
+          expect(text).toBe(
+            CHECKOUT_DISCLOSURE_REGISTRY['2026-08-05']?.monthly.standard,
+          );
+        } else {
+          expect(text).toBeNull();
+        }
+      }
+    },
+  );
+
+  for (const disclosureVersion of Object.keys(PINNED_SHA256)) {
+    for (const variant of ['standard', 'undated_trial'] as const) {
+      it.each(['monthly', 'annual'] as const)(
+        'requires the %s amount, Terms and cancellation method for ' +
+          disclosureVersion +
+          ' ' +
+          variant,
+        (plan) => {
+          const terms = {
+            ...soldMonthly,
+            amountCents: plan === 'annual' ? 19900 : 2900,
+          };
+          const offer = { plan, variant, disclosureVersion };
+          const registered =
+            CHECKOUT_DISCLOSURE_REGISTRY[disclosureVersion]?.[plan];
+          expect(resolveCheckoutDisclosure({ ...offer, terms })).toBe(
+            variant === 'standard' ? registered?.standard : registered?.trial,
+          );
+          for (const changed of [
+            { amountCents: plan === 'annual' ? 2900 : 19900 },
+            { termsVersion: 'constructor' },
+            { termsHash: 'a'.repeat(64) },
+            { cancellationMethod: 'Call support' },
+            ...(disclosureVersion === '2026-08-05'
+              ? []
+              : augustTerms.slice(0, 2)),
+          ]) {
+            expect(
+              resolveCheckoutDisclosure({
+                ...offer,
+                terms: { ...terms, ...changed },
+              }),
+            ).toBeNull();
+          }
+        },
+      );
+    }
+  }
+});
+
 describe('checkout disclosure registry', () => {
   it('never changes a registered text', () => {
     const actual = Object.fromEntries(
@@ -185,6 +281,7 @@ describe('checkout disclosure registry', () => {
           disclosureVersion: standard.disclosureVersion,
           plan,
           variant: 'standard',
+          terms: standard,
         }),
       ).toBe(standard.disclosureSnapshot);
     },
@@ -200,6 +297,7 @@ describe('checkout disclosure registry', () => {
         disclosureVersion: version,
         plan: 'monthly',
         variant: 'standard',
+        terms: soldMonthly,
       }),
     ).toBeNull();
     expect(
@@ -237,6 +335,7 @@ describe('checkout disclosure registry', () => {
           disclosureVersion: '2026-12-24',
           plan: 'monthly',
           variant,
+          terms: soldMonthly,
         }),
       ).toBeNull();
     }
@@ -248,6 +347,7 @@ describe('checkout disclosure registry', () => {
         disclosureVersion: '2026-09-28.2',
         plan: 'monthly',
         variant: 'undated_trial',
+        terms: soldMonthly,
       }),
     ).toBe(CHECKOUT_DISCLOSURE_REGISTRY['2026-09-28.2']?.monthly.trial);
   });

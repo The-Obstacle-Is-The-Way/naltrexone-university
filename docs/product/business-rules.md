@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, and R37 with DEBT-414 F19b.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b and R39 with DEBT-552.
 
 ## Practice sessions
 
@@ -252,6 +252,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/integration/bug-regression-subscription-observation-version-fence.integration.test.ts`: `rejects the reverse-commit webhook observation and retries with current state`
 - `src/adapters/controllers/stripe-webhook-controller-version-fence.test.ts`: `stores neither an older read nor its consent after a declined cancel of the same subscription`
 - `src/adapters/jobs/reconcile-stripe-subscriptions-version-fence.test.ts`: `cancels nothing when a declined cancel of the higher-ranked subscription lands after its read`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `refreshes a processed completion if the stored version changes after the Stripe read`
 
 ### R24. A checkout never hands back a Session once the customer holds a live subscription, including one that started while the checkout request ran: it expires that Session and refuses. A Session handed back before another Checkout completes stays completable until R25's sweep reaches it (BUG-343).
 
@@ -309,7 +310,27 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/controllers/stripe-webhook-controller-card-only-invoices.test.ts`: `asks the gateway to set the stored subscription's invoice payment methods to cards, after storing it`
 - `src/adapters/controllers/stripe-webhook-controller-card-only-invoices.test.ts`: `fails the delivery when the step fails, and asks again when Stripe sends the event again`
 
-### R30. The first observed subscription termination starts the retention clock; a replay changes no consent record. Consent evidence is kept for at least three UTC calendar years after acceptance or one year after that termination, whichever is later. A longer stored floor is preserved. February 29 plus one year is March 1.
+### R39. A subscription Checkout needs proof of the original offer and deadline. The webhook saves the agreement and queues one buyer copy together or flags a local exception. A resend can supply a missing agreement for the same buyer and subscription. It never replaces an agreement or sends a second copy. A daily check reports missing agreements and missing copies on current subscriptions after one hour.
+
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `persists one $plan $offer agreement when a subscription event arrives first`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `stores the subscription and alerts on $case without a buyer copy`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `refuses a later paid period even on a delayed first report (processed %s)`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `recovers a converted %s from its original end`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `alerts on a rejected %s completion and replay without displacing the current subscription`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `recovers one missing agreement under concurrent resends of the same processed event`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `serializes recovery across two processed event IDs for one Session`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `holds the event and user locks before looking up a processed Session`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `refuses recovery when the local mapping changes (%s)`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `never replaces an existing conflicting Session or requeues its delivery`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `never sends a second copy to a changed address, even under another event ID`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `rolls back interrupted recovery and retries it without altering the processed event`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `detects a missing webhook after Checkout success and clears the gap on late delivery`
+- `tests/integration/renewal-consent-records.integration.test.ts`: `detects a subscription with no completion after grace, including a returning user with an old creation date`
+- `tests/integration/renewal-consent-records.integration.test.ts`: `requires an initial Checkout record for that subscription even with setup, price-change or earlier subscription evidence`
+- `tests/integration/renewal-consent-records.integration.test.ts`: `reports an older agreement without a linked acknowledgment and accepts any delivery status or destination`
+- `src/adapters/jobs/send-due-renewal-notices.test.ts`: `reports an unreadable Checkout consent check without stopping notices or reporting a clean run`
+
+### R30. The first observed subscription termination starts the retention clock. Replay preserves existing evidence and starts retention for a newly recovered agreement on a canceled subscription. Consent evidence is kept for at least three UTC calendar years after acceptance or one year after that termination, whichever is later. A longer stored floor is preserved. February 29 plus one year is March 1.
 
 - `tests/shared/renewal-consent-termination-contract.ts`: `keeps the first observation, retention and updatedAt on $name replay`
 - `tests/shared/renewal-consent-termination-contract.ts`: `keeps the consent floor when it outlasts the termination floor`
@@ -318,6 +339,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `tests/shared/renewal-consent-termination-contract.ts`: `records exactly one of two concurrent first observations`
 - `src/adapters/controllers/stripe-webhook-controller-subscription-writes.test.ts`: `starts legal retention when the write guard declines a canceled subscription`
 - `src/adapters/controllers/stripe-webhook-controller-subscription-writes.test.ts`: `starts legal retention at the processing time when an older event is first processed after the cancellation`
+- `tests/integration/stripe-checkout-consent.integration.test.ts`: `starts retention on observed cancellation even during recovery and keeps it after account deletion`
 
 ## Account
 

@@ -30,6 +30,11 @@ describe('processStripeWebhook completion sweep', () => {
       }),
       completedSubscriptionCheckout: {
         sessionId: 'cs_completed',
+        consent: {
+          kind: 'unusable',
+          reason: 'consent_marker_missing',
+          datedTrial: false,
+        },
         externalCustomerId: customer,
       },
     };
