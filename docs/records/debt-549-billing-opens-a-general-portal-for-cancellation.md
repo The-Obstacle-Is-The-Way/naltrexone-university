@@ -1,6 +1,6 @@
 # DEBT-549: Billing Opens a General Portal for Cancellation
 
-**Status:** Verifying — on the merged dev preview, verify the return after sign-in, Billing & Entitlement steps 1–17 and the consent and webhook rows; due 2026-12-30
+**Status:** Resolved — fixed in #1920 and verified on the dev preview on 2026-12-29
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -8,7 +8,7 @@
 
 ## Summary
 
-Both kinds of renewal email send the learner to Billing. For a learner with access, the only online route from there to cancellation goes through general management, the list of plans and a plan's page. The owner chose a direct action on Billing on 2026-12-28. [Q6](../business/legal-review.md) remains with counsel, including hosted steps, delay, same-site requirements and alternatives for someone who cannot sign in.
+Both kinds of renewal email send the learner to Billing. Before #1920, a learner had to open general management, find the right plan and open its page to cancel. Billing now opens Stripe’s cancellation review directly. The owner chose a direct action on Billing on 2026-12-28. [Q6](../business/legal-review.md) remains with counsel, including hosted steps, delay, same-site requirements and alternatives for someone who cannot sign in.
 
 ## Evidence
 
@@ -23,7 +23,7 @@ Checked on the December 28 dev baseline.
 
 ## Impact
 
-A learner has to find the right plan and cancellation control in general management. Creating a portal session alone neither schedules cancellation nor shows that the learner confirmed it.
+The old route made learners find the right plan and cancellation control in general management. Creating a portal session alone neither schedules cancellation nor shows that the learner confirmed it.
 
 ## Options
 
@@ -42,9 +42,13 @@ Option 1. Keep management, email, approved copy, trial card restrictions and acc
 
 - [x] Check the two email links, the sign-in destination, Pricing recovery without entitlement, keyboard access, mobile and desktop, repeat visits and GET safety. Confirm support remains available without completing the online flow.
 - [x] Refuse missing, stale, changed-owner and already ending targets. Distinguish a later scheduled stop. Prove separate general and cancellation requests and keys. Exercise trial and paid direct review, reason and confirmation in Stripe TEST, retain Wallet and plan restrictions, and verify the intended subscription, period end, signed update, continued access and scheduled UI.
-- [ ] Run [Billing & Entitlement QA](../guides/qa/billing-and-entitlement.md) steps 1–17 on the merged dev preview. Complete sign-in from the Billing link, confirm the entitled learner returns there, verify the three webhook and consent outcomes and restore renewal. The owner enters the test card in steps 10a and 12.
+- [x] Run [Billing & Entitlement QA](../guides/qa/billing-and-entitlement.md) steps 1–17 on the merged dev preview. Complete sign-in from the Billing link, confirm the entitled learner returns there, verify the three webhook and consent outcomes and restore renewal. The owner enters the test card in steps 10a and 12.
 
 Verified locally on 2026-12-28. Both renewal message tests passed. Desktop and mobile E2E reached Stripe by keyboard and checked the scheduled state and support link. The signed-out check verified the sign-in destination. The server tests rejected stale mappings and checked separate keys. In Stripe TEST the paid and trial cases left review, returned and confirmed without answering the optional question. Both kept their period end and access. Only the signed replay updated local Billing. Wallet and plan card controls were present for paid and absent for trial. These cases check immediate access, not the passage of time to expiry.
+
+Verified on the merged dev preview on 2026-12-29 (#1920). Steps 1–17 passed. The owner completed both card steps on one disposable account. Trial start, card setup and paid checkout each had a processed event without error, a matching consent and an acknowledgment.
+
+The permanent QA subscriber returned to Billing after sign-in. Both actions worked by keyboard and touch. The support link targeted the right address and the owner confirmed that it opened mail. Leaving review preserved renewal. Confirmation scheduled only the selected plan to end at its original cutoff, with Dashboard access intact. Reactivation restored renewal on the same saved card. Two distinct signed updates matched the changes and processed without error. Billing showed both actions again.
 
 ## Related
 
