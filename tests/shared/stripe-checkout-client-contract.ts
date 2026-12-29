@@ -1105,9 +1105,11 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
           const result = await gateway.readSubscription({
             externalSubscriptionId: target.id,
           });
-          expect(retrieve.mock.calls.map(([id]) => id === target.id)).toEqual([
+          // A transient failure may retry, but only this ID may be read.
+          expect(retrieve).toHaveResolvedTimes(1);
+          expect(retrieve.mock.calls.every(([id]) => id === target.id)).toBe(
             true,
-          ]);
+          );
           expect(list.mock.calls).toHaveLength(0);
           return result;
         } finally {
