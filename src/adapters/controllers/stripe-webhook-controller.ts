@@ -23,6 +23,7 @@ import type {
   StripeCustomerRepository,
   StripeEventRepository,
   SubscriptionRepository,
+  SubscriptionUpsertResult,
   TrialPaymentMethodSetupOperation,
   TrialPaymentMethodSetupOperationRepository,
   TrialPaymentMethodSetupTerminalReason,
@@ -43,6 +44,11 @@ import {
 import type { RenewalConsentRecord } from '@/src/domain/entities';
 import { DAY_MS } from '@/src/domain/services';
 import { isEntitledStatus } from '@/src/domain/value-objects';
+import {
+  type CheckoutConsentOutcome,
+  type CheckoutOwnership,
+  recordCheckoutConsent,
+} from './stripe-checkout-consent';
 
 export type StripeWebhookInput = {
   rawBody: string;
@@ -56,7 +62,7 @@ export type StripeWebhookTransaction = {
   trialPaymentMethodSetupOperations: TrialPaymentMethodSetupOperationRepository;
   renewalConsentRecords: RenewalConsentRecordRepository;
   renewalNoticeDeliveries: RenewalNoticeDeliveryRepository;
-  users: Pick<UserRepository, 'findById'>;
+  users: Pick<UserRepository, 'findById' | 'acquireSubscriptionWriteLock'>;
 };
 
 export type StripeWebhookDeps = {
@@ -86,9 +92,6 @@ type StripeWebhookEvent = Awaited<
 type StripeSubscriptionUpdate = NonNullable<
   StripeWebhookEvent['subscriptionUpdate']
 >;
-type InitialSubscriptionConsent = NonNullable<
-  StripeWebhookEvent['initialSubscriptionConsent']
->;
 type TrialPaymentMethodSetupCompletion = NonNullable<
   StripeWebhookEvent['trialPaymentMethodSetupCompletion']
 >;
@@ -100,8 +103,7 @@ type TrialPaymentMethodSetupExpiration = NonNullable<
 // the consent evidence judged against it.
 type SubscriptionWebhookReading = {
   update: StripeSubscriptionUpdate;
-  consent: InitialSubscriptionConsent | undefined;
-  hasUnusableTrialConsent: boolean;
+  completion: StripeWebhookEvent['completedSubscriptionCheckout'];
 };
 
 class StripeWebhookAlreadyProcessed extends Error {}
@@ -688,65 +690,130 @@ async function persistAcknowledgedOutcome(
   });
 }
 
-async function persistInitialSubscriptionConsent(input: {
-  repository: RenewalConsentRecordRepository;
-  consent: InitialSubscriptionConsent;
-  subscriptionUpdate: StripeSubscriptionUpdate;
-}): Promise<RenewalConsentRecord> {
-  const { consent, subscriptionUpdate } = input;
-  if (
-    consent.userId !== subscriptionUpdate.userId ||
-    consent.externalCustomerId !== subscriptionUpdate.externalCustomerId ||
-    consent.externalSubscriptionId !==
-      subscriptionUpdate.externalSubscriptionId ||
-    consent.plan !== subscriptionUpdate.plan
-  ) {
-    throw new ApplicationError(
-      'CONFLICT',
-      'Subscription Checkout consent changed during persistence',
-    );
-  }
-
-  return new RecordRenewalConsentUseCase(input.repository).execute({
-    userId: consent.userId,
-    consumerReference: toConsumerReference(consent.externalCustomerId),
-    externalCustomerId: consent.externalCustomerId,
-    externalSubscriptionId: consent.externalSubscriptionId,
-    checkoutSessionId: consent.checkoutSessionId,
-    setupSessionId: null,
-    applicationSourceId: null,
-    plan: consent.plan,
-    amountCents: consent.amountCents,
-    currency: consent.currency,
-    frequency: consent.frequency,
-    // The end the accepted text named, however late this report is. A trial
-    // sold before offers named one has only the subscription's own dates.
-    trialEndsAt:
-      consent.trialEndsAt ??
-      (subscriptionUpdate.status === 'inTrial'
-        ? subscriptionUpdate.currentPeriodEnd
-        : null),
-    cancellationDeadline:
-      consent.trialEndsAt ?? subscriptionUpdate.currentPeriodEnd,
-    cancellationMethod: consent.cancellationMethod,
-    disclosureSnapshot: consent.disclosureSnapshot,
-    disclosureVersion: consent.disclosureVersion,
-    termsVersion: consent.termsVersion,
-    termsHash: consent.termsHash,
-    consentSource: 'stripe_checkout',
-    acceptedAt: consent.acceptedAt,
-    consentKind: 'initial_offer',
-    priorAmountCents: null,
-    proposedAmountCents: null,
-    effectiveRenewalAt: null,
-  });
-}
-
 function raiseUnusableTrialConsent(deps: StripeWebhookDeps) {
   return deps.operationalAlerts.raise({
     kind: 'trial_consent_unusable',
     count: 1,
   });
+}
+
+// Only act on these once the event transaction commits. A stale reading
+// returns a version conflict before scheduling any effects.
+type SubscriptionEffects = {
+  overEntitledCompetitor: StripeSubscriptionUpdate | null;
+  storedSubscriptionId: string | null;
+  checkout: CheckoutConsentOutcome;
+  sweep: StripeWebhookEvent['completedSubscriptionCheckout'];
+  acknowledgmentDeliveryId: string | null;
+};
+
+async function applySubscriptionReading(input: {
+  deps: StripeWebhookDeps;
+  transaction: StripeWebhookTransaction;
+  reading: SubscriptionWebhookReading;
+  expectedVersion: number | null;
+  kept: SubscriptionEffects;
+  eventId: string;
+  processed: boolean;
+}): Promise<SubscriptionUpsertResult | null> {
+  const { deps, transaction, reading, expectedVersion, kept, processed } =
+    input;
+  const { subscriptions, stripeCustomers, renewalConsentRecords } = transaction;
+  const { update, completion } = reading;
+  const { userId, externalSubscriptionId, externalCustomerId } = update;
+  let write: SubscriptionUpsertResult | null = null;
+  let ownership: CheckoutOwnership;
+  let canceled = update.status === 'canceled';
+
+  if (processed) {
+    if (!completion) return null;
+    // A resend must not upsert. Take the same user lock and recheck the
+    // version that upsert would have compared after the fresh Stripe read.
+    await transaction.users.acquireSubscriptionWriteLock(userId);
+    const version = await subscriptions.findObservationVersionByUserId(userId);
+    if (version !== expectedVersion) {
+      return { persisted: false, reason: 'version_conflict' };
+    }
+    // Deletion or an event for a different environment leaves no local
+    // buyer. A buyer who lost only the subscription still needs review.
+    if (version === null && !(await transaction.users.findById(userId))) {
+      return null;
+    }
+
+    const stored = await subscriptions.findByExternalSubscriptionId(
+      externalSubscriptionId,
+    );
+    const customer = await stripeCustomers.findByUserId(userId);
+    const sameCustomer = customer?.stripeCustomerId === externalCustomerId;
+    if (version !== null && sameCustomer) kept.sweep = completion;
+    if (stored?.userId === userId) {
+      kept.storedSubscriptionId = externalSubscriptionId;
+      canceled ||= stored.status === 'canceled';
+      ownership =
+        sameCustomer && stored.plan === update.plan ? 'stored' : 'mismatch';
+    } else {
+      ownership = 'replaced';
+    }
+  } else {
+    // Like checkout-success, reconcile and user deletion, take the user's
+    // advisory lock before writing the subscription and then the customer.
+    write = await subscriptions.upsert({
+      userId,
+      externalSubscriptionId,
+      plan: update.plan,
+      status: update.status,
+      currentPeriodEnd: update.currentPeriodEnd,
+      cancelAtPeriodEnd: update.cancelAtPeriodEnd,
+      startedAt: update.startedAt,
+      billingCycleAnchor: update.billingCycleAnchor,
+      expectedVersion,
+    });
+    if (!write.persisted && write.reason === 'version_conflict') return write;
+    kept.sweep = completion;
+    if (write.persisted) {
+      ownership = 'stored';
+      kept.storedSubscriptionId = externalSubscriptionId;
+      await stripeCustomers.insert(userId, externalCustomerId, {
+        conflictStrategy: 'authoritative',
+      });
+    } else {
+      ownership = 'declined';
+      // BUG-343 option 5: the user holds two entitled subscriptions.
+      if (
+        isEntitledStatus(update.status) &&
+        update.currentPeriodEnd > deps.now()
+      ) {
+        kept.overEntitledCompetitor = update;
+      }
+    }
+  }
+
+  if (completion) {
+    kept.checkout = await recordCheckoutConsent({
+      repository: renewalConsentRecords,
+      completion,
+      update,
+      ownership,
+    });
+    if (kept.checkout.kind === 'recorded') {
+      kept.acknowledgmentDeliveryId = await queueRenewalAcknowledgment({
+        deps,
+        transaction,
+        consent: kept.checkout.consent,
+      });
+    }
+  }
+  // BUG-386: a declined cancellation still starts retention. A resend only
+  // needs a new mark when it just recovered the missing agreement.
+  if (canceled && (!processed || kept.checkout.kind === 'recorded')) {
+    await markCanceledSubscriptionTerminated(
+      deps,
+      renewalConsentRecords,
+      update,
+    );
+  }
+  if (!processed) await transaction.stripeEvents.markProcessed(input.eventId);
+  return write;
 }
 
 async function processSubscriptionWebhook(
@@ -757,16 +824,12 @@ async function processSubscriptionWebhook(
 ): Promise<void> {
   let processingError: unknown;
   let hasProcessingError = false;
-  let acknowledgmentDeliveryId: string | null = null;
-  // Set inside the write transaction; read once it commits.
-  const kept: {
-    overEntitledCompetitor: StripeSubscriptionUpdate | null;
-    storedSubscriptionId: string | null;
-    hasUnusableTrialConsent: boolean;
-  } = {
+  const kept: SubscriptionEffects = {
     overEntitledCompetitor: null,
     storedSubscriptionId: null,
-    hasUnusableTrialConsent: false,
+    checkout: { kind: 'unchanged' },
+    sweep: undefined,
+    acknowledgmentDeliveryId: null,
   };
   const discoveredUserId = subscriptionUpdate.userId;
   const readSubscriptionWebhook =
@@ -778,7 +841,9 @@ async function processSubscriptionWebhook(
       if (
         refreshedEvent.eventId !== event.eventId ||
         refreshedEvent.type !== event.type ||
-        !refreshedEvent.subscriptionUpdate
+        !refreshedEvent.subscriptionUpdate ||
+        (event.type === 'checkout.session.completed' &&
+          !refreshedEvent.completedSubscriptionCheckout)
       ) {
         throw new ApplicationError(
           'CONFLICT',
@@ -787,8 +852,7 @@ async function processSubscriptionWebhook(
       }
       return {
         update: refreshedEvent.subscriptionUpdate,
-        consent: refreshedEvent.initialSubscriptionConsent,
-        hasUnusableTrialConsent: refreshedEvent.unusableTrialConsent === true,
+        completion: refreshedEvent.completedSubscriptionCheckout,
       };
     };
 
@@ -799,178 +863,68 @@ async function processSubscriptionWebhook(
         deps.subscriptionVersions.findObservationVersionByUserId(userId),
       retrieve: readSubscriptionWebhook,
       getUserId: (reading) => reading.update.userId,
-      persist: (
-        {
-          update: nextSubscriptionUpdate,
-          consent: initialConsent,
-          hasUnusableTrialConsent,
-        },
-        expectedVersion,
-      ) =>
-        deps.transaction(async (transaction) => {
-          const {
-            stripeEvents,
-            subscriptions,
-            stripeCustomers,
-            renewalConsentRecords,
-          } = transaction;
+      persist: async (reading, expectedVersion) => {
+        const outcome = await deps.transaction(async (transaction) => {
+          const { stripeEvents } = transaction;
           const claimed = await stripeEvents.claim(event.eventId, event.type);
-          if (!claimed) {
+          if (!claimed && !reading.completion) {
             const snapshot = await stripeEvents.peek(event.eventId);
-            if (snapshot && isSuccessfullyProcessed(snapshot)) {
-              throw new StripeWebhookAlreadyProcessed();
-            }
+            if (snapshot && isSuccessfullyProcessed(snapshot)) return null;
           }
-
           const current = await stripeEvents.lock(event.eventId);
-          if (isSuccessfullyProcessed(current)) {
-            throw new StripeWebhookAlreadyProcessed();
-          }
-
           try {
-            // Stripe webhook, checkout-success, and reconcile use advisory(user)
-            // -> stripe_subscriptions -> stripe_customers. User deletion is the
-            // fourth writer and takes the same advisory before its inverse cascade.
-            const write = await subscriptions.upsert({
-              userId: nextSubscriptionUpdate.userId,
-              externalSubscriptionId:
-                nextSubscriptionUpdate.externalSubscriptionId,
-              plan: nextSubscriptionUpdate.plan,
-              status: nextSubscriptionUpdate.status,
-              currentPeriodEnd: nextSubscriptionUpdate.currentPeriodEnd,
-              cancelAtPeriodEnd: nextSubscriptionUpdate.cancelAtPeriodEnd,
-              startedAt: nextSubscriptionUpdate.startedAt,
-              billingCycleAnchor: nextSubscriptionUpdate.billingCycleAnchor,
+            return await applySubscriptionReading({
+              deps,
+              transaction,
+              reading,
               expectedVersion,
+              kept,
+              eventId: event.eventId,
+              processed: isSuccessfullyProcessed(current),
             });
-            kept.storedSubscriptionId = write.persisted
-              ? nextSubscriptionUpdate.externalSubscriptionId
-              : null;
-            kept.hasUnusableTrialConsent =
-              write.persisted && hasUnusableTrialConsent;
-            if (!write.persisted && write.reason === 'version_conflict') {
-              return write;
-            }
-            // BUG-343 option 5: the write guard kept the stored subscription
-            // over one that is also entitled, so the user holds two.
-            kept.overEntitledCompetitor =
-              !write.persisted &&
-              write.reason === 'write_guard_rejected' &&
-              isEntitledStatus(nextSubscriptionUpdate.status) &&
-              nextSubscriptionUpdate.currentPeriodEnd.getTime() >
-                deps.now().getTime()
-                ? nextSubscriptionUpdate
-                : null;
-
-            if (write.persisted) {
-              await stripeCustomers.insert(
-                nextSubscriptionUpdate.userId,
-                nextSubscriptionUpdate.externalCustomerId,
-                { conflictStrategy: 'authoritative' },
-              );
-            }
-
-            if (write.persisted && initialConsent) {
-              const consent = await persistInitialSubscriptionConsent({
-                repository: renewalConsentRecords,
-                consent: initialConsent,
-                subscriptionUpdate: nextSubscriptionUpdate,
-              });
-              acknowledgmentDeliveryId = await queueRenewalAcknowledgment({
-                deps,
-                transaction,
-                consent,
-              });
-            }
-
-            // BUG-386: marked whether or not the write was kept. The write
-            // guard declines a canceled subscription while the stored row
-            // names another that is current and entitled, and its consent
-            // records must still start their retention clock.
-            if (nextSubscriptionUpdate.status === 'canceled') {
-              await markCanceledSubscriptionTerminated(
-                deps,
-                renewalConsentRecords,
-                nextSubscriptionUpdate,
-              );
-            }
-
-            await stripeEvents.markProcessed(event.eventId);
-            return write;
           } catch (error) {
-            if (error instanceof StripeWebhookAlreadyProcessed) {
-              throw error;
-            }
             processingError = error;
             hasProcessingError = true;
             throw error;
           }
-        }),
+        });
+        // A recovered agreement and its delivery must commit before leaving
+        // the observation loop through the already-processed path.
+        if (outcome === null) throw new StripeWebhookAlreadyProcessed();
+        return outcome;
+      },
     });
   } catch (transactionError) {
     if (transactionError instanceof StripeWebhookAlreadyProcessed) {
-      // Another delivery committed this event first. A completion's sweep
-      // runs again, since a failed sweep is what makes Stripe send it again,
-      // but only if this environment holds the user's subscription: a
-      // missing-user completion is recorded as processed too, and sweeps
-      // nothing.
-      const sweep =
-        event.completedSubscriptionCheckout &&
-        (await deps.subscriptionVersions.findObservationVersionByUserId(
-          discoveredUserId,
-        )) !== null
-          ? await attemptStep(() =>
-              expireOtherOpenCheckoutSessions(deps, event),
-            )
-          : STEP_SUCCEEDED;
-      // So does the card-only invoice step, for the subscription this event
-      // stored, even when the sweep fails again; one the write guard kept
-      // out, or a missing user's, asks for nothing. Both are safe to repeat.
-      const redeliveredSubscriptionId =
+      if (
+        event.type !== 'checkout.session.completed' &&
         (await deps.subscriptionVersions.findExternalSubscriptionIdByUserId(
           discoveredUserId,
         )) === subscriptionUpdate.externalSubscriptionId
-          ? subscriptionUpdate.externalSubscriptionId
-          : null;
-      // The delivery that committed can have stopped before its alert, so it
-      // is raised again; the alerts' cooldown keeps a repeat quiet.
-      if (redeliveredSubscriptionId && event.unusableTrialConsent) {
-        await raiseUnusableTrialConsent(deps);
+      ) {
+        kept.storedSubscriptionId = subscriptionUpdate.externalSubscriptionId;
       }
-      const invoiceStep = await attemptCardOnlyInvoices(
-        deps,
-        redeliveredSubscriptionId,
-      );
-      const failure = deliveryFailure(
-        deps,
-        event,
-        sweep,
-        invoiceStep,
-        redeliveredSubscriptionId,
-      );
-      if (failure.failed) throw failure.error;
-      return;
-    }
+    } else {
+      // Not this environment's user, so not its customer either: nothing is
+      // swept. The warning follows the acknowledgment: if that write fails,
+      // its error is the one thrown and logged (DEBT-458).
+      if (isSubscriptionUserMissingError(transactionError)) {
+        await persistAcknowledgedOutcome(deps, event, subscriptionUpdate);
+        deps.logger.warn(
+          {
+            reason: 'user_missing',
+            eventId: event.eventId,
+            eventType: event.type,
+            stripeCustomerId: subscriptionUpdate.externalCustomerId,
+            userId: transactionError.userId,
+          },
+          'Acknowledging Stripe subscription webhook for missing local user',
+        );
+        return;
+      }
 
-    // Not this environment's user, so not its customer either: nothing is
-    // swept. The warning follows the acknowledgment: if that write fails,
-    // its error is the one thrown and logged (DEBT-458).
-    if (isSubscriptionUserMissingError(transactionError)) {
-      await persistAcknowledgedOutcome(deps, event, subscriptionUpdate);
-      deps.logger.warn(
-        {
-          reason: 'user_missing',
-          eventId: event.eventId,
-          eventType: event.type,
-          stripeCustomerId: subscriptionUpdate.externalCustomerId,
-          userId: transactionError.userId,
-        },
-        'Acknowledging Stripe subscription webhook for missing local user',
-      );
-      return;
+      throw hasProcessingError ? processingError : transactionError;
     }
-
-    throw hasProcessingError ? processingError : transactionError;
   }
 
   const competitor = kept.overEntitledCompetitor;
@@ -991,19 +945,26 @@ async function processSubscriptionWebhook(
     });
   }
 
-  if (kept.hasUnusableTrialConsent) await raiseUnusableTrialConsent(deps);
+  if (kept.checkout.kind === 'review') {
+    const { kind, reason } = kept.checkout.alert;
+    deps.logger.error(
+      { eventId: event.eventId, reason },
+      'Checkout consent needs review',
+    );
+    await deps.operationalAlerts.raise({ kind, count: 1 });
+  }
 
   // The sweep goes first, so a slow acknowledgment send does not hold the
   // customer's other Sessions open; a failed sweep still lets the
   // acknowledgment go before it fails the delivery.
   const sweep = await attemptStep(() =>
-    expireOtherOpenCheckoutSessions(deps, event),
+    expireOtherOpenCheckoutSessions(deps, kept.sweep, event.occurredAt),
   );
-  if (acknowledgmentDeliveryId) {
+  if (kept.acknowledgmentDeliveryId) {
     await dispatchRenewalAcknowledgment(
       deps,
       event.eventId,
-      acknowledgmentDeliveryId,
+      kept.acknowledgmentDeliveryId,
     );
   }
   // BUG-385: the stored subscription's invoices offer only cards. It runs
@@ -1080,14 +1041,16 @@ function deliveryFailure(
 // Stripe sends it again and the already-processed path sweeps again.
 async function expireOtherOpenCheckoutSessions(
   deps: StripeWebhookDeps,
-  event: StripeWebhookEvent,
+  completion: StripeWebhookEvent['completedSubscriptionCheckout'],
+  occurredAt: Date | undefined,
 ): Promise<void> {
-  const completion = event.completedSubscriptionCheckout;
-  if (!completion) return;
+  // Without an event time an unbounded sweep could expire a newer Checkout.
+  if (!occurredAt || !completion?.sessionId || !completion.externalCustomerId)
+    return;
   await deps.paymentGateway.expireOtherOpenCheckoutSessions({
     externalCustomerId: completion.externalCustomerId,
     keepSessionId: completion.sessionId,
-    ...(event.occurredAt ? { createdBefore: event.occurredAt } : {}),
+    createdBefore: occurredAt,
   });
 }
 

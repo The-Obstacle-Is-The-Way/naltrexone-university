@@ -1,10 +1,10 @@
-import type { WebhookEventResult } from '@/src/application/ports/gateways';
+import type {
+  InitialSubscriptionConsent,
+  WebhookEventResult,
+} from '@/src/application/ports/gateways';
 import { createTestRenewalTerms } from './renewal-terms';
 
 type SubscriptionUpdate = NonNullable<WebhookEventResult['subscriptionUpdate']>;
-type InitialSubscriptionConsent = NonNullable<
-  WebhookEventResult['initialSubscriptionConsent']
->;
 type TrialSetupCompletion = NonNullable<
   WebhookEventResult['trialPaymentMethodSetupCompletion']
 >;
@@ -44,6 +44,8 @@ export function createTestWebhookInitialSubscriptionConsent(
     externalCustomerId: 'cus_123',
     externalSubscriptionId: 'sub_123',
     acceptedAt: new Date('2026-08-06T12:00:00Z'),
+    trialEndsAt: null,
+    cancellationDeadline: new Date('2026-09-06T12:00:00Z'),
     ...input,
   };
 }

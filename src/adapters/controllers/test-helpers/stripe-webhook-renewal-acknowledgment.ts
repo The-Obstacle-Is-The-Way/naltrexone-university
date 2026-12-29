@@ -2,6 +2,7 @@ import {
   FakeOperationalAlerts,
   FakeRenewalNoticeDeliveryRepository,
   FakeSha256Hasher,
+  FakeUserRepository,
 } from '@/src/application/test-helpers/fakes';
 import type {
   StripeWebhookDeps,
@@ -50,6 +51,8 @@ export function createStripeWebhookRenewalAcknowledgmentTestDeps(input?: {
     transaction: {
       renewalNoticeDeliveries,
       users: {
+        acquireSubscriptionWriteLock: new FakeUserRepository()
+          .acquireSubscriptionWriteLock,
         findById:
           input?.findUserById ??
           (async (id) => ({

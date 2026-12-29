@@ -149,7 +149,7 @@ The [legal and tax brief](../business/legal-review.md) takes over from issue #90
 
 The owner already authorized the second annual notice and dated trial disclosures (DEBT-414 F19a and F19b). [940 CMR 38.05(1)(d)–(e)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) (read 2026-12-23) specifies calendar dates. The zone is a product choice. Neither build waits for a coverage opinion. Keep the price freeze in place and this ADR Proposed until licensed review.
 
-One limit qualifies the evidence described above. The Checkout webhook also accepts historical inline snapshots, and a missing or unverified disclosure can leave an activated subscription without consent evidence (`stripe-webhook-processor.test.ts`). The second limit named here, a card accepted after the trial had already turned into a paid plan, ended with the next amendment.
+A missing or unverified disclosure can leave an activated subscription without consent evidence. The December 28 consent decision below addresses detection and recovery. The other limit, a card accepted after the trial had already turned into a paid plan, ended with the next amendment.
 
 ## Amendment — 2026-12-24: the trial's exact end
 
@@ -173,6 +173,14 @@ The owner agreed on 2026-12-24 that a trial may run a little over eight days so 
 - *A non-converting trial with a separate paid start:* only needed if the start could not be bounded, and it can.
 
 ## Amendment — 2026-12-28
+
+**Decisions 4–6 (DEBT-552).** A subscription can be synchronized by checkout success, a different webhook or reconciliation before the completion arrives. Only the signed subscription Checkout completion can prove acceptance. Verify the checkbox, identities, plan, amount, currency, frequency, Terms version and hash, cancellation method and exact registered disclosure together. Historical inline snapshots must match their registered text. A current offer cannot stand in for a missing one.
+
+The original event time must fall in the initial period. For paid service, the sole subscription item's period must start with service. A later period cannot prove the first deadline. For trials, require the original start and end, even after conversion. The older seven-day offer requires exactly seven days. A dated trial still requires both exact-end markers and the minimum duration.
+
+A failed evidence check leaves subscription synchronization intact and reports the exception. The [daily watch](../architecture/observability.md#operational-alerts) also finds missing Checkout agreements without a webhook, and older agreements with no linked acknowledgment. Checking only the webhook would miss both.
+
+A [resend of the original completion](../architecture/integrations/stripe.md#recovering-checkout-consent) can fill an absent Session for the same locally held subscription, buyer, customer and plan. Lock the event and the subscription writer, recheck the observation version, then save the agreement and queue a single acknowledgment in one transaction. Dispatch follows commit. A processed event never rewrites the subscription. An existing Session is immutable, even if another event ID arrives or the email changes. After a paid renewal the signed offer can still reveal a conflict with that record. The new period supplies no replacement deadline. Give unresolved cases to the owner and counsel for a billing and access decision. Detection and replay make no such decision.
 
 **Decision 7 (DEBT-512).** Production moved to Pro on December 22. The daily 09:00 UTC renewal job now has [per-minute precision](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing). Ordinary starts are less than 24 hours and one minute apart. Keep the 39-day start and 30-day cutoff. A delayed or missed run, a backlog and the five-minute runtime limit can still cost a delivery opportunity. Keep the independent checks for [missed runs and failed deliveries](../architecture/observability.md#operational-alerts) and the [provider checks before a retry](../guides/operations/requeue-renewal-notice.md).
 

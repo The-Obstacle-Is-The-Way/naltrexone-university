@@ -4,7 +4,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 **Now** — 2026-12-28.
 - **Next.** DEBT-540’s first mutation wave.
-- **Dated checks.** Check DEBT-549 on the dev preview by 2026-12-30. Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
+- **Dated checks.** Check DEBT-549 on the dev preview by 2026-12-30. Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check the first scheduled production consent report after promotion by 2027-01-03 (DEBT-552). Check DEBT-554’s v4 release on 2027-01-12. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
 - **Launch review.** Review the $200 Vercel pause before the first live sale (DEBT-512). Check cancellation, tax, exam timing and consent evidence (DEBT-549 through DEBT-552).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, Clerk’s reply to the 2026-10-05 report and any Neon warning or spend alert.
@@ -23,7 +23,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-549](./debt-549-billing-opens-a-general-portal-for-cancellation.md)|Billing opens a general portal for cancellation|P2|Verifying — on the merged dev preview, verify the return after sign-in, Billing & Entitlement steps 1–17 and the consent and webhook rows; due 2026-12-30|
 |[DEBT-550](./debt-550-checkout-has-no-verified-path-for-sales-tax.md)|Checkout has no verified path for applicable sales tax|P2|Open — verify the amount shown and collected before any charge that requires tax|
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
-|[DEBT-552](./debt-552-checkout-can-finish-without-consent-evidence.md)|A Checkout with missing consent evidence can finish without an acknowledgment|P2|Open — detect missing evidence on current Checkout completions and test recovery without inventing consent|
+|[DEBT-552](./debt-552-checkout-can-finish-without-consent-evidence.md)|A Checkout with missing consent evidence can finish without an acknowledgment|P2|Verifying — check the first scheduled production Checkout consent report after promotion; due 2027-01-03|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 

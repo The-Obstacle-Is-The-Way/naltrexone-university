@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCheckoutDisclosure } from '@/lib/checkout-disclosures';
+import {
+  CHECKOUT_DISCLOSURE_REGISTRY,
+  resolveCheckoutDisclosure,
+} from '@/lib/checkout-disclosures';
 import { NobleSha256Hasher } from '@/src/adapters/gateways/noble-sha256-hasher';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import { processStripeWebhookEvent } from './stripe-webhook-processor';
@@ -13,14 +16,15 @@ const sha256Hasher = new NobleSha256Hasher();
 // version and SHA-256 instead of verbatim. The production registry supplies it.
 const REGISTERED_VERSION = '2026-09-16';
 
+const start = 1_775_649_600;
+const day = 86_400;
+const originalEnd = start + 30 * day;
+const trialEnd = start + 7 * day;
+
 function registeredText(plan: 'monthly' | 'annual', hasTrial: boolean) {
-  const text = resolveCheckoutDisclosure({
-    disclosureVersion: REGISTERED_VERSION,
-    plan,
-    variant: hasTrial ? 'undated_trial' : 'standard',
-  });
-  if (text === null) throw new Error('Expected a registered consent text.');
-  return text;
+  const entry = CHECKOUT_DISCLOSURE_REGISTRY[REGISTERED_VERSION]?.[plan];
+  if (!entry) throw new Error('Expected a registered consent text.');
+  return hasTrial ? entry.trial : entry.standard;
 }
 
 const verbatimMetadata = {
@@ -30,10 +34,12 @@ const verbatimMetadata = {
   renewal_amount_cents: '2900',
   renewal_currency: 'usd',
   renewal_frequency: 'month',
-  renewal_disclosure_snapshot: 'Exact immediate disclosure.',
+  renewal_disclosure_snapshot:
+    '$29 is charged when Pro Monthly starts and it renews automatically every month until canceled. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Subscribe Monthly, you authorize recurring monthly charges.',
   renewal_disclosure_version: '2026-08-05',
   renewal_terms_version: '2026-08-05',
-  renewal_terms_hash: 'terms-hash',
+  renewal_terms_hash:
+    'e6914e723d963b5342dee652c342fb1f748fa5fcfa8067c8d5cf79248c732eb8',
   renewal_cancellation_method:
     'Billing page in the app or support@addictionboards.com',
 };
@@ -48,7 +54,7 @@ function processConsentCheckout(
   stripe.setWebhookEvent({
     id: `evt_${sessionId}`,
     type: 'checkout.session.completed',
-    created: 1_775_649_600,
+    created: start,
     data: {
       object: {
         id: sessionId,
@@ -66,12 +72,18 @@ function processConsentCheckout(
     customer: 'cus_123',
     status: 'active',
     cancel_at_period_end: false,
-    start_date: 1_696_000_000,
-    billing_cycle_anchor: 1_696_604_800,
+    start_date: start,
+    billing_cycle_anchor: start,
+    trial_start: metadata.checkout_variant === 'trial:7' ? start : null,
+    trial_end: metadata.checkout_variant === 'trial:7' ? trialEnd : null,
     metadata: { user_id: appUserId },
     items: {
       data: [
-        { current_period_end: 1_800_000_000, price: { id: priceIds[plan] } },
+        {
+          current_period_start: start,
+          current_period_end: originalEnd,
+          price: { id: priceIds[plan] },
+        },
       ],
     },
   });
@@ -94,6 +106,9 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
     verbatimMetadata;
   const hashCarried = {
     ...withoutText,
+    renewal_terms_version: '2026-08-09',
+    renewal_terms_hash:
+      'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
     renewal_disclosure_version: REGISTERED_VERSION,
     renewal_disclosure_hash: sha256Hasher.hash(
       registeredText('monthly', false),
@@ -109,6 +124,7 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
     'records the registered $plan text the hash verifies (trial: $hasTrial)',
     async ({ plan, frequency, hasTrial }) => {
       const text = registeredText(plan, hasTrial);
+      const logger = new FakeLogger();
 
       await expect(
         processConsentCheckout(
@@ -118,18 +134,29 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
             checkout_variant: hasTrial ? 'trial:7' : 'standard',
             renewal_plan: plan,
             renewal_frequency: frequency,
+            renewal_amount_cents: plan === 'annual' ? '19900' : '2900',
             renewal_disclosure_hash: sha256Hasher.hash(text),
           },
-          new FakeLogger(),
+          logger,
           plan,
         ),
       ).resolves.toMatchObject({
-        initialSubscriptionConsent: {
-          checkoutSessionId: 'cs_checkout_hashed',
-          disclosureSnapshot: text,
-          disclosureVersion: REGISTERED_VERSION,
+        completedSubscriptionCheckout: {
+          consent: {
+            kind: 'verified',
+            evidence: {
+              checkoutSessionId: 'cs_checkout_hashed',
+              disclosureSnapshot: text,
+              disclosureVersion: REGISTERED_VERSION,
+              trialEndsAt: hasTrial ? new Date(trialEnd * 1000) : null,
+              cancellationDeadline: new Date(
+                (hasTrial ? trialEnd : originalEnd) * 1000,
+              ),
+            },
+          },
         },
       });
+      expect(logger.warnCalls).toEqual([]);
     },
   );
 
@@ -137,8 +164,13 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
     await expect(
       processConsentCheckout('cs_checkout_verbatim', verbatimMetadata),
     ).resolves.toMatchObject({
-      initialSubscriptionConsent: {
-        disclosureSnapshot: 'Exact immediate disclosure.',
+      completedSubscriptionCheckout: {
+        consent: {
+          kind: 'verified',
+          evidence: {
+            disclosureSnapshot: verbatimMetadata.renewal_disclosure_snapshot,
+          },
+        },
       },
     });
   });
@@ -177,7 +209,10 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
       logger,
     );
 
-    expect(result).not.toHaveProperty('initialSubscriptionConsent');
+    expect(result.completedSubscriptionCheckout?.consent).toMatchObject({
+      kind: 'unusable',
+      datedTrial: false,
+    });
     expect(logger.warnCalls).toEqual([
       expect.objectContaining({
         context: expect.objectContaining({
@@ -194,7 +229,7 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
       metadata: {
         ...verbatimMetadata,
         renewal_disclosure_hash: sha256Hasher.hash(
-          'Exact immediate disclosure.',
+          verbatimMetadata.renewal_disclosure_snapshot,
         ),
       },
     },
@@ -215,7 +250,10 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
       logger,
     );
 
-    expect(result).not.toHaveProperty('initialSubscriptionConsent');
+    expect(result.completedSubscriptionCheckout?.consent).toMatchObject({
+      kind: 'unusable',
+      datedTrial: false,
+    });
     expect(logger.warnCalls).toEqual([
       expect.objectContaining({
         context: expect.objectContaining({
