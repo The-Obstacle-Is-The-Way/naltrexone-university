@@ -73,19 +73,6 @@ overrides:
   # security fixes in libheif 1.23.7 and libpng 1.6.59 (GHSA-qvg3-h654-xq3j).
   # Published 2026-11-28, past the seven-day gate.
   sharp: 0.35.6
-packageExtensions:
-  # DEBT-460 Cleanup A (issue #813): Stryker's sandbox TSConfigPreprocessor runs
-  # `import('typescript')` and calls the classic compiler API
-  # (parseConfigFileTextToJson), but declares no `typescript` dependency, so it
-  # would otherwise resolve the root TypeScript 7, whose package root exports
-  # only version metadata. Declaring the real typescript 6 package gives it the
-  # same compiler @typescript/typescript6 wraps, with no npm: alias. Remove this
-  # when Stryker declares or stops needing TypeScript. Dependabot does not update
-  # this range. Keep it on the same major as @typescript/typescript6; the
-  # lockfile, not the range, keeps both on one typescript@6 package.
-  '@stryker-mutator/core':
-    dependencies:
-      typescript: ^6.0.3
 trustPolicy: no-downgrade
 strictDepBuilds: true
 allowBuilds:
