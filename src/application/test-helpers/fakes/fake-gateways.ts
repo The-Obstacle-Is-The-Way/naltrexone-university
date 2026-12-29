@@ -125,6 +125,7 @@ export class FakePaymentGateway implements PaymentGateway {
   readonly trialPaymentMethodDetachInputs: DetachTrialPaymentMethodInput[] = [];
   readonly trialSubscriptionDefaultInputs: SetTrialSubscriptionDefaultPaymentMethodInput[] =
     [];
+  readonly subscriptionReads: Array<{ externalSubscriptionId: string }> = [];
   readonly portalInputs: PortalSessionInput[] = [];
   readonly portalOptions: Array<PaymentGatewayRequestOptions | undefined> = [];
   readonly webhookInputs: Array<{ rawBody: string; signature: string }> = [];
@@ -143,6 +144,7 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly checkoutUrl: string;
   private readonly trialSetupSessionId: string;
   private readonly trialSetupUrl: string;
+  private readonly subscription: SubscriptionObservation | undefined;
   private readonly portalUrl: string;
   private readonly webhookResult: WebhookEventResult;
   private readonly trialCardSubscription: TrialCardSubscription;
@@ -157,6 +159,7 @@ export class FakePaymentGateway implements PaymentGateway {
     checkoutUrl: string;
     trialSetupSessionId?: string;
     trialSetupUrl?: string;
+    subscription?: SubscriptionObservation;
     portalUrl: string;
     webhookResult: WebhookEventResult;
     // DEBT-414 F19b: what the provider holds when a finished add-card page is
@@ -175,6 +178,7 @@ export class FakePaymentGateway implements PaymentGateway {
     this.checkoutUrl = input.checkoutUrl;
     this.trialSetupSessionId = input.trialSetupSessionId ?? 'cs_setup';
     this.trialSetupUrl = input.trialSetupUrl ?? 'https://fake/trial-setup';
+    this.subscription = input.subscription;
     this.portalUrl = input.portalUrl;
     this.webhookResult = input.webhookResult;
     this.trialCardSubscription = {
@@ -274,6 +278,16 @@ export class FakePaymentGateway implements PaymentGateway {
     input: SetTrialSubscriptionDefaultPaymentMethodInput,
   ): Promise<void> {
     this.trialSubscriptionDefaultInputs.push(input);
+  }
+
+  async readSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<SubscriptionObservation> {
+    this.subscriptionReads.push(input);
+    if (!this.subscription) {
+      throw new ApplicationError('NOT_FOUND', 'Subscription not found');
+    }
+    return this.subscription;
   }
 
   async createPortalSession(

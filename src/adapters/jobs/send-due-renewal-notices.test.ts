@@ -154,6 +154,7 @@ describe('sendDueRenewalNotices job', () => {
       scheduledChecks: 'running',
       previewLogin: 'login',
       stripeReconcile: { reconcile: 'running', failingRows: 0 },
+      checkoutConsent: { missingConsents: 0, missingAcknowledgments: 0 },
       clerkBackendCallUsage: 'up_to_date',
     });
   });

@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@/lib/support';
 import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
 
 export const TRIAL_CARD_WINDOW_CLOSED =
@@ -15,14 +16,12 @@ export const REFUSED_TRIAL_CARD_NOTICES: Record<
   // This includes the final minute, while the trial is still running.
   trial_ended: 'Your card arrived too late for this trial. We didn’t keep it.',
   // The consent on record names the earlier end, so only support can settle it.
-  trial_end_changed:
-    "Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email support@addictionboards.com for help.",
+  trial_end_changed: `Your trial's end was changed from the time you agreed to, so we didn't keep your card. Email ${SUPPORT_EMAIL} for help.`,
   trial_cancellation_scheduled:
     "Your trial's cancellation is scheduled, so the card was not saved.",
   subscription_inactive:
     "Your subscription is no longer active, so we didn't keep your card.",
-  billing_ownership_mismatch:
-    "We couldn't match the card to your subscription, so it was not saved. Email support@addictionboards.com.",
+  billing_ownership_mismatch: `We couldn't match the card to your subscription, so it was not saved. Email ${SUPPORT_EMAIL}.`,
 };
 
 /**

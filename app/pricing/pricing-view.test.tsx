@@ -5,6 +5,7 @@ import { createTestTrialOffers } from '@/app/pricing/pricing-test-helpers';
 import type { PricingBanner } from '@/app/pricing/types';
 import { PRICING_DATA } from '@/lib/pricing-data';
 import { ROUTES } from '@/lib/routes';
+import { SUPPORT_EMAIL } from '@/lib/support';
 import {
   findAnchorByHref,
   findButtonByText,
@@ -97,6 +98,9 @@ describe('app/pricing/pricing-view', () => {
       expect(findAnchorByHref(doc, ROUTES.TERMS)).toBeNull();
       expect(findAnchorByHref(doc, ROUTES.PRIVACY)).toBeNull();
       expect(findAnchorByHref(doc, ROUTES.HOME)).toBeNull();
+      expect(doc.querySelector('noscript')?.textContent).toContain(
+        `For help, contact ${SUPPORT_EMAIL}.`,
+      );
       const plans = doc.querySelector(
         'section[aria-labelledby="pricing-plans-heading"]',
       );

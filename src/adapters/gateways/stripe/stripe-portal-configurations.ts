@@ -5,6 +5,7 @@ import type {
   StripeBillingPortalConfiguration,
   StripeClient,
 } from '@/src/adapters/shared/stripe-types';
+import { ApplicationError } from '@/src/application/errors';
 import type { PortalProfile } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
 import type { StripeCallBudget } from './stripe-call-budget';
@@ -89,6 +90,30 @@ function isTargetConfiguration(
   );
 }
 
+// Metadata identifies a profile. Check what Stripe will actually allow
+// before opening either management or a direct cancellation review.
+function checkedConfigurationId(
+  configuration: StripeBillingPortalConfiguration,
+  profile: PortalProfile,
+): string {
+  const { subscription_cancel, subscription_update, payment_method_update } =
+    configuration.features;
+  if (
+    !subscription_cancel.enabled ||
+    subscription_cancel.mode !== 'at_period_end' ||
+    subscription_cancel.proration_behavior !== 'none' ||
+    !subscription_cancel.cancellation_reason.enabled ||
+    subscription_update.enabled ||
+    (profile === 'trial' && payment_method_update.enabled)
+  ) {
+    throw new ApplicationError(
+      'STRIPE_ERROR',
+      'Stripe billing portal features do not match the subscription profile',
+    );
+  }
+  return configuration.id;
+}
+
 // The account's lasting refusal of the card-only configuration must not
 // take the portal, and its cancel, away from a paying customer.
 async function resolvePaidPaymentMethodConfigurationId({
@@ -169,7 +194,7 @@ export async function resolvePortalConfigurationId({
   } while (startingAfter);
 
   const [oldest] = matches.sort((a, b) => a.created - b.created);
-  if (oldest) return oldest.id;
+  if (oldest) return checkedConfigurationId(oldest, profile);
 
   const idempotencyKey = `portal_configuration:${profile}:${PORTAL_CONFIGURATION_VERSION}:${randomUUID()}`;
   const created = await callStripeWithRetry({
@@ -181,5 +206,5 @@ export async function resolvePortalConfigurationId({
     logger,
     budget,
   });
-  return created.id;
+  return checkedConfigurationId(created, profile);
 }

@@ -13,10 +13,10 @@ import type {
 export const RECONCILE_RUN_MAX_DURATION_SECONDS = 60;
 
 const SECOND_MS = 1000;
-// The reconcile cron runs daily in its 08:00 UTC hour and the watch in the
-// 09:00 hour, so a missed day is reported that same day. A start recorded in
-// the first seconds after 09:00, read by a watch in those same seconds, could
-// still be reported as a stop; DEBT-501 item 9 accepts that rare edge.
+// Compare actual times. At a 09:00 UTC check, yesterday's 08:00 start
+// is 25 hours old. A start at or after 09:00 yesterday is still recent,
+// so the next run can hide a missed start before the next check.
+// A delayed run can also race the watch (DEBT-501 item 9).
 const RECONCILE_START_STALE_MS = 24 * 60 * 60 * SECOND_MS;
 // A row that failed in each of this many finished runs in a row is reported.
 const FAILING_ROW_RUNS = 3;
@@ -129,9 +129,9 @@ async function checkFailingRows(deps: WatchDeps): Promise<number> {
  * run started in the past day, or when any unreported run started longer ago
  * than the route can run and has no finish. A firewall rule, a failed
  * deployment, a rejected `CRON_SECRET`, a thrown reconciliation or a run in
- * which every row failed all look like that. Every unreported start is read,
- * not only the latest, since Hobby fires each cron anywhere in its hour and a
- * watch can be missed. Only a sent alert marks runs reported; a suppressed or
+ * which every row failed all look like that. Reading every unreported,
+ * unfinished run catches a stop even after a missed watch and a later
+ * successful run. Only a sent alert marks runs reported. A suppressed or
  * failed one leaves them for the next watch. It also reports a subscription
  * that failed in each of the last three finished runs, since a row whose
  * Stripe listing fails never reaches duplicate detection. Each check fails

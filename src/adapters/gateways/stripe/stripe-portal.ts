@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   BillingPortalSessionCreateParams,
   StripeClient,
@@ -33,13 +34,26 @@ export async function createStripePortalSession({
     logger,
     budget,
   });
+  const { cancelSubscriptionId } = input;
   const params = {
     customer: input.externalCustomerId,
     return_url: input.returnUrl,
     configuration,
+    ...(cancelSubscriptionId !== undefined
+      ? {
+          flow_data: {
+            type: 'subscription_cancel',
+            subscription_cancel: { subscription: cancelSubscriptionId },
+          },
+        }
+      : {}),
   } satisfies BillingPortalSessionCreateParams;
 
-  const idempotencyKey = options?.idempotencyKey;
+  // One key per review, stable across network retries of this request.
+  const idempotencyKey =
+    cancelSubscriptionId !== undefined
+      ? `portal_cancel:${randomUUID()}`
+      : options?.idempotencyKey;
   const requestOptions = idempotencyKey ? { idempotencyKey } : undefined;
 
   const session = await callStripeWithRetry({

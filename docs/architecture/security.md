@@ -41,7 +41,7 @@ Reporting API or Sentry ingestion (BUG-379).
 
 ## Edge Rules
 
-Vercel's firewall refuses some requests before the app runs. Its custom rules live in the Vercel dashboard, not in this repository, so this table is their one home: what each refuses, what it constrains, and when it comes out. Change the table in the same change as the rule; `vercel firewall rules list` shows the rules, marking any change not yet published. A Hobby project allows three custom rules, one of them a rate limit (Vercel Pro allows 40, any of them a rate limit; DEBT-512), so a rule that contains a gap until its fix ships names the check that removes it.
+Vercel's firewall refuses some requests before the app runs. Its custom rules live in the Vercel dashboard, not in this repository, so this table is their one home: what each refuses, what it constrains, and when it comes out. Change the table in the same change as the rule; `vercel firewall rules list` shows the rules, marking any change not yet published. Standard Pro allows [40 custom rules](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing), including [up to 40 rate limits](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting). The handshake limit used one slot on 2026-12-28. Even with room to spare, a temporary rule can block legitimate traffic. Name the check that retires it when the fix ships. Keep the [weekly traffic and alert checks](../business/README.md#dated-and-recurring-checks), including the fallback if Observability Plus ends.
 
 | Rule | Refuses | Constrains | Comes out |
 |---|---|---|---|

@@ -66,6 +66,7 @@ const CreateCheckoutSessionInputSchema = z
 
 const CreatePortalSessionInputSchema = z
   .object({
+    intent: z.literal('cancel').optional(),
     idempotencyKey: zIdempotencyKey.optional(),
   })
   .strict();
@@ -315,10 +316,14 @@ export const createPortalSession = createAction({
   getDeps,
   execute: async (input, d) => {
     const user = await d.authGateway.requireUser();
-    const { idempotencyKey } = input;
+    // A review must check the current owner every time, even if a caller
+    // supplies a key that already has a cached management URL.
+    const idempotencyKey =
+      input.intent === 'cancel' ? undefined : input.idempotencyKey;
 
     async function createNewSession(): Promise<CreatePortalSessionOutput> {
       const portalSessionInput = {
+        ...(input.intent ? { intent: input.intent } : {}),
         userId: user.id,
         returnUrl: toBillingReturnUrl(d.appUrl),
       } as const;

@@ -31,6 +31,11 @@ import type { RenewalNoticeDeliveryStatus } from '@/src/domain/entities';
 import { DAY_MS, nextAnniversaryRenewalAt } from '@/src/domain/services';
 import type { CronMonitor } from '../shared/cron-monitor';
 import {
+  type CheckoutConsentWatchOutcome,
+  type CountCheckoutConsentGaps,
+  checkCheckoutConsent,
+} from './checkout-consent-watch';
+import {
   type ClerkBackendCallUsageOutcome,
   type ClerkBackendCallUsageRollUps,
   rollUpClerkBackendCallUsage,
@@ -61,10 +66,9 @@ export const SEND_RENEWAL_NOTICES_MAX_LIMIT = 40;
 export const SEND_RENEWAL_NOTICES_MAX_DISPATCH_LIMIT = 80;
 export const SEND_RENEWAL_NOTICES_MAX_DURATION_SECONDS = 300;
 export const SEND_RENEWAL_NOTICES_PROVIDER_BUDGET_RATIO = 0.7;
-// DEBT-505: the job's Sentry cron monitor. Vercel's Hobby plan starts a daily
-// cron at any time within its hour, so a run counts as missed only after 90
-// minutes; one still running after six counts as timed out, since the
-// function stops at five.
+// DEBT-505: Pro schedules to the minute. Keep 90 minutes of grace for
+// delayed starts or check-ins. Allow the five-minute function limit plus
+// a minute to report completion before Sentry declares a timeout.
 export const SEND_RENEWAL_NOTICES_MONITOR: CronMonitor = {
   slug: 'send-renewal-notices',
   schedule: '0 9 * * *',
@@ -196,6 +200,7 @@ const SENT_STATUSES: ReadonlySet<RenewalNoticeDeliveryStatus> = new Set([
 
 // The renewal reads the job schedules from and checks deadlines with.
 export type RenewalNoticeQueries = {
+  countCheckoutConsentGaps: CountCheckoutConsentGaps;
   listDue: (input: {
     renewalAtOrAfter: Date;
     renewalAtOrBefore: Date;
@@ -387,6 +392,7 @@ export type SendDueRenewalNoticesJobResult = SendDueRenewalNoticesResult & {
   scheduledChecks: ScheduledChecksOutcome;
   previewLogin: PreviewLoginOutcome;
   stripeReconcile: StripeReconcileWatchOutcome;
+  checkoutConsent: CheckoutConsentWatchOutcome;
   clerkBackendCallUsage: ClerkBackendCallUsageOutcome;
 };
 
@@ -513,6 +519,14 @@ export async function sendDueRenewalNotices(
       deps,
     );
   }
+  // Run after dispatch and deadline checks so even a stalled query cannot
+  // hold back a buyer's notice.
+  const checkoutConsent = await checkCheckoutConsent({
+    now: observedAt,
+    countGaps: deps.renewalQueries.countCheckoutConsentGaps,
+    alerts: deps.alerts,
+    logger: deps.logger,
+  });
   return {
     subscriptions: subscriptions.length,
     anniversaries: anniversaryNotices.length,
@@ -523,6 +537,7 @@ export async function sendDueRenewalNotices(
     scheduledChecks,
     previewLogin,
     stripeReconcile,
+    checkoutConsent,
     clerkBackendCallUsage,
   };
 }

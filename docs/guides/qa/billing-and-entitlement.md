@@ -24,14 +24,14 @@ On the dev preview, run every step at the `dev` branch alias, the `naltrexone-un
 | 1 | Go to `/pricing` signed out | Plans render with prices; trial framing present; legal links (`/terms`, `/privacy`) visible |
 | 2 | Inspect the monthly CTA | Href is `/sign-up?redirect_url=%2Fpricing%3Fplan%3Dmonthly` (plan survives the auth round-trip) |
 | 3 | Click it | Clerk sign-up form renders (do not create an account on production) |
-| 4 | Visit `/app/dashboard` signed out | Bounced to sign-in — never a rendered app shell |
+| 4 | Visit `/app/dashboard` and `/app/billing` signed out | Each sends you to sign-in with its own return destination. No app shell appears. |
 
 ## Section B — Signed in, not entitled (the gate)
 
 | # | Action | Expected |
 |---|--------|----------|
 | 5 | As a non-entitled user, go to `/app/dashboard` | Redirected to `/pricing?reason=subscription_required`; pricing shows the reason banner, not the app shell |
-| 6 | Try `/app/practice` and `/app/bookmarks` directly | Same redirect — the gate covers every `/app/*` route |
+| 6 | Try `/app/practice`, `/app/bookmarks` and `/app/billing` directly | Same redirect — the gate covers every `/app/*` route |
 | 7 | On `/pricing`, confirm plan CTAs are actionable | **Start 7-day free trial** for a first-timer, or **Subscribe monthly** / **Subscribe annual** for a user no longer trial-eligible (never the "already subscribed" state) |
 
 ## Section C — Trial and checkout lifecycle (test mode)
@@ -40,6 +40,7 @@ On the dev preview, run every step at the `dev` branch alias, the `naltrexone-un
 |---|--------|----------|
 | 8 | ⚠ As a first-timer, press **Start 7-day free trial**, review the consent dialog, check the unchecked renewal opt-in, and press **Start free trial** | The dialog says **At least 7 full days free, until** a date and time in UTC, Eastern and Pacific, a little over eight days ahead, and gives the same time for the first charge and the last moment to cancel (DEBT-414 F19b). Its **Start free trial** does nothing until the opt-in is checked (DEBT-414 F03); then hosted Stripe Checkout opens, shows about 8 days free, and **no card is required** for the trial path |
 | 9 | ⚠ Accept the hosted Terms/Privacy checkbox and press the hosted start-trial/subscribe/continue button | Land on `/checkout/success` with the trial-started heading, then forwarded to `/app/dashboard` |
+| 9a | Go to Billing during the trial. Open **Manage in Stripe** and check Wallet and the plan. Return to Billing, open **Cancel subscription**, then go back without confirming | No card change is offered in either part of the portal. The direct action opens **Review your changes** for this trial. The trial and its end are unchanged. Return to the trial banner for step 10. |
 | 10 | Check the app shell, then press **Add a card to keep access** | Trial banner shows the full days remaining and the button, which opens the add-card consent dialog: the plan's terms in bold, naming the same trial end as step 8, and an unchecked renewal opt-in; **Add a card** does nothing until the opt-in is checked (DEBT-414 F03b). Press **Cancel** to close it |
 | 10a | ⚠ human: Press **Add a card to keep access** again, check the opt-in, press **Add a card**, and save test card `4242 4242 4242 4242` with any future expiry and any three-digit CVC | Stripe's page displays your email without asking you to type it. Returned to `/app/billing`, which says Stripe is confirming the card until the `checkout.session.completed` webhook is delivered. After a refresh it says **Your card is saved.** and states the renewal. The Stripe test Dashboard shows that card as the trial subscription's default payment method, and the banner states the renewal instead of offering **Add a card** (BUG-308) |
 | 11 | ⚠ As the prior-subscriber who is non-entitled now (Preconditions), start a paid checkout and **cancel** from the Stripe page | Returned to `/pricing?checkout=cancel` with the cancel banner; user remains non-entitled |
@@ -52,11 +53,11 @@ On the dev preview, run every step at the `dev` branch alias, the `naltrexone-un
 | # | Action | Expected |
 |---|--------|----------|
 | 13 | As a subscribed user, go to `/pricing` | **"You're already subscribed"** with **Go to Dashboard** → lands on `/app/dashboard` |
-| 14 | Go to `/app/billing` | Plan and status render and match the Stripe test dashboard (the period-end date appears only when cancellation is scheduled) |
+| 14 | Sign out, follow the Billing link and sign back in as the subscriber. On the preview use the alias's `/app/billing` path. Refresh and check it at desktop and 390×844. | You return to Billing. The plan and status match Stripe TEST. Both **Manage in Stripe** and **Cancel subscription** are reachable by keyboard and touch, with no overflow. The mail link opens a message to support. Visiting and refreshing leave the subscription unchanged. |
 | 15 | Press **Manage in Stripe** | Stripe Billing Portal (test mode) opens |
 | 15a | ⚠ As a paid subscriber, in the portal open **Wallet**, press **Add payment method** and read the options, then go back without saving | Only card entry is offered, with Apple Pay or Google Pay if the browser supports them, and Link's **Save my information for faster checkout** box may sit under the card form, since test mode has Link on (live mode has it off). No Cash App Pay, Amazon Pay, Klarna or other method appears, although test mode keeps them enabled (BUG-385). The portal's opening and cancellation steps pass whatever it offers, so only this step shows it |
-| 16 | ⚠ In the portal, schedule **cancel at period end** (open the plan from **Active plans**, press **Cancel plan**, then confirm), then return | Back on `/app/billing` (portal `return_url`); after the `customer.subscription.updated` webhook is delivered, refresh and see the cancellation banner; **app access still works** until the recorded period end |
-| 17 | ⚠ Re-enter the portal and undo the cancellation (the plan's **Reactivate plan**) | After the update webhook is delivered, the banner clears on return/refresh |
+| 16 | ⚠ Return to Billing, Tab to **Cancel subscription** and press Enter. Check the correct plan and end date, go back without confirming, and open review again. Leave the optional reason blank, confirm **Cancel plan** and return to Billing. | Each visit goes directly to **Review your changes**. Leaving the first review leaves renewal unchanged. After confirmation verify in Stripe TEST that only this subscription ends at its original period end. Verify the signed update in [Webhook outcomes](#webhook-outcomes-agent-read-only), then refresh Billing. **Cancellation scheduled** replaces the direct action, management and email remain, and the dashboard still opens. Check the date, access and mobile layout. |
+| 17 | ⚠ Use **Manage in Stripe**, open the plan under **Active plans**, then **Reactivate plan** and confirm. | Verify renewal is restored in Stripe. Check this second event in [Webhook outcomes](#webhook-outcomes-agent-read-only), then refresh Billing. The banner clears and the direct action returns. |
 | 18 | ⚠ Optional deep variant | Drive a subscription to `past_due` with a Stripe test clock + failing card (recipe: attach the customer to a test clock **before** creating the subscription; start its trial, since a first checkout is always one, and save test card `4000 0000 0000 0341` through **Add a card to keep access** — it attaches but its charges fail; advance the clock between one and 24 hours past the trial's end, since Stripe finalizes and charges a subscription invoice about an hour after creating it and a longer advance can exhaust its retries, and wait for it to leave the advancing state; poll the subscription until `status = past_due`; allow webhook delivery to sync the app before checking): while its recorded period end is still in the future, the app shell shows the `PastDueBanner` ("Your payment failed…") and access continues. The app compares that period end with real time, which a test clock cannot advance, so the unit test `returns false for pastDue with expired period` (`src/domain/services/entitlement.test.ts`) proves instead that the same status is not entitled at or after period end |
 
 ## Webhook outcomes (agent, read-only)
@@ -67,7 +68,12 @@ The screens cannot show whether the app processed Stripe's webhook. Stripe creat
 - `renewal_consent_records` holds a row for the step's Checkout Session: `consent_source = 'stripe_checkout'` with that `checkout_session_id` after steps 9 and 12, and `consent_source = 'stripe_setup'` with that `setup_session_id` after step 10a;
 - `renewal_notice_deliveries` holds the `acknowledgment` row for that consent record.
 
-Delivery can trail the screen, so re-read the rows for up to five minutes. The step fails if its event is stored with an `error`, or if the processed event or any row is still missing after five minutes, even when its screen passed.
+For steps 16 and 17, reconciliation can also change the banner. Check each [subscription update](https://docs.stripe.com/billing/subscriptions/cancel) separately.
+
+- In Stripe TEST, find the `customer.subscription.updated` event for the subscription and action just taken. Compare `data.previous_attributes` with `data.object`. Step 16 sets `cancel_at` to the original period end or turns on `cancel_at_period_end`. Step 17 removes the scheduled stop. Check the same subscription and unchanged period end both times.
+- In a read-only transaction on the same explicit database target, match that event ID and type in `stripe_events`. Require `processed_at` set and `error` null. Record each result without identifiers. Restore renewal in step 17 even if the first check fails.
+
+For all five steps, delivery can trail the screen. Recheck for up to five minutes per step. The step fails if its event is stored with an `error`, or if the processed event or any required row is still missing after five minutes, even when its screen passed.
 
 Never resend a failed event to make a step pass. A resent card save re-checks the account's billing, and the handler detaches the saved card once the account has no subscription, its subscription, plan or Stripe customer differs from the ones the card was saved for, its subscription is no longer entitled, or a cancellation is scheduled (`endTrialPaymentMethodSetup` in `src/adapters/controllers/stripe-webhook-controller.ts`). Record the failure instead.
 
@@ -82,7 +88,7 @@ A Stripe-version run that runs only Section A and steps 13–15 does the last tw
 
 ## Evidence
 
-Screenshots: step 5 (reason banner), step 10 (trial banner), step 16 (cancellation banner). A Stripe-version run that runs only Section A and steps 13–15 takes step 14 (plan and status on `/app/billing`) and step 15 (the Stripe portal open) instead. Attach representative screenshots to the pull request or the run's report.
+Capture step 5 (reason banner), step 10 (trial banner), step 14 (both actions) and step 16 (scheduled cancellation). A Stripe-version run that runs only Section A and steps 13–15 takes step 14 (plan and status on `/app/billing`) and step 15 (the Stripe portal open) instead. Attach representative screenshots to the pull request or the run's report.
 
 ## On failure
 

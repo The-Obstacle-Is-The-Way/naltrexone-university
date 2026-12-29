@@ -1,6 +1,6 @@
 # ADR-027: Free Trial, Renewal Consent and Renewal Notices
 
-**Status:** Proposed (amended 2026-12-24) pending licensed review of the [brief for counsel and the tax adviser](../business/legal-review.md). These engineering decisions make no claim of legal compliance.
+**Status:** Proposed (amended 2026-12-28) pending licensed review of the [brief for counsel and the tax adviser](../business/legal-review.md). These engineering decisions make no claim of legal compliance.
 **Date:** 2026-10-12, recording decisions of 2026-06-06 to 2026-10-19
 **Decision Makers:** The owner, who confirmed the no-card trial on 2026-06-06 (DEBT-410), chose Resend on 2026-08-04, deferred price-change machinery on 2026-08-06, authorized the DEBT-414 remediation (F01–F07, F15) on 2026-09-27, delegated the consent-copy and card-only decisions on 2026-09-28 and 2026-10-03, chose an operator script for requeueing a quarantined notice on 2026-10-17 (DEBT-414 F23), and approved the 39-day reminder start on 2026-10-19. ADR-023 moved decisions out of records, so they are recorded here.
 **Depends On:** ADR-005 (Payment Boundary), ADR-014 (Stripe Eager Sync on Checkout Success), ADR-017 (Webhook Processing Lifecycle), ADR-026 (Error Monitoring with Sentry)
@@ -48,7 +48,7 @@
    - Reason (DEBT-414 §7 at `34d9aea0`): a failure after consent must not leave consent without an acknowledgment, and a retry must not send it twice.
 7. **Renewal notices start at 39 days before renewal and stop at 30, for both plans (39-day start approved 2026-10-19, replacing the 35-day start approved 2026-09-27; monthly from 2026-09-28).**
    - An annual plan gets an `annual_reminder` and a `renewal_notice`. A monthly plan gets an `anniversary_reminder` before the renewal that carries service past each twelve-month mark (`nextAnniversaryRenewalAt`).
-   - The cron is scheduled for 09:00 UTC (`vercel.json`); its current daily start window is 09:00–10:00 UTC. It selects active, renewing subscriptions 39 days out, and retries daily down to `RENEWAL_NOTICE_MINIMUM_DAYS = 30` (`src/adapters/jobs/send-due-renewal-notices.ts`; the constant is in `src/application/shared/renewal-notice-schedule.ts`).
+   - The cron is scheduled for 09:00 UTC (`vercel.json`). The 09:00–10:00 UTC start window applied on Hobby (see the 2026-12-28 amendment for Pro). It selects active, renewing subscriptions 39 days out, and retries daily down to `RENEWAL_NOTICE_MINIMUM_DAYS = 30` (`src/adapters/jobs/send-due-renewal-notices.ts`; the constant is in `src/application/shared/renewal-notice-schedule.ts`).
    - Each notice says the plan renews unless cancelled. It gives the cutoff in UTC, Eastern and Pacific time, and links cancellation (F06).
    - Reasons: F01 found the earlier 15–45-day window too early or too late for some states. The reviewed first-reminder provisions overlap at 30–40 days; Massachusetts needs separate F19 work, as detailed below. F02 cites Colorado and Connecticut for yearly reminders on monthly plans.
    - Each notice kind has its own disclosure version (`ANNUAL_RENEWAL_NOTICE_VERSION` and `MONTHLY_ANNIVERSARY_NOTICE_VERSION` in `lib/pricing-data.ts`), separate from checkout's `disclosureVersion`. A scheduled notice is deduplicated on its version, so a shared bump would schedule a second notice for a renewal that already has one (DEBT-478).
@@ -90,7 +90,7 @@ The application uses the renewal instant as its cancellation deadline. Different
 
 [Resend retains idempotency keys for 24 hours and replays the prior response](https://resend.com/docs/dashboard/emails/idempotency-keys). Extra recovery time helps an accepted-but-failed send wait for expiry and still be retried before cutoff. It does not authorize retrying an unknown outcome without no-send evidence. A 25-hour wait is a conservative operational buffer, not a provider requirement.
 
-[Vercel's Hobby cron timing is an hour-wide start window](https://vercel.com/docs/cron-jobs/usage-and-pricing); [cron is best effort and failed invocations are not automatically retried](https://vercel.com/docs/cron-jobs/manage-cron-jobs). The current daily 09:00 schedule therefore cannot promise an exact send time or nine recovery days. With ordinary daily starts, selection can lag eligibility by almost 25 hours; missed invocations, backlog and runtime add delay. Earlier eligibility reduces that exposure without changing the refusal cutoff.
+[Vercel's Hobby cron timing is an hour-wide start window](https://vercel.com/docs/cron-jobs/usage-and-pricing); [cron is best effort and failed invocations are not automatically retried](https://vercel.com/docs/cron-jobs/manage-cron-jobs). On Hobby the daily 09:00 schedule could not promise an exact send time or nine recovery days. With ordinary daily starts, selection could lag eligibility by almost 25 hours. Missed invocations, backlog and runtime add delay on either plan. Earlier eligibility reduces that exposure without changing the refusal cutoff.
 
 Rejected alternatives: retain 35 (valid within the reviewed overlap, but sacrifices four available recovery days); start at 40 (maximizes the interval but puts the first send on the upper boundary with no calendar-day margin); start at 30 (no recovery margin). Keep notice identities, disclosure versions, immutable payloads and deduplication unchanged, so a reminder already queued for the same renewal is not scheduled a second time.
 
@@ -149,7 +149,7 @@ The [legal and tax brief](../business/legal-review.md) takes over from issue #90
 
 The owner already authorized the second annual notice and dated trial disclosures (DEBT-414 F19a and F19b). [940 CMR 38.05(1)(d)–(e)](https://www.mass.gov/doc/940-cmr-38-unfair-and-deceptive-fees/download) (read 2026-12-23) specifies calendar dates. The zone is a product choice. Neither build waits for a coverage opinion. Keep the price freeze in place and this ADR Proposed until licensed review.
 
-One limit qualifies the evidence described above. The Checkout webhook also accepts historical inline snapshots, and a missing or unverified disclosure can leave an activated subscription without consent evidence (`stripe-webhook-processor.test.ts`). The second limit named here, a card accepted after the trial had already turned into a paid plan, ended with the next amendment.
+A missing or unverified disclosure can leave an activated subscription without consent evidence. The December 28 consent decision below addresses detection and recovery. The other limit, a card accepted after the trial had already turned into a paid plan, ended with the next amendment.
 
 ## Amendment — 2026-12-24: the trial's exact end
 
@@ -171,3 +171,17 @@ The owner agreed on 2026-12-24 that a trial may run a little over eight days so 
 - *A shorter checkout page:* it can expire while a person is filling it in (BUG-343).
 - *An offer stored in the database, or a reuse token per open page:* the signature needs neither a table nor a cleanup job.
 - *A non-converting trial with a separate paid start:* only needed if the start could not be bounded, and it can.
+
+## Amendment — 2026-12-28
+
+**Decisions 4–6 (DEBT-552).** A subscription can be synchronized by checkout success, a different webhook or reconciliation before the completion arrives. Only the signed subscription Checkout completion can prove acceptance. Verify the checkbox, identities, plan, amount, currency, frequency, Terms version and hash, cancellation method and exact registered disclosure together. Historical inline snapshots must match their registered text. A current offer cannot stand in for a missing one.
+
+The original event time must fall in the initial period. For paid service, the sole subscription item's period must start with service. A later period cannot prove the first deadline. For trials, require the original start and end, even after conversion. The older seven-day offer requires exactly seven days. A dated trial still requires both exact-end markers and the minimum duration.
+
+A failed evidence check leaves subscription synchronization intact and reports the exception. The [daily watch](../architecture/observability.md#operational-alerts) also finds missing Checkout agreements without a webhook, and older agreements with no linked acknowledgment. Checking only the webhook would miss both.
+
+A [resend of the original completion](../architecture/integrations/stripe.md#recovering-checkout-consent) can fill an absent Session for the same locally held subscription, buyer, customer and plan. Lock the event and the subscription writer, recheck the observation version, then save the agreement and queue a single acknowledgment in one transaction. Dispatch follows commit. A processed event never rewrites the subscription. An existing Session is immutable, even if another event ID arrives or the email changes. After a paid renewal the signed offer can still reveal a conflict with that record. The new period supplies no replacement deadline. Give unresolved cases to the owner and counsel for a billing and access decision. Detection and replay make no such decision.
+
+**Decision 7 (DEBT-512).** Production moved to Pro on December 22. The daily 09:00 UTC renewal job now has [per-minute precision](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing). Ordinary starts are less than 24 hours and one minute apart. Keep the 39-day start and 30-day cutoff. A delayed or missed run, a backlog and the five-minute runtime limit can still cost a delivery opportunity. Keep the independent checks for [missed runs and failed deliveries](../architecture/observability.md#operational-alerts) and the [provider checks before a retry](../guides/operations/requeue-renewal-notice.md).
+
+**Decision 9 (DEBT-549, approved by the owner).** Billing offers **Cancel subscription** alongside **Manage in Stripe**. A signed-in subscriber can open [Stripe's cancellation review](https://docs.stripe.com/customer-management/portal-deep-links) directly for the current, renewing trial or paid subscription. The server verifies the subscription and its owner on each request. The customer confirms in Stripe and keeps access through period end. The trial portal still cannot add a card. The general portal and email support remain available. The acknowledgment and notices still link to Billing. Counsel's Q6 questions remain open.

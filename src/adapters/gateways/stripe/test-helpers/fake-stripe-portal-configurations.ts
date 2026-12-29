@@ -15,7 +15,12 @@ type CreateCall = {
   options?: StripeRequestOptions | undefined;
 };
 
+type SubscriptionCancel =
+  StripeBillingPortalConfiguration['features']['subscription_cancel'];
+
 export type SeededPortalConfiguration = {
+  subscriptionCancel?: Partial<SubscriptionCancel>;
+  subscriptionUpdate?: boolean;
   active?: boolean;
   metadata?: Record<string, string>;
   paymentMethodUpdate?: boolean;
@@ -52,7 +57,14 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
       metadata: input.metadata ?? {},
       paymentMethodUpdate: input.paymentMethodUpdate ?? true,
       paymentMethodConfiguration: input.paymentMethodConfiguration ?? null,
-      subscriptionUpdate: false,
+      subscriptionUpdate: input.subscriptionUpdate ?? false,
+      subscriptionCancel: {
+        enabled: true,
+        mode: 'at_period_end',
+        proration_behavior: 'none',
+        cancellation_reason: { enabled: true },
+        ...input.subscriptionCancel,
+      },
     }).id;
   }
 
@@ -93,6 +105,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
         params.features.payment_method_update.payment_method_configuration ??
         null,
       subscriptionUpdate: params.features.subscription_update.enabled,
+      subscriptionCancel: params.features.subscription_cancel,
     });
     if (idempotencyKey) {
       this.savedByIdempotencyKey.set(idempotencyKey, {
@@ -121,6 +134,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
     paymentMethodUpdate: boolean;
     paymentMethodConfiguration: string | null;
     subscriptionUpdate: boolean;
+    subscriptionCancel: SubscriptionCancel;
   }): StripeBillingPortalConfiguration {
     this.sequence += 1;
     const configuration: StripeBillingPortalConfiguration = {
@@ -134,6 +148,7 @@ export class FakeStripePortalConfigurations implements PortalConfigurations {
           enabled: input.paymentMethodUpdate,
           payment_method_configuration: input.paymentMethodConfiguration,
         },
+        subscription_cancel: structuredClone(input.subscriptionCancel),
         subscription_update: { enabled: input.subscriptionUpdate },
       },
     };

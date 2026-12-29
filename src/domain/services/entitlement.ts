@@ -1,5 +1,9 @@
 import type { Subscription } from '../entities';
-import { isEntitledStatus, type SubscriptionStatus } from '../value-objects';
+import {
+  isBlockingCheckoutSubscriptionStatus,
+  isEntitledStatus,
+  type SubscriptionStatus,
+} from '../value-objects';
 
 export type NonEntitledReason =
   | 'subscription_required'
@@ -27,6 +31,7 @@ export function determineNonEntitledReason(
   if (!hasActiveSubscriptionPeriod) return 'subscription_required';
   if (status === 'canceled') return 'subscription_canceled';
   if (status === 'paymentProcessing') return 'payment_processing';
-  if (status === 'paymentFailed') return 'subscription_required';
-  return 'manage_billing';
+  return isBlockingCheckoutSubscriptionStatus(status)
+    ? 'manage_billing'
+    : 'subscription_required';
 }

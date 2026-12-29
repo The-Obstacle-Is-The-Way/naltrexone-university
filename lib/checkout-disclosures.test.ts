@@ -12,6 +12,16 @@ const sha256 = (text: string) =>
 
 // DEBT-414 F15: registered consent texts are evidence and never change.
 const PINNED_SHA256: Record<string, Record<string, string>> = {
+  '2026-08-05': {
+    'monthly/trial':
+      '689db514ae55024b4e29aad2f064f18271313dd77023c1286d9a4c55d5c573fd',
+    'monthly/standard':
+      '07bbf0dbd416f7975a949ff5d6f4e506cb75346442e87d8a0054bc5c033fe79c',
+    'annual/trial':
+      '92d883ba186c1516f5b48e14d967190c71bf8ad1fe320f66f6d8eb86c65173b4',
+    'annual/standard':
+      '38bc170ac1485673e992b2c6f8266e14d2f5554f5b26be5b3e8881702046c1af',
+  },
   '2026-09-28.2': {
     'monthly/trial':
       'b8fef087e0ead28a82967a88a27c432ef71cff8d9b808aad1da85b30d1204166',
@@ -44,13 +54,16 @@ const PINNED_SHA256: Record<string, Record<string, string>> = {
   },
 };
 
-// DEBT-414 F19b: a trial's text names its end, so its template is pinned, and
-// so are whole rendered texts.
-const PINNED_DATED_TRIAL_TEMPLATE_SHA256: Record<
-  string,
-  { monthly: string; annual: string }
-> = {
+// Keep the terms sold with each version alongside its template hashes. A
+// late completion must still resolve after the live offer changes.
+const PINNED_DATED_TRIALS = {
   '2026-12-24': {
+    amountCents: { monthly: 2900, annual: 19900 },
+    termsVersion: '2026-08-09',
+    termsHash:
+      'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+    cancellationMethod:
+      'Billing page in the app or support@addictionboards.com',
     monthly: '62f12708cea6bf991f56fbcf7ebb18b89edd6736c2a1ab616d4b2cc9a040bcf9',
     annual: '5101ff86928f8965405f126be2bc749e61890070a508b2bc7cfdb1814d3c3a0a',
   },
@@ -103,6 +116,101 @@ const RENDERED_TRIAL_ENDS: ReadonlyArray<
   ],
 ];
 
+// Historical values independent of today's pricing and Terms.
+const soldMonthly = {
+  amountCents: 2900,
+  termsVersion: '2026-08-09',
+  termsHash: 'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
+};
+const augustTerms = [
+  {
+    termsVersion: '2026-08-05',
+    termsHash:
+      'e6914e723d963b5342dee652c342fb1f748fa5fcfa8067c8d5cf79248c732eb8',
+  },
+  {
+    termsVersion: '2026-08-08',
+    termsHash:
+      '58242b58d7e680e8e3211043bc3174b97327d8a091bd61c02a6366b1cb6121da',
+  },
+  { termsVersion: soldMonthly.termsVersion, termsHash: soldMonthly.termsHash },
+];
+
+describe('historical Checkout terms', () => {
+  it.each(augustTerms)(
+    'matches the August inline disclosure only to the hash of Terms $termsVersion',
+    (pair) => {
+      const offer = {
+        plan: 'monthly',
+        variant: 'standard',
+        disclosureVersion: '2026-08-05',
+        inline: true,
+      } as const;
+      for (const { termsHash } of augustTerms) {
+        const text = resolveCheckoutDisclosure({
+          ...offer,
+          terms: { ...soldMonthly, ...pair, termsHash },
+        });
+        if (termsHash === pair.termsHash) {
+          expect(text).toBe(
+            CHECKOUT_DISCLOSURE_REGISTRY['2026-08-05']?.monthly.standard,
+          );
+        } else {
+          expect(text).toBeNull();
+        }
+      }
+    },
+  );
+
+  for (const disclosureVersion of Object.keys(PINNED_SHA256)) {
+    for (const variant of ['standard', 'undated_trial'] as const) {
+      it.each(['monthly', 'annual'] as const)(
+        'requires the %s amount, Terms and cancellation method for ' +
+          disclosureVersion +
+          ' ' +
+          variant,
+        (plan) => {
+          const terms = {
+            ...soldMonthly,
+            amountCents: plan === 'annual' ? 19900 : 2900,
+          };
+          const offer = { plan, variant, disclosureVersion };
+          const registered =
+            CHECKOUT_DISCLOSURE_REGISTRY[disclosureVersion]?.[plan];
+          const expected =
+            variant === 'standard' ? registered?.standard : registered?.trial;
+          expect(resolveCheckoutDisclosure({ ...offer, terms })).toBe(expected);
+          // The August 5 and September 16 offers could travel verbatim.
+          // Every later offer exceeded Stripe's metadata limit.
+          const allowsInline =
+            disclosureVersion === '2026-08-05' ||
+            disclosureVersion === '2026-09-16';
+          expect(
+            resolveCheckoutDisclosure({ ...offer, terms, inline: true }),
+          ).toBe(allowsInline ? expected : null);
+          for (const changed of [
+            { amountCents: plan === 'annual' ? 2900 : 19900 },
+            { termsVersion: 'constructor' },
+            { termsHash: 'a'.repeat(64) },
+            { cancellationMethod: 'Call support' },
+            ...(disclosureVersion === '2026-08-05'
+              ? []
+              : augustTerms.slice(0, 2)),
+          ]) {
+            expect(
+              resolveCheckoutDisclosure({
+                ...offer,
+                terms: { ...terms, ...changed },
+              }),
+            ).toBeNull();
+          }
+        },
+      );
+    }
+  }
+});
+
 describe('checkout disclosure registry', () => {
   it('never changes a registered text', () => {
     const actual = Object.fromEntries(
@@ -122,17 +230,21 @@ describe('checkout disclosure registry', () => {
     expect(actual).toEqual(PINNED_SHA256);
   });
 
-  it('never changes a registered dated trial template', () => {
+  it('never changes a registered dated trial template or its terms', () => {
     expect(
       Object.fromEntries(
         Object.entries(DATED_TRIAL_DISCLOSURE_REGISTRY).map(
           ([version, plans]) => [
             version,
-            { monthly: sha256(plans.monthly), annual: sha256(plans.annual) },
+            {
+              ...plans,
+              monthly: sha256(plans.monthly),
+              annual: sha256(plans.annual),
+            },
           ],
         ),
       ),
-    ).toEqual(PINNED_DATED_TRIAL_TEMPLATE_SHA256);
+    ).toEqual(PINNED_DATED_TRIALS);
   });
 
   // The webhook rebuilds the text a buyer saw days or a deploy ago, so the
@@ -142,14 +254,21 @@ describe('checkout disclosure registry', () => {
     'renders the trial end %s as %s, to the byte',
     (instant, text, monthlySha256, annualSha256) => {
       const trialEndsAt = new Date(instant);
+      const disclosureVersion = '2026-12-24';
+      const sold = PINNED_DATED_TRIALS[disclosureVersion];
       const [monthly, annual] = (['monthly', 'annual'] as const).map(
         (plan) =>
           resolveCheckoutDisclosure({
-            disclosureVersion: '2026-12-24',
+            disclosureVersion,
             plan,
             variant: 'dated_trial',
             trialEndsAt,
-            terms: createCheckoutRenewalTerms(plan, trialEndsAt),
+            terms: {
+              amountCents: sold.amountCents[plan],
+              termsVersion: sold.termsVersion,
+              termsHash: sold.termsHash,
+              cancellationMethod: sold.cancellationMethod,
+            },
           }) ?? '',
       );
 
@@ -185,6 +304,7 @@ describe('checkout disclosure registry', () => {
           disclosureVersion: standard.disclosureVersion,
           plan,
           variant: 'standard',
+          terms: standard,
         }),
       ).toBe(standard.disclosureSnapshot);
     },
@@ -200,6 +320,7 @@ describe('checkout disclosure registry', () => {
         disclosureVersion: version,
         plan: 'monthly',
         variant: 'standard',
+        terms: soldMonthly,
       }),
     ).toBeNull();
     expect(
@@ -237,6 +358,7 @@ describe('checkout disclosure registry', () => {
           disclosureVersion: '2026-12-24',
           plan: 'monthly',
           variant,
+          terms: soldMonthly,
         }),
       ).toBeNull();
     }
@@ -248,6 +370,7 @@ describe('checkout disclosure registry', () => {
         disclosureVersion: '2026-09-28.2',
         plan: 'monthly',
         variant: 'undated_trial',
+        terms: soldMonthly,
       }),
     ).toBe(CHECKOUT_DISCLOSURE_REGISTRY['2026-09-28.2']?.monthly.trial);
   });

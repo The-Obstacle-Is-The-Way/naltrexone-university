@@ -27,6 +27,7 @@ const successResult = {
   alertDrill: 'not_due',
   scheduledChecks: 'running',
   previewLogin: 'login',
+  checkoutConsent: { missingConsents: 0, missingAcknowledgments: 0 },
   stripeReconcile: { reconcile: 'running', failingRows: 0 },
   clerkBackendCallUsage: 'rolled_up',
 } as const;

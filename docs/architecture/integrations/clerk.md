@@ -62,6 +62,9 @@ async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (request.headers.has('authorization')) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  if (request.method === 'POST' && path === '/api/stripe/webhook') {
+    return NextResponse.next({ headers: policyHeadersFor(request) });
+  }
   if (PUBLIC_RESOURCE_PATHS.includes(path)) return NextResponse.next();
   // Then the NEXT_PUBLIC_SKIP_CLERK bypass, which production ignores, and
   // BUG-323's limiter, which can refuse the request.
@@ -71,7 +74,7 @@ async function proxy(request: NextRequest, event: NextFetchEvent) {
 }
 ```
 
-**Public routes** are listed in `PUBLIC_ROUTE_PATTERNS` (`lib/public-routes.ts`), and every route outside them is protected. The public resources in `PUBLIC_RESOURCE_PATHS` (`security.txt`, `robots.txt`, the sitemap and the Open Graph image) skip Clerk entirely, and so do the two cron routes in `CRON_ROUTE_PATHS`, which check `CRON_SECRET` themselves. Only the cron routes take an `Authorization` header: any other request that carries one, public resources included, gets a 401 before Clerk runs, since Clerk's middleware reads a token from that header and can spend its Backend API on it (BUG-369). `/checkout/success` is protected on purpose: Clerk restores the session after Stripe's redirect, and `session_id` must survive Clerk's sign-in and handshake redirects (DEBT-249).
+**Public routes** are listed in `PUBLIC_ROUTE_PATTERNS` (`lib/public-routes.ts`), and every route outside them is protected. The public resources in `PUBLIC_RESOURCE_PATHS` (`security.txt`, `robots.txt`, the sitemap and the Open Graph image) skip Clerk entirely, and so do the two cron routes in `CRON_ROUTE_PATHS`, which check `CRON_SECRET` themselves. The exact Stripe webhook POST also skips Clerk. Its handler still rate limits and verifies the signature over the raw body. The proxy keeps the same report-only policy. Only the cron routes take an `Authorization` header: any other request that carries one, public resources included, gets a 401 before Clerk runs, since Clerk's middleware reads a token from that header and can spend its Backend API on it (BUG-369). `/checkout/success` is protected on purpose: Clerk restores the session after Stripe's redirect, and `session_id` must survive Clerk's sign-in and handshake redirects (DEBT-249).
 
 ### The Backend API Allowance Limiter
 

@@ -137,6 +137,28 @@ describe('FakePaymentGateway', () => {
       cancelUrl: 'https://app/cancel',
     };
 
+    it('records a single subscription read and returns its canned observation', async () => {
+      const gateway = new FakePaymentGateway({
+        externalCustomerId: 'cus_123',
+        checkoutUrl: 'https://fake/checkout',
+        portalUrl: 'https://fake/portal',
+        webhookResult: { eventId: 'evt_1', type: 'checkout.session.completed' },
+        subscription: observation,
+      });
+      const input = {
+        externalSubscriptionId: observation.externalSubscriptionId,
+      };
+      await expect(gateway.readSubscription(input)).resolves.toEqual(
+        observation,
+      );
+      expect(gateway.subscriptionReads).toEqual([input]);
+      await expect(
+        createGateway().readSubscription(input),
+      ).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    });
+
     it('throws the configured checkout error and still records the input', async () => {
       const refusal = new Error('already subscribed');
       const gateway = new FakePaymentGateway({

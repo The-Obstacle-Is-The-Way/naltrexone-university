@@ -382,6 +382,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-393 · A History Review That Fails to Load Has No Back Link · Resolved · 2026-12-22 · docs/records/bug-393-failed-history-review-has-no-back-link.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-394 · An Empty Session ID Makes a Review Show the Latest Attempt · Resolved · 2026-12-22 · docs/records/bug-394-empty-session-id-drops-the-attempt.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-395 · A Resubmitted Practice Answer Shows the Old Result · Resolved · 2026-12-23 · docs/records/bug-395-resubmitted-answer-shows-the-old-result.md · #1893 · 6296070d6afe48bd8009c790d84d39d03a73f9f9
+- BUG-396 · Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced · Resolved · 2026-12-28 · docs/records/bug-396-removing-a-bookmark-drops-focus.md · #1919 · 6372e54cd95c050295227fe521fb5b74fe98a719
 - BUG-397 · CI's PgBouncer Image Lacks 1.26.2's Security Fixes · Resolved · 2026-12-25 · docs/records/bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md · #1909 · db73bb8468db7ef97e6708aee5f727eec03c7b7d
 
 ## Debt
@@ -893,6 +894,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-508 · Concurrent E2E Runs Share One Clerk Rate Budget and One Stripe Customer · Resolved · 2026-10-23 · docs/records/debt-508-concurrent-e2e-runs-share-clerk-budget-and-stripe-customer.md · #1599 · 250349ced5293e3c486769e72cabc0c9a8c1e9e3
 - DEBT-509 · Pending Next.js Security Fixes Have No Watcher · Resolved · 2026-10-23 · docs/records/debt-509-pending-nextjs-security-fixes-have-no-watcher.md · #1599 · 250349ced5293e3c486769e72cabc0c9a8c1e9e3
 - DEBT-510 · Codecov Sometimes Drops the Patch Notification After a Successful Upload · Resolved · 2026-10-23 · docs/records/debt-510-codecov-drops-patch-notifications.md · #1599 · 65ce09a1d40166a562037dcc0762ca1e6ca79cd1
+- DEBT-512 · Recheck Hobby Workarounds After the Move to Vercel Pro · Resolved · 2026-12-28 · docs/records/debt-512-production-hosting-plan-forbids-commercial-use.md · #1920 · 02fe7adad75e98ebe3e4a23f9e9d06f8c5aae6b6
 - DEBT-513 · Error Text Reaches Sentry as Written · Resolved · 2026-10-10 · docs/_archive/debt/debt-513-error-text-reaches-sentry-as-written.md
 - DEBT-514 · lint-staged Can Stage Another Session's Work · Resolved · 2026-12-06 · docs/records/debt-514-lint-staged-shared-clone-staging-race.md · #1806 · e2789e7197bc6c5dac0edb3ae0f8052fb75b61d2
 - DEBT-515 · CodeRabbit Learns Lasting Rules From Agents Speaking as the Owner · Resolved · 2026-10-15 · docs/records/debt-515-coderabbit-learns-rules-from-agents.md · #1529 · 18902d03bc354bb16e1ac32db54adc5ed3207175
@@ -928,6 +930,8 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-546 · Nothing Checks an Exact Override Against Its Consumers' Ranges · Resolved · 2026-12-17 · docs/records/debt-546-override-range-unchecked.md · #1872 · 95b4b97564e0baab0e6fb69f6e5940e6fb1fa04c
 - DEBT-547 · Next.js 16.5.2's Age-Gate Exceptions Are Temporary · Resolved · 2026-12-22 · docs/records/debt-547-next-age-gate-exceptions.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
 - DEBT-548 · Nothing Checks That the Live Site Answers · Resolved · 2026-12-24 · docs/records/debt-548-nothing-checks-that-the-live-site-answers.md · #1905 · 5884820b22a3944e58f981a78ec35604638bbd36
+- DEBT-549 · Billing Opens a General Portal for Cancellation · Resolved · 2026-12-29 · docs/records/debt-549-billing-opens-a-general-portal-for-cancellation.md · #1923 · e3da2caed495f3df93a3769c01de1f51c6e363e3
+- DEBT-553 · Commercial Terms Have No Single Owner · Resolved · 2026-12-28 · docs/records/debt-553-commercial-terms-have-no-single-owner.md · #1920 · 02fe7adad75e98ebe3e4a23f9e9d06f8c5aae6b6
 
 ## Frontend (FE prefix, retired)
 

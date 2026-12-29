@@ -65,6 +65,51 @@ export const CHECKOUT_DISCLOSURE_REGISTRY: Readonly<
         'Plan: Pro Annual\nBilling: $199 per year, charged today and renewing automatically every year until canceled.\nCancel: Before your next billing date via the Billing page or support@addictionboards.com.\nBy selecting "Subscribe", you authorize recurring annual charges. Review our Terms of Service and Privacy Policy.',
     },
   },
+  // The original inline offers from #741.
+  '2026-08-05': {
+    monthly: {
+      trial:
+        '7-day free trial; no payment method required to start. If you add a payment method before the trial ends, Pro Monthly starts at $29 per month and renews automatically every month until canceled. If you do not add a payment method, the trial ends and you are not charged. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Start 7-day free trial, you agree to these renewal terms if you later add a payment method.',
+      standard:
+        '$29 is charged when Pro Monthly starts and it renews automatically every month until canceled. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Subscribe Monthly, you authorize recurring monthly charges.',
+    },
+    annual: {
+      trial:
+        '7-day free trial; no payment method required to start. If you add a payment method before the trial ends, Pro Annual starts at $199 per year and renews automatically every year until canceled. If you do not add a payment method, the trial ends and you are not charged. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Start 7-day free trial, you agree to these renewal terms if you later add a payment method.',
+      standard:
+        '$199 is charged when Pro Annual starts and it renews automatically every year until canceled. Cancel before the next billing date from the Billing page in the app, or contact support@addictionboards.com. By selecting Subscribe Annual, you authorize recurring annual charges.',
+    },
+  },
+};
+
+// Historical pairs are independent of today's pricing and Terms. The same
+// August disclosure was sold under three successive versions of the Terms.
+// In September the Session switched from inline text to its hash.
+const septemberOffer = {
+  amountCents: { monthly: 2900, annual: 19900 },
+  cancellationMethod: 'Billing page in the app or support@addictionboards.com',
+  termsHashes: {
+    '2026-08-09':
+      'b3359b6ae63ba92bd24c7a099deaa366ba6f2a0fa5562611a30672cdb87e450f',
+  },
+  allowsInline: false,
+} as const;
+
+const CHECKOUT_OFFER_REGISTRY = {
+  '2026-09-28.2': septemberOffer,
+  '2026-09-28': septemberOffer,
+  '2026-09-16': { ...septemberOffer, allowsInline: true },
+  '2026-08-05': {
+    ...septemberOffer,
+    allowsInline: true,
+    termsHashes: {
+      ...septemberOffer.termsHashes,
+      '2026-08-08':
+        '58242b58d7e680e8e3211043bc3174b97327d8a091bd61c02a6366b1cb6121da',
+      '2026-08-05':
+        'e6914e723d963b5342dee652c342fb1f748fa5fcfa8067c8d5cf79248c732eb8',
+    },
+  },
 };
 
 // DEBT-414 F19b: since this version a trial's text names the exact instant the
@@ -133,6 +178,20 @@ export function resolveCheckoutDisclosure(
       TRIAL_END_PLACEHOLDER,
       formatRenewalNoticeCutoff(query.trialEndsAt),
     );
+  }
+  const offer = registeredVersion(
+    CHECKOUT_OFFER_REGISTRY,
+    query.disclosureVersion,
+  );
+  if (
+    !offer ||
+    (query.inline && !offer.allowsInline) ||
+    offer.amountCents[query.plan] !== query.terms.amountCents ||
+    offer.cancellationMethod !== query.terms.cancellationMethod ||
+    registeredVersion(offer.termsHashes, query.terms.termsVersion) !==
+      query.terms.termsHash
+  ) {
+    return null;
   }
   const texts = registeredVersion(
     CHECKOUT_DISCLOSURE_REGISTRY,

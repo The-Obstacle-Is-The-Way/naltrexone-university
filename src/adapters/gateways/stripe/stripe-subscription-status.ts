@@ -1,5 +1,8 @@
 import type { StripeSubscriptionStatus } from '@/src/adapters/shared/stripe-types';
-import type { SubscriptionStatus } from '@/src/domain/value-objects';
+import {
+  BlockingCheckoutSubscriptionStatuses,
+  type SubscriptionStatus,
+} from '@/src/domain/value-objects';
 
 const stripeToDomain: Record<StripeSubscriptionStatus, SubscriptionStatus> = {
   incomplete: 'paymentProcessing',
@@ -33,6 +36,18 @@ export function subscriptionStatusToStripeSubscriptionStatus(
   status: SubscriptionStatus,
 ): StripeSubscriptionStatus {
   return domainToStripe[status];
+}
+
+const blockingStatuses: ReadonlySet<unknown> = new Set(
+  BlockingCheckoutSubscriptionStatuses.map(
+    subscriptionStatusToStripeSubscriptionStatus,
+  ),
+);
+
+// Checkout rejects unknown statuses. Reconciliation skips other listed
+// subscriptions it cannot identify as blockers.
+export function isBlockingStripeSubscriptionStatus(status: unknown): boolean {
+  return blockingStatuses.has(status);
 }
 
 // Stripe refuses any update to a Subscription in these statuses.

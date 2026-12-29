@@ -5,6 +5,7 @@ import {
   MONTHLY_ANNIVERSARY_NOTICE_VERSION,
   PRICING_DATA,
 } from '@/lib/pricing-data';
+import { countCheckoutConsentGaps } from '@/src/adapters/jobs/checkout-consent-watch';
 import { clerkBackendCallUsageRollUps } from '@/src/adapters/jobs/clerk-backend-call-usage';
 import { operationalAlertDrillCycles } from '@/src/adapters/jobs/operational-alert-drill';
 import {
@@ -81,6 +82,8 @@ export function createSendRenewalNoticesCronHandler(
                 .createTrialPaymentMethodSetupOperationRepository()
                 .pruneExpired(input),
             renewalQueries: {
+              countCheckoutConsentGaps: (input) =>
+                countCheckoutConsentGaps(input, { db: container.db }),
               listDue: (input) =>
                 listAnnualSubscriptionsDue(input, {
                   db: container.db,

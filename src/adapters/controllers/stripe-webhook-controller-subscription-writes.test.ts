@@ -108,7 +108,11 @@ function checkoutConsentEvent(input: {
       userId: input.userId,
       currentPeriodEnd: new Date('2026-09-06T12:00:00Z'),
     }),
-    initialSubscriptionConsent: consent,
+    completedSubscriptionCheckout: {
+      sessionId: consent.checkoutSessionId,
+      externalCustomerId: consent.externalCustomerId,
+      consent: { kind: 'verified', evidence: consent },
+    },
   });
   return { consent, paymentGateway };
 }
@@ -414,14 +418,19 @@ describe('processStripeWebhook subscription writes', () => {
       checkoutSessionId: 'cs_checkout_rejected',
     });
     const subscriptions = new WriteGuardRejectingSubscriptionRepository();
-    const { deps, renewalConsents } = createStripeWebhookTestHarness({
-      paymentGateway,
-      subscriptions,
-    });
+    const { deps, renewalConsents, acknowledgment } =
+      createStripeWebhookTestHarness({
+        paymentGateway,
+        subscriptions,
+      });
 
     await processStripeWebhook(deps, { rawBody: 'raw', signature: 'sig' });
 
     expect(renewalConsents.snapshot()).toEqual([]);
+    expect(acknowledgment.operationalAlerts.raised).toContainEqual({
+      kind: 'checkout_consent_unusable',
+      count: 1,
+    });
   });
 
   it('does not let a superseded terminal subscription webhook overwrite a current active row', async () => {

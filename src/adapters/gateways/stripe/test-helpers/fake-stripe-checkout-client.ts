@@ -46,7 +46,11 @@ export type SeededSubscription = {
   payment_settings?: { payment_method_types: string[] | null };
   metadata?: Record<string, string>;
   items?: {
-    data: Array<{ current_period_end?: number; price: { id: string } }>;
+    data: Array<{
+      current_period_start?: number;
+      current_period_end?: number;
+      price: { id: string };
+    }>;
   };
 };
 

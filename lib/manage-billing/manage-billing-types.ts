@@ -4,6 +4,7 @@ import type { Logger } from '@/src/application/ports/logger';
 export type RedirectFn = (url: string) => never;
 
 export type CreatePortalSessionInput = {
+  intent?: 'cancel';
   idempotencyKey?: string;
 };
 
