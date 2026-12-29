@@ -1,3 +1,4 @@
+import type { StripePriceIds } from '@/src/adapters/config/stripe-prices';
 import type { StripeClient } from '@/src/adapters/shared/stripe-types';
 import {
   FakeLogger,
@@ -18,6 +19,7 @@ export function createGateway(
   stripe: StripeClient,
   options?: {
     logger?: FakeLogger;
+    priceIds?: StripePriceIds;
     consentStateSecret?: string;
     webhookE2EOwner?: string;
     nextWebhookSecret?: string;
@@ -29,7 +31,7 @@ export function createGateway(
     nextWebhookSecret: options?.nextWebhookSecret,
     consentStateSecret:
       options?.consentStateSecret ?? 'consent-state-secret-at-least-32-bytes',
-    priceIds: TEST_PRICE_IDS,
+    priceIds: options?.priceIds ?? TEST_PRICE_IDS,
     logger: options?.logger ?? new FakeLogger(),
     operationalAlerts: new FakeOperationalAlerts(),
     resolveCheckoutDisclosure: () => null,

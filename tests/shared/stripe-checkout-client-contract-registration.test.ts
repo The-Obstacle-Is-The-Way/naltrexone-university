@@ -34,6 +34,7 @@ describe('Stripe Checkout client contract registration', () => {
       'narrows a paid or trial subscription Session to cards when its allow-list names only cards, while one with no allow-list offers more',
       'creates a card-only payment-method configuration once per idempotency key, lists it among the active ones until it is deactivated, and names it in a paid portal configuration',
       "sets a Subscription's invoice payment methods to cards, and reads its default and its customer's invoice default expanded",
+      'reads only the requested subscription for portal review, tracks its cancellation date and rejects missing or mismatched owners',
     ]);
   });
 
@@ -59,6 +60,7 @@ describe('Stripe Checkout client contract registration', () => {
       undefined,
       undefined,
       120_000,
+      undefined,
       undefined,
       undefined,
       undefined,
