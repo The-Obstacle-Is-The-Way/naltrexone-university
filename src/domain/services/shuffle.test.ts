@@ -9,6 +9,15 @@ describe('shuffleWithSeed', () => {
     expect(result1).toEqual(result2);
   });
 
+  // Learners see their choices in this order on every visit, so a change to the
+  // generator that moves them must fail here, even if it stays deterministic.
+  it.each([
+    { seed: 1, order: ['e', 'c', 'b', 'a', 'd'] },
+    { seed: 7, order: ['d', 'b', 'c', 'e', 'a'] },
+  ])('keeps the order seed $seed has always given', ({ seed, order }) => {
+    expect(shuffleWithSeed(['a', 'b', 'c', 'd', 'e'], seed)).toEqual(order);
+  });
+
   it('differs for different seeds', () => {
     const items = [1, 2, 3, 4, 5];
     const result1 = shuffleWithSeed(items, 111);
