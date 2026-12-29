@@ -1,6 +1,6 @@
 # DEBT-552: A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment
 
-**Status:** Open — detect missing evidence on current Checkout completions and test recovery without inventing consent
+**Status:** In Progress — verify each offer, report missing evidence and recover from the original event
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -8,33 +8,43 @@
 
 ## Summary
 
-A subscription can be recorded without a corresponding consent record or acknowledgment. Some paths warn and the webhook can finish successfully. Give the operator a reliable way to detect and resolve this case. This is a tested branch of the code. No production occurrence or legal conclusion is claimed.
+A buyer can have an active subscription without proof of the initial agreement or a queued copy. This is a code finding. No production occurrence, count or legal conclusion is claimed.
+
+Corrected 2026-12-28: separated write refusals from transaction failures, dated trials from older offers, and missing webhooks from redelivery. Decided verification, detection and recovery.
 
 ## Evidence
 
-- In `src/adapters/gateways/stripe/stripe-webhook-processor.ts`, `getInitialSubscriptionConsent` can return no evidence even when a subscription update is valid. The adjacent test “preserves subscription activation and warns” includes incomplete and mismatched evidence and a legacy Session.
-- In `src/adapters/controllers/stripe-webhook-controller.ts`, only a persisted update **with** initial consent records that consent and queues the acknowledgment. Processing can still be marked complete. Retrying a queued delivery cannot recover one that was never created. A rejected write can leave a valid completion marked processed without either record. Redelivery repeats cleanup and invoice checks but does not retry the consent write. The duplicate alert covers an entitled competitor.
-- The processor compares the supplied hash with the registered text’s hash. The processor copies amount, Terms and cancellation fields separately. Check those values against the accepted offer, including on paid Sessions.
-- The [Checkout rules](../architecture/integrations/stripe.md#checkout-rules) already prohibit out-of-band Sessions. This investigation concerns the app’s own completions, including standard paid offers. DEBT-414 F19b separately verifies newly dated trial offers and protects conversion.
+- In `stripe-webhook-processor.ts` a signed subscription completion can yield a subscription update but no usable evidence. Only a trial sold with an exact end sets `unusableTrialConsent`. For other offers even an absent marker produces at most a warning about consent. Invalid signatures and failed subscription reads take separate error paths.
+- `resolveCheckoutDisclosure` checks the amount, Terms version and hash, and cancellation method for dated trials. For paid and undated offers it selects only the text. A matching disclosure hash can accompany the wrong amount or Terms hash. Inline snapshots bypass the registry. The old hash test even supplies the monthly amount for an annual offer.
+- `stripe-webhook-controller.ts` uses a fresh reading at the write fence. Only a kept update with consent queues the acknowledgment. A thrown consent or queue write rolls back. A write guard refusal can instead commit a processed event with neither row, including a late canceled subscription beside a current one. A competing entitled subscription can raise a duplicate alert. A missing local user is acknowledged separately. Missing subscription user metadata and a foreign test owner are skipped.
+- `checkout-success-sync.tsx`, other subscription events and reconciliation can store a subscription. Only the completion webhook writes its Checkout consent. The renewal job retries queued deliveries but never checks for missing consent. A setup consent also says `initial_offer`.
+- `StripeWebhookAlreadyProcessed` repeats applicable cleanup, card-only invoice work and the dated-trial alert. It never retries the consent write. A fresh Stripe retrieve can already describe a later period. The consent repository rejects changed evidence under the same Session.
 
 ## Impact
 
-The subscription can be current while proof of assent and the buyer’s copy are missing. A warning leaves no delivery to inspect or requeue. An older Session may legitimately use a different form of evidence.
+A warning can expire, and an absent delivery cannot be requeued. A later deadline, a different offer or another account's receipt would make recovery worse.
 
 ## Options
 
-1. Detect the exception at completion and track it to resolution through the operational alert path.
-2. Reconcile current completions with consent and acknowledgment records. Distinguish a delayed webhook or an already recorded consent from lost evidence.
+- Rejected warning-only handling or an alert only in the webhook. Neither finds a completion that never reached it.
+- Rejected a daily repair from today's copy or current billing period, replaying the whole subscription write, and overwriting a Session's evidence. None proves the original agreement.
+- Rejected automatic billing or access changes. The owner and counsel decide the response to unrecoverable evidence on the [business checklist](../business/README.md).
 
-## Resolution
+## Resolution (decided)
 
-Open. Start with the current webhook and a missed-evidence test. Require an actionable signal and a documented resolution for each unresolved case. Preserve correct subscription reconciliation and historical readers. Recover only from verified original evidence. If it cannot be recovered, agree on the buyer remedy with the owner and counsel before further billing. Never manufacture a historical acceptance from current copy.
+1. Return verified evidence or an explicit refusal reason for each subscription completion. Check the signed event, buyer, customer, subscription, plan, frequency, currency, accepted checkbox, registered text and commercial terms together. Preserve historical inline evidence by exact match. The August 5 disclosure spanned the August 5, 8 and 9 Terms. September's versions used the August 9 Terms. Pin those historical pairs from `lib/pricing-data.ts` in Git. Change no offer or registered text.
+2. Use the event's acceptance time. For a paid offer require the subscription item's period to start at the service start and contain acceptance. Refuse an unproven or later period even on first delivery. For a trial use its verified original end, including after conversion. Keep the exact-end checks and require the historical seven-day trial to match Stripe's trial dates.
+3. Preserve subscription synchronization. Alert on unusable evidence for a stored completion, retaining the existing dated-trial signal. A refused competing completion without its own record needs operator review, including a late canceled or expired one. Never substitute the winning subscription or send to an unverified owner. Keep termination retention from observation time. Alerts carry only kind and count.
+4. In the daily 09:00 UTC renewal job count current subscriptions without a `stripe_checkout` / `initial_offer` record by Stripe subscription ID, even when the consent's user reference has been cleared. Include active, trialing, past-due, paused and unpaid rows with time left, even if canceling. Exclude pending initial payment and terminal rows. Allow one hour for delivery from `started_at`, falling back to `created_at` only for older null starts. A reused row keeps its old creation date and routine sync moves its update date. Report a gap again while it persists. Report a failed check separately and continue notices.
+5. On a Stripe resend, verify the original completion afresh. Serialize with the event and subscription writers, check local ownership and plan, and recover only an absent Session for the same stored subscription. Never rewrite the subscription on a processed event. Save consent and queue one acknowledgment atomically, then dispatch through the existing claim and retry path. An existing Session is immutable. If the evidence or ownership cannot be established, give the operator an exception and the owner a private escalation path. Do not change billing.
 
 ## Verification
 
-- [ ] Test current paid and trial offers, legacy versions, missing or inconsistent evidence, failed verification, out-of-order events, duplicate delivery and retry after interruption. Include a valid disclosure hash with an inconsistent amount or Terms hash. Prove the outcome against Postgres.
-- [ ] Test a late canceled or expired completion rejected in favor of a different current subscription, including redelivery. Distinguish a missing or foreign user from a consent that belongs here. Check retention after termination.
-- [ ] Show that each valid completion has one correct consent and acknowledgment or a visible exception with an owner, a safe billing decision and a recovery procedure. Check no duplicate send or cross-account disclosure.
+- [ ] Prove paid and trial offers on both plans, older versions and inline evidence, absent or inconsistent fields, a valid text hash with wrong amount, Terms or cancellation method, failed verification and an unproven original period.
+- [ ] On real Postgres prove correct persistence, out-of-order delivery, concurrent duplicates, rollback and retry after interruption, processed-event recovery exactly once, existing conflicting evidence and refusal after renewal. Check the recipient and no duplicate send.
+- [ ] On real Postgres cover a late canceled or expired completion rejected beside a different current subscription and redelivered, missing or foreign ownership, and retention on termination and deletion. Require one correct consent and acknowledgment or an operator-visible exception for each local completion.
+- [ ] Prove the daily query on real Postgres including a missing webhook, grace boundaries, a returning user, null starts, setup-only and retained evidence. Check failure isolation, identifier-free alerts, the recovery runbook and owner escalation.
+- [ ] Check the first scheduled production renewal job after promotion. Record the outcome without identifiers or a production count.
 
 ## Related
 
