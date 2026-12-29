@@ -11,7 +11,7 @@ The [alert runbook](../../architecture/observability.md#operational-alerts) lead
 
 ## 1. Find and identify the notice
 
-Alerts carry a count. Query the quarantined rows, for example in Neon's SQL editor. A row can leave this list after its alert. Find a missing one by the ID in the alert's log line: the row's `id`, or an email ID, which a requeue moves from `provider_event_id` into `requeue_audit`. With Observability Plus, [Vercel retains runtime logs](https://vercel.com/docs/logs/runtime#limits) for up to 30 days. Search at most 14 consecutive days at a time. Without Plus, Pro keeps one day. For a missing line or a stalled claim (count only), read the rows with a recent `updated_at`. `delivered` needs nothing more. For any other status, check the retry or requeue history and follow step 4 until delivery is confirmed.
+Alerts carry a count. Query the quarantined rows, for example in Neon's SQL editor. A row can leave this list after its alert. Find a missing one by the ID in the alert's log line: the row's `id`, or an email ID, which a requeue moves from `provider_event_id` into `requeue_audit`. With Observability Plus, [Vercel retains runtime logs](https://vercel.com/docs/logs/runtime#limits) for up to 30 days. Search at most 14 consecutive days at a time. Without Plus, Pro keeps one day. For a missing line or a stalled claim (count only), read the rows with a recent `updated_at`. `delivered` needs nothing more. For any other status, check the retry or requeue history. Confirm why a notice was superseded (steps 2 and 4). Confirm delivery of every notice still due.
 
 ```sql
 SELECT * FROM (
@@ -81,7 +81,9 @@ Production's `CRON_SECRET` is a Sensitive variable, and the Vercel dashboard sho
 
 For example, a failed accepted send on Monday at 09:30 UTC, with a Wednesday 08:00 cutoff, reaches the conservative 25-hour margin on Tuesday at 10:30. Requeue and a manual run on Tuesday can recover it; waiting for Wednesday's cron cannot.
 
-Check both the row and Resend:
+Dispatch checks the notice again, even after requeue. If `failure_class` is `notice_superseded`, check `failure_code` against the current subscription and account. For `anniversary_unknown`, resolve the missing facts as in step 2. If the notice is obsolete, record why and stop following that row. Do not requeue it or wait for its delivery. If a replacement is due, find its own row and confirm delivery separately. Escalate a missing or overdue replacement under DEBT-414 F07.
+
+For a notice still due, compare the row with Resend’s delivery history.
 
 - The row should become `accepted`, then `delivered` when its report arrives. Inspect the email for its new `provider_event_id` and verify actual delivery.
 - An email created after requeue is the new send. A recorded failure returns the row to `terminal_failure` and alerts; restart at step 1 after fixing the cause.
