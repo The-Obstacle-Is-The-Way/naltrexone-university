@@ -407,6 +407,35 @@ describe('Stripe webhook renewal acknowledgment and the card-only invoice step',
 });
 
 describe('Stripe webhook renewal acknowledgment', () => {
+  it.each([
+    { checkoutSessionId: 'cs_elsewhere' },
+    { userId: crypto.randomUUID() },
+    { externalCustomerId: 'cus_elsewhere' },
+    { externalSubscriptionId: 'sub_elsewhere' },
+    { plan: 'annual' },
+  ] as const)(
+    'refuses verified evidence for a different agreement (%j)',
+    async (mismatch) => {
+      const userId = crypto.randomUUID();
+      const event = checkoutEvent(userId);
+      const consent = event.completedSubscriptionCheckout?.consent;
+      if (consent?.kind !== 'verified')
+        throw new Error('Expected verified consent');
+      consent.evidence = { ...consent.evidence, ...mismatch };
+      const harness = createHarness({ userId, webhookResult: event });
+
+      await expect(
+        processStripeWebhook(harness.deps, {
+          rawBody: 'raw',
+          signature: 'sig',
+        }),
+      ).rejects.toMatchObject({ code: 'CONFLICT' });
+      expect(harness.renewalConsents.snapshot()).toEqual([]);
+      expect(harness.renewalDeliveries.records).toEqual([]);
+      expect(harness.emailGateway.sendInputs).toEqual([]);
+    },
+  );
+
   it('reports missing paid evidence on commit and replay, then recovers once without reapplying the subscription', async () => {
     const userId = crypto.randomUUID();
     const event = checkoutEvent(userId);

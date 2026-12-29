@@ -573,6 +573,7 @@ describe('signed subscription Checkout evidence', () => {
     'canceled',
     'incomplete_expired',
     'active',
+    'expired',
     'canceled trial with unusable evidence',
   ] as const)(
     'alerts on a rejected %s completion and replay without displacing the current subscription',
@@ -593,10 +594,10 @@ describe('signed subscription Checkout evidence', () => {
               offer: 'dated_trial',
               metadata: { renewal_trial_end: '1' },
             }
-          : { status },
+          : { status: status === 'expired' ? 'active' : status },
       );
       const now =
-        status === 'active'
+        status === 'expired'
           ? new Date(checkout.deadline.getTime() + DAY_MS)
           : checkout.observedAt;
       const winner = `sub_${randomUUID()}`;
@@ -624,7 +625,13 @@ describe('signed subscription Checkout evidence', () => {
         deliveries: [],
         recorded: { processedAt: expect.any(Date), error: null },
       });
-      expect(checkout.alerts.raised).toEqual([exception, exception]);
+      expect(checkout.alerts.raised).toEqual([
+        ...(status === 'active'
+          ? [{ kind: 'stripe_duplicate_subscription', count: 1 }]
+          : []),
+        exception,
+        exception,
+      ]);
       expect(checkout.email.sendInputs).toEqual([]);
     },
   );
