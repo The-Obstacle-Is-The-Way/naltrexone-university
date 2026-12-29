@@ -98,7 +98,7 @@ importers:
         specifier: ^0.0.1
         version: 0.0.1
       stripe:
-        specifier: ^23.2.0
+        specifier: ^23.4.0
         version: 23.4.0(@types/node@24.19.5)
       tailwind-merge:
         specifier: ^3.4.0
