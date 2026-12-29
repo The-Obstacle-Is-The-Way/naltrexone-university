@@ -9,7 +9,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, Clerk’s reply to the 2026-10-05 report and any Neon warning or spend alert.
 
-**Queue review due:** 2026-12-30
+**Queue review due:** 2027-01-04
 
 ## Active
 
