@@ -50,6 +50,8 @@ function portalTab(page: Page, name: 'Overview' | 'Wallet'): Locator {
 async function openPortal(page: Page): Promise<void> {
   await page.goto('/app/billing');
   await page.getByRole('button', { name: 'Manage in Stripe' }).click();
+  // Allow the action's 25-second Stripe budget for profile lookup and session
+  // creation, then the browser's redirect to the portal.
   await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
     timeout: 30_000,
   });
@@ -128,10 +130,13 @@ async function cancelFromBilling(
 
   async function review() {
     await cancel.press('Enter');
-    // As with management, the hosted page first loads its session data.
+    // The subscription read, profile check and new session share a 25-second
+    // Stripe budget. The browser still has to follow the redirect.
     await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
       timeout: 30_000,
     });
+    // After navigation Stripe still loads the session data and scripts. As
+    // in openPortal, allow for a hosted page slower than the default wait.
     await expect(
       page.getByRole('heading', { name: 'Review your changes' }),
     ).toBeVisible({ timeout: 30_000 });

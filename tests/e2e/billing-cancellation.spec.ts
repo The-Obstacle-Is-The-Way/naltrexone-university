@@ -57,8 +57,8 @@ test(
     await page.keyboard.press('Tab');
     await expect(cancel).toBeFocused();
     await page.keyboard.press('Enter');
-    // The required lane stops at Stripe's origin. The observational lane
-    // exercises the review, confirmation and signed update.
+    // The subscription read, profile check and session creation share the
+    // 25-second Stripe budget. Allow time for the redirect as well.
     await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
       timeout: 30_000,
     });

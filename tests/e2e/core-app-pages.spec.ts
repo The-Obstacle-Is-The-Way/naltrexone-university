@@ -88,8 +88,8 @@ test.describe('core app pages', () => {
     await page.goto('/app/billing');
     await page.getByRole('button', { name: 'Manage in Stripe' }).click();
 
-    // Management stays separate from the direct cancellation action. The
-    // observational lane checks the content of both Stripe pages.
+    // Resolving the profile and creating the management session can use the
+    // 25-second Stripe budget before the browser follows the redirect.
     await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
       timeout: 30_000,
     });
