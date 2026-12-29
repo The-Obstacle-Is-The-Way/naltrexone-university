@@ -98,17 +98,21 @@ function originalPeriod(
       items.data[0]?.current_period_start,
     );
     if (!start.success) return null;
-    if (start.data !== start_date) {
-      const currentPeriodStart = new Date(start.data * MS_PER_SECOND);
-      return acceptedAt < currentPeriodStart &&
-        currentPeriodStart < observation.currentPeriodEnd
-        ? { currentPeriodStart }
-        : null;
+    if (start.data === start_date) {
+      return {
+        trialEndsAt: null,
+        cancellationDeadline: observation.currentPeriodEnd,
+      };
     }
-    return {
-      trialEndsAt: null,
-      cancellationDeadline: observation.currentPeriodEnd,
-    };
+    // Only a period strictly after acceptance can explain a later replay.
+    const currentPeriodStart = new Date(start.data * MS_PER_SECOND);
+    if (
+      currentPeriodStart <= acceptedAt ||
+      currentPeriodStart >= observation.currentPeriodEnd
+    ) {
+      return null;
+    }
+    return { currentPeriodStart };
   }
 
   if (trial_start !== start_date) return null;
