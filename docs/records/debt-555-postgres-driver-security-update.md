@@ -37,8 +37,8 @@ Option 1, chosen by the filing session on 2026-12-28. It changes no price, text 
 ## Verification
 
 - [ ] `pnpm-lock.yaml` holds `postgres` 3.4.11 or a later 3.x, and the full gate passed.
-- [ ] It is on production before 2027-01-07.
-- [ ] On 2027-01-08, the published advisory's affected range is read, and the locked version is outside it.
+- [ ] It is on production. The target is before 2027-01-07; if it is later, the reason is recorded here.
+- [ ] The published advisory's affected range is read, and the locked version is outside it. If it is not published by 2027-01-08, set the next date in the status.
 
 ## Related
 

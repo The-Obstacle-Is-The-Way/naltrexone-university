@@ -51,12 +51,12 @@ Take the first release that is seven days old and whose notes list #1409 (the ou
 - checks queries that bind a `Date`, boolean, `bigint` or array where the SQL does not fix the type, because v4 lets the server decide it;
 - passes the full gate, E2E and the gated QA procedures, then a watch of production errors and connections after release.
 
-Corrected 2026-12-28, after the challenge: the doubled wait needs an already prepared statement; the pool defect covers every v4 before 4.4.0; the job count separates the workaround; and the outage fix is named as upstream's notes name it. After review, the v3 security update moved to DEBT-555, so that each has its own date.
+Corrected 2026-12-28, after the challenge: the doubled wait needs an already prepared statement; the pool defect covers every v4 before 4.4.0; the job count separates the workaround; and the outage fix is named as upstream's notes name it. After review, the v3 security update moved to DEBT-555, so that each has its own date, and the production check applies only if v4 ships.
 
 ## Verification
 
 - [ ] v4 is on `main` from a release with #1409 and #1441, with the ledger test passing unchanged, or option 3 is recorded with its reason.
-- [ ] After the v4 release, a day of production shows no new database errors.
+- [ ] If v4 ships, a day of production after its release shows no new database errors. If option 3 is recorded instead, this does not apply.
 
 ## Related
 
