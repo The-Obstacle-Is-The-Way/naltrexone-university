@@ -120,6 +120,7 @@ export type PortalSessionInput = {
   externalCustomerId: string; // opaque external id
   returnUrl: string;
   profile: PortalProfile;
+  cancelSubscriptionId?: string;
 };
 
 export type PortalSessionOutput = { url: string };
@@ -261,6 +262,10 @@ export interface PaymentGateway {
   setTrialSubscriptionDefaultPaymentMethod(
     input: SetTrialSubscriptionDefaultPaymentMethodInput,
   ): Promise<void>;
+
+  readSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<SubscriptionObservation>;
 
   createPortalSession(
     input: PortalSessionInput,

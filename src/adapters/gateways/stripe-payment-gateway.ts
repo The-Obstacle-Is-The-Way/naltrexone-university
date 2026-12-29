@@ -10,12 +10,13 @@ import {
   createStripeTrialPaymentMethodSetupSession,
   expireOtherOpenSubscriptionCheckoutSessions,
   processStripeWebhookEvent,
+  retrieveAndNormalizeStripeSubscription,
 } from '@/src/adapters/gateways/stripe';
 import {
   STRIPE_SUBSCRIPTION_STATUSES,
   type StripeClient,
 } from '@/src/adapters/shared/stripe-types';
-import { ApplicationError } from '@/src/application/errors';
+import { ApplicationError, isApplicationError } from '@/src/application/errors';
 import type {
   AttachTrialPaymentMethodInput,
   CheckoutSessionInput,
@@ -314,6 +315,36 @@ export class StripePaymentGateway implements PaymentGateway {
       logger: this.deps.logger,
       budget: this.deps.budget,
     });
+  }
+
+  async readSubscription(input: {
+    externalSubscriptionId: string;
+  }): Promise<SubscriptionObservation> {
+    try {
+      return await retrieveAndNormalizeStripeSubscription({
+        stripe: this.deps.stripe,
+        subscriptionRef: input.externalSubscriptionId,
+        event: { id: 'billing_portal_review', type: 'subscriptions.retrieve' },
+        priceIds: this.deps.priceIds,
+        logger: this.deps.logger,
+        budget: this.deps.budget,
+        webhookE2EOwner: this.deps.webhookE2EOwner,
+      });
+    } catch (error) {
+      // The shared normalizer names malformed data for its webhook callers.
+      if (
+        !isApplicationError(error) ||
+        error.code !== 'INVALID_WEBHOOK_PAYLOAD'
+      ) {
+        throw error;
+      }
+      throw new ApplicationError(
+        'STRIPE_ERROR',
+        'Stripe returned an unreadable subscription',
+        undefined,
+        { cause: error },
+      );
+    }
   }
 
   async createPortalSession(

@@ -30,6 +30,7 @@ function returnPath(target: URL): string | null {
     target.searchParams.get('redirect_url') ?? fragment.get('redirect_url');
   if (!back) return null;
   const url = new URL(back, target);
+  expect(url.origin).toBe(target.origin);
   return `${url.pathname}${url.search}`;
 }
 
@@ -43,6 +44,17 @@ test('a signed-out visit to a protected page signs in on the site', async ({
   const url = new URL(page.url());
   expect(url.origin).toBe(new URL(baseURL ?? page.url()).origin);
   expect(returnPath(url)).toBe('/app/dashboard');
+});
+
+test('a signed-out Billing link keeps Billing as the sign-in destination', async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto('/app/billing');
+  await expect(page).toHaveURL((url) => url.pathname === '/sign-in');
+  const signIn = new URL(page.url());
+  expect(signIn.origin).toBe(new URL(baseURL ?? page.url()).origin);
+  expect(returnPath(signIn)).toBe('/app/billing');
 });
 
 test("sign-up's sign-in link stays on the site and keeps the plan", async ({

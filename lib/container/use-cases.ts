@@ -240,6 +240,7 @@ export function createUseCaseFactories(input: {
         repositories.createStripeCustomerRepository(),
         repositories.createSubscriptionRepository(),
         gateways.createPaymentGateway(),
+        primitives.now,
       ),
     createTrialPaymentMethodSetupSessionUseCase: () =>
       new CreateTrialPaymentMethodSetupSessionUseCase(

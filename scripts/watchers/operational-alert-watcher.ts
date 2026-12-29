@@ -33,7 +33,8 @@ export const WATCHED = {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-// A daily job, plus the hour within which Vercel's Hobby plan may start it.
+// Allow one hour for delays beyond a daily interval. By the scheduled
+// 11:37 UTC read, yesterday's 09:00 check-in is already older than that.
 const CHECK_IN_STALE_MS = DAY_MS + HOUR_MS;
 // A drill makes the workflow send at least once per 30-day cycle; two more
 // days allow a late cron and a next-day retry. The workflow's last send is

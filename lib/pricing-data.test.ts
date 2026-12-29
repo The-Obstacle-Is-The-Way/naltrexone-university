@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { privacyContent } from '@/app/(marketing)/privacy/privacy-content';
 import { termsContent } from '@/app/(marketing)/terms/terms-content';
 import paidConsentRuling from '@/docs/policies/legal/consent-rulings/f03-consent-ruling-data.json';
 import trialConsentRuling from '@/docs/policies/legal/consent-rulings/f19b-consent-ruling-data.json';
@@ -17,7 +18,73 @@ import {
   TRIAL_DISCLOSURE_VERSION,
   TRIAL_PAYMENT_DISCLOSURE_VERSION,
 } from '@/lib/pricing-data';
-import { CANCELLATION_AND_REFUND_POLICY } from '@/src/application/shared/renewal-notice-email-format';
+import { SUPPORT_EMAIL as pageSupport } from '@/lib/support';
+import {
+  CANCELLATION_AND_REFUND_POLICY,
+  RENEWAL_NOTICE_BUSINESS_CONTACT,
+  RENEWAL_NOTICE_REPLY_TO,
+  RENEWAL_NOTICE_SUPPORT_EMAIL,
+} from '@/src/application/shared/renewal-notice-email-format';
+import { DAY_MS } from '@/src/domain/services/time-constants';
+import { GUARANTEED_TRIAL_MS } from '@/src/domain/services/trial-offer';
+import {
+  PLAN_AMOUNT_CENTS,
+  SUPPORT_EMAIL,
+  TRIAL_DAYS,
+} from '@/src/domain/value-objects/commercial-offer';
+
+describe('the published offer', () => {
+  it('prices both plans and computes the saving against twelve monthly payments', () => {
+    for (const plan of ['monthly', 'annual'] as const) {
+      expect(PRICING_DATA[plan].amountCents).toBe(PLAN_AMOUNT_CENTS[plan]);
+      expect(PRICING_DATA[plan].price).toBe(
+        `$${PLAN_AMOUNT_CENTS[plan] / 100}`,
+      );
+    }
+    const saving =
+      (12 * PLAN_AMOUNT_CENTS.monthly - PLAN_AMOUNT_CENTS.annual) / 100;
+    expect(PRICING_DATA.annual.savings).toBe(`Save $${saving} per year`);
+  });
+
+  it('grants the trial advertised on both plans', () => {
+    expect(GUARANTEED_TRIAL_MS).toBe(TRIAL_DAYS * DAY_MS);
+    for (const plan of Object.values(PRICING_DATA)) {
+      expect(plan.trialCta).toBe(`Start ${TRIAL_DAYS}-day free trial`);
+    }
+  });
+
+  it('matches both price and trial statements in the adopted Terms', () => {
+    const monthly = `${PRICING_DATA.monthly.price} per month`;
+    const annual = `${PRICING_DATA.annual.price} per year`;
+    expect(
+      termsContent.bodyMarkdown.match(/\$[\d.]+ per (?:month|year)/g),
+    ).toEqual([monthly, annual, monthly, annual]);
+    const trial = `${TRIAL_DAYS}-day free trial`;
+    expect(termsContent.bodyMarkdown.match(/\d+-day free trial/g)).toEqual([
+      trial,
+      trial,
+    ]);
+  });
+
+  it('dates the adopted Terms by their version in UTC', () => {
+    expect(termsContent.effectiveDate).toBe(
+      new Intl.DateTimeFormat('en-US', {
+        dateStyle: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(TERMS_VERSION)),
+    );
+  });
+
+  it('publishes one support address on the site, legal pages and renewal mail', () => {
+    expect(pageSupport).toBe(SUPPORT_EMAIL);
+    expect(CANCELLATION_METHOD).toContain(SUPPORT_EMAIL);
+    expect(RENEWAL_NOTICE_REPLY_TO).toBe(SUPPORT_EMAIL);
+    expect(RENEWAL_NOTICE_SUPPORT_EMAIL).toBe(SUPPORT_EMAIL);
+    expect(RENEWAL_NOTICE_BUSINESS_CONTACT).toContain(SUPPORT_EMAIL);
+    expect(termsContent.bodyMarkdown.split(SUPPORT_EMAIL).length - 1).toBe(7);
+    expect(privacyContent.bodyMarkdown.split(SUPPORT_EMAIL).length - 1).toBe(5);
+  });
+});
 
 const TRIAL_ENDS_AT = new Date(trialConsentRuling.trialEndExample.instant);
 

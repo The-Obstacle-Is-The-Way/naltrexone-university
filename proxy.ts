@@ -113,6 +113,13 @@ const CONTENT_SECURITY_POLICY_SOURCES = {
   nodeEnv: process.env.NODE_ENV,
 };
 
+function policyHeadersFor(request: NextRequest) {
+  return contentSecurityPolicyHeaders(CONTENT_SECURITY_POLICY_SOURCES, {
+    url: request.url,
+    referrer: request.headers.get('referer'),
+  });
+}
+
 let cachedClerkMiddleware: NextMiddleware | null = null;
 let hasLoggedSkipClerkProductionWarning = false;
 const CHECKOUT_SUCCESS_PATHNAME = ROUTES.CHECKOUT_SUCCESS;
@@ -295,6 +302,15 @@ export function createProxy({
       );
     }
 
+    // Stripe authenticates with the signed raw body. Its public POST needs
+    // no Clerk session. Leave rate limiting and verification to the route.
+    if (
+      request.method === 'POST' &&
+      request.nextUrl?.pathname === '/api/stripe/webhook'
+    ) {
+      return NextResponse.next({ headers: policyHeadersFor(request) });
+    }
+
     // These exact public machine resources must not require even Clerk's
     // anonymous dev-browser handshake, which redirects HTML requests.
     if (
@@ -354,9 +370,9 @@ export function createProxy({
         ? withoutRefreshCookies(
             request,
             () => {
-              // The log line lasts an hour, and while the copy fails Clerk
-              // can refresh what the limiter did not count: the owner hears
-              // of it, after the response.
+              // While the copy fails, Clerk can refresh what the limiter
+              // did not count. Retaining a log cannot notify the owner,
+              // so raise the alert after the response.
               event.waitUntil(
                 raiseOperationalAlert(
                   loadOperationalAlerts,
@@ -370,10 +386,7 @@ export function createProxy({
     const clerkMw = await getClerkMiddleware();
     const response = await clerkMw(clerkRequest, event);
     if (response) {
-      for (const [name, value] of contentSecurityPolicyHeaders(
-        CONTENT_SECURITY_POLICY_SOURCES,
-        { url: request.url, referrer: request.headers.get('referer') },
-      )) {
+      for (const [name, value] of policyHeadersFor(request)) {
         response.headers.set(name, value);
       }
       logCheckoutSuccessAuthBounce(request, response);

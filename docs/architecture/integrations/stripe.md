@@ -69,7 +69,7 @@ A major release can also remove a request field, and the SDK release that pins i
 | `status` | `subscription.status` | Webhook, billing page | `active`, `past_due`, etc. |
 | `start_date`, `current_period_start` | `subscription.start_date`, `subscription.items.data[0].current_period_start` | Paid Checkout consent | The item's period must start with service and contain the original event time. |
 | `current_period_end` | **`subscription.items.data[0].current_period_end`** | Webhook, checkout success | **MOVED in 2025-03-31** |
-| `cancel_at_period_end` | `subscription.cancel_at_period_end` | Billing page | Boolean |
+| `cancel_at_period_end`, `cancel_at` | `subscription.cancel_at_period_end`, `subscription.cancel_at` | Billing, cancellation review and renewal notices | The flag or a timestamp at or before the item period end means cancellation is scheduled for this period. |
 | `items.data[].price.id` | `subscription.items.data[0].price.id` | Webhook handler, add-card completion | A new trial card requires exactly one price matching the accepted plan |
 | `metadata.user_id` | `subscription.metadata.user_id` | Webhook handler | Our internal user ID |
 | `payment_settings.payment_method_types` | `subscription.payment_settings.payment_method_types` | Card-only invoice step | Set to `['card']` (BUG-385); while it is null, Stripe chooses the methods itself |
@@ -95,6 +95,12 @@ A major release can also remove a request field, and the SDK release that pins i
 | Field | Location | Used In | Notes |
 |-------|----------|---------|-------|
 | `invoice_settings.default_payment_method`, `default_source` | `customer` | Trial checkout | Either one set refuses the trial: Stripe could charge it when the trial ends (DEBT-414 F19b) |
+
+### Cancellation from Billing
+
+**Manage in Stripe** opens the general portal. **Cancel subscription** posts a separate action. The server finds the signed-in learner's subscription, retrieves it from Stripe and checks the local ownership and terms before and after requesting a session. Only the direct request includes [`flow_data.type = subscription_cancel`](https://docs.stripe.com/customer-management/portal-deep-links) and the server-selected subscription. Each review has a new Stripe key, reused only for retries of that request. A GET cannot start the action.
+
+The selected profile must allow cancellation at period end without proration and disallow plan changes. A trial profile must also disallow payment-method updates. The learner confirms in Stripe. Opening review, returning and refreshing do not prove cancellation. Verify the current subscription and signed update as in [Billing QA](../../guides/qa/billing-and-entitlement.md). Keep management and email available when renewal is already off. On 2026-12-28 Stripe TEST refused a new cancellation review for both representations of an end-of-period stop (HTTP 400) and accepted one for a later stop.
 
 ### Checkout Rules
 

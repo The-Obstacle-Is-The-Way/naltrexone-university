@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b and R39 with DEBT-552.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549 and R39 with DEBT-552.
 
 ## Practice sessions
 
@@ -217,7 +217,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`
 - `src/application/use-cases/create-checkout-session.test.ts`: `returns ALREADY_SUBSCRIBED when a subscription is still current`
 
-### R11. A scheduled cancellation keeps access until the paid period ends, and stops renewal notices. In the app, a trial with a scheduled cancellation promises no renewal and offers no card, and a card added through a setup records no renewal consent if the app recorded the cancellation first, even when the setup began before it. Billing and email state the cutoff in UTC, Eastern and Pacific time, naming a different local date or year.
+### R11. A scheduled cancellation keeps access until the trial or paid period ends, stops renewal notices and replaces the direct action on Billing with a scheduled notice. In the app, a trial with a scheduled cancellation promises no renewal and offers no card, and a card added through a setup records no renewal consent if the app recorded the cancellation first, even when the setup began before it. Billing and email state the cutoff in UTC, Eastern and Pacific time, naming a different local date or year.
 
 - `src/domain/services/entitlement.test.ts`: `keeps access until the period ends when cancellation is scheduled`
 - `app/(app)/app/billing/page.test.tsx`: `states the $name cancellation cutoff with UTC, Eastern and Pacific times`
@@ -232,6 +232,20 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/controllers/stripe-webhook-controller-trial-setup.test.ts`: `detaches the card and records no renewal consent once the trial has a scheduled cancellation`
 - `tests/integration/trial-payment-method-setup-operations.integration.test.ts`: `persists the %s terminal reason and time for the holding claim`
 - `tests/integration/stripe-webhook-trial-setup-cancellation.integration.test.ts`: `records no consent and detaches the card when the cancellation lands while Stripe is called`
+
+### R38. Billing offers separate cancellation and management actions and email support. Cancellation opens Stripe review for the signed-in learner’s own current trial or paid subscription. Visiting Billing, opening review and going back without confirming leave renewal unchanged.
+
+- `app/(app)/app/billing/page.test.tsx`: `offers separate management and cancellation forms and an email link for trial and paid subscribers`
+- `app/(app)/app/billing/billing-client.browser.spec.tsx`: `reaches cancellation by keyboard and disables only that form while opening review`
+- `src/application/use-cases/create-portal-session.test.ts`: `checks the local owner again after the provider read`
+- `src/application/use-cases/create-portal-session.test.ts`: `withholds the URL if the customer changes while opening the session`
+- `src/adapters/controllers/billing-controller-portal.test.ts`: `rechecks cancellation on each visit without reading or replacing a keyed management result`
+- `tests/integration/actions.stripe.integration.test.ts`: `resolves only the signed-in subscriber from Postgres and refuses a repeat after cancellation is scheduled`
+- `tests/e2e/sign-in-pages.spec.ts`: `a signed-out Billing link keeps Billing as the sign-in destination`
+- `tests/e2e/billing-cancellation.spec.ts`: `scheduled cancellation states the prior US evening without horizontal overflow`
+- `tests/e2e/stripe-hosted-portal-cancellation.spec.ts`: `a trial learner meets no payment-method update in the portal, and cancelling keeps access to the trial end`
+- `src/application/use-cases/send-renewal-acknowledgment.test.ts`: `sends the exact acknowledgment text and HTML`
+- `src/application/use-cases/send-due-renewal-notices-content.test.ts`: `sends the exact annual renewal notice text and HTML`
 
 ### R37. A card is saved only when the buyer, subscription, plan and trial end match the agreement recorded at checkout and saving starts at least one minute before that end. A card that arrives later, or for a trial that has changed, is removed and recorded as no agreement to pay. If a card was saved in time and the trial became a paid plan at the agreed time, a late report still records the original agreement. A different or unrecognized paid plan also alerts support to check the charge.
 

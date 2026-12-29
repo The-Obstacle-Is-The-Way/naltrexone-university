@@ -145,6 +145,10 @@ export type StripeCheckoutSessionRetrieved = StripeCheckoutSession & {
 };
 
 export type BillingPortalSessionCreateParams = {
+  flow_data?: {
+    type: 'subscription_cancel';
+    subscription_cancel: { subscription: string };
+  };
   customer: string;
   return_url: string;
   configuration?: string;
@@ -192,6 +196,12 @@ export type StripeBillingPortalConfiguration = {
     payment_method_update: {
       enabled: boolean;
       payment_method_configuration?: string | null;
+    };
+    subscription_cancel: {
+      enabled: boolean;
+      mode: string;
+      proration_behavior: string;
+      cancellation_reason: { enabled: boolean };
     };
     subscription_update: { enabled: boolean };
   };

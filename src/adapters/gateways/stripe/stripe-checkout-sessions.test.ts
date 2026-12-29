@@ -13,6 +13,7 @@ import {
 import { quoteTrialEnd } from '@/src/domain/services';
 import {
   createStripeCheckoutSession,
+  getBlockingSubscriptionStatus,
   SUBSCRIPTION_LIST_LIMIT,
 } from './stripe-checkout-sessions';
 import { FakeStripeCheckoutClient } from './test-helpers/fake-stripe-checkout-client';
@@ -31,6 +32,13 @@ function sessionUrl(id: string): string {
 function expireCall(sessionId: string) {
   return { sessionId };
 }
+
+describe('getBlockingSubscriptionStatus', () => {
+  it('has no blocking status for an absent entry or absent status', () => {
+    expect(getBlockingSubscriptionStatus(undefined)).toBeNull();
+    expect(getBlockingSubscriptionStatus({ id: 'sub_no_status' })).toBeNull();
+  });
+});
 
 describe('createStripeCheckoutSession', () => {
   const appUserId = crypto.randomUUID();

@@ -1,11 +1,12 @@
+import { SUPPORT_EMAIL } from '@/src/domain/value-objects/commercial-offer';
+
 export const RENEWAL_NOTICE_FROM =
   'Addiction Boards <notices@addictionboards.com>';
-export const RENEWAL_NOTICE_REPLY_TO = 'support@addictionboards.com';
-export const RENEWAL_NOTICE_SUPPORT_EMAIL = 'support@addictionboards.com';
+export const RENEWAL_NOTICE_REPLY_TO = SUPPORT_EMAIL;
+export const RENEWAL_NOTICE_SUPPORT_EMAIL = SUPPORT_EMAIL;
 // The in-app Billing page; lib/routes.test.ts pins it to ROUTES.APP_BILLING.
 export const RENEWAL_NOTICE_BILLING_PATH = '/app/billing';
-export const RENEWAL_NOTICE_BUSINESS_CONTACT =
-  'John H. Jung, MD, MS, sole proprietor — support@addictionboards.com';
+export const RENEWAL_NOTICE_BUSINESS_CONTACT = `John H. Jung, MD, MS, sole proprietor — ${SUPPORT_EMAIL}`;
 // The cancellation and refund policy quoted from Terms § 4 (DEBT-414 F06,
 // F15): stated next to consent, in the acknowledgment and in every notice.
 export const CANCELLATION_AND_REFUND_POLICY =

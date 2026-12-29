@@ -49,6 +49,81 @@ describe('billing-controller createPortalSession', () => {
     expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
   });
 
+  it('rechecks cancellation on each visit without reading or replacing a keyed management result', async () => {
+    const rateLimiter = new FakeRateLimiter();
+    const deps = createBillingControllerDeps({ rateLimiter });
+    const management = { idempotencyKey: crypto.randomUUID() };
+    const cancel = { ...management, intent: 'cancel' };
+    for (const input of [management, cancel, cancel, management]) {
+      await expect(createPortalSession(input, deps)).resolves.toEqual({
+        ok: true,
+        data: { url: 'https://stripe/portal' },
+      });
+    }
+    const target = {
+      userId: deps._fixtures.userId,
+      returnUrl: 'https://app.example.com/app/billing',
+    };
+    expect(deps.createPortalSessionUseCase.inputs).toStrictEqual([
+      { ...target, ...management },
+      { ...target, intent: 'cancel' },
+      { ...target, intent: 'cancel' },
+    ]);
+    const limit = {
+      key: `billing:createPortalSession:${target.userId}`,
+      limit: 20,
+      windowMs: 60_000,
+    };
+    expect(rateLimiter.inputs).toEqual([limit, limit, limit]);
+  });
+
+  it('checks authentication for direct cancellation', async () => {
+    const deps = createBillingControllerDeps({ user: null });
+    await expect(
+      createPortalSession({ intent: 'cancel' }, deps),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'UNAUTHENTICATED' },
+    });
+    expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
+  });
+
+  it('rate limits a direct review before looking up its target', async () => {
+    const deps = createBillingControllerDeps({
+      rateLimiter: new FakeRateLimiter({
+        success: false,
+        limit: 20,
+        remaining: 0,
+        retryAfterSeconds: 60,
+      }),
+    });
+    await expect(
+      createPortalSession({ intent: 'cancel' }, deps),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'RATE_LIMITED' },
+    });
+    expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
+  });
+
+  it.each([
+    { intent: 'cancel', cancelSubscriptionId: 'sub_other' },
+    { intent: 'cancel', userId: crypto.randomUUID() },
+    { intent: 'cancel', externalCustomerId: 'cus_other' },
+    { intent: 'cancel', returnUrl: 'https://elsewhere.example.com' },
+    { intent: 'delete' },
+  ])(
+    'rejects a caller-selected portal target or unknown intent %#',
+    async (input) => {
+      const deps = createBillingControllerDeps();
+      await expect(createPortalSession(input, deps)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(deps.createPortalSessionUseCase.inputs).toEqual([]);
+    },
+  );
+
   it('returns portal URL when inputs are valid', async () => {
     const deps = createBillingControllerDeps({
       appUrl: 'https://app.example.com',

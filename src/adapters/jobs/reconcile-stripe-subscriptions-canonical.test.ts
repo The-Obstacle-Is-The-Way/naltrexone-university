@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getBlockingSubscriptionStatus } from '@/src/adapters/gateways/stripe/stripe-checkout-sessions';
+import { STRIPE_SUBSCRIPTION_STATUSES } from '@/src/adapters/shared/stripe-types';
 import { FakeSubscriptionRepository } from '@/src/application/test-helpers/fakes';
 import {
   createReconciliationTestScenario,
@@ -14,6 +16,64 @@ import {
 } from './test-helpers/reconcile-stripe-subscriptions-harness';
 
 describe('reconcileStripeSubscriptions canonical selection', () => {
+  it.each(STRIPE_SUBSCRIPTION_STATUSES)(
+    'considers another %s subscription exactly when it blocks checkout',
+    async (status) => {
+      const other = createUserSubscriptionFixture('sub_other', { status });
+      const stripe = createStripeWithSubscriptions([
+        createUserSubscriptionFixture('sub_local'),
+        other,
+      ]);
+      await expectDryRunSuccess(
+        createSingleRowScenario({ stripe, subscriptionId: 'sub_local' }),
+      );
+      expect(stripe.subscriptions.retrieveCalls.includes(other.id)).toBe(
+        getBlockingSubscriptionStatus(other) !== null,
+      );
+    },
+  );
+
+  it('skips another listed subscription with an unknown status without fetching or canceling it', async () => {
+    const stripe = createStripeWithSubscriptions([
+      createUserSubscriptionFixture('sub_keep'),
+    ]);
+    stripe.seedSubscription({
+      ...createUserSubscriptionFixture('sub_unknown'),
+      status: 'future_status',
+    });
+    const scenario = createSingleRowScenario({
+      stripe,
+      subscriptionId: 'sub_keep',
+    });
+
+    await expect(scenario.run({ dryRun: false })).resolves.toMatchObject({
+      updated: 1,
+      failed: 0,
+    });
+    expect(stripe.subscriptions.retrieveCalls).toEqual(['sub_keep']);
+    expect(stripe.subscriptions.cancelCalls).toEqual([]);
+    await expect(
+      scenario.subscriptions.findByExternalSubscriptionId('sub_keep'),
+    ).resolves.toMatchObject({ userId: primaryUserId, status: 'active' });
+  });
+
+  it('fails the row when its own subscription has an unknown status', async () => {
+    const stripe = createStripeWithSubscriptions([]);
+    stripe.seedSubscription({
+      ...createUserSubscriptionFixture('sub_unknown'),
+      status: 'future_status',
+    });
+    const scenario = createSingleRowScenario({
+      stripe,
+      subscriptionId: 'sub_unknown',
+    });
+    expectSingleFailure(await scenario.run({ dryRun: false }), {
+      stripeSubscriptionId: 'sub_unknown',
+      error: 'Stripe subscription status is invalid',
+    });
+    expect(stripe.subscriptions.cancelCalls).toEqual([]);
+  });
+
   it('does not attempt canonical selection when Stripe returns no blocking subscriptions', async () => {
     const scenario = createSingleRowScenario({
       stripe: createStripeWithSubscriptions([
