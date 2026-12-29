@@ -116,6 +116,7 @@ async function cancelFromBilling(
 ): Promise<void> {
   const subscriptionId = local.id;
   await page.goto('/app/billing?intent=cancel');
+  await expect(page).toHaveURL('/app/billing?intent=cancel');
   const billing = new URL(page.url());
   const onBilling = (url: URL) =>
     url.origin === billing.origin && url.pathname === '/app/billing';
