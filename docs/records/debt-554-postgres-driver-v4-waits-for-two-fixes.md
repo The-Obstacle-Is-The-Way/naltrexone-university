@@ -1,6 +1,6 @@
 # DEBT-554: The Postgres Driver's v4 Waits for Two Upstream Fixes
 
-**Status:** Open — check for a v4 release with both fixes, after BUG-391’s CI count; due 2027-01-12
+**Status:** Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-28
 
@@ -37,13 +37,13 @@ Nothing is broken on v3. On v4 today, a deploy blocked at the ledger check could
 
 1. **Wait for a release with both fixes.** *Recommended.*
 2. **4.4.0 as soon as it clears the 7-day release-age gate,** with the ledger query made unprepared. It leaves the outage defect in the app's pool.
-3. **Stay on v3.** It still gets fixes, and nothing here needs v4. This is the fallback if v4 keeps regressing.
+3. **Stay on v3.** It still gets fixes, and nothing here needs v4. This is the fallback if v4 keeps regressing. It needs a Dependabot `ignore` for `postgres` majors, or v3 releases stay hidden behind v4.
 
 ## Resolution (decided)
 
 Option 1, chosen by the filing session on 2026-12-28. It changes no price, text or policy.
 
-Take the first release that is seven days old and whose notes list #1409 (the outage fix, merged as #1414) and #1441. If there is none on 2027-01-12, record that here and set the next date. Close any Dependabot proposal for 4.4.0 or older with this record's ID, as #1878 (4.3.0) was on 2026-12-28. Do not merge v4 before BUG-391's 100 CI runs are recorded, since a new pool would change what they measure. The upgrade gets its own pull request, which:
+Take the first release that is seven days old and whose notes list #1409 (the outage fix, merged as #1414) and #1441. If there is none on 2027-01-12, record that here, then set the next date or choose option 3 with its reason. Close any Dependabot proposal without both fixes with this record's ID, as #1878 (4.3.0) was on 2026-12-28. Do not push v4 before BUG-391's 100 CI runs are recorded, since they include pull requests and a new pool would change what they measure. If that count is unfinished on 2027-01-12, set the next date. The upgrade gets its own pull request, which:
 
 - updates the two idle-transaction expectations;
 - adds a test of concurrent queries through PgBouncer to the integration lane;

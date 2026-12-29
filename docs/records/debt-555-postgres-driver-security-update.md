@@ -24,21 +24,22 @@ No known exposure. Once the advisory is public, scanners will probably flag the 
 ## Options
 
 1. **3.4.12 once it clears the gate.** One gated release, still before the advisory. *Recommended.*
-2. **3.4.11 at once, then 3.4.12.** The fix lands some days sooner, for a second gated release that changes nothing a shipped path uses.
+2. **3.4.11 at once, then 3.4.12.** The fix lands some days sooner, for a second gated release.
 
 ## Resolution (decided)
 
 Option 1, chosen by the filing session on 2026-12-28. It changes no price, text or policy.
 
-- From 2027-01-02, a lockfile-only update by the [dependency guide](../guides/dependencies/updating-dependencies.md). If anything stops 3.4.12, take 3.4.11 the same day, which needs no wait.
-- That pull request sets this status to `Verifying — production runs the update, and the advisory's range excludes it; due 2027-01-08`.
-- Promote it before 2027-01-07.
+1. Once the gate clears at 2027-01-02T11:52Z, make a lockfile-only update to 3.4.12 by the [dependency guide](../guides/dependencies/updating-dependencies.md). If something else still stops 3.4.12 then, take 3.4.11 that day, which needs no wait.
+2. That pull request sets this status to `Verifying — production runs the update before 2027-01-07; due 2027-01-04`. The weekly job runs on Mondays, so that is its last run before the advisory. It reads `main`, so until a promotion carries this record, only the index on `dev` shows the date.
+3. Promote it before 2027-01-07. If that slips, record why and set `Verifying — production runs the update, and the advisory's range excludes it; due 2027-01-08`.
+4. Once production runs it in time, the status becomes `Verifying — the advisory's range excludes the locked version; due 2027-01-08`.
 
 ## Verification
 
 - [ ] `pnpm-lock.yaml` holds `postgres` 3.4.11 or a later 3.x, and the full gate passed.
 - [ ] It is on production. The target is before 2027-01-07; if it is later, the reason is recorded here.
-- [ ] The published advisory's affected range is read, and the locked version is outside it. If it is not published by 2027-01-08, set the next date in the status.
+- [ ] The published advisory's affected range is read, and the locked version is outside it. If it is not published by 2027-01-08, set the next date in the status. If the locked version is inside it, set the status back to Open with a date for the first fixed 3.x, then repeat these checks.
 
 ## Related
 
