@@ -29,6 +29,7 @@ export {
   retrieveAndNormalizeStripeSubscription,
 } from './stripe-subscription-normalizer';
 export {
+  isBlockingStripeSubscriptionStatus,
   stripeSubscriptionStatusToSubscriptionStatus,
   subscriptionStatusToStripeSubscriptionStatus,
 } from './stripe-subscription-status';

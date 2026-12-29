@@ -6,7 +6,10 @@ import {
   STRIPE_TEST_MAX_NETWORK_RETRIES,
   STRIPE_TEST_REQUEST_TIMEOUT_MS,
 } from '@/tests/e2e/helpers/stripe-test-client';
-import { runStripeCheckoutClientContract } from '@/tests/shared/stripe-checkout-client-contract';
+import {
+  CONTRACT_OWNER,
+  runStripeCheckoutClientContract,
+} from '@/tests/shared/stripe-checkout-client-contract';
 import { resolveStripeProviderGate } from '@/tests/shared/stripe-provider-gate';
 
 const providerGate = resolveStripeProviderGate(process.env, {
@@ -58,7 +61,7 @@ const CUSTOMER_SEARCH_POLL_INTERVAL_MS = 1_000;
 // retried it for days.
 const CONTRACT_SUBSCRIPTION_METADATA = {
   user_id: 'debt472_contract_user',
-  e2e_owner: 'stripe-provider-contract',
+  e2e_owner: CONTRACT_OWNER,
 };
 
 runStripeCheckoutClientContract(
@@ -165,6 +168,7 @@ runStripeCheckoutClientContract(
     } satisfies StripeClient['paymentMethodConfigurations'];
 
     return {
+      gatewayClient: stripe,
       sessions,
       subscriptions,
       customers,
@@ -209,15 +213,27 @@ runStripeCheckoutClientContract(
           await sleep(CUSTOMER_SEARCH_POLL_INTERVAL_MS);
         }
       },
-      seedSubscription: async () => {
+      seedSubscription: async (options) => {
         await ensureDefaultPaymentMethod();
         const subscription = await stripe.subscriptions.create({
           customer: customer.id,
           items: [{ price: stripePriceId }],
-          metadata: CONTRACT_SUBSCRIPTION_METADATA,
+          metadata: options?.omitUserId
+            ? { e2e_owner: CONTRACT_OWNER }
+            : CONTRACT_SUBSCRIPTION_METADATA,
         });
         createdSubscriptionIds.add(subscription.id);
         return { id: subscription.id, customer: customer.id };
+      },
+      scheduleCancellation: async (id, when) => {
+        if (!createdSubscriptionIds.has(id))
+          throw new Error('Expected a seeded subscription');
+        await stripe.subscriptions.update(id, {
+          ...(when === 'period_end'
+            ? { cancel_at_period_end: true }
+            : { cancel_at: when }),
+          proration_behavior: 'none',
+        });
       },
       seedCanceledSubscription: async () => {
         await ensureDefaultPaymentMethod();

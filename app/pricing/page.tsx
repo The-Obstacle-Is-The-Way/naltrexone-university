@@ -23,6 +23,7 @@ import {
   ROUTES,
 } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
+import { SUPPORT_EMAIL } from '@/lib/support';
 import type { AuthGateway } from '@/src/application/ports/gateways';
 import type { TrialPaymentMethodSetupTerminalReason } from '@/src/application/ports/repositories';
 import type {
@@ -272,8 +273,7 @@ function normalizeBillingRecoveryReason(
 // lets a person view or cancel but not update a card.
 const STRIPE_HOLDS_UNRECORDED_SUBSCRIPTION_BANNER: PricingBanner = {
   tone: 'info',
-  message:
-    'Stripe reported an existing subscription on your account when you tried to check out. View or cancel it in the billing portal, or contact support@addictionboards.com.',
+  message: `Stripe reported an existing subscription on your account when you tried to check out. View or cancel it in the billing portal, or contact ${SUPPORT_EMAIL}.`,
 };
 
 // Shared by both render paths so banner/CTA decisions cannot drift apart.

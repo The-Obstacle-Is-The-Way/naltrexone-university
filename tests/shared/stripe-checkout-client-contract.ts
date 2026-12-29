@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { createStripeCheckoutSession } from '@/src/adapters/gateways/stripe/stripe-checkout-sessions';
 import { listStripeBlockingCustomerSubscriptions } from '@/src/adapters/gateways/stripe/stripe-customer-subscriptions';
 import { stripeSeconds } from '@/src/adapters/gateways/stripe/stripe-dated-trial';
@@ -13,6 +13,8 @@ import {
   restrictSubscriptionInvoicesToCards,
   SUBSCRIPTION_INVOICE_EXPAND,
 } from '@/src/adapters/gateways/stripe/stripe-subscription-invoice-methods';
+import { stripeSubscriptionSchema } from '@/src/adapters/gateways/stripe/stripe-webhook-schemas';
+import { createGateway } from '@/src/adapters/gateways/test-helpers/stripe-payment-gateway-fixtures';
 import type {
   CheckoutSessionCreateParams,
   CustomerSearchParams,
@@ -65,6 +67,7 @@ const CUSTOMER_SEARCH_CASE_TIMEOUT_MS = 120_000;
 // The blocking-Subscriptions case maps the harness price to the monthly plan;
 // no Subscription it seeds carries this one.
 const UNUSED_ANNUAL_PRICE_ID = 'price_contract_unused_annual';
+export const CONTRACT_OWNER = 'stripe-provider-contract';
 // Stripe's shortest billing interval is a day, and its longest here a leap
 // year.
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -75,6 +78,7 @@ const OPEN_SESSION_LISTING_LIMIT = 10;
 // implement them, so the contract requires them instead of guarding at run
 // time.
 export type StripeCheckoutClientContractHarness = {
+  gatewayClient: StripeClient;
   sessions: StripeClient['checkout']['sessions'];
   subscriptions: StripeSubscriptionsClient &
     Required<Pick<StripeSubscriptionsClient, 'list' | 'cancel' | 'update'>>;
@@ -90,7 +94,11 @@ export type StripeCheckoutClientContractHarness = {
   // Creates one active Subscription for the harness customer and returns
   // its id and customer; the real half charges the TEST price with a test
   // card, the fake seeds it.
-  seedSubscription(): Promise<{ id: string; customer: string }>;
+  seedSubscription(options?: {
+    omitUserId: true;
+  }): Promise<{ id: string; customer: string }>;
+  // Change the fixture outside the gateway, as a Stripe customer could.
+  scheduleCancellation(id: string, when: number | 'period_end'): Promise<void>;
   // Creates one more Subscription for the same customer and cancels it, so
   // the listing's status filters can be observed against a canceled one.
   seedCanceledSubscription(): Promise<{ id: string; customer: string }>;
@@ -603,6 +611,13 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(first.metadata?.contract_marker).toBe(marker);
       expect(first.features.payment_method_update.enabled).toBe(false);
       expect(first.features.subscription_update.enabled).toBe(false);
+      const cancellation = {
+        enabled: true,
+        mode: 'at_period_end',
+        proration_behavior: 'none',
+        cancellation_reason: { enabled: true },
+      };
+      expect(first.features.subscription_cancel).toMatchObject(cancellation);
 
       const replay = await harness.portalConfigurations.create(params, options);
       expect(replay.id === first.id).toBe(true);
@@ -643,6 +658,9 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
         (configuration) => configuration.metadata?.contract_marker === marker,
       );
       expect(found).toHaveLength(1);
+      expect(found[0]?.features.subscription_cancel).toMatchObject(
+        cancellation,
+      );
       expect(found[0]?.id === first.id).toBe(true);
     },
   },
@@ -1060,6 +1078,93 @@ const stripeCheckoutClientContractScenarios: readonly ContractScenario[] = [
       expect(typeof customer.invoice_settings?.default_payment_method).toBe(
         'string',
       );
+    },
+  },
+  {
+    name: STRIPE_CHECKOUT_CLIENT_CONTRACT_CASE_TITLES[17],
+    async run(harness) {
+      // Two active subscriptions on one customer. The second one has no
+      // user_id, so a customer listing cannot stand in for reading the first.
+      const target = await harness.seedSubscription();
+      const missing = await harness.seedSubscription({ omitUserId: true });
+      const logger = new FakeLogger();
+      const options = {
+        priceIds: {
+          monthly: harness.subscriptionParams.line_items[0].price,
+          annual: UNUSED_ANNUAL_PRICE_ID,
+        },
+        logger,
+        webhookE2EOwner: CONTRACT_OWNER,
+      };
+      const gateway = createGateway(harness.gatewayClient, options);
+      const read = async () => {
+        const { subscriptions } = harness.gatewayClient;
+        const retrieve = vi.spyOn(subscriptions, 'retrieve');
+        const list = vi.spyOn(subscriptions, 'list');
+        try {
+          const result = await gateway.readSubscription({
+            externalSubscriptionId: target.id,
+          });
+          // A transient failure may retry, but only this ID may be read.
+          expect(retrieve).toHaveResolvedTimes(1);
+          expect(retrieve.mock.calls.every(([id]) => id === target.id)).toBe(
+            true,
+          );
+          expect(list.mock.calls).toHaveLength(0);
+          return result;
+        } finally {
+          retrieve.mockRestore();
+          list.mockRestore();
+        }
+      };
+      const live = stripeSubscriptionSchema.parse(
+        await harness.subscriptions.retrieve(target.id),
+      );
+      const [item] = live.items.data;
+      assert.isDefined(item);
+      const end = item.current_period_end;
+      const initial = await read();
+      // Keep provider IDs out of failure reports.
+      expect(initial.externalSubscriptionId === target.id).toBe(true);
+      expect(initial.externalCustomerId === target.customer).toBe(true);
+      expect(initial.userId).toBe('debt472_contract_user');
+      expect(initial.status).toBe('active');
+      expect(initial.plan).toBe('monthly');
+      expect(stripeSeconds(initial.currentPeriodEnd)).toBe(end);
+      expect(initial.cancelAtPeriodEnd).toBe(false);
+
+      await harness.scheduleCancellation(target.id, 'period_end');
+      expect((await read()).cancelAtPeriodEnd).toBe(true);
+      await harness.scheduleCancellation(target.id, end + 1);
+      expect((await read()).cancelAtPeriodEnd).toBe(false);
+      await harness.scheduleCancellation(target.id, end);
+      expect((await read()).cancelAtPeriodEnd).toBe(true);
+
+      await expect(
+        gateway.readSubscription({ externalSubscriptionId: missing.id }),
+      ).rejects.toMatchObject({
+        code: 'STRIPE_ERROR',
+        message: 'Stripe subscription metadata.user_id is required',
+      });
+      expect(logger.errorCalls).toHaveLength(1);
+      const [error] = logger.errorCalls;
+      assert.isDefined(error);
+      const { context } = error;
+      expect(context.eventId).toBe('billing_portal_review');
+      expect(context.type).toBe('subscriptions.retrieve');
+      expect(context.stripeSubscriptionId === missing.id).toBe(true);
+
+      const otherOwner = createGateway(harness.gatewayClient, {
+        ...options,
+        webhookE2EOwner: 'other-owner',
+      });
+      await expect(
+        otherOwner.readSubscription({ externalSubscriptionId: target.id }),
+      ).rejects.toMatchObject({
+        code: 'STRIPE_ERROR',
+        message:
+          'Stripe subscription metadata.e2e_owner does not match this webhook owner',
+      });
     },
   },
 ];

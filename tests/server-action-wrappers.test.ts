@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { manageBillingAction as manageBillingFromApp } from '@/app/(app)/app/billing/manage-billing-actions';
+import {
+  cancelSubscriptionAction,
+  manageBillingAction as manageBillingFromApp,
+} from '@/app/(app)/app/billing/manage-billing-actions';
 import { removeBookmarkAction } from '@/app/(app)/app/bookmarks/bookmarks-actions';
 import { createTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-method-actions';
 import { manageBillingAction as manageBillingFromPricing } from '@/app/pricing/manage-billing-actions';
@@ -63,9 +66,14 @@ describe('exported server action wrappers', () => {
   );
 
   // The unit environment has no app configuration, so the billing controller
-  // cannot load its dependencies. Both actions share one logic module, and
+  // cannot load its dependencies. The actions share one logic module, and
   // each passes its own redirects, so each reaches its own failure page.
   it.each([
+    [
+      'cancellation review',
+      cancelSubscriptionAction,
+      '/app/billing?error=cancellation_failed',
+    ],
     ['pricing', manageBillingFromPricing, toPricingRoute({ portal: 'error' })],
     [
       'app billing',
@@ -73,7 +81,7 @@ describe('exported server action wrappers', () => {
       `${ROUTES.APP_BILLING}?error=portal_failed`,
     ],
   ])(
-    'the %s manageBillingAction reaches its own failure page',
+    'the %s portal action reaches its own failure page',
     async (_where, action, target) => {
       expect(await redirectTarget(action)).toBe(target);
     },
@@ -86,6 +94,7 @@ describe('exported server action wrappers', () => {
     ['createTrialPaymentMethodAction', createTrialPaymentMethodAction],
     ['the pricing manageBillingAction', manageBillingFromPricing],
     ['the app billing manageBillingAction', manageBillingFromApp],
+    ['cancelSubscriptionAction', cancelSubscriptionAction],
   ])(
     '%s does nothing when its input is not form data',
     async (_name, action) => {

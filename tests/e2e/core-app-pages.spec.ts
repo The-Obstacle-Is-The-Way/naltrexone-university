@@ -88,10 +88,8 @@ test.describe('core app pages', () => {
     await page.goto('/app/billing');
     await page.getByRole('button', { name: 'Manage in Stripe' }).click();
 
-    // The server action creates a Stripe billing-portal session and redirects
-    // to it. Reaching Stripe's hosted portal is the self-serve cancellation
-    // entry the legal copy names (DEBT-414 § 8 at 34d9aea0); the portal's own contents are
-    // Stripe's and are not asserted here.
+    // Resolving the profile and creating the management session can use the
+    // 25-second Stripe budget before the browser follows the redirect.
     await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
       timeout: 30_000,
     });

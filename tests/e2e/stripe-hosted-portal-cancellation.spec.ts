@@ -5,6 +5,7 @@ import {
 } from './helpers/clerk-auth';
 import { test } from './helpers/clerk-auth-test';
 import {
+  type E2ELocalSubscription,
   readE2ELocalSubscription,
   readE2EStripeSubscription,
 } from './helpers/portal-cancellation';
@@ -49,6 +50,8 @@ function portalTab(page: Page, name: 'Overview' | 'Wallet'): Locator {
 async function openPortal(page: Page): Promise<void> {
   await page.goto('/app/billing');
   await page.getByRole('button', { name: 'Manage in Stripe' }).click();
+  // Allow the action's 25-second Stripe budget for profile lookup and session
+  // creation, then the browser's redirect to the portal.
   await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
     timeout: 30_000,
   });
@@ -106,24 +109,71 @@ async function expectPlanCardChange(
   }
 }
 
-// The cancellation flow as a learner meets it, from the plan's page: the
-// cancel link, a review page whose reason is optional and skipped, and one
-// confirmation. Then the undo, which the app's Billing page sends a cancelled
-// trial learner to Stripe for and QA step 17 uses for a paid one: the plan
-// stays listed until it ends, and its page offers to reactivate it.
-async function cancelInPortal(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Cancel plan' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Review your changes' }),
-  ).toBeVisible();
+// DEBT-549: the app action goes straight to the review. Leave it once,
+// then confirm on a second visit, without answering the optional question.
+async function cancelFromBilling(
+  page: Page,
+  local: E2ELocalSubscription,
+  initial: Awaited<ReturnType<typeof readE2EStripeSubscription>>,
+): Promise<void> {
+  const subscriptionId = local.id;
+  await page.goto('/app/billing?intent=cancel');
+  await expect(page).toHaveURL('/app/billing?intent=cancel');
+  const billing = new URL(page.url());
+  const onBilling = (url: URL) =>
+    url.origin === billing.origin && url.pathname === '/app/billing';
+  const cancel = page.getByRole('button', { name: 'Cancel subscription' });
+  await expect(cancel).toBeVisible();
+  await page.reload();
+  await expect(cancel).toBeVisible();
+  expect(await readE2EStripeSubscription(subscriptionId)).toEqual(initial);
+
+  async function review() {
+    await cancel.press('Enter');
+    // The subscription read, profile check and new session share a 25-second
+    // Stripe budget. The browser still has to follow the redirect.
+    await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\//, {
+      timeout: 30_000,
+    });
+    // After navigation Stripe still loads the session data and scripts. As
+    // in openPortal, allow for a hosted page slower than the default wait.
+    await expect(
+      page.getByRole('heading', { name: 'Review your changes' }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole('heading', { name: 'Reason for cancellation (optional)' }),
+    ).toBeVisible();
+    expect(await readE2EStripeSubscription(subscriptionId)).toEqual(initial);
+  }
+  await review();
+  const abandoned = page.url();
+  // Stripe labels the visible Back link with the destination.
+  await page.getByRole('link', { name: 'Return to Addiction Boards' }).click();
+  await expect(page).toHaveURL(onBilling);
+  await review();
+  expect(page.url() === abandoned).toBe(false);
   await page.getByRole('button', { name: 'Cancel plan' }).click();
-  // Stripe confirms a trial and a paid period with the same page.
-  // Confirming saves the change before that page shows, which can take a
-  // while.
+  // Stripe saves the change before it renders confirmation.
   await expect(
     page.getByRole('heading', { name: 'Plan canceled' }),
   ).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Return to Overview' }).click();
+  await page
+    .getByRole('button', { name: 'Return to Addiction Boards' })
+    .click();
+  await expect(page).toHaveURL(onBilling);
+  // A return URL alone is no evidence of cancellation. Localhost has not
+  // received Stripe's update yet.
+  const returned = await readE2ELocalSubscription();
+  expect(returned.cancelAtPeriodEnd).toBe(false);
+  expect(returned.id === local.id).toBe(true);
+  expect(returned.currentPeriodEnd).toEqual(local.currentPeriodEnd);
+}
+
+async function expectReactivationAvailable(page: Page): Promise<void> {
+  await expect(
+    page.getByRole('button', { name: 'Cancel subscription' }),
+  ).toHaveCount(0);
+  await openPortal(page);
   await activePlans(page).click();
   await expect(
     page.getByRole('link', { name: 'Reactivate plan' }),
@@ -140,8 +190,8 @@ async function syncCancellationToApp(
     objectId: subscriptionId,
     createdSince,
   });
-  await page.goto('/app/billing');
   await replayStripeEventToLocalApp(page, event);
+  expect((await readE2ELocalSubscription()).id === subscriptionId).toBe(true);
 }
 
 async function expectStoredCancellation(scheduled: boolean): Promise<void> {
@@ -156,7 +206,7 @@ test.describe
   .serial('Billing-portal cancellation', () => {
     // Beyond a signed-in flow, each case resets the user to a first-timer
     // before and after, restores the paid subscription, works through the
-    // Stripe-hosted portal and replays the signed webhook.
+    // Stripe-hosted portal, visits direct review twice and replays the signed webhook.
     test.setTimeout(150_000);
 
     // Hosted Checkout's trial subscription carries no owner tag, so only a
@@ -192,7 +242,7 @@ test.describe
       await expectWalletCardChange(page, true);
       await openPlan(page);
       await expectPlanCardChange(page, true);
-      await cancelInPortal(page);
+      await cancelFromBilling(page, before, stripeBefore);
 
       // Stripe: renewal stops at the end of the current period, which is
       // unchanged, and the subscription stays active until then.
@@ -217,6 +267,7 @@ test.describe
       await expect(
         page.getByText("You'll keep access until then.", { exact: false }),
       ).toBeVisible();
+      await expectReactivationAvailable(page);
       await page.goto('/app/dashboard');
       await expect(page).toHaveURL(/\/app\/dashboard/);
     });
@@ -251,11 +302,15 @@ test.describe
       await expectWalletCardChange(page, false);
       await openPlan(page);
       await expectPlanCardChange(page, false);
-      await cancelInPortal(page);
+      await cancelFromBilling(page, trial, stripeTrial);
 
       await expect
         .poll(async () => (await readE2EStripeSubscription(trial.id)).cancelAt)
         .toBe(stripeTrial.currentPeriodEnd);
+      expect(await readE2EStripeSubscription(trial.id)).toMatchObject({
+        status: 'trialing',
+        currentPeriodEnd: stripeTrial.currentPeriodEnd,
+      });
       await syncCancellationToApp(page, trial.id, startedAt);
       await expectStoredCancellation(true);
       expect(await readE2ELocalSubscription()).toMatchObject({
@@ -281,5 +336,6 @@ test.describe
         page.getByRole('button', { name: 'Add a card to keep access' }),
       ).toHaveCount(0);
       await expect(page.getByText(/renews at/i)).toHaveCount(0);
+      await expectReactivationAvailable(page);
     });
   });

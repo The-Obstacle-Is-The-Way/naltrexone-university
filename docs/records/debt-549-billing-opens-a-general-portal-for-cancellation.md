@@ -1,6 +1,6 @@
 # DEBT-549: Billing Opens a General Portal for Cancellation
 
-**Status:** Open — test the path from Billing and renewal emails before relying on it for direct cancellation
+**Status:** Verifying — on the merged dev preview, verify the return after sign-in, Billing & Entitlement steps 1–17 and the consent and webhook rows; due 2026-12-30
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -8,34 +8,48 @@
 
 ## Summary
 
-Billing and renewal emails point to subscription management. The app has no dedicated cancellation action. Establish a direct path for both trial and paid subscriptions. Counsel assesses coverage and hosted equivalence under [Q6](../business/legal-review.md). This is a product observation, with no finding about a live account or legal violation.
+Both kinds of renewal email send the learner to Billing. For a learner with access, the only online route from there to cancellation goes through general management, the list of plans and a plan's page. The owner chose a direct action on Billing on 2026-12-28. [Q6](../business/legal-review.md) remains with counsel, including hosted steps, delay, same-site requirements and alternatives for someone who cannot sign in.
 
 ## Evidence
 
-- `app/(app)/app/billing/page.tsx` submits “Manage in Stripe” (`billing-client.tsx`). `src/adapters/gateways/stripe/stripe-portal.ts` passes customer, configuration and return URL. It does not select a cancellation flow. Both profiles enable cancellation at period end with reason collection (`stripe-portal-configurations.ts`).
-- The [billing procedure](../guides/qa/billing-and-entitlement.md) walks through management and Cancel plan. The acknowledgment and reminders in `src/application/use-cases/send-renewal-acknowledgment.ts` and `send-due-renewal-notices.ts` link Billing and offer a support email address. A bare address does not supply a ready-to-send termination request.
-- [Support](../policies/security/support-cancellation-procedure.md) confirms mailbox control. For a locked-out trial with a saved card and no prior charge, § 2 uses the card and add-card completion hour, with owner escalation on unresolved evidence (F04, approved 2026-12-23).
+Checked on the December 28 dev baseline.
+
+- `app/(app)/app/billing/page.tsx:172–179` renders a form only with a subscription. `billing-client.tsx:6–11` labels it “Manage in Stripe”. `lib/manage-billing/submit-manage-billing.ts` sends an unauthenticated submission to **sign-up** with Billing as its destination. A signed-out GET goes to sign-in. After sign-in, the app layout sends non-entitled users to Pricing (`app/(app)/app/layout.tsx:67–75,286–287`). Active, trial and past-due subscriptions grant access only during a current period (`src/domain/services/entitlement.ts:14–20`).
+- `src/adapters/controllers/billing-controller.ts:312–358` authenticates the user and caches keyed outcomes. `src/application/use-cases/create-portal-session.ts:24–51` looks up the customer and chooses the trial profile on a trial or absent subscription. `src/adapters/gateways/stripe/stripe-portal.ts:35–49` sends customer, configuration and return URL, with an optional request key. There is no `flow_data`. Both app profiles request period-end cancellation, no proration and reason collection. The trial profile disables payment-method updates (`stripe-portal-configurations.ts:47–66`). Reuse checks the profile, version and paid card configuration, without rechecking cancellation mode or the trial card restriction (`:74–89`). The December 28 read found one active TEST configuration of this version for each profile. Both matched the settings above.
+- `src/application/use-cases/send-renewal-acknowledgment.ts:54–68` and `send-due-renewal-notices.ts:128–142` include the Billing URL and a support `mailto:` without a prefilled termination request. The [support procedure](../policies/security/support-cancellation-procedure.md) § 1 verifies mailbox control. Section 2 covers a locked-out learner, including the card and add-card completion date, hour and zone when there was no prior charge. Unresolved evidence goes to the owner.
+- [Billing QA](../guides/qa/billing-and-entitlement.md) steps 15–17 and the observational TEST cases in `tests/e2e/stripe-hosted-portal-cancellation.spec.ts:175,224` cover the general portal, not a direct link. The cases check the stored period and immediate access after signed replay. They do not wait until expiry or prove the support procedure.
+- [Stripe's deep links](https://docs.stripe.com/customer-management/portal-deep-links) take `flow_data.type = subscription_cancel` and `flow_data.subscription_cancel.subscription`. The profile sets when cancellation takes effect. See installed stripe-node 23.3.0, `cjs/resources/BillingPortal/Sessions.d.ts:255,288,339,367`, and [idempotency](https://docs.stripe.com/api/idempotent_requests). Different parameters under one key can fail.
+- **Stripe TEST, 2026-12-28, API 2026-11-18.endive.** On isolated trial and active subscriptions the existing app profiles opened a cancellation flow with hosted confirmation. With cancellation scheduled for the current period end, a fresh session request returned HTTP 400, invalid request without a specific error code, both for `cancel_at_period_end=true` and for `cancel_at` at period end with the flag false. With `cancel_at` one day **after** the current period, Stripe allowed both flows. Another renewal is still due (`stripe-cancellation.ts:1–14`). All attempted session creations left the schedule unchanged. Test customers were removed. Do not parse Stripe's message or infer success from a 400.
 
 ## Impact
 
-A learner must find the cancellation action after entering the portal. `tests/e2e/stripe-hosted-portal-cancellation.spec.ts` covers paid and trial cancellations in Stripe test mode. Email cancellation is manual. The [owner checklist](../business/README.md#before-the-first-live-sale) tracks the exercise of the no-charge route. Counsel must still assess each applicable direct-link, same-site, delay and offline-alternative rule.
+A learner has to find the right plan and cancellation control in general management. Creating a portal session alone neither schedules cancellation nor shows that the learner confirmed it.
 
 ## Options
 
-1. Offer an explicit Cancel action that starts [Stripe’s subscription cancellation flow](https://docs.stripe.com/customer-management/portal-deep-links) (read 2026-12-23) for the authenticated customer and current subscription. Verify the hosted steps against the requirement.
-2. If hosting cannot meet it, implement confirmation in the app. Also evaluate a formatted termination email where permitted. A link or email scanner must never change billing by following a GET.
+1. Open Stripe's cancellation review directly from a separate Billing action.
+2. Build in-app confirmation or a prefilled email. Both would change more of the approved path and remain outside this decision.
 
-## Resolution
+## Resolution (decided)
 
-Open. Compare the rendered steps with [Q6](../business/legal-review.md), including Massachusetts, California, Connecticut, Minnesota and Maryland. Capture the route in a browser test. If the existing path suffices, record the evidence and decision. Otherwise implement the approved route test-first. Keep general management, email support, cancellation at period end and trial card restrictions intact.
+Option 1. Keep management, email, approved copy, trial card restrictions and access through period end. The existing links still go to Billing. Keep Billing as the sign-in destination. Preserve the entitlement gate and Pricing recovery. A GET never submits a cancellation.
+
+- Bind the intent to a server action. Resolve the current external ID from the authenticated user's subscription repository. Check the live subscription against the customer, user and current local mapping, including a change during the read. Refuse missing, ended, stale or mismatched targets and those already ending by the current period end. Never substitute another subscription. Let a learner stop the next renewal if cancellation is scheduled later. Use the existing cancellation normalization for both Stripe representations. Keep support and management reachable.
+- Do not replay a general portal URL or skip current ownership checks via the result cache. Separate the Stripe request keys even on repeat submissions and keep the portal rate limit. Use a profile with period-end cancellation and no trial card updates. Check those settings on the selected configuration before opening direct review. Keep Stripe's confirmation and use the return URL for navigation. A signed update, not a return URL, establishes the change.
+- The [owner checklist](../business/README.md#before-the-first-live-sale) retains the locked-out exercise and counsel's Q6 questions, including Colorado alongside the other jurisdictions in the brief. No legal determination here.
 
 ## Verification
 
-- [ ] Exercise both email links and Billing, signed in, signed out and locked out, on mobile and desktop. Check keyboard reachability, a missing or stale subscription, ownership changes, repeat visits, reason prompts, confirmation and a scheduled cancellation.
-- [ ] Prove only the intended subscription changes, no extra payment method can be added during a trial and access lasts through the agreed period. Verify the hosted portion in TEST mode. Record any remaining owner action in the business checklist.
+- [x] Check the two email links, the sign-in destination, Pricing recovery without entitlement, keyboard access, mobile and desktop, repeat visits and GET safety. Confirm support remains available without completing the online flow.
+- [x] Refuse missing, stale, changed-owner and already ending targets. Distinguish a later scheduled stop. Prove separate general and cancellation requests and keys. Exercise trial and paid direct review, reason and confirmation in Stripe TEST, retain Wallet and plan restrictions, and verify the intended subscription, period end, signed update, continued access and scheduled UI.
+- [ ] Run [Billing & Entitlement QA](../guides/qa/billing-and-entitlement.md) steps 1–17 on the merged dev preview. Complete sign-in from the Billing link, confirm the entitled learner returns there, verify the three webhook and consent outcomes and restore renewal. The owner enters the test card in steps 10a and 12.
+
+Verified locally on 2026-12-28. Both renewal message tests passed. Desktop and mobile E2E reached Stripe by keyboard and checked the scheduled state and support link. The signed-out check verified the sign-in destination. The server tests rejected stale mappings and checked separate keys. In Stripe TEST the paid and trial cases left review, returned and confirmed without answering the optional question. Both kept their period end and access. Only the signed replay updated local Billing. Wallet and plan card controls were present for paid and absent for trial. These cases check immediate access, not the passage of time to expiry.
 
 ## Related
 
-ADR-027, R11, DEBT-414 F04 and F16, BUG-364.
+ADR-015, ADR-027, R11, R38, DEBT-414 F04 and F16, BUG-364.
 
 Corrected 2026-12-23: distinguished the tested portal from manual support and recorded the owner’s trial verification decision.
+
+Corrected 2026-12-28: recorded the direct-flow decision, sign-up fallback, both TEST refusals and limits of the prior hosted proof. Separated owner and counsel checks from engineering. The independent challenge clarified the entitlement gate and the TEST result for a later stop.

@@ -7,6 +7,7 @@ import {
   toPracticeSessionRoute,
   toPricingRoute,
   toQuestionRoute,
+  toSignInRedirectRoute,
   toSignUpRedirectRoute,
 } from './routes';
 
@@ -148,6 +149,12 @@ describe('lib/routes', () => {
     );
     expect(toPricingRoute({ checkout: 'cancel' })).toBe(
       '/pricing?checkout=cancel',
+    );
+  });
+
+  it('returns to Billing after Clerk sign-in', () => {
+    expect(toSignInRedirectRoute(ROUTES.APP_BILLING)).toBe(
+      '/sign-in?redirect_url=%2Fapp%2Fbilling',
     );
   });
 

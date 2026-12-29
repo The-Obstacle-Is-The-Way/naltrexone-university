@@ -493,6 +493,7 @@ export type CreateCheckoutSessionOutput = {
 
 ```ts
 export const CreatePortalSessionInputSchema = z.object({
+  intent: z.literal('cancel').optional(),
   idempotencyKey: zUuid.optional(),
 }).strict();
 ```
@@ -506,7 +507,8 @@ export type CreatePortalSessionOutput = { url: string };
 **Errors:**
 
 * `UNAUTHENTICATED`
-* `NOT_FOUND` if user has no `stripe_customers` row
+* `NOT_FOUND` for a missing management customer or missing local subscription ID on cancellation
+* `CONFLICT` when the cancellation target has changed, is ineligible or is already ending by period end
 * `VALIDATION_ERROR` if input invalid
 * `RATE_LIMITED` if billing portal session creation limit is exceeded
 * `STRIPE_ERROR`
@@ -516,14 +518,16 @@ export type CreatePortalSessionOutput = { url: string };
 
 1. Ensure user row exists.
 2. Enforce per-user rate limit: max 20 billing portal attempts per 60s window.
-3. Load `stripe_customer_id` from `stripe_customers`.
+3. For general management load `stripe_customer_id` from `stripe_customers`. For **Cancel subscription**, the Billing form action supplies only `intent: 'cancel'`. Resolve the signed-in user's subscription ID on the server. Read it from Stripe and check the ID, owner, customer, plan, status, period end, current access and cancellation schedule against the app. Reject an ending subscription, including `cancel_at` at or before period end. A later stop still permits stopping the next renewal.
 4. Create Stripe Billing Portal Session:
 
    * `customer: stripe_customer_id`
    * `return_url: ${NEXT_PUBLIC_APP_URL}/app/billing`
    * `configuration`: the app's portal configuration for the user's profile, `trial` when the user has no subscription row or is in trial and `paid` otherwise, never the Dashboard default (DEBT-414 F05)
-5. Return portal URL.
-6. If `idempotencyKey` is provided, wrap steps 2-5 with application-level idempotency (`action='billing:createPortalSession'`) so explicit retries replay the prior result instead of re-executing the flow. No error outcome is cached, because a billing key lasts as long as its page and a cached refusal would outlive the state it came from.
+   * Check the selected profile for period-end cancellation, no proration, reason collection, disabled plan changes and no trial card updates.
+   * Only for cancellation, send `flow_data.type = subscription_cancel` and the verified subscription ID in `flow_data.subscription_cancel.subscription`.
+5. For cancellation, read the local customer mapping and subscription again after session creation. Compare them with the Stripe subscription retrieved in step 3 and recheck access at the current time. Withhold the URL on a mismatch or loss of access. This check makes no new request to Stripe. Return the portal URL if the checks pass. The learner confirms in Stripe. A GET or return to Billing never schedules cancellation. The app learns the change through the signed webhook or reconciliation.
+6. General management honors `idempotencyKey` through `billing:createPortalSession`. A replay skips steps 2–5. Application errors are not cached. A schema failure on the output is cached ([ADR-015](../adr/adr-015-idempotency-strategy.md)). Cancellation ignores any caller key and repeats steps 2–5, with a new Stripe key held across retries of that request.
 7. If `idempotencyKey` is omitted, create a fresh portal session on each request. Both manage-billing forms (`/app/billing` and the pricing page) send a key fixed when the form renders (`components/idempotency-key-field.tsx`, BUG-232), so resubmitting the same rendered form replays its portal URL and a new render gets a new key.
 
 ---

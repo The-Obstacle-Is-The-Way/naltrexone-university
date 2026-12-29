@@ -28,7 +28,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-012](./adr-012-directory-structure.md) | Directory Structure | Accepted (amended 2026-10-06, 2026-10-12) | 2026-01-31 |
 | [ADR-013](./adr-013-repository-organization.md) | Repository Organization by Aggregate | Accepted (amended 2026-11-15) | 2026-02-01 |
 | [ADR-014](./adr-014-stripe-eager-sync.md) | Stripe Eager Sync on Checkout Success | Accepted | 2026-02-02 |
-| [ADR-015](./adr-015-idempotency-strategy.md) | Idempotency Strategy | Accepted (amended 2026-08-14, 2026-08-15, 2026-08-17, 2026-10-13 and 2026-10-21) | 2026-02-07 |
+| [ADR-015](./adr-015-idempotency-strategy.md) | Idempotency Strategy | Accepted (amended 2026-08-14, 2026-08-15, 2026-08-17, 2026-10-13, 2026-10-21, 2026-12-24 and 2026-12-28) | 2026-02-07 |
 | [ADR-016](./adr-016-rate-limiting.md) | Rate Limiting and Abuse Prevention | Accepted (amended 2026-10-13 and 2026-11-01) | 2026-02-07 |
 | [ADR-017](./adr-017-webhook-processing-lifecycle.md) | Webhook Processing Lifecycle | Accepted (amended 2026-10-13) | 2026-02-07 |
 | [ADR-018](./adr-018-resilience-patterns.md) | Resilience Patterns (Retry and Backoff) | Accepted (amended 2026-10-18 and 2026-10-19) | 2026-02-07 |
@@ -40,7 +40,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-024](./adr-024-review-merge-and-promotion.md) | Review, Merge and Promotion | Accepted (amended 2026-10-16 and 2026-12-06) | 2026-10-11 |
 | [ADR-025](./adr-025-test-doubles-by-shape-or-behaviour.md) | Test Doubles by Shape or Behaviour | Accepted | 2026-10-11 |
 | [ADR-026](./adr-026-error-monitoring-with-sentry.md) | Error Monitoring with Sentry | Accepted (amended 2026-10-13) | 2026-10-12 |
-| [ADR-027](./adr-027-free-trial-renewal-consent-and-notices.md) | Free Trial, Renewal Consent and Renewal Notices | Proposed (amended 2026-12-23, pending [licensed review](../business/legal-review.md)) | 2026-10-12 |
+| [ADR-027](./adr-027-free-trial-renewal-consent-and-notices.md) | Free Trial, Renewal Consent and Renewal Notices | Proposed (amended 2026-12-28, pending [licensed review](../business/legal-review.md)) | 2026-10-12 |
 
 ## ADR Statuses
 

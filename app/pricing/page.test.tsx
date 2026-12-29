@@ -20,6 +20,7 @@ import type {
   CheckEntitlementInput,
   CheckEntitlementOutput,
 } from '@/src/application/use-cases/check-entitlement';
+import { findHeadingByText, parseHtml } from '@/tests/shared/dom-helpers';
 import {
   restoreProcessEnv,
   snapshotProcessEnv,
@@ -217,9 +218,15 @@ describe('app/pricing', () => {
       />,
     );
 
-    expect(html).toContain(PRICING_DATA.monthly.price);
-    expect(html).toContain(PRICING_DATA.annual.price);
-    expect(html).toContain(PRICING_DATA.annual.savings);
+    const doc = parseHtml(html);
+    const cardText = (name: string) =>
+      findHeadingByText(doc, name, { level: 3 })?.closest('[data-slot="card"]')
+        ?.textContent;
+    const { monthly, annual } = PRICING_DATA;
+    expect(cardText(monthly.name)).toContain(`${monthly.price}/mo`);
+    const annualCard = cardText(annual.name);
+    expect(annualCard).toContain(`${annual.price}/yr`);
+    expect(annualCard).toContain(annual.savings);
   });
 
   it('uses a semantic heading hierarchy for pricing sections', async () => {

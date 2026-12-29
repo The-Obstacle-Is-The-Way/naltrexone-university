@@ -1,14 +1,15 @@
+import { TRIAL_DAYS } from '../value-objects/commercial-offer';
 import { DAY_MS, MS_PER_SECOND } from './time-constants';
 
 // DEBT-414 F19b: a trial offer names the exact instant the trial ends, and
-// the buyer still gets seven full days however long checkout takes. So the
+// the buyer still gets the full trial however long checkout takes. So the
 // end is fixed far enough ahead to cover the latest start: the page stays
 // open, the request runs, checkout stays open for its whole lifetime, and
 // only then does the trial start. Completing at once gives a little over
-// eight days.
+// one extra day.
 const MINUTE_MS = 60 * MS_PER_SECOND;
 
-export const GUARANTEED_TRIAL_MS = 7 * DAY_MS;
+export const GUARANTEED_TRIAL_MS = TRIAL_DAYS * DAY_MS;
 // How long a checkout page can be completed. The provider allows no more.
 export const MAX_CHECKOUT_OPEN_MS = DAY_MS;
 // A completion submitted as checkout expires may start the trial after it.

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Subscription } from '../entities';
 import { createSubscription } from '../test-helpers';
-import { determineNonEntitledReason, isEntitled } from './entitlement';
+import {
+  AllSubscriptionStatuses,
+  type SubscriptionStatus,
+} from '../value-objects';
+import {
+  determineNonEntitledReason,
+  isEntitled,
+  type NonEntitledReason,
+} from './entitlement';
 
 describe('isEntitled', () => {
   const now = new Date('2026-01-31T12:00:00Z');
@@ -86,41 +94,30 @@ describe('isEntitled', () => {
 });
 
 describe('determineNonEntitledReason', () => {
-  it('returns subscription_required when current period is not active', () => {
-    expect(determineNonEntitledReason('active', false)).toBe(
-      'subscription_required',
-    );
-  });
+  const current = {
+    active: 'manage_billing',
+    inTrial: 'manage_billing',
+    pastDue: 'manage_billing',
+    unpaid: 'manage_billing',
+    paused: 'manage_billing',
+    canceled: 'subscription_canceled',
+    paymentProcessing: 'payment_processing',
+    paymentFailed: 'subscription_required',
+  } satisfies Record<SubscriptionStatus, NonEntitledReason>;
 
-  it('returns subscription_canceled when canceled with future period', () => {
-    expect(determineNonEntitledReason('canceled', true)).toBe(
-      'subscription_canceled',
-    );
-  });
+  it.each(AllSubscriptionStatuses)(
+    'explains %s during the current period',
+    (status) => {
+      expect(determineNonEntitledReason(status, true)).toBe(current[status]);
+    },
+  );
 
-  it('returns subscription_required when canceled with ended period', () => {
-    expect(determineNonEntitledReason('canceled', false)).toBe(
-      'subscription_required',
-    );
-  });
-
-  it('returns payment_processing for paymentProcessing with active period', () => {
-    expect(determineNonEntitledReason('paymentProcessing', true)).toBe(
-      'payment_processing',
-    );
-  });
-
-  it('returns subscription_required for paymentFailed with active period', () => {
-    expect(determineNonEntitledReason('paymentFailed', true)).toBe(
-      'subscription_required',
-    );
-  });
-
-  it('keeps manage_billing for unpaid with future period', () => {
-    expect(determineNonEntitledReason('unpaid', true)).toBe('manage_billing');
-  });
-
-  it('keeps manage_billing for paused with future period', () => {
-    expect(determineNonEntitledReason('paused', true)).toBe('manage_billing');
-  });
+  it.each(AllSubscriptionStatuses)(
+    'requires a new subscription after a %s period ends',
+    (status) => {
+      expect(determineNonEntitledReason(status, false)).toBe(
+        'subscription_required',
+      );
+    },
+  );
 });

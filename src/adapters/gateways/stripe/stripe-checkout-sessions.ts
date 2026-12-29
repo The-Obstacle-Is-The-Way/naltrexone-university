@@ -37,6 +37,7 @@ import {
   stripeSeconds,
 } from './stripe-dated-trial';
 import { callStripeWithRetry } from './stripe-retry';
+import { isBlockingStripeSubscriptionStatus } from './stripe-subscription-status';
 
 export const SUBSCRIPTION_LIST_LIMIT = 10;
 export const OPEN_CHECKOUT_SESSION_RECONCILE_LIMIT = 10;
@@ -72,14 +73,6 @@ const SUBSCRIPTION_CHECKOUT_REPLAY_ERROR_LOG_DEPTH = 5;
 type CheckoutSessionLiveRetrievalPolicy =
   'fallback-to-created' | 'require-verified-status';
 
-const BLOCKING_SUBSCRIPTION_STATUSES = new Set<StripeSubscriptionStatus>([
-  'active',
-  'trialing',
-  'past_due',
-  'unpaid',
-  'incomplete',
-  'paused',
-]);
 const STRIPE_IDEMPOTENCY_PARAMETER_MISMATCH_ERROR_TYPES = new Set([
   'idempotency_error',
 ]);
@@ -468,7 +461,7 @@ export function getBlockingSubscriptionStatus(
       'Stripe subscription status is invalid',
     );
   }
-  if (!BLOCKING_SUBSCRIPTION_STATUSES.has(subscription.status)) return null;
+  if (!isBlockingStripeSubscriptionStatus(subscription.status)) return null;
   return subscription.status;
 }
 
