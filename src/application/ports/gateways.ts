@@ -161,6 +161,14 @@ export type InitialSubscriptionConsent = RenewalTermsSnapshot & {
 export type CheckoutConsentResult =
   | { kind: 'verified'; evidence: InitialSubscriptionConsent }
   | {
+      // Compare a recorded paid agreement, never write one without its deadline.
+      kind: 'unusable';
+      reason: 'consent_paid_period_advanced';
+      datedTrial: false;
+      currentPeriodStart: Date;
+      offer: Omit<InitialSubscriptionConsent, 'cancellationDeadline'>;
+    }
+  | {
       kind: 'unusable';
       datedTrial: boolean;
       reason:

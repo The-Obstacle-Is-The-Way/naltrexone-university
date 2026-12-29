@@ -13,6 +13,17 @@ export function immutableEvidenceMatches(
   input: RenewalConsentRecordInput,
 ): boolean {
   return (
+    row.cancellationDeadline.getTime() ===
+      input.cancellationDeadline.getTime() &&
+    evidenceMatchesExceptDeadline(row, input)
+  );
+}
+
+export function evidenceMatchesExceptDeadline(
+  row: RenewalConsentRecord,
+  input: Omit<RenewalConsentRecordInput, 'cancellationDeadline'>,
+): boolean {
+  return (
     (row.userId === null || row.userId === input.userId) &&
     row.consumerReference === input.consumerReference &&
     row.externalCustomerId === input.externalCustomerId &&
@@ -25,8 +36,6 @@ export function immutableEvidenceMatches(
     row.currency === input.currency &&
     row.frequency === input.frequency &&
     dateMatches(row.trialEndsAt, input.trialEndsAt) &&
-    row.cancellationDeadline.getTime() ===
-      input.cancellationDeadline.getTime() &&
     row.cancellationMethod === input.cancellationMethod &&
     row.disclosureSnapshot === input.disclosureSnapshot &&
     row.disclosureVersion === input.disclosureVersion &&

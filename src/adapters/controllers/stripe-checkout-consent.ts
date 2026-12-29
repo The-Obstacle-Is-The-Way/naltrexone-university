@@ -1,5 +1,8 @@
 import { toConsumerReference } from '@/src/adapters/shared/consumer-reference';
-import { immutableEvidenceMatches } from '@/src/adapters/shared/renewal-consent-evidence';
+import {
+  evidenceMatchesExceptDeadline,
+  immutableEvidenceMatches,
+} from '@/src/adapters/shared/renewal-consent-evidence';
 import { ApplicationError } from '@/src/application/errors';
 import type {
   InitialSubscriptionConsent,
@@ -28,11 +31,11 @@ export type CheckoutConsentOutcome =
   | { kind: 'recorded'; consent: RenewalConsentRecord }
   | { kind: 'review'; alert: CheckoutReview };
 
-function consentInput(
-  evidence: InitialSubscriptionConsent,
+function consentFields(
+  evidence: Omit<InitialSubscriptionConsent, 'cancellationDeadline'>,
   update: SubscriptionObservation,
   sessionId: string | null,
-): RenewalConsentRecordInput {
+): Omit<RenewalConsentRecordInput, 'cancellationDeadline'> {
   if (
     evidence.checkoutSessionId !== sessionId ||
     evidence.userId !== update.userId ||
@@ -84,22 +87,26 @@ export async function recordCheckoutConsent(input: {
     ? await repository.findBySource({ checkoutSessionId: sessionId })
     : null;
   if (consent.kind === 'unusable') {
-    // A later period no longer proves the initial deadline. A copy already
-    // recorded for the same subscription needs no recovery in that case.
-    if (
-      consent.reason === 'consent_period_unverified' &&
-      existing?.externalSubscriptionId === update.externalSubscriptionId &&
-      existing.consentKind === 'initial_offer' &&
-      existing.consentSource === 'stripe_checkout'
-    ) {
-      return { kind: 'unchanged' };
+    if (consent.reason === 'consent_paid_period_advanced' && existing) {
+      // A later period cannot supply the first deadline. Compare every
+      // signed field and require the recorded deadline to precede or
+      // coincide with the start of the later period.
+      const accepted = consentFields(consent.offer, update, sessionId);
+      return existing.cancellationDeadline > accepted.acceptedAt &&
+        existing.cancellationDeadline <= consent.currentPeriodStart &&
+        evidenceMatchesExceptDeadline(existing, accepted)
+        ? { kind: 'unchanged' }
+        : review('consent_source_conflict');
     }
     // Reserve the conversion alert for the trial the account still holds.
     // A rejected or replaced subscription still needs its own evidence review.
     return review(consent.reason, consent.datedTrial && ownership === 'stored');
   }
 
-  const record = consentInput(consent.evidence, update, sessionId);
+  const record = {
+    ...consentFields(consent.evidence, update, sessionId),
+    cancellationDeadline: consent.evidence.cancellationDeadline,
+  };
   if (existing) {
     return immutableEvidenceMatches(existing, record)
       ? { kind: 'unchanged' }

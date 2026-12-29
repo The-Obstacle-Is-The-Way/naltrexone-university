@@ -126,6 +126,16 @@ describe('processStripeWebhook completion sweep', () => {
     expect(redelivered.otherCheckoutSessionInputs).toHaveLength(1);
   });
 
+  it('does not attempt an unbounded sweep without a completion time', async () => {
+    const event = completion('evt_time_missing', crypto.randomUUID());
+    delete event.occurredAt;
+    const paymentGateway = gatewayFor(event);
+    const harness = createStripeWebhookTestHarness({ paymentGateway });
+    await processStripeWebhook(harness.deps, input);
+    await processStripeWebhook(harness.deps, input);
+    expect(paymentGateway.otherCheckoutSessionInputs).toEqual([]);
+  });
+
   it('sweeps nothing for a user this environment does not hold', async () => {
     const userId = crypto.randomUUID();
     const paymentGateway = gatewayFor(completion('evt_foreign', userId));

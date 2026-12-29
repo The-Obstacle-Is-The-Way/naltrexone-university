@@ -12,7 +12,10 @@ import {
   wasSoldWithExactTrialEnd,
 } from './stripe-dated-trial';
 import type { RetrievedStripeSubscription } from './stripe-subscription-normalizer';
-import { stripeSubscriptionCheckoutConsentSessionSchema } from './stripe-webhook-schemas';
+import {
+  stripeSubscriptionCheckoutConsentSessionSchema,
+  stripeTimestampSchema,
+} from './stripe-webhook-schemas';
 
 type Completion = NonNullable<
   WebhookEventResult['completedSubscriptionCheckout']
@@ -73,7 +76,10 @@ function originalPeriod(
   variant: string,
   acceptedAt: Date,
   datedEnd: Date | null,
-): { trialEndsAt: Date | null; cancellationDeadline: Date } | null {
+):
+  | { trialEndsAt: Date | null; cancellationDeadline: Date }
+  | { currentPeriodStart: Date }
+  | null {
   const { start_date, trial_start, trial_end, items } = subscription;
   if (acceptedAt < observation.startedAt || items.data.length !== 1) {
     return null;
@@ -83,11 +89,21 @@ function originalPeriod(
       trial_start != null ||
       trial_end != null ||
       observation.status === 'inTrial' ||
-      // Stryker disable next-line OptionalChaining: the schema requires items and the length check above leaves exactly one.
-      items.data[0]?.current_period_start !== start_date ||
       acceptedAt >= observation.currentPeriodEnd
     ) {
       return null;
+    }
+    const start = stripeTimestampSchema.safeParse(
+      // Stryker disable next-line OptionalChaining: the schema requires items and the length check above leaves exactly one.
+      items.data[0]?.current_period_start,
+    );
+    if (!start.success) return null;
+    if (start.data !== start_date) {
+      const currentPeriodStart = new Date(start.data * MS_PER_SECOND);
+      return acceptedAt < currentPeriodStart &&
+        currentPeriodStart < observation.currentPeriodEnd
+        ? { currentPeriodStart }
+        : null;
     }
     return {
       trialEndsAt: null,
@@ -114,7 +130,9 @@ function verifyConsent(
   input: Reading,
   datedTrial: boolean,
 ): CheckoutConsentResult {
-  const refuse = (reason: Refusal['reason']): Refusal => ({
+  const refuse = (
+    reason: Exclude<Refusal['reason'], 'consent_paid_period_advanced'>,
+  ): Refusal => ({
     kind: 'unusable',
     datedTrial,
     reason,
@@ -186,23 +204,29 @@ function verifyConsent(
     datedEnd,
   );
   if (!period) return refuse('consent_period_unverified');
-  return {
-    kind: 'verified',
-    evidence: {
-      checkoutSessionId: session.id,
-      userId: update.userId,
-      externalCustomerId: update.externalCustomerId,
-      externalSubscriptionId: update.externalSubscriptionId,
-      plan: update.plan,
-      currency: metadata.renewal_currency,
-      frequency: metadata.renewal_frequency,
-      disclosureSnapshot,
-      disclosureVersion: metadata.renewal_disclosure_version,
-      acceptedAt: input.acceptedAt,
-      ...terms,
-      ...period,
-    },
+  const acceptedOffer = {
+    checkoutSessionId: session.id,
+    userId: update.userId,
+    externalCustomerId: update.externalCustomerId,
+    externalSubscriptionId: update.externalSubscriptionId,
+    plan: update.plan,
+    currency: metadata.renewal_currency,
+    frequency: metadata.renewal_frequency,
+    disclosureSnapshot,
+    disclosureVersion: metadata.renewal_disclosure_version,
+    acceptedAt: input.acceptedAt,
+    ...terms,
   };
+  if ('currentPeriodStart' in period) {
+    return {
+      kind: 'unusable',
+      reason: 'consent_paid_period_advanced',
+      datedTrial: false,
+      currentPeriodStart: period.currentPeriodStart,
+      offer: { ...acceptedOffer, trialEndsAt: null },
+    };
+  }
+  return { kind: 'verified', evidence: { ...acceptedOffer, ...period } };
 }
 
 export function readCompletedSubscriptionCheckout(input: Reading): Completion {

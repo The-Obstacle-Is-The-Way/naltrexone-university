@@ -44,6 +44,7 @@ class ObservingDeliveryRepository extends FakeRenewalNoticeDeliveryRepository {
 function checkoutEvent(userId: string): WebhookEventResult {
   return {
     eventId: 'evt_checkout_ack',
+    occurredAt: new Date('2026-08-07T11:55:00.000Z'),
     type: 'checkout.session.completed',
     subscriptionUpdate: createTestWebhookSubscriptionUpdate({
       userId,

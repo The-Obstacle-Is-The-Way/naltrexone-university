@@ -94,6 +94,7 @@ export async function checkoutFixture(
     metadata?: Record<string, string> | null;
     missingUser?: boolean;
     foreignOwner?: boolean;
+    invalidEventTime?: boolean;
     status?: string;
   } = {},
 ) {
@@ -168,7 +169,7 @@ export async function checkoutFixture(
       options.metadata === null ? null : { terms_of_service: 'accepted' },
     metadata,
   };
-  const stripe = new OfflineCheckoutStripe();
+  const stripe = new OfflineCheckoutStripe(() => observedAt.getTime());
   stripe.seedCustomer({ user_id: userId }, { id: customerId });
   const item = {
     price: { id: priceIds[plan] },
@@ -202,7 +203,7 @@ export async function checkoutFixture(
     id: eventId,
     object: 'event',
     type: 'checkout.session.completed',
-    created: start,
+    created: options.invalidEventTime ? 0 : start,
     data: { object: session },
   };
   const syncSuccess = () =>

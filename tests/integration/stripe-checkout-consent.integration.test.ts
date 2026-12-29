@@ -252,6 +252,30 @@ describe('signed subscription Checkout evidence', () => {
     },
   );
 
+  it('never sweeps newer checkouts when the signed event lacks a usable time, even on replay', async () => {
+    const checkout = await fixture({ invalidEventTime: true });
+    const newer = await checkout.stripe.checkout.sessions.create({
+      mode: 'subscription',
+      customer: checkout.customerId,
+      line_items: [{ price: 'price_original_monthly', quantity: 1 }],
+      success_url: 'https://example.com/success',
+      cancel_url: 'https://example.com/cancel',
+    });
+    await checkout.deliver();
+    await checkout.deliver();
+    expect(checkout.stripe.listCalls).toEqual([]);
+    expect(checkout.stripe.expireCalls).toEqual([]);
+    expect(
+      await checkout.stripe.checkout.sessions.retrieve(newer.id),
+    ).toMatchObject({ status: 'open' });
+    expect(checkout.alerts.raised).toEqual([exception, exception]);
+    expect(await checkout.read()).toMatchObject({
+      stored: { stripeSubscriptionId: checkout.subscriptionId },
+      consents: [],
+      deliveries: [],
+    });
+  });
+
   it('rejects a bad delivery signature without an event or a write, then accepts the original', async () => {
     const checkout = await fixture();
     await expect(
@@ -485,6 +509,18 @@ describe('signed subscription Checkout evidence', () => {
     await expectOneAgreement(checkout);
   });
 
+  it('preserves the original trial agreement and copy when verification later fails', async () => {
+    const checkout = await fixture({ offer: 'dated_trial' });
+    await checkout.deliver();
+    const before = await checkout.read();
+    await checkout.deliver({ readerUnavailable: true });
+    expect(await checkout.read()).toEqual(before);
+    await expectOneAgreement(checkout);
+    expect(checkout.alerts.raised).toEqual([
+      { kind: 'trial_consent_unusable', count: 1 },
+    ]);
+  });
+
   it('never automatically sends an existing agreement with no delivery to a new address', async () => {
     const checkout = await fixture();
     await checkout.deliver();
@@ -503,6 +539,43 @@ describe('signed subscription Checkout evidence', () => {
     expect(await checkout.read()).toEqual(before);
     expect(checkout.email.sendInputs).toHaveLength(1);
   });
+
+  it.each([
+    { amountCents: 2999 },
+    { termsHash: 'a'.repeat(64) },
+    { plan: 'annual' },
+    { stripeCustomerId: 'cus_wrong' },
+    { acceptedAt: new Date('2026-12-26T12:00:01Z') },
+    { cancellationDeadline: new Date('2026-12-26T12:00:00Z') },
+    { cancellationDeadline: new Date('2027-02-26T12:00:00Z') },
+  ] as const)(
+    'reports an existing paid agreement conflict after renewal (%j)',
+    {
+      meta: {
+        ruleProof: {
+          file: 'tests/integration/stripe-checkout-consent.integration.test.ts',
+          title:
+            'reports an existing paid agreement conflict after renewal (%j)',
+        },
+      },
+    },
+    async (change) => {
+      const checkout = await fixture();
+      await checkout.deliver();
+      await db
+        .update(renewalConsentRecords)
+        .set(change)
+        .where(eq(renewalConsentRecords.checkoutSessionId, checkout.sessionId));
+      const before = await checkout.read();
+      await checkout.deliver({
+        afterRenewal: true,
+        now: new Date(checkout.deadline.getTime() + DAY_MS),
+      });
+      expect(await checkout.read()).toEqual(before);
+      expect(checkout.alerts.raised).toEqual([exception]);
+      expect(checkout.email.sendInputs).toHaveLength(1);
+    },
+  );
 
   it('never replaces an existing conflicting Session or requeues its delivery', async () => {
     const checkout = await fixture();

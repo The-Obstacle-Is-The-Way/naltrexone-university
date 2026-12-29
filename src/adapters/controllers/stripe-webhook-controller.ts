@@ -1044,11 +1044,13 @@ async function expireOtherOpenCheckoutSessions(
   completion: StripeWebhookEvent['completedSubscriptionCheckout'],
   occurredAt: Date | undefined,
 ): Promise<void> {
-  if (!completion?.sessionId || !completion.externalCustomerId) return;
+  // Without an event time an unbounded sweep could expire a newer Checkout.
+  if (!occurredAt || !completion?.sessionId || !completion.externalCustomerId)
+    return;
   await deps.paymentGateway.expireOtherOpenCheckoutSessions({
     externalCustomerId: completion.externalCustomerId,
     keepSessionId: completion.sessionId,
-    ...(occurredAt ? { createdBefore: occurredAt } : {}),
+    createdBefore: occurredAt,
   });
 }
 

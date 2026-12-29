@@ -214,11 +214,7 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
 
   it.each([
     ['different retrieved subscription', {}, { wrongRetrievedId: true }],
-    [
-      'different plan',
-      { renewal_plan: 'annual', renewal_frequency: 'year' },
-      {},
-    ],
+    ['different plan', { renewal_plan: 'annual' }, {}],
     ['different frequency', { renewal_frequency: 'year' }, {}],
   ] as const)(
     'reports an identity mismatch for a %s',
@@ -454,13 +450,40 @@ describe('processStripeWebhookEvent hash-carried consent text', () => {
     },
   );
 
-  it.each([
-    [
-      'another period',
+  it('keeps signed fields for comparison only when a later paid period obscures the original deadline', async () => {
+    const result = await processConsentCheckout(
+      'cs_later_period',
+      hashCarried,
+      new FakeLogger(),
+      'monthly',
       { periodStart: originalEnd, periodEnd: originalEnd + 30 * day },
-    ],
+    );
+    const consent = result.completedSubscriptionCheckout?.consent;
+    expect(consent).toMatchObject({
+      kind: 'unusable',
+      datedTrial: false,
+      reason: 'consent_paid_period_advanced',
+      currentPeriodStart: new Date(originalEnd * 1000),
+      offer: {
+        checkoutSessionId: 'cs_later_period',
+        acceptedAt: new Date(start * 1000),
+        amountCents: 2900,
+        trialEndsAt: null,
+        disclosureSnapshot: registeredText('monthly', false),
+      },
+    });
+    expect(consent).not.toHaveProperty('offer.cancellationDeadline');
+  });
+
+  it.each([
     ['no period start', { periodStart: null }],
-    ['a future start', { periodStart: start + 1 }],
+    ['a nonintegral later start', { periodStart: start + 0.5 }],
+    ['a start past the period', { periodStart: originalEnd + 1 }],
+    ['a start at the end', { periodStart: originalEnd }],
+    [
+      'a later start at acceptance',
+      { periodStart: start + 1, acceptedAt: start + 1 },
+    ],
     ['an earlier start', { periodStart: start - 1 }],
     ['another item on the subscription', { extraItem: true }],
     ['a non-integer timestamp', { acceptedAt: start + 0.5 }],
