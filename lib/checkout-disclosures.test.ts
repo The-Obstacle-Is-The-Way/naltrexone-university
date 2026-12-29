@@ -142,6 +142,7 @@ describe('historical Checkout terms', () => {
         plan: 'monthly',
         variant: 'standard',
         disclosureVersion: '2026-08-05',
+        inline: true,
       } as const;
       for (const { termsHash } of augustTerms) {
         const text = resolveCheckoutDisclosure({
@@ -174,9 +175,17 @@ describe('historical Checkout terms', () => {
           const offer = { plan, variant, disclosureVersion };
           const registered =
             CHECKOUT_DISCLOSURE_REGISTRY[disclosureVersion]?.[plan];
-          expect(resolveCheckoutDisclosure({ ...offer, terms })).toBe(
-            variant === 'standard' ? registered?.standard : registered?.trial,
-          );
+          const expected =
+            variant === 'standard' ? registered?.standard : registered?.trial;
+          expect(resolveCheckoutDisclosure({ ...offer, terms })).toBe(expected);
+          // The August 5 and September 16 offers could travel verbatim.
+          // Every later offer exceeded Stripe's metadata limit.
+          const allowsInline =
+            disclosureVersion === '2026-08-05' ||
+            disclosureVersion === '2026-09-16';
+          expect(
+            resolveCheckoutDisclosure({ ...offer, terms, inline: true }),
+          ).toBe(allowsInline ? expected : null);
           for (const changed of [
             { amountCents: plan === 'annual' ? 2900 : 19900 },
             { termsVersion: 'constructor' },
