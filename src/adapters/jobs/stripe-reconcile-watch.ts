@@ -13,9 +13,10 @@ import type {
 export const RECONCILE_RUN_MAX_DURATION_SECONDS = 60;
 
 const SECOND_MS = 1000;
-// At the 09:00 UTC watch, yesterday's scheduled 08:00 start is about
-// 25 hours old. A 24-hour threshold detects a missed start the same day.
-// A run delayed until the watch can still race it (DEBT-501 item 9).
+// Compare actual times. At a 09:00 UTC check, yesterday's 08:00 start
+// is 25 hours old. A start at or after 09:00 yesterday is still recent,
+// so the next run can hide a missed start before the next check.
+// A delayed run can also race the watch (DEBT-501 item 9).
 const RECONCILE_START_STALE_MS = 24 * 60 * 60 * SECOND_MS;
 // A row that failed in each of this many finished runs in a row is reported.
 const FAILING_ROW_RUNS = 3;

@@ -392,9 +392,12 @@ which would copy the scope's user past `scrubEvent`.
   that failed every time. Only a sent stop alert marks its runs reported, so a
   suppressed or failed one leaves unfinished runs for the next watch. Keep
   the 24-hour threshold. With daily starts at 08:00 and checks at 09:00 UTC,
-  yesterday's on-time start is already about 25 hours old, so a missed start
-  can alert the same day. A sufficiently delayed run can race the watch.
-  Check the actual timestamps. Read all unreported unfinished runs so a later
+  yesterday's on-time start is about 25 hours old. The watch alerts on a
+  gap **longer than** 24 hours between the last actual start and the check.
+  If yesterday's start was at or after 09:00 and today's check is at 09:00,
+  a missed start can go unnoticed if the next run starts before the next
+  check. A delayed run can also race the watch. Check the actual timestamps.
+  Read all unreported unfinished runs so a later
   success cannot hide one after a missed watch. At initial setup with an
   empty table, a watch before the first recorded start also alerts.
 - **A known repeat.** A drill whose send Sentry did not confirm gives its

@@ -78,6 +78,20 @@ describe('checkStripeReconcileRunning', () => {
     ]);
   });
 
+  it.each([
+    [24 * HOUR_MS, 'running', 0],
+    [24 * HOUR_MS + 1, 'stopped', 1],
+  ] as const)(
+    'uses the actual start, %i ms ago, for the strict one-day cutoff',
+    async (elapsed, state, alertCount) => {
+      const { runs, alerts, watch } = setUp();
+      await finishedRun(runs, ago(elapsed));
+
+      expect((await watch()).reconcile).toBe(state);
+      expect(alerts.raised).toHaveLength(alertCount);
+    },
+  );
+
   it('reports a stop when no run started in the past 24 hours', async () => {
     const { runs, alerts, watch } = setUp();
     await finishedRun(runs, ago(25 * HOUR_MS));
