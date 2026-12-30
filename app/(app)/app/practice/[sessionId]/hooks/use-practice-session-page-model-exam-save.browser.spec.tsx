@@ -25,6 +25,7 @@ import {
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
   getNextQuestionMock,
+  getPracticeSessionReviewMock,
   mockBookmarksAndReview,
   mockExamReviewNavigationSession,
   PracticeSessionPageModelViewProbe,
@@ -147,6 +148,110 @@ describe('an exam save on the session page (browser)', () => {
       }
     },
   );
+
+  it('requires confirmation to submit without a review after a failed read', async () => {
+    getNextQuestionMock.mockResolvedValue(
+      ok(
+        createQuestionResponse({
+          questionId: BROWSER_QUESTION_1_ID,
+          choices: [CHOICE_1, CHOICE_2],
+          session: {
+            mode: 'exam',
+            index: 0,
+            total: 1,
+            isMarkedForReview: false,
+          },
+        }),
+      ),
+    );
+    saveExamDraftAnswerMock.mockResolvedValue(
+      savedExamDraft({
+        questionId: BROWSER_QUESTION_1_ID,
+        draftSelectedChoiceId: null,
+      }),
+    );
+    mockBookmarksAndReview(
+      createReviewResponse({
+        mode: 'exam',
+        totalCount: 1,
+        answeredCount: 0,
+        markedCount: 0,
+        rows: [
+          createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 }),
+        ],
+      }),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await expect
+      .element(screen.getByRole('button', { name: /^Question 1:/ }))
+      .toBeVisible();
+    getPracticeSessionReviewMock.mockRejectedValueOnce(
+      new Error('Review unavailable'),
+    );
+    finalizeExamAnswersMock.mockRejectedValueOnce(
+      new Error('Could not submit'),
+    );
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Review unavailable');
+    const submit = screen.getByRole('button', {
+      name: /^(End session|Submit exam)$/,
+    });
+    await submit.click();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    await expect
+      .element(screen.getByRole('alertdialog', { name: 'Submit exam?' }))
+      .toMatchTextContent(/unanswered questions that count toward your score/i);
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    await submit.click();
+    await screen.getByRole('button', { name: 'Confirm submit' }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Could not submit');
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+      .toBeVisible();
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers the exam when both a review question and the next review read fail', async () => {
+    mockExamReviewNavigationSession();
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    getNextQuestionMock.mockRejectedValueOnce(
+      new Error('Question unavailable'),
+    );
+    await screen.getByRole('button', { name: /Open question 1/ }).click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('Question unavailable');
+    getPracticeSessionReviewMock.mockRejectedValueOnce(
+      new Error('Review unavailable'),
+    );
+    await screen
+      .getByRole('button', { name: /^(End session|Review & Submit)$/ })
+      .first()
+      .click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Review unavailable');
+    finalizeExamAnswersMock.mockRejectedValueOnce(
+      new Error('Unexpected submit'),
+    );
+    await screen
+      .getByRole('button', { name: /^(End session|Submit exam)$/ })
+      .click();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    await expect
+      .element(screen.getByRole('alertdialog', { name: 'Submit exam?' }))
+      .toBeVisible();
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
 
   it('shows a failed exam submission on review and locks the questions while retrying', async () => {
     mockExamReviewNavigationSession();

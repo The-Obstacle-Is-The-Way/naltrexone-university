@@ -8,6 +8,7 @@ import {
 } from './practice-session-page-model.browser.fixtures';
 import {
   BROWSER_CHOICE_1_ID,
+  BROWSER_CHOICE_2_ID,
   BROWSER_QUESTION_1_ID,
   BROWSER_SESSION_ID,
   CHOICE_1,
@@ -21,6 +22,7 @@ import {
   mockBookmarksAndReview,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelReviewProbe,
+  PracticeSessionPageModelViewProbe,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
@@ -333,6 +335,72 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       sessionId: BROWSER_SESSION_ID,
       idempotencyKey: expect.any(String),
       onlyIfExpired: true,
+    });
+  });
+
+  it('keeps the choice at zero through a failed finalization and retry', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    mockActiveTimedExam('2026-05-22T12:00:01.000Z');
+    mockFinalizeSummaryFromFinalFlush();
+    finalizeExamAnswersMock.mockResolvedValueOnce(
+      errorResult('INTERNAL_ERROR', 'Finalize failed'),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    const first = screen.getByRole('radio', { name: 'Option A' });
+    const second = screen.getByRole('radio', { name: 'Option B' });
+    await first.click();
+    await expect.element(second).toBeEnabled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('Finalize failed');
+    const other = second.element();
+    if (!(other instanceof HTMLElement)) throw new Error('Missing choice');
+    const disabledAtZero = other.matches(':disabled');
+    other.click();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect.poll(() => finalizeExamAnswersMock.mock.calls.length).toBe(2);
+    const atZero = {
+      questionId: BROWSER_QUESTION_1_ID,
+      selectedChoiceId: BROWSER_CHOICE_1_ID,
+      cumulativeMs: 1_000,
+    };
+    expect(finalizeExamAnswersMock.mock.calls).toMatchObject([
+      [{ finalDraftAnswer: atZero }],
+      [{ finalDraftAnswer: atZero }],
+    ]);
+    expect(disabledAtZero).toBe(true);
+  });
+
+  it('allows changes again when the server corrects a premature expiry', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    const deadlineAt = '2026-05-22T12:00:01.000Z';
+    mockActiveTimedExam(deadlineAt);
+    getPracticeSessionTimingMock
+      .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 1_000 }))
+      .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 2_000 }));
+    finalizeExamAnswersMock.mockResolvedValueOnce(
+      errorResult('CONFLICT', 'Exam time has not expired', {
+        reason: 'exam_not_expired',
+      }),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect
+      .poll(() => getPracticeSessionTimingMock.mock.calls.length)
+      .toBe(2);
+    const second = screen.getByRole('radio', { name: 'Option B' });
+    await second.click();
+    await expect.element(second).toBeChecked();
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    mockFinalizeSummary({ answered: 1 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+    expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toMatchObject({
+      finalDraftAnswer: { selectedChoiceId: BROWSER_CHOICE_2_ID },
     });
   });
 

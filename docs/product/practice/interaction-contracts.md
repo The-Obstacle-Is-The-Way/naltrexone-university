@@ -13,7 +13,7 @@ These principles govern both modes. They are derived from BS-055 first-principle
 
 1. **"Submit" means one thing per mode.** In tutor mode, Submit = "reveal feedback for this question." In exam mode, Submit = "finalize the entire exam." There is no per-question submit in exam mode.
 2. **Buttons don't move.** Action bar slots are fixed per mode. The user builds spatial memory — shifting button positions causes misclicks.
-3. **What you see is what gets saved.** If the UI shows a highlighted selection, that selection must be durable. A visual state that silently disappears on navigation is a contract violation. The exception is an exam question open in two tabs: one can still show a choice that the other has replaced (R40).
+3. **Keep a choice through in-session navigation.** In an exam, save a new choice before moving on. A restored choice can be stale if another tab has changed it (R40). An unsaved choice lives only on this page until a save or the timer's final submission reaches the server.
 4. **Exam answers are drafts until the exam is submitted.** Like a paper exam — circle, erase, re-circle freely until you hand it in. Nothing is locked until `Submit exam`.
 5. **Tutor answers are locked after feedback.** Once you see the correct answer, your response is permanently recorded. This prevents gaming.
 6. **Choice activation and choice selection are distinct signals.** In Tutor and Quick Practice, pointer activation commits immediately; keyboard/AT radio selection only selects until `Submit` or `Enter` commits the selected choice. In Exam, selection remains a mutable draft.
@@ -139,7 +139,7 @@ Question displayed
 - Position 2 inside the primary navigation group is the sequential progression control: `Next` on non-terminal questions. On the last question, the label changes to `Review & Submit` and clicking it enters the review stage.
 - The footer holds navigation only. `Mark for review` lives in the question header rail (`data-testid="question-header-actions"`), beside the exam timer, not in the footer.
 - There is no persistent header-level exam-exit CTA in the shipped exam flow.
-- Next needs no selection. A selection made here and not saved yet = save it and advance. Otherwise = save only the time on the question and advance, so a choice saved from another tab or device stays (R40).
+- Next works without a selection. Send any new choice and elapsed time before advancing. Without a new choice, save only time that has advanced. This keeps a choice saved in another tab (R40).
 - **No Submit button in the action bar.** The only submit is `Submit exam` inside the review stage.
 
 ### Persistence model: Save-as-draft + finalize
@@ -148,16 +148,9 @@ This is the BS-055-selected model for mutable exam answers: draft state while th
 
 #### Draft-save triggers
 
-| Trigger | What it catches |
-|---------|-----------------|
-| **Navigation boundary** (Next, Previous, navigator jump) | User moves on — save current selection |
-| **Review stage entry** (last-question `Review & Submit`) | User wants to review — save current question first |
-| **Periodic autosave** (every 30-60 seconds, future enhancement) | User sits on one question for a long time, then crashes |
-| **`visibilitychange` / `beforeunload`** (future enhancement) | Tab switch, browser close |
+Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. When the save fails, the question and its selection stay visible. **Try again** retries the save and reloads that question (R41).
 
-While a save runs, the choices are disabled, and a link pressed meanwhile opens once it ends. If the save fails, the question stays on screen with its choice, and Try again saves again and reloads that question (R41).
-
-The navigation boundary is the minimum viable persistence point. Autosave and visibility-change saves are recommended follow-ups for crash resilience but are not required for the initial implementation.
+At zero, lock the choices and send the current draft and elapsed time with finalization. Retry with that snapshot until completion or a fresh server sample showing time left (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 
@@ -172,17 +165,9 @@ Drafts live in each question's `practice_session_question_states` row, in fields
 
 #### Finalization
 
-When the user clicks `Submit exam` in the review stage:
+Entering review saves the last question. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If the request fails, it shows the error and allows another attempt. A lost response leaves the original submission key available for that retry.
 
-1. Save the current question's selection (if any unsaved draft exists).
-2. In a single database transaction:
-   - For each question with a draft answer: run a finalization write path that creates exactly one `attempts` row and writes finalized `latestSelectedChoiceId`, `latestIsCorrect`, and `latestAnsweredAt` exactly once.
-   - End the session, recording each item's fair chance, and score it (`summarizePracticeSession`) inside the same transaction, so a failed read rolls finalization back instead of failing after it commits.
-3. Return results. Feedback and scores become visible.
-
-The implementation is `src/application/use-cases/finalize-exam-answers.ts`.
-
-This preserves the existing `attempts` table constraint — each answered question gets exactly one final answer write, but it happens at exam submission rather than during the question loop.
+`src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read rolls the transaction back. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
 
 #### Per-question time accumulation
 

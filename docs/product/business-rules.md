@@ -62,16 +62,18 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
 
-The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. A timer request before server expiry preserves the draft and retries; manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
+The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. A fresh server sample showing time left reopens editing. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `refuses timer finalization before expiry even without a final draft`
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `keeps early exam finalization endedAt at now`
 - `src/adapters/controllers/practice-controller-finalize-idempotency-conflicts.test.ts`: `retries an early expiry with the same key and grades its final draft at the server deadline`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the choice at zero through a failed finalization and retry`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `allows changes again when the server corrects a premature expiry`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `resynchronizes a premature expiry without losing the selection after a failed save`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `requires committed finalization before summary or completed feedback`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `lists the unfinished exam and its draft review without grading it`
 
-### R40. When an exam question is open in two tabs, or on two devices, a tab saves a choice only if the learner made it there. Without one, leaving the question or running out of time never erases or replaces the choice saved from the other. A choice made there that the app did not keep, because the other spent more time on the question, is announced, stays selected and can be saved again. The first tab to submit, by hand or when time runs out, ends the exam for both: at time-out its own unsaved choice counts (R7), and one not yet saved in the other does not.
+### R40. When an exam is open in two tabs or on two devices, each sends only choices made there. A save or final submission with no local choice preserves the stored choice. If the server keeps a different draft, the app tells the learner and keeps their new choice selected for retry. The first successful submission ends the exam for both. At expiry, only the submitting tab can include its unsaved choice, subject to R7.
 
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `keeps the newer choice when a tab with more time that still shows the older one moves on`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner came back to here over a newer one from the other tab`
@@ -81,10 +83,13 @@ The server owns expiry. The browser counts down from server remaining time, usin
 - `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `applies the flushed selection even when its cumulativeMs is below a persisted draft`
 - `src/application/use-cases/save-exam-draft-answer.test.ts`: `rejects ended sessions`
 
-The fake and Postgres keep the same choice in both orders of saving: `tests/shared/exam-draft-overlap-contract.ts` runs the same cases against each.
+The fake and Postgres run the same ordered saves and reload checks in `tests/shared/exam-draft-overlap-contract.ts`. The Postgres integration suite also holds one write open while a second connection tries to update the same draft.
 
-### R41. In an open exam, a choice is not dropped because its save is slow or fails. No other can be chosen while it is being saved. If the save fails, the choice stays selected, and Try again saves it and reloads its question.
+### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected. Try again retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry.
 
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `remembers the exam when both a review question and the next review read fail`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `shows a failed exam submission on review and locks the questions while retrying`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `takes no other choice while $button saves an exam choice`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `saves the choice and stays on its question when Try again follows a failed exam save`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner went back to after a stored change lost its reply`
