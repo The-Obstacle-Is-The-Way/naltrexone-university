@@ -40,10 +40,15 @@ restored schema even if credentials stayed the same.
    the compatible release through the normal release checks.
    [Vercel environment changes](https://vercel.com/docs/environment-variables/managing-environment-variables)
    apply only to new deployments.
-3. Confirm the intended domain serves the compatible deployment. Verify
-   HTTP 200 and both `ok` and `db` true at `/api/health`. Check the affected
-   flows and [reconcile recent writes](#reconcile-recent-writes) before
-   resuming normal operations.
+3. Confirm the intended domain serves the compatible deployment. Open tabs
+   can still call [older releases](../database/migrations.md#deployed-code-compatibility).
+   If any can no longer use the schema or credentials, keep affected traffic
+   paused until those releases stop serving. With owner approval, use the
+   [Skew Protection threshold and verification](../release/promote-to-production.md#after-a-security-fix)
+   to retire them sooner.
+4. Verify HTTP 200 and both `ok` and `db` true at `/api/health`. Check the
+   affected flows and [reconcile recent writes](#reconcile-recent-writes)
+   before resuming normal operations.
 
 ## Restore Point Before a Risky Production Data Change
 
@@ -125,9 +130,23 @@ a disposable project:
 
 Provider retries alone cannot reconstruct all acknowledged work.
 
+- Compare `idempotency_keys` before retrying any command. Hold billing retries
+  until the local key, Stripe idempotency result and provider history agree.
+- Before replaying Checkout or setup events, compare
+  `trial_payment_method_setup_operations`, `renewal_consent_records` and
+  `renewal_notice_deliveries` with the backup, provider activity and actual
+  send outcomes. Checkout replay can send an acknowledgment with a new
+  delivery ID. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys)
+  deduplicates only the same key within 24 hours. Hold unknown outcomes
+  and follow the [requeue guide](./requeue-renewal-notice.md).
+- Compare the [active release and its history](../../architecture/content-pipeline.md#releases-bootstrap-stage-activate-roll-back-and-hold),
+  question revisions, withdrawals and holds with the backup. Preserve
+  permanent withdrawals and honor current holds. Recover the original
+  revision and choice IDs needed by saved answers before replaying them.
 - Compare the backup branch with restored `users`, `practice_sessions`,
-  `practice_session_question_states`, and `attempts`; restore or replay valid
-  post-point user/practice writes deliberately.
+  `practice_session_question_states`, `attempts`, `bookmarks` and
+  `question_feedback`. Reconcile valid changes since the restore point,
+  including removals.
 - Compare `stripe_customers` and `stripe_subscriptions` with current Stripe
   customer/subscription state. Run and review the Stripe subscription
   reconciler before reopening normal billing operations.
@@ -137,15 +156,6 @@ Provider retries alone cannot reconstruct all acknowledged work.
 - Reconcile pending cleanup state, especially
   `pending_stripe_cancellations` and `deleted_clerk_users`, against both the
   provider and the backup branch so lost obligations are re-enqueued once.
-- Compare `trial_payment_method_setup_operations`, `renewal_consent_records`
-  and `renewal_notice_deliveries` against the backup, provider activity and
-  actual send outcomes before resuming notices. A restore can rewind past
-  [Resend's 24-hour idempotency window](https://resend.com/docs/dashboard/emails/idempotency-keys).
-  Hold unknown outcomes and follow the [requeue guide](./requeue-renewal-notice.md).
-- Diff `idempotency_keys` before retrying any application or billing command.
-  A rewound key can make an already-completed operation executable again; hold
-  unsafe billing retries until the local key, Stripe idempotency result, and
-  provider event history agree.
 
 The restore exercise itself remains OWNER-GATED: validate these steps only in a
 disposable non-production Neon project on its root branch, and never turn the
@@ -154,17 +164,7 @@ fix wave.
 
 ## Local / Test Database
 
-For local integration testing, prefer recreating the database state:
-
-```bash
-pnpm db:test:reset
-TEST_DATABASE_URL="$(pnpm local:test:target database-url)"
-DATABASE_URL="$TEST_DATABASE_URL" pnpm db:migrate
-DATABASE_URL="$TEST_DATABASE_URL" pnpm db:seed
-```
-
-Notes:
-
-- `pnpm db:test:reset` restarts the resolved Docker Compose Postgres service. It does **not** read `DATABASE_URL`.
-- Drizzle commands such as `pnpm db:migrate` and `pnpm db:seed` **do** read `DATABASE_URL`, so prefix them explicitly when targeting the local test database.
-- After a reset, rerun both migrations and seed data before running `pnpm test:integration`.
+Use `pnpm test:integration` to start this clone's database, migrate, seed
+the placeholders and run the tests. The [local reset](../testing/integration-tests.md#reset-nuclear-option)
+deletes the clone's test volumes. Get approval before a reset, then run
+`pnpm test:integration` to prepare the new database.
