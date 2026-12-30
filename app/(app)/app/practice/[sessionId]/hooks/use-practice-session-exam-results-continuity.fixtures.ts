@@ -3,11 +3,13 @@ import type {
   GetCompletedSessionQuestionsWithFeedbackOutput,
 } from '@/src/adapters/controllers/practice-controller';
 
+const sessionId = crypto.randomUUID();
+
 export function createSummary(
   input?: Partial<EndPracticeSessionOutput>,
 ): EndPracticeSessionOutput {
   return {
-    sessionId: 'session-1',
+    sessionId,
     endedAt: '2026-02-07T00:20:00.000Z',
     mode: 'exam',
     questionCount: 3,
@@ -40,6 +42,7 @@ export function createPostExamReviewRow(input: {
     };
   }
 
+  const choiceId = crypto.randomUUID();
   return {
     isAvailable: true,
     availability: 'available',
@@ -54,11 +57,9 @@ export function createPostExamReviewRow(input: {
     isCorrect: true,
     isOmitted: false,
     markedForReview: false,
-    choices: [
-      { id: `${input.questionId}-choice-1`, label: 'A', textMd: 'Choice A' },
-    ],
-    selectedChoiceId: `${input.questionId}-choice-1`,
-    correctChoiceId: `${input.questionId}-choice-1`,
+    choices: [{ id: choiceId, label: 'A', textMd: 'Choice A' }],
+    selectedChoiceId: choiceId,
+    correctChoiceId: choiceId,
     explanationMd: `Explanation for ${input.questionId}`,
     referenceMd: null,
     choiceExplanations: [],
@@ -69,7 +70,7 @@ export function createPostExamReview(
   ...rows: GetCompletedSessionQuestionsWithFeedbackOutput['rows']
 ): GetCompletedSessionQuestionsWithFeedbackOutput {
   return {
-    sessionId: 'session-1',
+    sessionId,
     mode: 'exam',
     totalCount: rows.length,
     answeredCount: rows.filter((row) => row.isAnswered).length,
