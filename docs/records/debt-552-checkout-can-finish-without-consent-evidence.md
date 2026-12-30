@@ -1,6 +1,6 @@
 # DEBT-552: A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment
 
-**Status:** Verifying — check the first scheduled production Checkout consent report after promotion; due 2027-01-03
+**Status:** Resolved — fixed in #1921 and verified in production on 2026-12-30
 **Priority:** P2
 **Date:** 2026-12-23
 
@@ -8,7 +8,7 @@
 
 ## Summary
 
-A buyer can have an active subscription without proof of the initial agreement or a queued copy. This is a code finding. No production occurrence, count or legal conclusion is claimed.
+Before #1921, a buyer could have an active subscription without proof of the initial agreement or a queued copy, and nothing reported it. Each completion now ends in a recorded agreement or a named refusal, and a daily check reports current subscriptions with a gap. This was a code finding. No production occurrence, count or legal conclusion is claimed.
 
 Corrected 2026-12-28: separated write refusals from transaction failures, dated trials from older offers, and missing webhooks from redelivery. After independent review, included the older acknowledgment gap and the write race on resend.
 
@@ -25,7 +25,7 @@ The audit found the following behavior before the fix.
 
 ## Impact
 
-A warning can expire, and an absent delivery cannot be requeued. A later deadline, a different offer or another account's receipt would make recovery worse.
+Before the fix a warning could expire, and an absent delivery could not be requeued. A later deadline, a different offer or another account's receipt would make recovery worse.
 
 ## Options
 
@@ -43,13 +43,17 @@ A warning can expire, and an absent delivery cannot be requeued. A later deadlin
 
 ## Verification
 
-The [fix and test evidence](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/pull/1921) cover local behavior. The scheduled check remains open.
+The [fix and test evidence](https://github.com/The-Obstacle-Is-The-Way/naltrexone-university/pull/1921) cover local behavior.
 
 - [x] Prove paid and trial offers on both plans, older versions and inline evidence, absent or inconsistent fields, a valid text hash with wrong amount, Terms or cancellation method, failed verification and an unproven original period.
 - [x] On real Postgres prove correct persistence, out-of-order delivery, concurrent duplicates, rollback and retry after interruption, processed-event recovery exactly once, existing conflicting evidence and refusal after renewal. Check the recipient and no duplicate send.
 - [x] On real Postgres cover a late canceled or expired completion rejected beside a different current subscription and redelivered, missing or foreign ownership, and retention on termination and deletion. Require one correct consent and acknowledgment or an operator-visible exception for each local completion.
 - [x] Prove the daily query on real Postgres including a missing webhook, grace boundaries, a returning user, null starts, setup-only and retained evidence, and an existing consent without a delivery. Check failure isolation, identifier-free alerts, the recovery runbook and owner escalation.
-- [ ] After promotion, check the first scheduled production renewal job on the deployed revision. Follow the [operator guide](../architecture/observability.md#operational-alerts). Confirm `Checkout consent check completed` and route any exceptions privately to Ray. A failed or missing check stays open. Record the promotion and the outcome without identifiers or a production count. If promotion slips, revisit the date on 2027-01-03.
+- [x] After promotion, check the first scheduled production renewal job on the deployed revision. Follow the [operator guide](../architecture/observability.md#operational-alerts). Confirm `Checkout consent check completed` and route any exceptions privately to Ray. A failed or missing check stays open. Record the promotion and the outcome without identifiers or a production count. If promotion slips, revisit the date on 2027-01-03.
+
+Billing & Entitlement QA passed on the merged dev preview on 2026-12-29, and #1924 promoted the fix that day. The first scheduled production job ran on the deployed revision on 2026-12-30. It logged `Checkout consent check completed` with no gaps, so there was nothing to escalate.
+
+One clean run does not settle what happens when evidence cannot be recovered. That decision stays with the owner and counsel on the [business checklist](../business/README.md#before-the-first-live-sale).
 
 ## Related
 
