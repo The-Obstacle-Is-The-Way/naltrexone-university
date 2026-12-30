@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  PracticeSessionConflictMessages,
+  PracticeSessionConflictReasons,
+} from '@/src/application/errors';
 import {
   FakeAttemptRepository,
   FakeLogger,
@@ -582,9 +586,11 @@ describe('FinalizeExamAnswersUseCase', () => {
             cumulativeMs: 99_000,
           },
         }),
-      ).rejects.toEqual(
-        new ApplicationError('CONFLICT', 'Cannot finalize a completed session'),
-      );
+      ).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: PracticeSessionConflictMessages.AlreadyEnded,
+        details: { reason: PracticeSessionConflictReasons.AlreadyEnded },
+      });
 
       const allAttempts = await attempts.findBySessionId('session-1', 'user-1');
       expect(allAttempts).toHaveLength(1);

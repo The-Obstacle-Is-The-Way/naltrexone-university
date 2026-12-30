@@ -47,6 +47,7 @@ describe('practice-session-page-logic effects', () => {
       const setNavigatorLoadState = vi.fn();
 
       createNavigatorEffect({
+        onReviewEnded: vi.fn(),
         summary: {
           sessionId: fixtureSession1Id,
           endedAt: '2026-02-01T00:00:00.000Z',
@@ -79,6 +80,7 @@ describe('practice-session-page-logic effects', () => {
       const setNavigatorLoadState = vi.fn();
 
       createNavigatorEffect({
+        onReviewEnded: vi.fn(),
         summary: null,
         isInReviewStage: true,
         sessionInfo: {
@@ -112,6 +114,7 @@ describe('practice-session-page-logic effects', () => {
       const navigator = createFixturePracticeSessionReview();
 
       createNavigatorEffect({
+        onReviewEnded: vi.fn(),
         summary: null,
         isInReviewStage: false,
         sessionInfo: {
@@ -151,6 +154,7 @@ describe('practice-session-page-logic effects', () => {
       const setNavigatorLoadState = vi.fn();
 
       createNavigatorEffect({
+        onReviewEnded: vi.fn(),
         summary: null,
         isInReviewStage: false,
         sessionInfo: {
@@ -188,6 +192,7 @@ describe('practice-session-page-logic effects', () => {
       const setNavigatorLoadState = vi.fn();
 
       createNavigatorEffect({
+        onReviewEnded: vi.fn(),
         summary: null,
         isInReviewStage: false,
         sessionInfo: {

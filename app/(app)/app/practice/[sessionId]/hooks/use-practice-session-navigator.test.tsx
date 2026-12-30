@@ -23,6 +23,7 @@ describe('usePracticeSessionNavigator', () => {
         questionId: null,
         submitResult: null,
         navigatorReloadCount: 0,
+        onReviewEnded: vi.fn(),
         getPracticeSessionReviewFn: vi.fn(),
         isMounted: () => true,
       }),

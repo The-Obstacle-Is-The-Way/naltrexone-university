@@ -118,6 +118,9 @@ export async function loadNextQuestion(input: {
       if (!loaded?.session) return;
       input.setSessionInfo(loaded.session);
     },
+    // A specific item is returned even when unavailable. Only grading an
+    // expired exam can return null for an explicit question ID.
+    emptyReason: input.questionId === undefined ? 'empty' : 'ended',
     recoverSession: input.recoverSession,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
@@ -368,6 +371,7 @@ export function createNavigatorEffect(input: {
   getPracticeSessionReviewFn: (
     input: SessionIdInput,
   ) => Promise<ActionResult<GetPracticeSessionReviewOutput>>;
+  onReviewEnded: (canCommit: () => boolean) => void;
   setNavigator: (navigator: GetPracticeSessionReviewOutput | null) => void;
   setNavigatorLoadState: (state: LoadState) => void;
   isMounted?: () => boolean;
@@ -415,6 +419,10 @@ export function createNavigatorEffect(input: {
       return;
     }
 
+    if (res.data.mode === 'exam' && res.data.endedAt) {
+      input.onReviewEnded(isMounted);
+      return;
+    }
     input.setNavigator(res.data);
     input.setNavigatorLoadState({ status: 'ready' });
   })();

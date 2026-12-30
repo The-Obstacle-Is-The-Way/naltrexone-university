@@ -108,6 +108,7 @@ export function buildTimeSpentSeconds(
 
 export async function runLoadQuestionFlow<TQuestion>(input: {
   requestInput: unknown;
+  emptyReason?: 'empty' | 'ended';
   getQuestionFn: (input: unknown) => Promise<ActionResult<TQuestion | null>>;
   nowMs: () => number;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
@@ -184,7 +185,10 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   }
 
   if (res.data === null && input.recoverSession) {
-    const handled = await input.recoverSession({ reason: 'empty', canCommit });
+    const handled = await input.recoverSession({
+      reason: input.emptyReason ?? 'empty',
+      canCommit,
+    });
     if (!canCommit()) return;
     if (handled) return;
   }

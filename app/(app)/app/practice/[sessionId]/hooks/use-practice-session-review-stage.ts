@@ -186,6 +186,7 @@ export function usePracticeSessionReviewStage(
     questionId: input.questionId,
     submitResult: input.submitResult,
     navigatorReloadCount,
+    onReviewEnded: input.onReviewEnded,
     getPracticeSessionReviewFn: input.getPracticeSessionReviewFn,
     isMounted: input.isMounted,
   });

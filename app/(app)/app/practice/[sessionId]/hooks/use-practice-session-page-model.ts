@@ -360,13 +360,15 @@ export function usePracticeSessionPageModel(
 
       const requestId = bootstrapRequestIdRef.current;
       const stillCurrent = () =>
-        currentSessionIdRef.current === sessionId &&
         bootstrapRequestIdRef.current === requestId &&
         isMounted() &&
         canCommit();
 
-      if (reason === 'review-ended') {
-        // Never offer another submission, even if the results read fails.
+      // Keep the original conflict for a tutor or a session of unknown mode.
+      // A completed review or a known ended exam can only retry results.
+      const keepConflict =
+        reason === 'ended' && questionFlow.sessionMode !== 'exam';
+      if (reason !== 'empty' && !keepConflict) {
         questionFlow.resetQuestionState();
         questionFlow.setSessionMode(null);
         questionFlow.setLoadState({ status: 'loading' });
@@ -379,13 +381,13 @@ export function usePracticeSessionPageModel(
           applyBootstrapSummary(result.data);
           return true;
         }
-        if (reason === 'ended') return false;
+        if (keepConflict) return false;
 
         // Only the summary API's reasonless conflict means "still active".
         // An explicit End session can finish a tutor session. Reopening one
         // must only read its mode, including after a failed read and retry.
         if (
-          reason === 'review-ended' ||
+          reason !== 'empty' ||
           result.error.code !== 'CONFLICT' ||
           result.error.details?.reason !== undefined
         ) {
@@ -409,7 +411,7 @@ export function usePracticeSessionPageModel(
           component: 'UsePracticeSessionPageModel',
           action: 'recoverSessionView',
         });
-        if (reason === 'ended') return false;
+        if (keepConflict) return false;
         showReadError(getThrownErrorMessage(error));
         return true;
       }

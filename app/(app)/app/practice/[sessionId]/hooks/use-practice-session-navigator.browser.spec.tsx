@@ -61,6 +61,7 @@ describe('usePracticeSessionNavigator (browser)', () => {
       ),
     );
     const isMounted = () => true;
+    const onReviewEnded = vi.fn();
     const firstQuestion = {
       sessionInfo: sessionInfoAt(0),
       questionId: BROWSER_QUESTION_1_ID,
@@ -73,6 +74,7 @@ describe('usePracticeSessionNavigator (browser)', () => {
           isInReviewStage: false,
           sessionId: BROWSER_SESSION_ID,
           navigatorReloadCount: 0,
+          onReviewEnded,
           getPracticeSessionReviewFn,
           isMounted,
         }),

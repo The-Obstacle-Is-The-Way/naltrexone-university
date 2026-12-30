@@ -52,6 +52,7 @@ Keep the server’s rule for finding the next unanswered item. Returning the las
 
 - Recheck the summary. If the session is still active, read the review without invoking the tutor end action. Open **Review & Submit** for an exam and keep the existing end card for a tutor. Ordinary navigation in a known tutor session needs no extra read.
 - Corrected 2026-12-30. A page change alone cannot tell whether another tab submitted between those reads. The review now includes the end time when the session is over. Show the summary in that case. If that read fails, offer a retry without a second submit button. This uses data the server already loaded.
+- A second tab can finish the exam before a question or navigator read returns. Treat a completed exam as final even if fetching results fails. A targeted question read can return no item only after grading an expired exam. A request for the next unanswered item can also find an active exam with every answer saved.
 - Ignore a late response after a newer question request. Retry from the visible question if it still holds a choice. A stale retry flag in the first local patch could have discarded it after a second failure. A browser test reproduced that before the flag was removed.
 - The review screen still has no clock. The server owns the deadline (BUG-255).
 
@@ -59,6 +60,7 @@ Keep the server’s rule for finding the next unanswered item. Returning the las
 
 - [x] Browser tests failed first for a fully answered exam, an expired jump from review and a failed read while reopening a fully answered tutor session. All passed with the fix. See R42 and `use-practice-session-page-model-reentry.browser.spec.tsx`.
 - [x] The same suite covers a competing submission, a results retry after the server reports an ended exam, a stale response, a retry after a failed save and the absence of an automatic end action on reload.
+- [x] Opening a question after expiry or another tab’s submission offered **Review & Submit** again when results failed to load. A navigator retry could also leave the question editable. The browser cases failed before the fix. The finalizer now reports the same typed conflict as a question read if it finds the session already ended. Its retry test verifies that only the first answer was graded.
 - [ ] On the dev preview, reload, resume and open a second tab, then submit. Check the results after expiry from review too.
 - [ ] Verify the promoted build and production health.
 
