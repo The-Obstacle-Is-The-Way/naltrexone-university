@@ -150,7 +150,7 @@ This is the BS-055-selected model for mutable exam answers: draft state while th
 
 Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. When the save fails, the question and its selection stay visible. **Try again** retries the save and reloads that question (R41).
 
-At zero, lock the choices and send the current draft and elapsed time with finalization. Retry with that snapshot until completion or a fresh server sample showing time left (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
+At zero, lock the choices and send the current draft and elapsed time with finalization. Retry with that snapshot until completion. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 

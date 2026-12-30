@@ -379,6 +379,45 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     expect(disabledAtZero).toBe(true);
   });
 
+  it('keeps the draft frozen when a positive sample requested before zero arrives during submission', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    const deadlineAt = '2026-05-22T12:00:01.000Z';
+    mockActiveTimedExam(deadlineAt);
+    const oldTiming =
+      createDeferred<
+        Awaited<ReturnType<typeof getPracticeSessionTimingMock>>
+      >();
+    getPracticeSessionTimingMock.mockReturnValueOnce(oldTiming.promise);
+    const first =
+      createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+    mockFinalizeSummaryFromFinalFlush();
+    finalizeExamAnswersMock.mockReturnValueOnce(first.promise);
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+
+    oldTiming.resolve(ok({ deadlineAt, remainingMs: 1_000 }));
+    await vi.advanceTimersByTimeAsync(0);
+    first.resolve(errorResult('INTERNAL_ERROR', 'Finalize failed'));
+    await vi.advanceTimersByTimeAsync(0);
+    const other = screen.getByRole('radio', { name: 'Option B' });
+    await expect.element(other).toBeDisabled();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    const atZero = {
+      questionId: BROWSER_QUESTION_1_ID,
+      selectedChoiceId: BROWSER_CHOICE_1_ID,
+      cumulativeMs: 1_000,
+    };
+    expect(finalizeExamAnswersMock.mock.calls).toMatchObject([
+      [{ finalDraftAnswer: atZero }],
+      [{ finalDraftAnswer: atZero }],
+    ]);
+  });
+
   it('shows an unexpected failure at zero and retries the captured choice', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
