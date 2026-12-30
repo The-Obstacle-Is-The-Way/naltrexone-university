@@ -113,16 +113,18 @@ describe('app/(app)/app/practice/[sessionId]', () => {
     });
   });
 
-  it('renders a practice session shell', async () => {
+  it('withholds session actions until the practice mode is known', async () => {
     const element = await PracticeSessionPage({
       params: Promise.resolve({ sessionId: fixtureSession1Id }),
     } as never);
 
     const html = renderToStaticMarkup(element);
 
-    expect(html).toContain('Tutor Session');
-    expect(html).toContain('End session');
-    expect(html).not.toContain('Back to Dashboard');
+    expect(html).toContain('Practice Session');
+    expect(html).not.toContain('Tutor Session');
+    expect(html).not.toContain('End session');
+    expect(html).not.toContain('Review &amp; Submit');
+    expect(html).toContain('Back to Dashboard');
   });
 
   it('does not render bookmarkMessage inline when provided', async () => {
