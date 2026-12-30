@@ -341,7 +341,8 @@ export class FakePracticeSessionRepository
 
         updatedState = {
           ...state,
-          draftSelectedChoiceId: input.selectedChoiceId,
+          draftSelectedChoiceId:
+            input.selectedChoiceId ?? state.draftSelectedChoiceId,
           draftSavedAt: savedAt,
           draftCumulativeMs: input.cumulativeMs,
         };

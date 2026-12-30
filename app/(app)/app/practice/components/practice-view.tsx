@@ -588,6 +588,7 @@ export function PracticeView(props: PracticeViewProps) {
               <Button
                 type="button"
                 variant="outline"
+                disabled={props.isPending}
                 onClick={props.onTryAgain}
               >
                 Try again

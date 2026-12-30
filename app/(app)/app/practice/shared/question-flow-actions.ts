@@ -258,9 +258,12 @@ export async function maybeSaveDraftBeforeNavigation<
 >(input: {
   sessionId: string;
   question: TQuestion | null;
-  selectedChoiceId: string | null;
+  /**
+   * The choice the learner made here that is not saved yet. Null saves only the
+   * time, so a newer choice from another tab or device stays.
+   */
+  unsavedChoiceId: string | null;
   currentCumulativeMs: number;
-  lastSavedDraftSelectedChoiceId: string | null;
   lastSavedDraftCumulativeMs: number;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -276,12 +279,10 @@ export async function maybeSaveDraftBeforeNavigation<
   if (!input.question) return { ok: true };
   if (input.question.session?.mode !== 'exam') return { ok: true };
 
-  const hasDraftChanged =
-    input.selectedChoiceId !== input.lastSavedDraftSelectedChoiceId;
   const hasCumulativeTimeAdvanced =
     input.currentCumulativeMs > input.lastSavedDraftCumulativeMs;
 
-  if (!hasDraftChanged && !hasCumulativeTimeAdvanced) {
+  if (input.unsavedChoiceId === null && !hasCumulativeTimeAdvanced) {
     return { ok: true };
   }
 
@@ -291,7 +292,7 @@ export async function maybeSaveDraftBeforeNavigation<
       input.saveExamDraftAnswerFn({
         sessionId: input.sessionId,
         questionId: input.question.questionId,
-        selectedChoiceId: input.selectedChoiceId,
+        selectedChoiceId: input.unsavedChoiceId,
         cumulativeMs: input.currentCumulativeMs,
       }),
       SAVE_DRAFT_TIMEOUT_MS,
@@ -326,6 +327,21 @@ export async function maybeSaveDraftBeforeNavigation<
     selectedChoiceId: res.data.draftSelectedChoiceId,
     cumulativeMs: res.data.draftCumulativeMs,
   });
+
+  // Another tab or device saved this question after more time, so the server
+  // kept its draft. Say so instead of moving on as if this choice were saved.
+  if (
+    input.unsavedChoiceId !== null &&
+    res.data.draftSelectedChoiceId !== input.unsavedChoiceId
+  ) {
+    input.onStateChangedConcurrently?.();
+    return {
+      ok: false,
+      code: 'CONFLICT',
+      reason: PracticeSessionConflictReasons.StateChangedConcurrently,
+    };
+  }
+
   return { ok: true };
 }
 

@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549 and R39 with DEBT-552.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, and R40 and R41 with BUG-398's pull request.
 
 ## Practice sessions
 
@@ -71,6 +71,25 @@ The server owns expiry. The browser counts down from server remaining time, usin
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `requires committed finalization before summary or completed feedback`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `lists the unfinished exam and its draft review without grading it`
 
+### R40. When an exam question is open in two tabs, or on two devices, a tab saves a choice only if the learner made it there. Without one, leaving the question or running out of time never erases or replaces the choice saved from the other. A choice made there that the app did not keep, because the other spent more time on the question, is announced, stays selected and can be saved again. The first tab to submit, by hand or when time runs out, ends the exam for both: at time-out its own unsaved choice counts (R7), and one not yet saved in the other does not.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `keeps the newer choice when a tab with more time that still shows the older one moves on`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner came back to here over a newer one from the other tab`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `announces a new choice that was not kept, stays on the question and saves it on the next try`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `grades the newer choice when time runs out in a tab that still shows the older one`
+- `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `grades the choice saved in another tab when the final flush carries none`
+- `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `applies the flushed selection even when its cumulativeMs is below a persisted draft`
+- `src/application/use-cases/save-exam-draft-answer.test.ts`: `rejects ended sessions`
+
+The fake and Postgres keep the same choice in both orders of saving: `tests/shared/exam-draft-overlap-contract.ts` runs the same cases against each.
+
+### R41. In an open exam, a choice is not dropped because its save is slow or fails. No other can be chosen while it is being saved. If the save fails, the choice stays selected, and Try again saves it and reloads its question.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `takes no other choice while $button saves an exam choice`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `saves the choice and stays on its question when Try again follows a failed exam save`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner went back to after a stored change lost its reply`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `grades the choice the learner went back to when time runs out after a lost reply`
+
 ### R8. Only an unfinished exam can be discarded. A tutor session, whose answers are graded attempts, can only be ended, so its attempts are never deleted. Discarding a session that is already gone is a silent success.
 
 - `src/application/use-cases/discard-practice-session.test.ts`: `rejects discarding a tutor session and leaves it intact`
@@ -112,6 +131,7 @@ The server owns expiry. The browser counts down from server remaining time, usin
 - `src/domain/value-objects/question-availability.test.ts`: `derives a %s question with withdrawn=%s and underReview=%s as %s`
 - `tests/shared/question-availability-contract.ts`: `$name, read through either revision`
 - `tests/shared/question-availability-contract.ts`: `$name, read by id`
+- `tests/shared/question-availability-contract.ts`: `$name, read as an outline`
 
 A hold blocks its exact revision from activation. A published replacement remains available without lifting the old hold. Once unpublished, any unresolved hold keeps the question Under review and unscored. A direct lift of the last hold leaves an omitted question Retired; it does not republish it.
 

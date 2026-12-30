@@ -742,7 +742,8 @@ export class DrizzlePracticeSessionRepository
 
         return {
           ...current,
-          draftSelectedChoiceId: input.selectedChoiceId,
+          draftSelectedChoiceId:
+            input.selectedChoiceId ?? current.draftSelectedChoiceId,
           draftSavedAt: savedAt,
           draftCumulativeMs: input.cumulativeMs,
         };

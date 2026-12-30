@@ -78,7 +78,7 @@ All use cases follow the pattern: constructor injection of port interfaces, sing
 |----------|-------|--------|-------------|
 | `GetNextQuestion` | `{ userId, sessionId, questionId?, fromIndex? }` or `{ userId, filters }` | `NextQuestion` (stem, choices without `isCorrect`, session info) or `null` | `NOT_FOUND`, `VALIDATION_ERROR` |
 | `SubmitAnswer` | `{ userId, questionId, choiceId, sessionId?, timeSpentSeconds?, retryOfAttemptId?, retryOrigin?, retrySessionId? }` | `{ attemptId, isCorrect: boolean \| null, correctChoiceId: string \| null, explanationMd: string \| null, referenceMd: string \| null, choiceExplanations[] }` | `NOT_FOUND`, `CONFLICT`, `INTERNAL_ERROR`, `VALIDATION_ERROR`; active exam sessions are rejected |
-| `SaveExamDraftAnswer` | `{ userId, sessionId, questionId, selectedChoiceId, cumulativeMs }` | Updated `PracticeSessionQuestionState` draft fields | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT` |
+| `SaveExamDraftAnswer` | `{ userId, sessionId, questionId, selectedChoiceId, cumulativeMs }` | `PracticeSessionQuestionState` with the draft kept, which another tab may have saved | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT` |
 | `FinalizeExamAnswers` | `{ userId, sessionId }` | `PracticeSessionSummary` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
 
 Answer-key exposure in active exam contexts is governed by the [Exam Answer Secrecy Policy](../product/practice/exam-answer-secrecy.md).
@@ -125,7 +125,7 @@ Ports define what the application layer needs from the outside world. The actual
 - `AttemptSingleQuestionReader` — most recent attempt for a specific question (review mode)
 - `AttemptMostRecentAnsweredAtReader` — for question selection ordering
 
-Other ports: `QuestionRepository` (8 methods), `PracticeSessionRepository` (11 methods; question-state writes use compare-and-swap), `BookmarkRepository` (6 methods), `TagRepository` (1 method).
+Other ports: `QuestionRepository` (10 methods), `PracticeSessionRepository` (11 methods; question-state writes use compare-and-swap), `BookmarkRepository` (6 methods), `TagRepository` (1 method).
 
 ### 2.3 Test Coverage
 
@@ -139,9 +139,9 @@ Every practice-engine use case has a colocated test file. All tests use fakes fr
 
 | Repository | Port Interface | Methods | Key Patterns |
 |-----------|---------------|---------|-------------|
-| `DrizzleQuestionRepository` | `QuestionRepository` | 8 | Relational loading with `with:` clause; tag-filtered candidate query uses `INNER JOIN + GROUP BY` |
+| `DrizzleQuestionRepository` | `QuestionRepository` | 10 | Relational loading with `with:` clause; tag-filtered candidate query uses `INNER JOIN + GROUP BY`; a session's list reads outlines, without choices or explanations, in one statement, or up to four when a question was unpublished or revised since |
 | `DrizzleAttemptRepository` | `AttemptRepository` (composite) | 14 | `row_number()` window function selects latest attempt per question (attempted-question summaries); partial unique index `(practiceSessionId, questionId)` prevents duplicate session answers |
-| `DrizzlePracticeSessionRepository` | `PracticeSessionRepository` | 11 | Optimistic concurrency (CAS) with 3 retries for `recordQuestionAnswer`, `saveDraftAnswer`, `finalizeDraftAnswer`, and `setQuestionMarkedForReview`; Zod validation on `paramsJson` read/write |
+| `DrizzlePracticeSessionRepository` | `PracticeSessionRepository` | 11 | Optimistic concurrency (CAS) with 3 retries for `recordQuestionAnswer`, `saveDraftAnswer`, `finalizeDraftAnswer`, and `setQuestionMarkedForReview`; `saveDraftAnswer` keeps the draft with more recorded time, and a save without a choice keeps the saved one; Zod validation on `paramsJson` read/write |
 | `DrizzleBookmarkRepository` | `BookmarkRepository` | 6 | Idempotent add: `ON CONFLICT DO UPDATE` keeps the first `createdAt` and returns the row |
 | `DrizzleTagRepository` | `TagRepository` | 1 | `SELECT DISTINCT` with join to published questions only |
 
@@ -157,7 +157,7 @@ Every practice-related server action:
 |-----------|---------|-------------|-----------|
 | `question-controller` | `getNextQuestion`, `submitAnswer` | submitAnswer: yes | submitAnswer: yes |
 | `question-view-controller` | `getQuestionBySlug`, `getPreviousAttempt` | no | no |
-| `practice-controller` | `startPracticeSession`, `countAvailableQuestions`, `countAvailableQuestionsByStatus`, `getIncompletePracticeSession`, `endPracticeSession`, `finalizeExamAnswers`, `saveExamDraftAnswer`, `getPracticeSessionReview`, `getSessionHistory`, `setPracticeSessionQuestionMark` | startPracticeSession: yes | start/end/finalize/mark: yes |
+| `practice-controller` | `startPracticeSession`, `countAvailableQuestions`, `countAvailableQuestionsByStatus`, `getIncompletePracticeSession`, `endPracticeSession`, `discardPracticeSession`, `finalizeExamAnswers`, `saveExamDraftAnswer`, `getPracticeSessionReview`, `getPracticeSessionSummary`, `getPracticeSessionTiming`, `getCompletedSessionQuestionsWithFeedback`, `getSessionHistory`, `setPracticeSessionQuestionMark` | start/end/discard/finalize/mark and exam draft saves: yes | start/end/discard/finalize/mark: yes |
 | `bookmark-controller` | `setBookmark`, `getBookmarks`, `getBookmarkQuestionIds`, `getBookmarkStatus` | setBookmark: yes | setBookmark: yes |
 | `tag-controller` | `getTags` | no | no |
 | `review-controller` | `getAttemptedQuestions` | no | no |
@@ -282,6 +282,7 @@ Interactive hooks typically wrap async calls in try/catch and check `ActionResul
 |-------|---------|---------|
 | Question load failure | `ErrorCard` + "Try again" + "Return to dashboard" | Retry or navigate |
 | Answer submit failure | Same `ErrorCard` | Same |
+| Exam draft save failure | Same `ErrorCard`, with the question and its choice below it | "Try again" saves again and reloads that question |
 | Session start failure | `role="alert"` inline error | Retry |
 | Bookmark toggle failure | Notification message | Auto-clears |
 | Bookmark bootstrap failure | `ErrorCard` ("Bookmarks unavailable.") + retry action | Retry bookmarks |

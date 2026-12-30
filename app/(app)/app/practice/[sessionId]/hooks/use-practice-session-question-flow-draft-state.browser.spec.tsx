@@ -195,10 +195,11 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       selectedChoiceId: null,
       cumulativeMs: 500,
     });
+    // The choice was saved on the first visit, so the revisit adds only time.
     expect(saveExamDraftAnswerFn).toHaveBeenNthCalledWith(3, {
       sessionId: fixtureSession1Id,
       questionId: fixtureQ1Id,
-      selectedChoiceId: fixtureChoice2Id,
+      selectedChoiceId: null,
       cumulativeMs: 50_000,
     });
   });

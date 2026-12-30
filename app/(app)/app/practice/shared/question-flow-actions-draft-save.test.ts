@@ -48,9 +48,8 @@ describe('question-flow-actions', () => {
           draftCumulativeMs: 30_000,
         },
       },
-      selectedChoiceId: fixtureChoice2Id,
+      unsavedChoiceId: fixtureChoice2Id,
       currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: fixtureChoice1Id,
       lastSavedDraftCumulativeMs: 30_000,
       saveExamDraftAnswerFn,
       setLoadState: (state) => {
@@ -74,7 +73,68 @@ describe('question-flow-actions', () => {
     expect(loadStateTransitions).toEqual([]);
   });
 
-  it('saves an exam draft before navigation when only cumulative time advanced', async () => {
+  // An exam open in two tabs, or on two devices: the server keeps the choice
+  // with more recorded time and answers with the one it kept.
+  it.each([
+    { kept: 'another choice', keptChoiceId: fixtureChoice1Id },
+    { kept: 'no choice', keptChoiceId: null },
+  ])(
+    'reports a choice the server did not keep when it kept $kept',
+    async ({ keptChoiceId }) => {
+      const onSaved = vi.fn();
+      const onStateChangedConcurrently = vi.fn();
+      const setLoadState = vi.fn();
+      const saveExamDraftAnswerFn = vi
+        .fn<
+          (input: unknown) => Promise<ActionResult<SaveExamDraftAnswerOutput>>
+        >()
+        .mockResolvedValue(
+          ok({
+            questionId: fixtureQuestion1Id,
+            markedForReview: false,
+            latestSelectedChoiceId: null,
+            latestIsCorrect: null,
+            latestAnsweredAt: null,
+            draftSelectedChoiceId: keptChoiceId,
+            draftSavedAt: '2026-02-01T00:00:00.000Z',
+            draftCumulativeMs: 50_000,
+          }),
+        );
+
+      const saveResult = await maybeSaveDraftBeforeNavigation({
+        sessionId: fixtureSession1Id,
+        question: {
+          questionId: fixtureQuestion1Id,
+          session: { mode: 'exam' },
+        },
+        unsavedChoiceId: fixtureChoice2Id,
+        currentCumulativeMs: 20_000,
+        lastSavedDraftCumulativeMs: 0,
+        saveExamDraftAnswerFn,
+        setLoadState,
+        onSaved,
+        onStateChangedConcurrently,
+      });
+
+      expect(saveResult).toEqual({
+        ok: false,
+        code: 'CONFLICT',
+        reason: PracticeSessionConflictReasons.StateChangedConcurrently,
+      });
+      expect(onStateChangedConcurrently).toHaveBeenCalledOnce();
+      expect(setLoadState).not.toHaveBeenCalled();
+      // The next try counts on from the kept time, so the server takes it.
+      expect(onSaved).toHaveBeenCalledWith({
+        questionId: fixtureQuestion1Id,
+        selectedChoiceId: keptChoiceId,
+        cumulativeMs: 50_000,
+      });
+    },
+  );
+
+  it('saves only the time and moves on when no choice was made here, even if another tab saved one', async () => {
+    const onSaved = vi.fn();
+    const onStateChangedConcurrently = vi.fn();
     const saveExamDraftAnswerFn = vi
       .fn<
         (input: unknown) => Promise<ActionResult<SaveExamDraftAnswerOutput>>
@@ -96,83 +156,28 @@ describe('question-flow-actions', () => {
       sessionId: fixtureSession1Id,
       question: {
         questionId: fixtureQuestion1Id,
-        session: {
-          sessionId: fixtureSession1Id,
-          mode: 'exam',
-
-          deadlineAt: '2099-05-22T12:02:24.000Z',
-
-          index: 0,
-          total: 2,
-          draftSelectedChoiceId: fixtureChoice1Id,
-          draftCumulativeMs: 30_000,
-        },
+        session: { mode: 'exam' },
       },
-      selectedChoiceId: fixtureChoice1Id,
-      currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: fixtureChoice1Id,
-      lastSavedDraftCumulativeMs: 30_000,
-      saveExamDraftAnswerFn,
-      setLoadState: () => {},
-    });
-
-    expect(saveResult).toEqual({ ok: true });
-    expect(saveExamDraftAnswerFn).toHaveBeenCalledWith({
-      sessionId: fixtureSession1Id,
-      questionId: fixtureQuestion1Id,
-      selectedChoiceId: fixtureChoice1Id,
-      cumulativeMs: 50_000,
-    });
-  });
-
-  it('preserves an explicit null draftSelectedChoiceId returned by the server', async () => {
-    const onSaved = vi.fn();
-    const saveExamDraftAnswerFn = vi
-      .fn<
-        (input: unknown) => Promise<ActionResult<SaveExamDraftAnswerOutput>>
-      >()
-      .mockResolvedValue(
-        ok({
-          questionId: fixtureQuestion1Id,
-          markedForReview: false,
-          latestSelectedChoiceId: fixtureChoice2Id,
-          latestIsCorrect: true,
-          latestAnsweredAt: '2026-02-01T00:00:00.000Z',
-          draftSelectedChoiceId: null,
-          draftSavedAt: null,
-          draftCumulativeMs: 50_000,
-        }),
-      );
-
-    const saveResult = await maybeSaveDraftBeforeNavigation({
-      sessionId: fixtureSession1Id,
-      question: {
-        questionId: fixtureQuestion1Id,
-        session: {
-          sessionId: fixtureSession1Id,
-          mode: 'exam',
-
-          deadlineAt: '2099-05-22T12:02:24.000Z',
-
-          index: 0,
-          total: 2,
-          draftSelectedChoiceId: fixtureChoice1Id,
-          draftCumulativeMs: 30_000,
-        },
-      },
-      selectedChoiceId: fixtureChoice2Id,
-      currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: fixtureChoice1Id,
-      lastSavedDraftCumulativeMs: 30_000,
+      unsavedChoiceId: null,
+      currentCumulativeMs: 20_000,
+      lastSavedDraftCumulativeMs: 5_000,
       saveExamDraftAnswerFn,
       setLoadState: () => {},
       onSaved,
+      onStateChangedConcurrently,
     });
 
     expect(saveResult).toEqual({ ok: true });
-    expect(onSaved).toHaveBeenCalledWith({
+    expect(onStateChangedConcurrently).not.toHaveBeenCalled();
+    expect(saveExamDraftAnswerFn).toHaveBeenCalledWith({
+      sessionId: fixtureSession1Id,
       questionId: fixtureQuestion1Id,
       selectedChoiceId: null,
+      cumulativeMs: 20_000,
+    });
+    expect(onSaved).toHaveBeenCalledWith({
+      questionId: fixtureQuestion1Id,
+      selectedChoiceId: fixtureChoice1Id,
       cumulativeMs: 50_000,
     });
   });
@@ -210,9 +215,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: null,
+      unsavedChoiceId: null,
       currentCumulativeMs: 15_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 0,
       saveExamDraftAnswerFn,
       setLoadState: () => {},
@@ -254,9 +258,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: null,
+      unsavedChoiceId: null,
       currentCumulativeMs: 15_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 15_000,
       saveExamDraftAnswerFn,
       setLoadState: () => {},
@@ -293,9 +296,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: fixtureChoice1Id,
+      unsavedChoiceId: fixtureChoice1Id,
       currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 0,
       saveExamDraftAnswerFn,
       setLoadState: (state) => {
@@ -342,9 +344,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: fixtureChoice1Id,
+      unsavedChoiceId: fixtureChoice1Id,
       currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 0,
       saveExamDraftAnswerFn,
       setLoadState: (state) => {
@@ -392,9 +393,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: fixtureChoice1Id,
+      unsavedChoiceId: fixtureChoice1Id,
       currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 0,
       saveExamDraftAnswerFn,
       setLoadState: (state) => {
@@ -431,9 +431,8 @@ describe('question-flow-actions', () => {
           total: 2,
         },
       },
-      selectedChoiceId: fixtureChoice1Id,
+      unsavedChoiceId: fixtureChoice1Id,
       currentCumulativeMs: 50_000,
-      lastSavedDraftSelectedChoiceId: null,
       lastSavedDraftCumulativeMs: 0,
       saveExamDraftAnswerFn,
       setLoadState: (state) => {

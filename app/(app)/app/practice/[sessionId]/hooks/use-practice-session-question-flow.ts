@@ -124,9 +124,11 @@ export function usePracticeSessionQuestionFlow(
   const [sessionMode, setSessionMode] = useState<'tutor' | 'exam' | null>(null);
   const [unavailableItem, setUnavailableItem] =
     useState<UnavailableSessionItem | null>(null);
-  const savedExamDraftsRef = useRef<
-    Map<string, { selectedChoiceId: string | null; cumulativeMs: number }>
-  >(new Map());
+  const savedExamDraftMsRef = useRef<Map<string, number>>(new Map());
+  // The choice the learner made here that is not saved yet. A choice restored
+  // from the server never counts: sending that one again could undo a newer
+  // choice from another tab or device.
+  const unsavedChoiceIdRef = useRef<string | null>(null);
   const currentExamDraftEnteredAtRef = useRef<number | null>(null);
   const currentExamDraftCumulativeMsRef = useRef(0);
   const commitInFlightRef = useRef(false);
@@ -151,7 +153,10 @@ export function usePracticeSessionQuestionFlow(
       getNextQuestionFn: input.getNextQuestionFn,
       nowMs: Date.now,
       setLoadState,
-      setSelectedChoiceId,
+      setSelectedChoiceId: (choiceId: string | null) => {
+        unsavedChoiceIdRef.current = null;
+        setSelectedChoiceId(choiceId);
+      },
       setSubmitResult,
       setSubmitRequestToken,
       setQuestionLoadedAt,
@@ -197,7 +202,7 @@ export function usePracticeSessionQuestionFlow(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionId changes must clear session-scoped draft refs.
   useEffect(() => {
-    savedExamDraftsRef.current.clear();
+    savedExamDraftMsRef.current.clear();
     currentExamDraftEnteredAtRef.current = null;
     currentExamDraftCumulativeMsRef.current = 0;
   }, [input.sessionId]);
@@ -209,25 +214,15 @@ export function usePracticeSessionQuestionFlow(
       return;
     }
 
-    const localDraft =
-      savedExamDraftsRef.current.get(question.questionId) ?? null;
     const serverDraftSelectedChoiceId =
       question.session.draftSelectedChoiceId ?? null;
     const serverDraftCumulativeMs = question.session.draftCumulativeMs ?? 0;
-    const draftSelectedChoiceId =
-      serverDraftSelectedChoiceId ??
-      (serverDraftCumulativeMs === 0
-        ? (localDraft?.selectedChoiceId ?? null)
-        : null);
     const draftCumulativeMs =
       serverDraftSelectedChoiceId !== null || serverDraftCumulativeMs > 0
         ? serverDraftCumulativeMs
-        : (localDraft?.cumulativeMs ?? 0);
+        : (savedExamDraftMsRef.current.get(question.questionId) ?? 0);
 
-    savedExamDraftsRef.current.set(question.questionId, {
-      selectedChoiceId: draftSelectedChoiceId,
-      cumulativeMs: draftCumulativeMs,
-    });
+    savedExamDraftMsRef.current.set(question.questionId, draftCumulativeMs);
     currentExamDraftCumulativeMsRef.current = draftCumulativeMs;
     currentExamDraftEnteredAtRef.current = Date.now();
   }, [
@@ -243,7 +238,7 @@ export function usePracticeSessionQuestionFlow(
     setUnavailableItem(null);
     setSubmitResult(null);
     setSelectedChoiceId(null);
-    savedExamDraftsRef.current.clear();
+    savedExamDraftMsRef.current.clear();
     currentExamDraftEnteredAtRef.current = null;
     currentExamDraftCumulativeMsRef.current = 0;
   }, [setQuestion, setSelectedChoiceId, setSubmitResult]);
@@ -262,27 +257,21 @@ export function usePracticeSessionQuestionFlow(
         enteredAtMs === null ? 0 : Math.max(0, nowMs - enteredAtMs);
       const currentCumulativeMs =
         currentExamDraftCumulativeMsRef.current + elapsedMs;
-      const lastSavedDraft = savedExamDraftsRef.current.get(
-        currentQuestion.questionId,
-      ) ?? {
-        selectedChoiceId: currentSession.draftSelectedChoiceId ?? null,
-        cumulativeMs: currentSession.draftCumulativeMs ?? 0,
-      };
+      const unsavedChoiceId = unsavedChoiceIdRef.current;
 
       const saveResult = await maybeSaveDraftBeforeNavigation({
         sessionId: input.sessionId,
         question: currentQuestion,
-        selectedChoiceId,
+        unsavedChoiceId,
         currentCumulativeMs,
-        lastSavedDraftSelectedChoiceId: lastSavedDraft.selectedChoiceId,
-        lastSavedDraftCumulativeMs: lastSavedDraft.cumulativeMs,
+        lastSavedDraftCumulativeMs:
+          savedExamDraftMsRef.current.get(currentQuestion.questionId) ??
+          currentSession.draftCumulativeMs ??
+          0,
         saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
         setLoadState,
         onSaved: (draft) => {
-          savedExamDraftsRef.current.set(draft.questionId, {
-            selectedChoiceId: draft.selectedChoiceId,
-            cumulativeMs: draft.cumulativeMs,
-          });
+          savedExamDraftMsRef.current.set(draft.questionId, draft.cumulativeMs);
           if (draft.questionId === currentQuestion.questionId) {
             setQuestion({
               ...currentQuestion,
@@ -306,6 +295,11 @@ export function usePracticeSessionQuestionFlow(
 
       if (!saveResult.ok) return saveResult;
 
+      // The learner may have chosen again since this save began.
+      if (unsavedChoiceIdRef.current === unsavedChoiceId) {
+        unsavedChoiceIdRef.current = null;
+      }
+
       if (!selectedChoiceId) {
         currentExamDraftEnteredAtRef.current = nowMs;
       }
@@ -321,9 +315,23 @@ export function usePracticeSessionQuestionFlow(
       setQuestion,
     ]);
 
+  // Review & Submit waits for this save. Like Next, it runs as a transition, so
+  // the choices are disabled meanwhile and no later one is dropped.
+  const saveCurrentExamDraftInTransition = useCallback(
+    () =>
+      new Promise<ExamDraftSaveResult>((resolve, reject) => {
+        startTransition(async () => {
+          await saveCurrentExamDraft().then(resolve, reject);
+        });
+      }),
+    [saveCurrentExamDraft, startTransition],
+  );
+
   // BUG-254: the single candidate draft for the question currently on-screen.
   // The exam-expiry finalize path forwards this so the server can grade the
   // selection visible at timer expiry, even when the deadline rejects the save.
+  // Only an unsaved choice is sent, so it cannot replace a newer one from
+  // another tab.
   const getCurrentExamDraft = useCallback<
     UsePracticeSessionQuestionFlowOutput['getCurrentExamDraft']
   >(() => {
@@ -337,10 +345,10 @@ export function usePracticeSessionQuestionFlow(
 
     return {
       questionId: question.questionId,
-      selectedChoiceId,
+      selectedChoiceId: unsavedChoiceIdRef.current,
       cumulativeMs,
     };
-  }, [question, selectedChoiceId]);
+  }, [question]);
 
   const recoverServerExpiredExam = useCallback(async (): Promise<void> => {
     if (!input.onExamServerExpiry) return;
@@ -514,7 +522,10 @@ export function usePracticeSessionQuestionFlow(
 
       const changed = selectChoice(choiceId);
       if (!changed) return;
-      if (question?.session?.mode === 'exam') return;
+      if (question?.session?.mode === 'exam') {
+        unsavedChoiceIdRef.current = choiceId;
+        return;
+      }
       if (!shouldCommitChoiceSelection(origin)) return;
 
       void commitChoice(choiceId);
@@ -542,7 +553,7 @@ export function usePracticeSessionQuestionFlow(
     onNavigateQuestion,
     onSelectChoice,
     onSubmit,
-    saveCurrentExamDraft,
+    saveCurrentExamDraft: saveCurrentExamDraftInTransition,
     getCurrentExamDraft,
     recoverServerExpiredExam,
   };

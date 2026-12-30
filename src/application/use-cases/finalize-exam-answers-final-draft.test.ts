@@ -521,6 +521,41 @@ describe('FinalizeExamAnswersUseCase', () => {
       ]);
     });
 
+    it('grades the choice saved in another tab when the final flush carries none', async () => {
+      const { attempts, sessions, useCase } = createFlushUseCase(
+        () => new Date(DEADLINE_MS),
+      );
+      await sessions.saveDraftAnswer({
+        sessionId: 'session-1',
+        userId: 'user-1',
+        questionId: 'q1',
+        selectedChoiceId: 'q1-correct',
+        cumulativeMs: 10_000,
+      });
+
+      await expect(
+        useCase.execute({
+          userId: 'user-1',
+          sessionId: 'session-1',
+          finalDraftAnswer: {
+            questionId: 'q1',
+            selectedChoiceId: null,
+            cumulativeMs: 60_000,
+          },
+        }),
+      ).resolves.toMatchObject({ totals: { answered: 1, correct: 1 } });
+
+      await expect(
+        attempts.findBySessionId('session-1', 'user-1'),
+      ).resolves.toMatchObject([
+        {
+          questionId: 'q1',
+          outcome: { kind: 'answered', selectedChoiceId: 'q1-correct' },
+          isCorrect: true,
+        },
+      ]);
+    });
+
     it('is idempotent: a second finalize does not double-apply the flush', async () => {
       const { attempts, sessions, useCase } = createFlushUseCase(
         () => new Date(DEADLINE_MS),

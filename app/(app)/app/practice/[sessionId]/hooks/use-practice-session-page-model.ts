@@ -473,8 +473,21 @@ export function usePracticeSessionPageModel(
       return;
     }
 
+    // A failed load leaves no question on screen. An exam question that is
+    // still there may hold an unsaved choice, which loading would drop.
+    if (questionFlow.question?.session?.mode === 'exam') {
+      questionFlow.onNavigateQuestion(questionFlow.question.questionId);
+      return;
+    }
+
     questionFlow.onTryAgain();
-  }, [bootstrapSessionSummary, questionFlow.onTryAgain, shouldRetryBootstrap]);
+  }, [
+    bootstrapSessionSummary,
+    questionFlow.onNavigateQuestion,
+    questionFlow.onTryAgain,
+    questionFlow.question,
+    shouldRetryBootstrap,
+  ]);
   const onSubmit = useCallback((): void => {
     fireAndForget(
       questionFlow.onSubmit({
