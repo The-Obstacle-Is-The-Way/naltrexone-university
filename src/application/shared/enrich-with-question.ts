@@ -1,13 +1,13 @@
 import type { Logger } from '@/src/application/ports/logger';
 import type { Question } from '@/src/domain/entities';
 
-export function enrichWithQuestion<T, R>(input: {
+export function enrichWithQuestion<T, R, Q = Question>(input: {
   rows: readonly T[];
   getQuestionId: (row: T) => string;
-  questionsById: ReadonlyMap<string, Question>;
+  questionsById: ReadonlyMap<string, Q>;
   /** The map key for a row, when it is not the question id. */
   getLookupKey?: (row: T) => string;
-  available: (row: T, question: Question) => R;
+  available: (row: T, question: Q) => R;
   unavailable: (row: T) => R;
   logger: Logger;
   missingQuestionMessage: string;

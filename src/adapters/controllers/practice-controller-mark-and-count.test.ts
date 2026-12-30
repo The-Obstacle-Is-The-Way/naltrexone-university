@@ -6,6 +6,7 @@ import {
 import { FakeRateLimiter } from '@/src/application/test-helpers/fakes';
 import {
   countAvailableQuestions,
+  countAvailableQuestionsByStatus,
   setPracticeSessionQuestionMark,
 } from './practice-controller';
 import { createDeps } from './test-helpers/practice-controller-test-helpers';
@@ -341,6 +342,57 @@ describe('practice-controller', () => {
           tagSlugs: [],
           difficulties: [],
           statuses: ['unanswered'],
+        },
+      ]);
+    });
+  });
+
+  describe('countAvailableQuestionsByStatus', () => {
+    it.each([
+      ['an empty tag', { tagSlugs: [''], difficulties: [] }],
+      ['a status', { tagSlugs: [], difficulties: [], statuses: [] }],
+    ])('returns VALIDATION_ERROR for %s', async (_name, input) => {
+      const deps = createDeps();
+
+      const result = await countAvailableQuestionsByStatus(input, deps);
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(deps.countAvailableQuestionsByStatusUseCase.inputs).toEqual([]);
+    });
+
+    it.each([
+      ['UNAUTHENTICATED', { user: null }],
+      ['UNSUBSCRIBED', { isEntitled: false }],
+    ])('returns %s without counting', async (code, overrides) => {
+      const deps = createDeps(overrides);
+
+      const result = await countAvailableQuestionsByStatus(
+        { tagSlugs: [], difficulties: [] },
+        deps,
+      );
+
+      expect(result).toMatchObject({ ok: false, error: { code } });
+      expect(deps.countAvailableQuestionsByStatusUseCase.inputs).toEqual([]);
+    });
+
+    it("returns every status's count from one use case call", async () => {
+      const counts = { unanswered: 12, incorrect: 3, bookmarked: 7 };
+      const deps = createDeps({ countByStatusOutput: { counts } });
+
+      const result = await countAvailableQuestionsByStatus(
+        { tagSlugs: ['opioids'], difficulties: ['easy'] },
+        deps,
+      );
+
+      expect(result).toEqual({ ok: true, data: { counts } });
+      expect(deps.countAvailableQuestionsByStatusUseCase.inputs).toEqual([
+        {
+          userId: deps._fixtures.userId,
+          tagSlugs: ['opioids'],
+          difficulties: ['easy'],
         },
       ]);
     });

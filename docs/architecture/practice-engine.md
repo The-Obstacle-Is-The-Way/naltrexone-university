@@ -89,6 +89,7 @@ Answer-key exposure in active exam contexts is governed by the [Exam Answer Secr
 |----------|-------|--------|-------------|
 | `StartPracticeSession` | `{ userId, mode, count, tagSlugs, difficulties, statuses? }` | `{ sessionId, requestedCount, actualCount }` | `NOT_FOUND` (no matching questions), `CONFLICT` (incomplete session exists) |
 | `CountAvailableQuestions` | `{ userId, tagSlugs, difficulties, statuses }` | `{ count }` | (propagates) |
+| `CountAvailableQuestionsByStatus` | `{ userId, tagSlugs, difficulties }` | `{ counts }`, one for each status | (propagates) |
 | `EndPracticeSession` | `{ userId, sessionId }` | `{ sessionId, endedAt, totals }` | `INTERNAL_ERROR` |
 | `GetIncompletePracticeSession` | `{ userId }` | Session summary or `null` | (propagates) |
 | `GetPracticeSessionReview` | `{ userId, sessionId }` | Per-question breakdown with states | `NOT_FOUND` |
@@ -156,7 +157,7 @@ Every practice-related server action:
 |-----------|---------|-------------|-----------|
 | `question-controller` | `getNextQuestion`, `submitAnswer` | submitAnswer: yes | submitAnswer: yes |
 | `question-view-controller` | `getQuestionBySlug`, `getPreviousAttempt` | no | no |
-| `practice-controller` | `startPracticeSession`, `countAvailableQuestions`, `getIncompletePracticeSession`, `endPracticeSession`, `finalizeExamAnswers`, `saveExamDraftAnswer`, `getPracticeSessionReview`, `getSessionHistory`, `setPracticeSessionQuestionMark` | startPracticeSession: yes | start/end/finalize/mark: yes |
+| `practice-controller` | `startPracticeSession`, `countAvailableQuestions`, `countAvailableQuestionsByStatus`, `getIncompletePracticeSession`, `endPracticeSession`, `finalizeExamAnswers`, `saveExamDraftAnswer`, `getPracticeSessionReview`, `getSessionHistory`, `setPracticeSessionQuestionMark` | startPracticeSession: yes | start/end/finalize/mark: yes |
 | `bookmark-controller` | `setBookmark`, `getBookmarks`, `getBookmarkQuestionIds`, `getBookmarkStatus` | setBookmark: yes | setBookmark: yes |
 | `tag-controller` | `getTags` | no | no |
 | `review-controller` | `getAttemptedQuestions` | no | no |

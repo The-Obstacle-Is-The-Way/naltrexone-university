@@ -48,6 +48,10 @@ export class FakeStartPracticeSessionUseCase extends FakeUseCase<
   U.StartPracticeSessionInput,
   U.StartPracticeSessionOutput
 > {}
+export class FakeCountAvailableQuestionsByStatusUseCase extends FakeUseCase<
+  U.CountAvailableQuestionsByStatusInput,
+  U.CountAvailableQuestionsByStatusOutput
+> {}
 export class FakeCountAvailableQuestionsUseCase extends FakeUseCase<
   U.CountAvailableQuestionsInput,
   U.CountAvailableQuestionsOutput

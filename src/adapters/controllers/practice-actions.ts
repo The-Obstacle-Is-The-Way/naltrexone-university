@@ -13,6 +13,10 @@ export async function countAvailableQuestions(input: unknown) {
   return controller.countAvailableQuestions(input);
 }
 
+export async function countAvailableQuestionsByStatus(input: unknown) {
+  return controller.countAvailableQuestionsByStatus(input);
+}
+
 export async function getIncompletePracticeSession(input: unknown) {
   return controller.getIncompletePracticeSession(input);
 }

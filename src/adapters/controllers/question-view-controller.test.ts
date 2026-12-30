@@ -74,6 +74,9 @@ function createThrowingQuestionRepository(
     findByIdsForSession: async () => {
       throw new Error(errorMessage);
     },
+    findOutlinesForSession: async () => {
+      throw new Error(errorMessage);
+    },
     findAvailabilityByIds: async () => {
       throw new Error(errorMessage);
     },
@@ -81,6 +84,9 @@ function createThrowingQuestionRepository(
       throw new Error(errorMessage);
     },
     countPublishedCandidateIds: async () => {
+      throw new Error(errorMessage);
+    },
+    countPublishedCandidateIdsByStatus: async () => {
       throw new Error(errorMessage);
     },
   };

@@ -11,23 +11,16 @@ describe('useQuickPracticeStatusCounts helpers', () => {
     difficulties: [] as const,
   };
 
-  it('sets loading null counts, then resolved per-status counts', async () => {
+  // BUG-398: a browser sends server actions one at a time, so a request per
+  // badge held up the learner's next question.
+  it('sets loading null counts, then every status from one request', async () => {
     const setCounts = vi.fn();
     const logError = vi.fn();
-
-    const countAvailableQuestionsFn = vi.fn(
-      async (input: {
-        statuses: readonly ('unanswered' | 'incorrect' | 'bookmarked')[];
-      }) => {
-        const status = input.statuses[0];
-        if (status === 'unanswered') return ok({ count: 11 });
-        if (status === 'incorrect') return ok({ count: 4 });
-        return ok({ count: 2 });
-      },
-    );
+    const counts = { unanswered: 11, incorrect: 4, bookmarked: 2 };
+    const countAvailableQuestionsByStatusFn = vi.fn(async () => ok({ counts }));
 
     createQuickPracticeStatusCountsEffect({
-      countAvailableQuestionsFn,
+      countAvailableQuestionsByStatusFn,
       filters: baseFilters,
       setCounts,
       logError,
@@ -39,33 +32,20 @@ describe('useQuickPracticeStatusCounts helpers', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(countAvailableQuestionsFn).toHaveBeenCalledTimes(3);
-    expect(setCounts).toHaveBeenLastCalledWith({
-      unanswered: 11,
-      incorrect: 4,
-      bookmarked: 2,
-    });
+    expect(countAvailableQuestionsByStatusFn.mock.calls).toEqual([
+      [baseFilters],
+    ]);
+    expect(setCounts).toHaveBeenLastCalledWith(counts);
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it('falls back to labels-without-counts when any count request returns non-ok', async () => {
+  it('falls back to labels-without-counts when the count request returns non-ok', async () => {
     const setCounts = vi.fn();
     const logError = vi.fn();
 
-    const countAvailableQuestionsFn = vi.fn(
-      async (input: {
-        statuses: readonly ('unanswered' | 'incorrect' | 'bookmarked')[];
-      }) => {
-        const status = input.statuses[0];
-        if (status === 'incorrect') {
-          return err('INTERNAL_ERROR', 'failed');
-        }
-        return ok({ count: 1 });
-      },
-    );
-
     createQuickPracticeStatusCountsEffect({
-      countAvailableQuestionsFn,
+      countAvailableQuestionsByStatusFn: async () =>
+        err('INTERNAL_ERROR', 'failed'),
       filters: baseFilters,
       setCounts,
       logError,
@@ -90,12 +70,10 @@ describe('useQuickPracticeStatusCounts helpers', () => {
     const setCounts = vi.fn();
     const logError = vi.fn();
 
-    const countAvailableQuestionsFn = vi.fn(async () => {
-      throw new Error('boom');
-    });
-
     createQuickPracticeStatusCountsEffect({
-      countAvailableQuestionsFn,
+      countAvailableQuestionsByStatusFn: async () => {
+        throw new Error('boom');
+      },
       filters: baseFilters,
       setCounts,
       logError,
@@ -113,20 +91,9 @@ describe('useQuickPracticeStatusCounts helpers', () => {
     const setCounts = vi.fn();
     const logError = vi.fn();
 
-    const countAvailableQuestionsFn = vi.fn(
-      async (input: {
-        statuses: readonly ('unanswered' | 'incorrect' | 'bookmarked')[];
-      }) => {
-        const status = input.statuses[0];
-        if (status === 'incorrect') {
-          return err('UNAUTHENTICATED', 'Authentication required');
-        }
-        return ok({ count: 1 });
-      },
-    );
-
     createQuickPracticeStatusCountsEffect({
-      countAvailableQuestionsFn,
+      countAvailableQuestionsByStatusFn: async () =>
+        err('UNAUTHENTICATED', 'Authentication required'),
       filters: baseFilters,
       setCounts,
       logError,

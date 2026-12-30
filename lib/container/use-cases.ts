@@ -20,6 +20,7 @@ import {
   CheckEntitlementUseCase,
   CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
+  CountAvailableQuestionsByStatusUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
   CreatePortalSessionUseCase,
@@ -312,6 +313,10 @@ export function createUseCaseFactories(input: {
     },
     createCountAvailableQuestionsUseCase: () =>
       new CountAvailableQuestionsUseCase(
+        repositories.createQuestionRepository(),
+      ),
+    createCountAvailableQuestionsByStatusUseCase: () =>
+      new CountAvailableQuestionsByStatusUseCase(
         repositories.createQuestionRepository(),
       ),
     createDiscardPracticeSessionUseCase: () =>

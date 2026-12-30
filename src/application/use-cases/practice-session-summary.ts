@@ -1,5 +1,5 @@
 import type { QuestionRepository } from '@/src/application/ports/repositories';
-import { fetchSessionOwnedQuestionsById } from '@/src/application/shared/fetch-session-owned-questions-by-id';
+import { fetchSessionQuestionOutlinesById } from '@/src/application/shared/fetch-session-question-outlines-by-id';
 import {
   createPracticeSessionStateMap,
   requirePracticeSessionQuestionState,
@@ -93,21 +93,9 @@ export async function summarizePracticeSession(
   session: PracticeSession,
   endedAt: Date,
 ): Promise<PracticeSessionSummary> {
-  const questionById = await fetchSessionOwnedQuestionsById(
-    questions,
-    session.questionStates,
-  );
   return projectPracticeSessionSummary(
     session,
     endedAt,
-    new Map(
-      [...questionById].map(([questionId, question]) => [
-        questionId,
-        {
-          availability: question.availability,
-          answerKeyChanged: question.answerKeyChanged,
-        },
-      ]),
-    ),
+    await fetchSessionQuestionOutlinesById(questions, session.questionStates),
   );
 }

@@ -584,8 +584,10 @@ describe('GetPracticeSessionReviewUseCase', () => {
     await expect(useCase.execute({ userId, sessionId })).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',
     });
-    // The review reads the questions the session's items bind (ADR-021).
-    expect(questions.findByIdsForSessionCalls).toEqual([['q1']]);
+    // The review reads the questions the session's items bind (ADR-021), as
+    // outlines: it shows no choice or explanation (BUG-398).
+    expect(questions.findOutlinesForSessionCalls).toEqual([['q1']]);
+    expect(questions.findByIdsForSessionCalls).toEqual([]);
     expect(logger.warnCalls).toEqual([]);
   });
 

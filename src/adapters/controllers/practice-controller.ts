@@ -15,6 +15,8 @@ import type {
 import type { Logger } from '@/src/application/ports/logger';
 import type { IdempotencyKeyRepository } from '@/src/application/ports/repositories';
 import type {
+  CountAvailableQuestionsByStatusInput,
+  CountAvailableQuestionsByStatusOutput,
   CountAvailableQuestionsInput,
   CountAvailableQuestionsOutput,
   DiscardPracticeSessionInput,
@@ -45,6 +47,8 @@ import type {
 import { createAction } from './create-action';
 import type { SaveExamDraftAnswerOutput } from './practice-schemas';
 import {
+  CountAvailableQuestionsByStatusInputSchema,
+  CountAvailableQuestionsByStatusOutputSchema,
   CountAvailableQuestionsInputSchema,
   CountAvailableQuestionsOutputSchema,
   DiscardPracticeSessionInputSchema,
@@ -83,6 +87,7 @@ import {
 } from './shared/practice-session-idempotency-policy';
 
 export type {
+  CountAvailableQuestionsByStatusOutput,
   CountAvailableQuestionsOutput,
   DiscardPracticeSessionOutput,
   EndPracticeSessionOutput,
@@ -122,6 +127,11 @@ export type PracticeControllerDeps = {
     execute: (
       input: CountAvailableQuestionsInput,
     ) => Promise<CountAvailableQuestionsOutput>;
+  };
+  countAvailableQuestionsByStatusUseCase: {
+    execute: (
+      input: CountAvailableQuestionsByStatusInput,
+    ) => Promise<CountAvailableQuestionsByStatusOutput>;
   };
   discardPracticeSessionUseCase: {
     execute: (
@@ -288,6 +298,22 @@ export const countAvailableQuestions = createAction({
     });
 
     return CountAvailableQuestionsOutputSchema.parse(output);
+  },
+});
+
+export const countAvailableQuestionsByStatus = createAction({
+  schema: CountAvailableQuestionsByStatusInputSchema,
+  getDeps,
+  execute: async (input, d, meta) => {
+    const userId = await requireEntitledUserId(d, meta);
+
+    const output = await d.countAvailableQuestionsByStatusUseCase.execute({
+      userId,
+      tagSlugs: input.tagSlugs,
+      difficulties: input.difficulties,
+    });
+
+    return CountAvailableQuestionsByStatusOutputSchema.parse(output);
   },
 });
 

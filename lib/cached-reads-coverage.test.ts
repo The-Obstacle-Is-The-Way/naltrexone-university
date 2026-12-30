@@ -244,6 +244,31 @@ describe('cached-reads coverage seam', () => {
     );
   });
 
+  it('passes session outlines and counts by status straight through without caching', async () => {
+    const question = createQuestion({ id: 'a', slug: 'question-a' });
+    const rawRepository = new FakeQuestionRepository([question]);
+    const repository = createRequestCachedQuestionRepository(rawRepository);
+    const items = [bindingOf(question)];
+    const filters = { userId: 'user-1', tagSlugs: [], difficulties: [] };
+
+    await expect(
+      repository.findOutlinesForSession(items),
+    ).resolves.toMatchObject([{ id: 'a', slug: 'question-a' }]);
+    await expect(
+      repository.countPublishedCandidateIdsByStatus(filters),
+    ).resolves.toEqual({ unanswered: 1, incorrect: 1, bookmarked: 1 });
+    // The same arguments again: a saved answer can change both within one
+    // request, so neither may be remembered.
+    await repository.findOutlinesForSession(items);
+    await repository.countPublishedCandidateIdsByStatus(filters);
+
+    expect(rawRepository.findOutlinesForSessionCalls).toEqual([['a'], ['a']]);
+    expect(rawRepository.countPublishedCandidateIdsByStatusCalls).toEqual([
+      filters,
+      filters,
+    ]);
+  });
+
   it('deduplicates tag list reads through the request cache wrapper', async () => {
     class CountingTagRepository extends FakeTagRepository {
       listAllCallCount = 0;

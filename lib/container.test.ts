@@ -38,6 +38,7 @@ import {
   CheckEntitlementUseCase,
   CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
+  CountAvailableQuestionsByStatusUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
   CreatePortalSessionUseCase,
@@ -494,6 +495,9 @@ describe('container factories', () => {
     ).toBeInstanceOf(GetCompletedSessionQuestionsWithFeedbackUseCase);
     expect(practiceDeps.countAvailableQuestionsUseCase).toBeInstanceOf(
       CountAvailableQuestionsUseCase,
+    );
+    expect(practiceDeps.countAvailableQuestionsByStatusUseCase).toBeInstanceOf(
+      CountAvailableQuestionsByStatusUseCase,
     );
     expect(practiceDeps.startPracticeSessionUseCase).toBeInstanceOf(
       StartPracticeSessionUseCase,

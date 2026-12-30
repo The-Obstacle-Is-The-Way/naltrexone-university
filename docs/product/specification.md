@@ -774,7 +774,7 @@ export type SubmitAnswerOutput = {
 
 ```ts
 // src/adapters/controllers/practice-schemas.ts; the filter fields are the
-// PracticeFiltersSchema that countAvailableQuestions also uses.
+// PracticeFiltersSchema that the two countAvailableQuestions actions also use.
 export const StartPracticeSessionInputSchema = z.object({
   mode: zPracticeMode,
   count: z.number().int().min(1).max(200),
@@ -1580,6 +1580,7 @@ These exported controller actions have no section of their own. Each is `server-
 | `getBookmarkQuestionIds` | The user's bookmarked question IDs, for practice and Quick Practice bookmark state | `bookmark-actions.ts` |
 | `getBookmarkStatus` | Whether one question is bookmarked, for the question review page | `bookmark-actions.ts` |
 | `countAvailableQuestions` | How many questions the starter's filters match, for "N questions available" | `practice-actions.ts` |
+| `countAvailableQuestionsByStatus` | How many questions match in each status, for Quick Practice's three badges | `practice-actions.ts` |
 | `discardPracticeSession` | Abandons an unfinished session from the starter | `practice-actions.ts` |
 | `saveExamDraftAnswer` | Saves an active exam's draft answer and its time at a navigation boundary, without grading | `practice-actions.ts` |
 | `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`, so before the server's deadline it returns `CONFLICT` (`exam_not_expired`) and changes nothing | `practice-actions.ts` |
