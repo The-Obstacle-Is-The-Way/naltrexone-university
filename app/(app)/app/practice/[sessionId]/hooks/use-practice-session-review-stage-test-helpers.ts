@@ -51,9 +51,7 @@ export function createInput(sessionMode: 'tutor' | 'exam') {
     sessionMode,
     setSessionMode: vi.fn(),
     setLoadState: vi.fn(),
-    onReviewEnded: () => {
-      throw new Error('Unexpected ended review');
-    },
+    onReviewEnded: vi.fn<UsePracticeSessionReviewStageInput['onReviewEnded']>(),
     resetQuestionState: vi.fn(),
     loadSpecificQuestion: vi.fn(),
     endPracticeSessionFn: endPracticeSessionMock,

@@ -327,50 +327,59 @@ describe('usePracticeSessionPageModel (browser)', () => {
     expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
   });
 
-  it('does not replace a newer question with a late review from the initial load', async () => {
-    mockExamReviewNavigationSession();
-    getNextQuestionMock.mockResolvedValueOnce(ok(null));
-    const review =
-      createDeferred<
-        Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
-      >();
-    getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
-    const screen = await render(<PracticeSessionPageModelNavigationProbe />);
-    await expect
-      .poll(() => getPracticeSessionReviewMock.mock.calls.length)
-      .toBe(1);
+  it.each(['success', 'failure'])(
+    'ignores a late review %s after a newer question is ready',
+    async (outcome) => {
+      mockExamReviewNavigationSession();
+      getNextQuestionMock.mockResolvedValueOnce(ok(null));
+      const review =
+        createDeferred<
+          Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
+        >();
+      getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
+      const screen = await render(<PracticeSessionPageModelNavigationProbe />);
+      await expect
+        .poll(() => getPracticeSessionReviewMock.mock.calls.length)
+        .toBe(1);
 
-    await screen.getByRole('button', { name: 'navigate-question-1' }).click();
-    await expect
-      .element(screen.getByTestId('question-id'))
-      .toHaveTextContent(BROWSER_QUESTION_1_ID);
-    review.resolve(
-      ok(
-        createReviewResponse({
-          mode: 'exam',
-          totalCount: 1,
-          answeredCount: 1,
-          markedCount: 0,
-          rows: [
-            createReviewRow({
-              questionId: BROWSER_QUESTION_1_ID,
-              order: 1,
-              isAnswered: true,
+      await screen.getByRole('button', { name: 'navigate-question-1' }).click();
+      await expect
+        .element(screen.getByTestId('question-id'))
+        .toHaveTextContent(BROWSER_QUESTION_1_ID);
+      if (outcome === 'failure') {
+        review.reject(new Error('Stale review failure'));
+      } else {
+        review.resolve(
+          ok(
+            createReviewResponse({
+              mode: 'exam',
+              totalCount: 1,
+              answeredCount: 1,
+              markedCount: 0,
+              rows: [
+                createReviewRow({
+                  questionId: BROWSER_QUESTION_1_ID,
+                  order: 1,
+                  isAnswered: true,
+                }),
+              ],
             }),
-          ],
-        }),
-      ),
-    );
-
-    await screen.getByRole('button', { name: 'select-choice-1' }).click();
-    await expect
-      .element(screen.getByTestId('selected-choice-id'))
-      .toHaveTextContent(BROWSER_CHOICE_1_ID);
-    await expect
-      .element(screen.getByTestId('active-view'))
-      .toHaveTextContent('question');
-    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
-  });
+          ),
+        );
+      }
+      await screen.getByRole('button', { name: 'select-choice-1' }).click();
+      await expect
+        .element(screen.getByTestId('selected-choice-id'))
+        .toHaveTextContent(BROWSER_CHOICE_1_ID);
+      await expect
+        .element(screen.getByTestId('active-view'))
+        .toHaveTextContent('question');
+      await expect
+        .element(screen.getByTestId('load-status'))
+        .toHaveTextContent('ready');
+      expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not label an unknown session as tutor during the initial read', async () => {
     const summary =
