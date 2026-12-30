@@ -20,6 +20,31 @@ Preferred order of operations:
 
 Treat schema rollback as incident response work, not a routine deploy step.
 
+## Release Checks for Either Restore Method
+
+Before replacing a branch, get owner approval for the restore, its costs
+and a release that works with the restored schema. Check its
+[build-time migrations](../release/promote-to-production.md#1-migration-contract-build-command-migration)
+to avoid replaying a harmful migration. Coordinate a write pause, including
+scheduled jobs, webhook effects, billing retries and sends. Record deliveries
+and writes during recovery. Hold unsafe retries until reconciliation is complete.
+
+After replacement, verify the backup branch exists and holds the target's
+pre-restore state. If it is missing, keep writes paused and alert the owner.
+Keep the backup for reconciliation. Verify the serving release against the
+restored schema even if credentials stayed the same.
+
+1. If credentials changed, get owner approval and update `DATABASE_URL` in
+   the affected Vercel environment.
+2. If the serving release is incompatible or the credentials changed, deploy
+   the compatible release through the normal release checks.
+   [Vercel environment changes](https://vercel.com/docs/environment-variables/managing-environment-variables)
+   apply only to new deployments.
+3. Confirm the intended domain serves the compatible deployment. Verify
+   HTTP 200 and both `ok` and `db` true at `/api/health`. Check the affected
+   flows and [reconcile recent writes](#reconcile-recent-writes) before
+   resuming normal operations.
+
 ## Restore Point Before a Risky Production Data Change
 
 The [Launch history window](https://neon.com/docs/introduction/plans) was
@@ -35,34 +60,25 @@ can cost money. Get approval before creating, replacing or deleting anything.
    snapshots. Confirm the snapshot is ready and record its time. Check
    that a restore can create another root branch (Launch allows five).
 2. Make the approved change and verify its result promptly.
-3. If recovery is needed, first identify the exact target branch, protect
-   recent writes and hold unsafe operations as described below. Prefer
+3. If recovery is needed, identify the exact target branch and hold unsafe
+   operations. Prefer
    [multi-step restore](https://neon.com/docs/guides/backup-restore#restore-from-a-snapshot)
    to a separate branch for inspection and selective repair.
-4. Replacing `main` moves its compute to the restored branch. The old branch
-   becomes `main (old)`. Keep it for reconciliation. The host stays the same
-   but if the original was protected, every database role gets a new password.
-   Before replacement, agree on the recovery release and credential change
-   with the owner. Check the release against the restored schema and its
-   [build-time migrations](../release/promote-to-production.md#1-migration-contract-build-command-migration)
-   to avoid replaying a harmful migration. Neon currently excludes branches
-   created by snapshot restore from instant restore. Verify the next recovery
-   path before relying on it.
-5. If credentials changed, get owner approval, update `DATABASE_URL` in the
-   affected Vercel environment and redeploy the compatible release through
-   the normal release checks. [Vercel environment changes](https://vercel.com/docs/environment-variables)
-   apply only to new deployments. Confirm the intended domain serves the
-   new deployment before checking health.
-6. Reconcile as below using `main (old)` as the source. Verify HTTP 200 and
-   both `ok` and `db` true at `/api/health` and check affected flows.
+4. If replacing `main`, follow the [release checks](#release-checks-for-either-restore-method).
+   Its compute moves to the restored branch. The host stays the same but if
+   the original was protected, every database role gets a new password.
+   In the Console, confirm the old branch (`main (old)` by default) and keep
+   it for reconciliation. Neon currently excludes branches created by
+   snapshot restore from instant restore. Verify the next recovery path
+   before relying on it.
 
 ## Neon Instant Restore: Recovery-Point Loss and Reconciliation
 
 [Neon Instant Restore](https://neon.com/docs/guides/backup-restore)
 replaces the schema and data of every database on the target branch and
-interrupts connections. Recent writes survive only on the preserved branch.
+interrupts connections. Without a backup the previous state can be lost.
 
-Before restoring:
+### Before restoring
 
 1. Record the target branch, incident start, proposed timestamp/LSN and
    affected write window. Confirm eligibility and available root branch
@@ -72,19 +88,17 @@ Before restoring:
    history.
 2. Use Neon **Time Travel Assist** to run read-only queries at the proposed
    point and confirm both the data and schema are the intended recovery state.
-3. Coordinate a write pause with the owner, including scheduled jobs,
-   webhook effects, billing retries and sends. Keep a record of deliveries and
-   writes during recovery. Hold unsafe retries until reconciliation is complete.
-
-For a root restored from its own history, Neon preserves the target branch's
-final pre-restore state in a separate root backup branch. Console restores automatically use a
-`{branch_name}_old_{head_timestamp}`-style name; CLI self-history restores
-require an explicit `--preserve-under-name <backup_name>`. Keep that branch
-available while reconciling post-point writes; it is the source for diffing
-state that the overwrite removed. The preserved branch has no compute by
-default, so attach a read-only compute (or use another provider-supported
-read-only inspection path) before querying it. The restored target keeps its
-connection details, but existing connections are interrupted and must recover.
+3. Plan a backup for every restore, including a child restored from another
+   branch. The Console creates one automatically. With the
+   [CLI](https://neon.com/docs/cli/branches), set
+   `--preserve-under-name <backup_name>`. With the
+   [API](https://neon.com/docs/reference/api/branches/restore-project-branch),
+   set `preserve_under_name`. Require a backup even when Neon makes it
+   optional. Confirm the target and any supplied backup name before restoring.
+4. Follow the [release checks](#release-checks-for-either-restore-method).
+   Instant Restore keeps the target's connection details. The backup has no
+   compute by default. Use read-only access to inspect it and get approval
+   before adding compute.
 
 ### Disposable restore-drill observations (2026-07-23)
 
@@ -107,8 +121,9 @@ a disposable project:
   rows. This directly validated overwrite-not-merge behavior and the backup's
   role as the reconciliation source.
 
-After the restore, reconcile by operation rather than assuming provider retry
-queues will reconstruct acknowledged work:
+### Reconcile recent writes
+
+Provider retries alone cannot reconstruct all acknowledged work.
 
 - Compare the backup branch with restored `users`, `practice_sessions`,
   `practice_session_question_states`, and `attempts`; restore or replay valid

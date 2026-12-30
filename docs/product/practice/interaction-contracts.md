@@ -14,7 +14,7 @@ These principles govern both modes. They are derived from BS-055 first-principle
 1. **"Submit" means one thing per mode.** In tutor mode, Submit = "reveal feedback for this question." In exam mode, Submit = "finalize the entire exam." There is no per-question submit in exam mode.
 2. **Buttons don't move.** Action bar slots are fixed per mode. The user builds spatial memory — shifting button positions causes misclicks.
 3. **Keep a choice through in-session navigation.** In an exam, save a new choice before moving on. A restored choice can be stale if another tab has changed it (R40). An unsaved choice lives only on this page until a save or the timer's final submission reaches the server.
-4. **Exam answers are drafts until the exam is submitted.** Like a paper exam — circle, erase, re-circle freely until you hand it in. Nothing is locked until `Submit exam`.
+4. **Exam answers are drafts until submission.** Choices lock during a save and at zero. You can change them again if the save finishes with time left or the server confirms time remains. Submission makes the answers final.
 5. **Tutor answers are locked after feedback.** Once you see the correct answer, your response is permanently recorded. This prevents gaming.
 6. **Choice activation and choice selection are distinct signals.** In Tutor and Quick Practice, pointer activation commits immediately; keyboard/AT radio selection only selects until `Submit` or `Enter` commits the selected choice. In Exam, selection remains a mutable draft.
 
@@ -114,9 +114,9 @@ Question displayed
   → User may select a choice (local draft, highlighted)
   → User clicks Next / Previous / navigator button / Review & Submit
   → Leaving the question persists a new selection as a draft, and the time spent
-  → User may revisit any question and change the draft answer freely
+  → While time remains, the user can revisit a question and change the draft
   → Review stage shows answered / unanswered / marked counts
-  → "Submit exam" finalizes all answers in a single transaction
+  → The user confirms submission, or the server processes an expired exam
   → Feedback and scores become visible
 ```
 
@@ -144,7 +144,7 @@ Question displayed
 
 ### Persistence model: Save-as-draft + finalize
 
-This is the BS-055-selected model for mutable exam answers: draft state while the session is `in_progress`, then batch finalization when the user clicks `Submit exam`.
+The server grades the drafts together after confirmed submission or expiry (BS-055). While review is open, the clock is hidden and the deadline still applies. The next expiry-aware request can finalize the exam.
 
 #### Draft-save triggers
 
