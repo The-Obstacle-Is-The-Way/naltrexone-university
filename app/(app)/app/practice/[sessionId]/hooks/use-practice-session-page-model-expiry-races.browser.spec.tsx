@@ -74,6 +74,58 @@ function timedQuestion(index: 0 | 1, total = 2) {
   );
 }
 
+async function finishQuestionsAtZero(read: 'summary' | 'review') {
+  startExam();
+  getPracticeSessionReviewMock.mockResolvedValueOnce(
+    errorResult('INTERNAL_ERROR', 'Navigator unavailable'),
+  );
+  getNextQuestionMock.mockResolvedValueOnce(ok(null));
+  const screen = await render(<PracticeSessionPageModelViewProbe />);
+  await expect.element(screen.getByText('Navigator unavailable')).toBeVisible();
+  await screen.getByRole('radio', { name: 'Option A' }).click();
+
+  const summary =
+    createDeferred<Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>>();
+  const review =
+    createDeferred<Awaited<ReturnType<typeof getPracticeSessionReviewMock>>>();
+  if (read === 'summary')
+    getPracticeSessionSummaryMock.mockReturnValueOnce(summary.promise);
+  else getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
+  await screen.getByRole('button', { name: 'Next', exact: true }).click();
+  expect(getNextQuestionMock).toHaveBeenLastCalledWith({
+    sessionId: BROWSER_SESSION_ID,
+    fromIndex: 0,
+  });
+  expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+  expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
+    read === 'summary' ? 1 : 2,
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+  return { screen, summary, review };
+}
+
+function answeredReview(endedAt: string | null) {
+  return ok({
+    ...createReviewResponse({
+      mode: 'exam',
+      totalCount: 2,
+      answeredCount: 2,
+      markedCount: 0,
+      rows: [BROWSER_QUESTION_1_ID, BROWSER_QUESTION_2_ID].map(
+        (questionId, index) =>
+          createReviewRow({
+            questionId,
+            order: index + 1,
+            isAnswered: true,
+            isCorrect: endedAt ? index === 0 : null,
+          }),
+      ),
+    }),
+    ...(endedAt ? { endedAt } : {}),
+  });
+}
+
 describe('exam expiry during navigation', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -199,7 +251,7 @@ describe('exam expiry during navigation', () => {
     },
   );
 
-  it.each(['save', 'question', 'mark', 'review'] as const)(
+  it.each(['save', 'question', 'expired question', 'mark', 'review'] as const)(
     'honors completion from a late %s even if the queued expiry fails',
     async (action) => {
       startExam(action === 'review' ? 1 : 2);
@@ -209,6 +261,8 @@ describe('exam expiry during navigation', () => {
         reason: 'practice_session_already_ended',
       });
       const late = createDeferred<typeof ended>();
+      const expiredQuestion =
+        createDeferred<Awaited<ReturnType<typeof getNextQuestionMock>>>();
       const review =
         createDeferred<
           Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
@@ -222,6 +276,8 @@ describe('exam expiry during navigation', () => {
         saveExamDraftAnswerMock.mockReturnValueOnce(late.promise);
       if (action === 'question')
         getNextQuestionMock.mockReturnValueOnce(late.promise);
+      if (action === 'expired question')
+        getNextQuestionMock.mockReturnValueOnce(expiredQuestion.promise);
       if (action === 'mark')
         setPracticeSessionQuestionMarkMock.mockReturnValueOnce(late.promise);
       await screen
@@ -230,6 +286,7 @@ describe('exam expiry during navigation', () => {
             mark: 'Mark for review',
             save: 'Next',
             question: 'Next',
+            'expired question': 'Next',
             review: 'Review & Submit',
           }[action],
           exact: true,
@@ -260,6 +317,11 @@ describe('exam expiry during navigation', () => {
             endedAt: '2026-05-22T12:00:01.000Z',
           }),
         );
+      } else if (action === 'expired question') {
+        expect(getNextQuestionMock).toHaveBeenLastCalledWith(
+          expect.objectContaining({ questionId: BROWSER_QUESTION_2_ID }),
+        );
+        expiredQuestion.resolve(ok(null));
       } else {
         late.resolve(ended);
       }
@@ -302,6 +364,74 @@ describe('exam expiry during navigation', () => {
       .element(screen.getByRole('heading', { name: 'Session Summary' }))
       .toBeVisible();
   });
+
+  it.each([
+    'active review',
+    'failed review',
+    'rejected review',
+    'active summary',
+  ] as const)(
+    'keeps retrying expiry if a late %s follows the last unanswered question',
+    async (outcome) => {
+      const read = outcome === 'active summary' ? 'summary' : 'review';
+      const { screen, summary, review } = await finishQuestionsAtZero(read);
+      switch (outcome) {
+        case 'active summary':
+          summary.resolve(
+            errorResult('CONFLICT', 'Practice session has not ended'),
+          );
+          break;
+        case 'rejected review':
+          review.reject(new Error('Review failed'));
+          break;
+        case 'failed review':
+          review.resolve(errorResult('INTERNAL_ERROR', 'Review failed'));
+          break;
+        case 'active review':
+          review.resolve(answeredReview(null));
+          break;
+      }
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+      expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
+        read === 'summary' ? 1 : 2,
+      );
+      await expect
+        .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+        .not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['summary', 'review'] as const)(
+    'accepts completion if a late %s follows the last unanswered question',
+    async (read) => {
+      const { screen, summary, review } = await finishQuestionsAtZero(read);
+      const completed = ok(
+        createSummary({
+          sessionId: BROWSER_SESSION_ID,
+          questionCount: 2,
+          endedAt: '2026-05-22T12:00:01.000Z',
+          totals: {
+            answered: 2,
+            scored: 2,
+            correct: 1,
+            accuracy: 0.5,
+            durationSeconds: 144,
+          },
+        }),
+      );
+      if (read === 'summary') summary.resolve(completed);
+      else {
+        getPracticeSessionSummaryMock.mockResolvedValueOnce(completed);
+        review.resolve(answeredReview(completed.data.endedAt));
+      }
+      await vi.advanceTimersByTimeAsync(6_000);
+      await expect
+        .element(screen.getByRole('heading', { name: 'Session Summary' }))
+        .toBeVisible();
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('keeps a late question locked at zero after a failed expiry and a failed timing check', async () => {
     startExam();

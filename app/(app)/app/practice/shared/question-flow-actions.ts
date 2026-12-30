@@ -162,7 +162,10 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     input.onLoaded?.(null);
     return;
   }
-  if (!canCommit() || blockedByExpiry(input, res)) return;
+  // An expired request for a specific question can itself grade the exam.
+  const endedOnRead =
+    input.emptyReason === 'ended' && res.ok && res.data === null;
+  if (!canCommit() || (!endedOnRead && blockedByExpiry(input, res))) return;
 
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({

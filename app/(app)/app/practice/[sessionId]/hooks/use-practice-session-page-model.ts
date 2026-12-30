@@ -372,6 +372,11 @@ export function usePracticeSessionPageModel(
         isMounted() &&
         canCommit();
 
+      // After the final answer, expiry can overtake either read. Only a
+      // completed session may interrupt the timer's retry at that point.
+      const canApply = (ended: boolean) =>
+        stillCurrent() && (ended || reason !== 'empty' || !isExamExpiring());
+
       // Keep the original conflict for a tutor or a session of unknown mode.
       // A completed review or a known ended exam can only retry results.
       const keepConflict =
@@ -387,7 +392,7 @@ export function usePracticeSessionPageModel(
 
       try {
         const result = await readRecoverySummary();
-        if (!stillCurrent()) return true;
+        if (!canApply(result.ok)) return true;
         if (result.ok) {
           applyBootstrapSummary(result.data);
           return true;
@@ -409,7 +414,7 @@ export function usePracticeSessionPageModel(
           getPracticeSessionReview({ sessionId }),
           STANDARD_READ_TIMEOUT_MS,
         );
-        if (!stillCurrent()) return true;
+        if (!canApply(review.ok && Boolean(review.data.endedAt))) return true;
         if (!review.ok) {
           showReadError(getActionResultErrorMessage(review));
           return true;
@@ -417,7 +422,7 @@ export function usePracticeSessionPageModel(
         questionFlow.setLoadState({ status: 'ready' });
         return reviewStage.enterReview(review.data, stillCurrent);
       } catch (error) {
-        if (!stillCurrent()) return true;
+        if (!canApply(false)) return true;
         reportClientError(error, {
           component: 'UsePracticeSessionPageModel',
           action: 'recoverSessionView',
@@ -429,6 +434,7 @@ export function usePracticeSessionPageModel(
     },
     [
       applyBootstrapSummary,
+      isExamExpiring,
       isMounted,
       questionFlow.sessionMode,
       questionFlow.setLoadState,
