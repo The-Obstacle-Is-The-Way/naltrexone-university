@@ -449,7 +449,9 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       await expect
         .element(screen.getByRole('alert'))
         .toMatchTextContent('Finalize failed');
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2_000);
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();

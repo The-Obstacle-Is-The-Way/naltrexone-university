@@ -533,6 +533,100 @@ describe('useExamTimer', () => {
       .toMatchTextContent(/^$/);
   });
 
+  it('keeps a quick retry for the new draft after the server restores time', async () => {
+    vi.useFakeTimers();
+    const deadlineAt = '2026-05-22T12:00:01.000Z';
+    const slowFailure = createDeferred<boolean>();
+    const onExpire = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockReturnValueOnce(slowFailure.promise)
+      .mockResolvedValue(true);
+    const readTiming = vi
+      .fn()
+      .mockResolvedValueOnce({ deadlineAt, remainingMs: 1_000 })
+      .mockResolvedValueOnce({ deadlineAt, remainingMs: 2_000 })
+      .mockResolvedValue({ deadlineAt, remainingMs: 0 });
+    function Timer() {
+      useExamTimer({
+        deadlineAt,
+        remainingMs: 1_000,
+        isExamActive: true,
+        onExpire,
+        readTiming,
+      });
+      return null;
+    }
+    await render(<Timer />);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    slowFailure.resolve(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onExpire).toHaveBeenCalledTimes(3);
+  });
+
+  it('pauses repeated failed submissions even when every timing read returns zero', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    const onExpire = vi.fn().mockResolvedValue(false);
+    await render(
+      <TimerProbe
+        initialDeadlineAt="2026-05-22T12:00:01.000Z"
+        onExpire={onExpire}
+      />,
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onExpire).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['during a read', 'during the pause'])(
+    'keeps expiry retryable when a sample replaces the countdown %s',
+    async (phase) => {
+      vi.useFakeTimers();
+      const read = createDeferred<null>();
+      const onExpire = vi
+        .fn()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValue(true);
+      const readTiming = vi
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockReturnValueOnce(read.promise);
+      function Timer() {
+        const [remainingMs, setRemainingMs] = useState(1_000);
+        useExamTimer({
+          deadlineAt: '2026-05-22T12:00:01.000Z',
+          remainingMs,
+          isExamActive: true,
+          onExpire,
+          readTiming,
+        });
+        return (
+          <button type="button" onClick={() => setRemainingMs(0)}>
+            replace sample
+          </button>
+        );
+      }
+      const screen = await render(<Timer />);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(readTiming).toHaveBeenCalledTimes(2);
+      if (phase === 'during the pause') {
+        read.resolve(null);
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      await screen.getByRole('button', { name: 'replace sample' }).click();
+      if (phase === 'during a read') read.resolve(null);
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(onExpire).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('retries an expired deadline when onExpire reports that recovery failed', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
