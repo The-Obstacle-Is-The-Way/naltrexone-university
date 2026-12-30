@@ -1,6 +1,6 @@
 # BUG-398: Practice Screens Read Far More Than They Show
 
-**Status:** Verifying — after promotion, check server Sentry for new errors from the practice actions; due 2027-01-12
+**Status:** Verifying — after promotion, verify practice traffic and check runtime logs and Sentry; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-29
 
@@ -8,7 +8,7 @@
 
 ## Summary
 
-Nothing fails and no result is wrong. But the practice screens asked the database for much more than they show, and asked again after every answer:
+The practice screens read more than they display and repeated work after answers.
 
 - **Question buttons.** A session's row of buttons, its summary and an exam's review loaded every question in full, with its choices, explanations and tags. They show each question's text preview, status and marks.
 - **A wasted refresh.** The buttons loaded three times per question: after the answer, when "Next" cleared the result, and when the next question arrived. The second had nothing new to show.
@@ -19,29 +19,13 @@ Next.js sends a page's server actions [one at a time](https://nextjs.org/docs/ap
 
 ## Evidence
 
-Measured on 2026-12-29 at `a1579d529`, against local Postgres with synthetic data: 958 questions, 5,000 learners and about a million answers.
+A browser trace on 2026-12-29 prompted the investigation. The navigator hook refreshed when a result was cleared, before the question changed. Quick Practice requested each badge separately. The full question reads included content the lists never display. See the navigator and Quick Practice browser tests and `tests/integration/practice-statement-budget.integration.test.ts`.
 
-**How often the screens ask, for each answered question.**
-
-- The buttons load twice, not three times.
-- The Quick Practice badges take one request and 4 statements, not three requests and 12.
-
-**How much less data the database sends.**
-
-|Read|20 questions|100 questions|
-|---|---|---|
-|One refresh of the buttons|86%|88%|
-|Ending a session|81%|83%|
-|Submitting an exam|53%|42%|
-|A whole tutor session, start to end|83%|88%|
-
-The dashboard sends 40% less and the history page 43% less, for a learner with 200 answers.
-
-**How much work it saves a server.** In a local load test of the whole app, the new code used about 10% less processor time for each answer. Old and new code each ran three times in turn, and every new run was below every old one. The test leaves out the extra refresh that the old page also sent. It compares the two versions, and does not say how many people the live site can serve.
+Corrected 2026-12-30: removed extrapolations from the local run and made the production check require evidence of traffic. Server Sentry can miss errors returned by a controller.
 
 ## Impact
 
-Learners waited longer than needed for the next question, most of all in long sessions, where every answer reloaded every question. Production has no representative traffic to measure it on (DEBT-525).
+The extra requests can delay the next action. A long session also repeats more unused question data. The production latency effect remains unmeasured (DEBT-525).
 
 ## Options
 
@@ -51,20 +35,20 @@ Learners waited longer than needed for the next question, most of all in long se
 
 ## Resolution (decided)
 
-Option 1, chosen by the filing session on 2026-12-29. It changes no price, text or policy, and no learner sees anything different.
+Option 1, chosen by the filing session on 2026-12-29. Keep the existing rules for which questions and answers a learner sees.
 
-- `QuestionRepository.findOutlinesForSession` reads what a list of questions shows or scores, in one statement, or up to four when a question was unpublished or revised since. The buttons, the summary and the end of a session use it.
+- `QuestionRepository.findOutlinesForSession` reads what a list of questions shows or scores, in one statement, or up to four for mixed content, including revised and retired questions. The buttons, the summary and the end of a session use it.
 - `findByIdsForSession` reads a revision separately only when the question has moved on from it.
-- `countAvailableQuestionsByStatus` answers all three badges in one request and one statement.
+- `countAvailableQuestionsByStatus` answers all three badges in one request with a single count statement, in addition to access checks.
 - The buttons reload for a new answer, not when "Next" clears the old one.
 
 **The guard.** `tests/integration/practice-statement-budget.integration.test.ts` runs the real actions against Postgres and fails if one sends more statements than its budget, or if the number grows with the session. A shared contract runs the same cases through the fake and the real repository, so an outline and a full read agree on a question's availability and corrected key.
 
 ## Verification
 
-- [x] Each change was red first: the budget test, the shared contract, and one test for each of the two hooks.
-- [x] The one-statement counts equal the three separate counts, for every mix of filters, on Postgres (`tests/integration/question-status-counts.integration.test.ts`).
-- [ ] After promotion, server Sentry shows no new error from the practice actions.
+- [x] Deliberately reintroducing the extra reads, refresh or count errors failed the corresponding tests. The shared contracts check behavior against fakes and Postgres.
+- [x] One statement returns the same counts as the individual queries for the tested filter combinations on Postgres (`tests/integration/question-status-counts.integration.test.ts`).
+- [ ] After promotion, record the deployment, observation window and whether production received relevant session and Quick Practice requests. Check [runtime logs](../architecture/observability.md) by path and message, including `Unhandled error in controller`, and check server and browser Sentry. Investigate new errors. If traffic or logs are missing, keep this open and set the next check. Never exercise a live learner account for this check.
 
 ## Related
 

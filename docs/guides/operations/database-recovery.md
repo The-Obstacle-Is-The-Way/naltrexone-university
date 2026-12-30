@@ -22,50 +22,54 @@ Treat schema rollback as incident response work, not a routine deploy step.
 
 ## Restore Point Before a Risky Production Data Change
 
-Point-in-time restore reaches back only as far as the project's history window:
-7 days, the most that Neon's Launch plan allows. It was 6 hours until
-2026-12-30 (DEBT-534), so the full 7 days are there from 2027-01-06. A damaging
-change found after the window has passed cannot be undone that way. So before any
-production change that writes data in bulk, such as the content bootstrap, a
-production seed or a data fix, the owner takes a restore point:
+The [Launch history window](https://neon.com/docs/introduction/plans) was
+extended from six hours to seven days on 2026-12-30 (DEBT-534). Older history
+does not appear retroactively. Verify the earliest available point in Neon.
+Before a bulk production change such as a content bootstrap, seed or data
+repair, agree on recovery with the owner. Snapshot storage and extra branches
+can cost money. Get approval before creating, replacing or deleting anything.
 
 1. In the Neon Console, opened from Vercel Storage → `naltrexone-db`, open
    **Backup & restore** and create a manual snapshot of `main` named
    `pre-YYYYMMDD-<change>`, expiring in 7 days. Launch allows 100 manual
-   snapshots and bills their storage. A snapshot keeps its state until it
-   expires, whatever the history window. Before step 2, confirm the snapshot
-   is listed there, and record its time beside the change.
-2. Make the change, then check its result straight away.
-3. If the change went wrong, restore from the snapshot:
-   - A **multi-step restore** creates a new branch from the snapshot, to
-     inspect and copy rows back from while `main` keeps serving.
-   - A **one-step restore** replaces `main` with the snapshot and keeps its
-     connection string. Every write since the snapshot moves to the
-     `main (old)` backup branch it creates. Reconcile them with the next
-     section's steps, reading `main (old)` wherever they name Instant
-     Restore's timestamped backup branch, then confirm `/api/health` reports
-     the database.
+   snapshots. Confirm the snapshot is ready and record its time. Check
+   that a restore can create another root branch (Launch allows five).
+2. Make the approved change and verify its result promptly.
+3. If recovery is needed, first identify the exact target branch, protect
+   recent writes and hold unsafe operations as described below. Prefer
+   [multi-step restore](https://neon.com/docs/guides/backup-restore#restore-from-a-snapshot)
+   to a separate branch for inspection and selective repair.
+4. Replacing `main` moves its compute to the restored branch. The old branch
+   becomes `main (old)`. Keep it for reconciliation. The host stays the same
+   but if the original was protected, every database role gets a new password.
+   Arrange the credential update with the owner before replacing the branch.
+   Neon currently excludes branches created by snapshot restore from instant
+   restore. Verify the next recovery path before relying on it.
+5. Reconcile as below using `main (old)` as the source. Verify HTTP 200 and
+   both `ok` and `db` true at `/api/health` and check affected flows.
 
 ## Neon Instant Restore: Recovery-Point Loss and Reconciliation
 
-**RPO warning:** [Neon Instant Restore](https://neon.com/docs/introduction/branch-restore)
-is a complete overwrite, not a merge or refresh. The selected root branch's
-schema and data are replaced by the chosen historical state, and every change
-after that recovery point is excluded. The operation applies to every database
-on the branch and temporarily interrupts connections.
+[Neon Instant Restore](https://neon.com/docs/guides/backup-restore)
+replaces the schema and data of every database on the target branch and
+interrupts connections. Recent writes survive only on the preserved branch.
 
 Before restoring:
 
-1. Record the target root branch, incident start, proposed timestamp/LSN, and
-   the write window that will be lost. Ordinary child branches do not support
-   Instant Restore.
+1. Record the target branch, incident start, proposed timestamp/LSN and
+   affected write window. Confirm eligibility and available root branch
+   slots. Both root and child targets can be eligible. In the Console the
+   source must be a root. Restoring a root from another branch can turn the
+   target into a child and stop scheduled backups. For `main` prefer its own
+   history.
 2. Use Neon **Time Travel Assist** to run read-only queries at the proposed
    point and confirm both the data and schema are the intended recovery state.
-3. Pause or hold unsafe billing retries and other non-idempotent operator work
-   until the post-restore idempotency state is understood.
+3. Coordinate a write pause with the owner, including scheduled jobs,
+   webhook effects, billing retries and sends. Keep a record of deliveries and
+   writes during recovery. Hold unsafe retries until reconciliation is complete.
 
-Neon preserves the target branch's final pre-restore state in a separate root
-backup branch. Console restores automatically use a
+For a root restored from its own history, Neon preserves the target branch's
+final pre-restore state in a separate root backup branch. Console restores automatically use a
 `{branch_name}_old_{head_timestamp}`-style name; CLI self-history restores
 require an explicit `--preserve-under-name <backup_name>`. Keep that branch
 available while reconciling post-point writes; it is the source for diffing
@@ -110,6 +114,11 @@ queues will reconstruct acknowledged work:
 - Reconcile pending cleanup state, especially
   `pending_stripe_cancellations` and `deleted_clerk_users`, against both the
   provider and the backup branch so lost obligations are re-enqueued once.
+- Compare `trial_payment_method_setup_operations`, `renewal_consent_records`
+  and `renewal_notice_deliveries` against the backup, provider activity and
+  actual send outcomes before resuming notices. A restore can rewind past
+  [Resend's 24-hour idempotency window](https://resend.com/docs/dashboard/emails/idempotency-keys).
+  Hold unknown outcomes and follow the [requeue guide](./requeue-renewal-notice.md).
 - Diff `idempotency_keys` before retrying any application or billing command.
   A rewound key can make an already-completed operation executable again; hold
   unsafe billing retries until the local key, Stripe idempotency result, and

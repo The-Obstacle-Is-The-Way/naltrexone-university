@@ -1,63 +1,32 @@
 # ADR-028: Capacity and Performance
 
-**Status:** Proposed
-**Date:** 2026-12-29
-**Decision Makers:** The owner
+**Status:** Accepted
+**Date:** 2026-12-30
+**Decision Makers:** The owner, after the capacity audit
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-010 (Caching Strategy), ADR-015 (Idempotency Strategy), ADR-016 (Rate Limiting)
-
----
 
 ## Context
 
-- **Doing things at the same time was designed in early.** ADR-015 to ADR-018 and ADR-021 keep the data right when requests repeat, race or fail.
-- **How many people the app can serve was not.** No decision covered it, and nobody had measured it. DEBT-525 rightly parked optimizing until production has representative traffic. That also left the app's limits unknown.
-- **Measuring only part of the app gave the wrong answer.** On 2026-12-29 a load test of our own code, without Next.js and Clerk, pointed at the database driver. Vercel's timings, and then a load test of the whole production build, showed that the server's processor fills first. A new driver would probably have helped little.
+Repeated work in practice was measurable without a production crowd. The browser requested extra refreshes, and list views loaded full questions. [Next.js dispatches client actions sequentially](https://nextjs.org/docs/app/guides/server-actions#sequential-dispatch-on-the-client), so even fast requests can hold up the next click. A local run also saw high processor use. It cannot tell us which resource will limit the live service first.
 
 ## Decision
 
-1. **Postgres holds the state.** A server keeps nothing that another server needs, so Vercel can add servers and spread requests among them. We run no load balancer.
-2. **The actions behind every practice question have a budget of database statements.** A test against real Postgres enforces it, and the number may not grow with the length of the session.
-3. **A screen asks once for what one step changes, and reads only what it shows.** Every request costs processor time, and Next.js sends a page's server actions one at a time.
-4. **A load test runs the whole production build on our own machine,** against a throwaway database and with the test's own sign-in key. It shows what gives way first and how long a learner waits then. We never load-test Vercel, the live site, Clerk or Stripe: Vercel [allows it](https://vercel.com/docs/production-checklist#load-testing) only on its Enterprise plan. How Vercel adds servers is read from its own timings when real groups arrive.
-5. **"Fast enough" is a number.** On a warm server, 95% of saved answers finish within 500 ms.
-6. **Optimizing needs evidence.** Waste may be removed at any time, when the replacement is small and fits its screen. Anything more waits for a measurement of the whole app that names the bottleneck it removes: a cache between requests, a read replica, a queue, Redis, a second service or a new driver.
-7. **Public pages say how the app scales, not how much traffic would overload it.** This repository is public. A finding that would help someone overload the site follows the records index's [private-review rule](../records/README.md#how-records-work).
+1. Keep one application and one primary Postgres database. Any instance must be able to serve the next request. Store durable answers, replay state and pending deliveries in Postgres.
+2. Ask for the data a screen uses. Combine related reads when they share access rules and can use one consistent result. Keep authorization and the session's bound revisions intact.
+3. Set per-action statement budgets for common practice paths. Compare short and long sessions with the same content changes. Keep query counts flat for those actions. Exam finalization writes individual attempts and is a separate measurement.
+4. Aim for **95% of successful answer saves to finish within 500 ms** of warm server execution. Check failures, cold starts and browser wait separately. A route percentile alone cannot certify the target.
+5. Test load only on an isolated local production build with synthetic data, local authentication and no external services. [Vercel restricts load testing](https://vercel.com/docs/production-checklist#load-testing). Never run these tests on deployed sites or against providers.
+6. Remove proven waste in small steps. Add infrastructure or change drivers only after a representative comparison identifies a bottleneck and shows the alternative improves the whole request without losing correctness.
+7. Keep traffic, budgets, operational thresholds and load-test details private. Follow the [records policy](../records/README.md#how-records-work) for findings requiring private review.
 
-## Consequences
+## Alternatives and consequences
 
-### Positive
+[Vercel Fluid Compute](https://vercel.com/docs/fluid-compute) can serve concurrent requests and add instances. They still share database and provider limits. A cache needs invalidation on content and access changes. A replica can lag an answer. A new queue adds delivery and replay obligations. A driver switch changes timeout and transaction behavior (DEBT-554). None has demonstrated a sufficient benefit here. Keeping the current design leaves some repeated reads and a submission cost that grows with exam length.
 
-- A change that takes a practice action over its budget of database statements fails a test, instead of surfacing in a crowd.
-- The app stays one deployable service with one database, which one person can run.
-- Work goes to what the evidence names, not to what looks slow in the code.
-
-### Negative
-
-- When a feature needs more statements than a budget allows, someone must raise that budget on purpose.
-- How large a crowd the live site can take stays an estimate until real groups arrive, because our machine is not Vercel's.
-- An engineer must ask the owner for exact limits, because the public pages leave them out.
-
-### Mitigations
-
-- The budget test says what to check before raising a number.
-- The owner checklist asks for two weeks' notice of a crowd, so that a load test of the current code comes first.
+Waiting for production traffic alone would miss the opportunity to catch regressions before a group arrives. Local tests give fast feedback, while live limits and end-to-end latency remain open measurements.
 
 ## Compliance
 
-- Decision 2: `tests/integration/practice-statement-budget.integration.test.ts`.
-- Decision 4: the owner checklist's item on expected crowds, and the load test that waits for one in the [records index](../records/README.md#waiting) (DEBT-525).
-- Decision 5: [the capacity page's command](../architecture/capacity.md#is-it-fast-enough-now).
-- Decisions 1, 3, 6 and 7: code review.
-
-## Alternatives Rejected
-
-- **Wait for real traffic before measuring anything.** The first crowd would then be the test.
-- **Load-test a deployed copy.** It would include Vercel's own scaling, but Vercel's rules forbid it on our plan.
-- **Build for a very large crowd now,** with replicas, a cache and a queue. Each adds something to run and new ways to fail, and nothing measured says which of them would help.
-
-## References
-
-- [Capacity](../architecture/capacity.md)
-- [Next.js server actions](https://nextjs.org/docs/app/guides/server-actions)
-- [Vercel Fluid Compute](https://vercel.com/docs/fluid-compute)
-- [Vercel's rule on load tests](https://vercel.com/docs/production-checklist#load-testing)
+- `tests/integration/practice-statement-budget.integration.test.ts` exercises the actions against Postgres. Review additional statements and their purpose before raising a budget. Test session length and content history separately.
+- The [capacity guide](../architecture/capacity.md#is-it-fast-enough-now) distinguishes route timings from save timings. The [owner checklist](../business/README.md#decisions-that-can-lead-to-engineering-work) triggers a [group review](../architecture/capacity.md#before-a-crowd) (DEBT-525).
+- Code review checks state ownership, redundant work, disclosure and the evidence for new dependencies.

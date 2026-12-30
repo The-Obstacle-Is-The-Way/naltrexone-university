@@ -38,11 +38,7 @@ Nothing is broken on v3. On v4 today, a deploy blocked at the ledger check could
 1. **Wait for a release with both fixes.** *Recommended.*
 2. **4.4.0 as soon as it clears the 7-day release-age gate,** with the ledger query made unprepared. It leaves the outage defect in the app's pool.
 3. **Stay on v3.** It still gets fixes, and nothing here needs v4. This is the fallback if v4 keeps regressing. It needs a Dependabot `ignore` for `postgres` majors, or v3 releases stay hidden behind v4.
-4. **Move to `pg`, another Postgres driver.** Not worth it for speed alone. Compare it if this package must be left anyway.
-   - *Gain:* `postgres` sends a query's text, waits, then sends its values. `pg` sends both at once, so a tutor question would need about 48 trips to the database instead of 90. But the server's processor does most of the work in a practice request, so a learner would hardly notice.
-   - *Cost in the app:* the shared database type, five reads of raw `db.execute` results, which `pg` returns as an object with `rows`, and 16 test files that force errors through this package's own query class.
-   - *Cost in the scripts:* seven import `postgres` themselves, so it would stay installed until they move too.
-   - *Traps:* `pg` reads a timeout of `'30s'` as 30 milliseconds and does not send our `TimeZone` setting. A connection lost during a transaction raises an `error` event that stops the server unless the app listens for it.
+4. **Compare `pg` if we need to switch drivers.** A parameterized query without a prepared statement can wait for a description before binding values (`postgres/src/connection.js`, `describeFirst`). A statement count alone cannot predict the effect of a switch. Compare full request timings and check Drizzle result shapes, timeout units, time zone, transaction failures, pooling and scripts before deciding.
 
 ## Resolution (decided)
 
@@ -58,7 +54,7 @@ Take the first release that is seven days old and whose notes list #1409 (the ou
 
 Corrected 2026-12-28, after the challenge: the doubled wait needs an already prepared statement; the pool defect covers every v4 before 4.4.0; the job count separates the workaround; and the outage fix is named as upstream's notes name it. After review, the v3 security update moved to DEBT-555, so that each has its own date, and the production check applies only if v4 ships.
 
-Corrected 2026-12-29: added option 4, from BUG-398's measurements. The decision is unchanged.
+Corrected 2026-12-30: removed the unmeasured round-trip and latency estimates from option 4. The decision is unchanged.
 
 ## Verification
 

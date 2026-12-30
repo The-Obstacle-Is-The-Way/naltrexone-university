@@ -41,10 +41,12 @@ Reporting API or Sentry ingestion (BUG-379).
 
 ## Edge Rules
 
-Vercel's firewall refuses some requests before the app runs. Its custom rules live in the Vercel dashboard, not in this repository, so this table is their one home: what each refuses, what it constrains, and when it comes out. Change the table in the same change as the rule; `vercel firewall rules list` shows the rules, marking any change not yet published. Standard Pro allows [40 custom rules](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing), including [up to 40 rate limits](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting). The three limits below use three (2026-12-30). Even with room to spare, a temporary rule can block legitimate traffic. Name the check that retires it when the fix ships. Keep the [weekly traffic and alert checks](../business/README.md#dated-and-recurring-checks), including the fallback if Observability Plus ends.
+Vercel enforces these rules before the app runs. On 2026-12-30 the linked project's active rules matched the table. Verify the published configuration with `vercel firewall status` and `vercel firewall rules list --expand` in the correct team. Keep thresholds and traffic private. Check [traffic and alerts weekly](../business/README.md#dated-and-recurring-checks) and before changing a rule.
 
-| Rule | Refuses | Constrains | Comes out |
-|---|---|---|---|
-| BUG-323 Clerk handshake nonce limit | More than 30 requests a minute from one address carrying `__clerk_handshake_nonce` in the query or a cookie (a rate limit) | More than 30 handshake returns a minute from one shared address, such as a group returning together on one network (DEBT-503 item 4) | Stays, as defense in depth (BUG-323) |
-| Health check limit | More than 30 requests a minute from one address to `/api/health` (a rate limit) | More than 30 health checks a minute from one address. The uptime monitor does not use this address | Stays, as defense in depth |
-| Webhook limit | More than 300 requests a minute from one address to `/api/stripe/webhook` or anything under `/api/webhooks/` (a rate limit) | More than 300 deliveries a minute from one provider address. Stripe, Clerk and Resend send a refused delivery again later | Stays, as defense in depth |
+| Rule | Scope | What to watch |
+|---|---|---|
+| Clerk handshake (BUG-323) | Returns carrying the handshake nonce in the query or a cookie | People sharing an address can be refused together (DEBT-503). |
+| Health check | Health path prefix | A refusal at the edge does not establish a database failure. The uptime monitor currently checks the home page. |
+| Provider webhooks | Stripe and other provider webhook path prefixes in one rule | Check each provider's delivery history against local processing. A refusal can delay access, cancellations or email status. Confirm recovery before replaying events. |
+
+The two new rules use [fixed windows](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) by source IP. Keep them as a first filter. They do not guarantee a maximum arrival rate across providers or a timely retry. Check legitimate shared traffic before adjusting them with the owner's approval.

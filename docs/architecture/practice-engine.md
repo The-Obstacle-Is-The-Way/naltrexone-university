@@ -141,7 +141,7 @@ Every practice-engine use case has a colocated test file. All tests use fakes fr
 |-----------|---------------|---------|-------------|
 | `DrizzleQuestionRepository` | `QuestionRepository` | 10 | Relational loading with `with:` clause; tag-filtered candidate query uses `INNER JOIN + GROUP BY`; a session's list reads outlines, without choices or explanations, in one statement, or up to four when a question was unpublished or revised since |
 | `DrizzleAttemptRepository` | `AttemptRepository` (composite) | 14 | `row_number()` window function selects latest attempt per question (attempted-question summaries); partial unique index `(practiceSessionId, questionId)` prevents duplicate session answers |
-| `DrizzlePracticeSessionRepository` | `PracticeSessionRepository` | 11 | Optimistic concurrency (CAS) with 3 retries for `recordQuestionAnswer`, `saveDraftAnswer`, `finalizeDraftAnswer`, and `setQuestionMarkedForReview`; `saveDraftAnswer` keeps the draft with more recorded time, and a save without a choice keeps the saved one; Zod validation on `paramsJson` read/write |
+| `DrizzlePracticeSessionRepository` | `PracticeSessionRepository` | 11 | Compare-and-swap with up to three attempts for `recordQuestionAnswer`, `saveDraftAnswer`, `finalizeDraftAnswer` and `setQuestionMarkedForReview`. An older save timestamp or lower cumulative time leaves the draft unchanged. A time-only save preserves the choice; Zod validation on `paramsJson` read/write |
 | `DrizzleBookmarkRepository` | `BookmarkRepository` | 6 | Idempotent add: `ON CONFLICT DO UPDATE` keeps the first `createdAt` and returns the row |
 | `DrizzleTagRepository` | `TagRepository` | 1 | `SELECT DISTINCT` with join to published questions only |
 

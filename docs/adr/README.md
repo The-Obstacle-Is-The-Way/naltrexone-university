@@ -41,7 +41,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-025](./adr-025-test-doubles-by-shape-or-behaviour.md) | Test Doubles by Shape or Behaviour | Accepted | 2026-10-11 |
 | [ADR-026](./adr-026-error-monitoring-with-sentry.md) | Error Monitoring with Sentry | Accepted (amended 2026-10-13) | 2026-10-12 |
 | [ADR-027](./adr-027-free-trial-renewal-consent-and-notices.md) | Free Trial, Renewal Consent and Renewal Notices | Proposed (amended 2026-12-28, pending [licensed review](../business/legal-review.md)) | 2026-10-12 |
-| [ADR-028](./adr-028-capacity-and-performance.md) | Capacity and Performance | Proposed | 2026-12-29 |
+| [ADR-028](./adr-028-capacity-and-performance.md) | Capacity and Performance | Accepted | 2026-12-30 |
 
 ## ADR Statuses
 
@@ -233,7 +233,7 @@ Proposed until counsel's review. A first checkout gets a trial of at least seven
 
 ### ADR-028: Capacity and Performance
 
-Proposed. Postgres holds the state, so Vercel can add servers. The actions behind every practice question have a tested budget of database statements, and a screen asks once for what one step changes. A load test runs the whole production build on our own machine, never on Vercel or the live site. A cache, a replica, a queue, a second service or a new driver waits for a measurement that names the bottleneck it removes. Public pages say how the app scales, not how much traffic would overload it.
+Accepted. Keep durable state in Postgres and remove duplicate work in practice. Test common actions against statement budgets and compare session lengths. Measure load locally and keep operational limits private. New infrastructure and a driver change need measured benefit. The warm save target is a goal whose production result is still unknown.
 
 ---
 

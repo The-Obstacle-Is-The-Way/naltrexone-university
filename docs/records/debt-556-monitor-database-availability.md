@@ -8,11 +8,13 @@
 
 ## Summary
 
-The [uptime monitor](../architecture/observability.md#operational-alerts) can pass during a database outage. DEBT-548 called for this follow-up when the owner recorded Neon Launch. That happened on 2026-12-30 (DEBT-534).
+The [uptime monitor](../architecture/observability.md#operational-alerts) can pass during a database outage. On 2026-12-23 the owner chose to move it from the home page to the database check after Neon Launch (DEBT-548). The owner recorded Launch on 2026-12-30 (DEBT-534).
+
+Corrected 2026-12-30: the pending question is confirmation of the cost and timing of the agreed move.
 
 ## Evidence
 
-- `scripts/watchers/operational-alert-watcher.ts` expects Sentry to request the home page. Vercel can serve it from cache.
+- `scripts/watchers/operational-alert-watcher.ts` expects Sentry to request the home page. On 2026-12-30 Sentry showed that address and an enabled monitor and email workflow. Vercel can serve it from cache.
 - `app/api/health/handler.ts` runs a database query. A successful check covers that path at one instant. It says nothing about signing in, paying or saving an answer.
 - Repeating that check at the monitor's current interval could keep compute running between visits. The owner needs to approve the recurring cost.
 
@@ -27,7 +29,7 @@ An outage affecting learners could go unnoticed until someone reports it or a sc
 
 ## Resolution (decided)
 
-Keep the current monitor until the owner [records a decision](../business/README.md#decisions-that-can-lead-to-engineering-work). The Launch upgrade did not authorize a monitor change.
+The owner chose option 2 in DEBT-548. Keep the current monitor until the owner [confirms timing and cost](../business/README.md#decisions-that-can-lead-to-engineering-work) or revises the decision. A passing production check is also required before the move.
 
 ## Verification
 

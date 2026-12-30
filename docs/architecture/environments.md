@@ -26,12 +26,12 @@ The current Vercel + Neon setup uses one Neon project with isolated database bra
 
 - Vercel **Production** targets the Neon `main` branch.
 - Vercel **Preview** and **Development** target the Neon `dev` branch.
-- The project has been on Neon's [Launch plan](https://neon.com/docs/introduction/plans) since 2026-12-30 (DEBT-534). It has no monthly minimum: the owner pays for what all three environments use, and no monthly allowance can stop the database. The plan is set for the owner's whole Neon installation, so it bills any other database there too.
-- These settings live in Neon, not in this repository. Open them from Vercel Storage → `naltrexone-db` → **Open in Neon**:
-  - *Compute size.* `main`, `dev` and any new branch each run on 0.25 to 2 compute units (CU). After the upgrade the ceiling stood at 8, which would cost four times as much if something ran away. Raise `main`'s [before a crowd](./capacity.md#before-a-crowd).
-  - *Sleep.* A database sleeps after five idle minutes and costs no compute until the next query. Anything that queries it every few minutes keeps it awake.
-  - *History.* Seven days, the most Launch allows. The upgrade had left it at 6 hours.
-  - *Spending alert.* The Billing page emails the owner at 80% and 100% of a monthly amount. Keep it on **Only send email alerts**: the choice Neon preselects suspends every database at the limit.
+- On 2026-12-30 the owner moved to [Neon Launch](https://neon.com/docs/introduction/plans) (DEBT-534). Usage across the organization is billable. Preview traffic shares the bill.
+- Verified that day in Vercel Storage → `naltrexone-db` → **Open in Neon**. Check each branch and the project defaults separately.
+  - *Compute.* Both branches and the defaults use autoscaling with a ceiling. Review actual utilization, waits and cost [before a crowd](./capacity.md#before-a-crowd). Get the owner's approval before changing the range.
+  - *Sleep.* Both computes can suspend after five idle minutes. A periodic query can keep one awake.
+  - *History.* Seven days, the Launch maximum. Check the earliest available restore point before relying on the new window.
+  - *Spending.* Billing sends alerts at 80% and 100% of the owner's private budget. The selected email-only option lets projects keep running. Usage can arrive late. This is no cap on charges.
 - Local `.env.local` should be pulled from or kept equivalent to the Vercel Development environment for local app runtime. Local E2E uses the resolver-scoped Docker database instead, and refuses any remote one.
 
 Redacted Vercel metadata checked on 2026-06-16 confirms a `DATABASE_URL` entry exists in Production, Preview, and Development scopes, with no git-branch-specific override observed. A value-free host comparison on 2026-06-16 (each scope's `DATABASE_URL` pulled to a temp directory outside the repo, compared by host, booleans only — no connection strings or hostnames recorded) confirmed that the **Production** host is distinct from both **Preview** and **Development**, and that **Preview** and **Development** resolve to the **same** non-production host. This matches the contract above: production is isolated from the shared non-production database. The literal Neon branch *names* behind each value are confirmable in the Neon/Vercel dashboards; the safety-critical isolation is verified in-repo here without recording any secret.
@@ -42,7 +42,7 @@ Do not hard-code branch hostnames, account ids, passwords, or connection strings
 
 Per-Preview branches are not on yet; DEBT-445 tracks them. Until then every Preview shares the `dev` branch and its migration ledger. Before relying on a Preview whose schema differs from `dev`'s, give each Preview its own branch:
 
-1. Expect a small bill. Launch includes 10 branches, `main` and `dev` among them, and bills each further one by the hour. At least 34 PR branches deployed Previews in each October week, so the cleanup in step 4 decides the cost.
+1. Estimate cost from expected lifetimes. [Launch](https://neon.com/docs/introduction/plans) includes ten branches per project, counting `main` and `dev`, and charges by the hour for extras. Include compute and storage and arrange cleanup.
 2. In the Neon Console, make `dev` the project's default branch. Vercel's integration creates each Preview's branch, `preview/<git-branch>`, from the default branch, so Previews then copy `dev`'s schema and data, not `main`'s. That keeps production data out only while `dev` holds none, so confirm it does not before turning branching on. Production keeps its own branch, `main`, whichever branch is the default.
 3. In Vercel Storage → `naltrexone-db`, in the project connection's settings, select Preview, not Production, under "Create database branch for deployment". Each Preview build then migrates its own branch.
 4. In the same change, add a workflow that runs Neon's `delete-branch-action` when a pull request closes, deleting `preview/<head-branch>`, and on a daily schedule deleting any `preview/` branch whose pull request has closed, which catches a renamed head or a failed run. Step-scope the Neon API key as the CI Secret Standard below requires. Without it, a Preview branch is deleted only with its last deployment, after the project's Preview retention period (30 days by default on Hobby and Pro; check it under Settings → Build and Deployment → Deployment Retention Policy), and not while a Vercel retention exception keeps that deployment. Each branch beyond the plan's 10 is billed.
@@ -62,9 +62,9 @@ These live in Vercel, not in this repository. The owner delegated the choices on
   - *Proven 2026-12-23 on production:* a request pinned to the previous release was answered by it, and one pinned to a 27-hour-old release was answered by the current one. To repeat it, request `/pricing` with the headers `RSC: 1` and `x-deployment-id: <deployment ID>`, and read `x-nextjs-deployment-id` in the answer.
   - *So a replaced release still runs.* A contracting migration waits for it ([deployed-code compatibility](../guides/database/migrations.md#deployed-code-compatibility)), and a security fix must cut it off ([after a security fix](../guides/release/promote-to-production.md#after-a-security-fix)).
 - **Web Analytics is on** for `/`, `/pricing`, `/privacy` and `/terms`. `components/marketing/web-analytics.tsx` holds the list, and the Privacy Policy names the same pages, so change both together. On Pro it costs $0.03 per 1,000 views, from the plan's credit first.
-- **Two spend budgets.** `vercel billing budgets list` shows them.
-  - *The team's, $20, warns only.* It counts usage beyond the plan's $20 monthly credit, and emails the owner at 50%, 75% and 100% of it.
-  - *The project's, $200, pauses production.* It counts all of the project's usage in a billing cycle, the credit included. Usage was running at about $0.40 a day, so only a runaway reaches it.
+- **Two spend budgets.** Run `vercel billing budgets list` with the linked team's `--scope` and match the project. Keep amounts private. Rechecked 2026-12-30.
+  - The team budget warns about usage beyond the plan credit.
+  - The project budget warns and then pauses production at its limit. It counts project usage including the credit.
   - *A pause is an outage.* The site, online cancellation and both crons stop, and Vercel blocks every new deployment. Raising the budget does not resume it: use **Resume Project** on Vercel's Spend Management page, then redeploy whatever was blocked. The limit was set while no customer pays, so review it before the first live sale.
 
 ### CI Secret Standard
@@ -188,7 +188,7 @@ Vercel Authentication is on, with Standard Protection, since 2026-12-01 (BUG-387
 
 - **A browser** must hold a Vercel session for a member of the owner's team. The browser Claude in Chrome drives usually does.
 - **A shell** uses `vercel curl <path> --deployment <address>`, which passes the protection itself. Don't add curl's `-v`: it prints the request headers, the value among them. A plain `curl` shows only what a stranger sees.
-- **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. Neither has been run here yet.
+- **`agent-browser` and Playwright** hold no Vercel session. The owner can sign the `agent-browser` profile in to Vercel once, as for Clerk, or a run can send the value as the `x-vercel-protection-bypass` request header, scoped to the preview's origin. The origin-scoped Playwright header worked on a dev preview on 2026-12-30. Preserve Next.js action headers and keep the access value off redirects to other origins.
 - **A session never makes a Shareable Link** to pass the login, by any route: the dashboard's Share button, the aliases API, or the Vercel MCP's `get_access_to_vercel_url` and `patch_url_protection_bypass`. A link opens its address to anyone who holds it, with no login, and one made through the API without a `ttl` "will never expire" ([Vercel's API reference](https://vercel.com/docs/rest-api/aliases/update-the-protection-bypass-for-a-url)). The ways above need none.
 
 **Changing the value.** A project can hold several values, so both work while the webhook addresses move: create a second under Protection Bypass for Automation in the project's Deployment Protection settings, move both webhook addresses to it, confirm a delivery from each, delete the old one, then confirm a delivery from each again. A new value works, and a deleted one stops, on deployments already built.
