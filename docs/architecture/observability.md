@@ -380,9 +380,11 @@ which would copy the scope's user past `scrubEvent`.
 - **Checking Checkout consent (DEBT-552).** After dispatch and the notice
   deadline checks, the daily 09:00 UTC renewal job reports `checkoutConsent`.
   Its `missingConsents` and `missingAcknowledgments` count distinct current
-  Stripe subscriptions with each gap. The check includes canceling rows and
-  gives the webhook one hour from service start. Only a null start uses the
-  row's creation time, which survives a returning buyer's new subscription.
+  Stripe subscriptions with each gap. It reads only stored rows, so it cannot
+  count a subscription the app never recorded, and the reconcile does not add
+  one. The check includes canceling rows and gives the webhook one hour from
+  service start. Only a null start uses the row's creation time, which
+  survives a returning buyer's new subscription.
   A scheduled job with no gaps logs `Checkout consent check completed` with
   both counts zero. Gaps repeat while present. A read failure returns
   `unreadable` and alerts separately. A green cron response or silence in
