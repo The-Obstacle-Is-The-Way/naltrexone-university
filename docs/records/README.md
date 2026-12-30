@@ -17,7 +17,6 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |----|-------|----------|--------|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
 |[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — after promotion, verify practice traffic and check runtime logs and Sentry; due 2027-01-12|
-|[BUG-399](./bug-399-answered-exam-reopens-as-an-empty-tutor-session.md)|A fully answered exam reopens as an empty tutor session|P2|Open — open its review screen instead|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12|
