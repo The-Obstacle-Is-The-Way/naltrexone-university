@@ -4,8 +4,8 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 **Now** — 2026-12-30.
 - **Next.** DEBT-540’s first mutation wave.
-- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check the first scheduled production consent report after promotion by 2027-01-03 (DEBT-552). Check DEBT-554’s v4 release on 2027-01-12. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report and BUG-398’s Sentry check are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
-- **Launch review.** Review the $200 Vercel pause before the first live sale (DEBT-512). Check tax, exam timing and consent evidence (DEBT-550 through DEBT-552). The owner and counsel still have the [cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q6).
+- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report and BUG-398’s Sentry check are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
+- **Launch review.** Review the $200 Vercel pause before the first live sale (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, an expected crowd (DEBT-525), Clerk’s reply to the 2026-10-05 report, a decision on the uptime monitor (DEBT-548) and any Neon warning or spend alert.
 
@@ -24,7 +24,6 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
 |[DEBT-550](./debt-550-checkout-has-no-verified-path-for-sales-tax.md)|Checkout has no verified path for applicable sales tax|P2|Open — verify the amount shown and collected before any charge that requires tax|
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
-|[DEBT-552](./debt-552-checkout-can-finish-without-consent-evidence.md)|A Checkout with missing consent evidence can finish without an acknowledgment|P2|Verifying — check the first scheduled production Checkout consent report after promotion; due 2027-01-03|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 
