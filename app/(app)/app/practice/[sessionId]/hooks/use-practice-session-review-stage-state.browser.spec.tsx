@@ -191,6 +191,26 @@ describe('usePracticeSessionReviewStageState (browser)', () => {
       .toBe(1);
   });
 
+  it('ignores a late review failure after leaving the session', async () => {
+    const deferred = createDeferred<ReviewLoadResult>();
+    getPracticeSessionReviewMock.mockReturnValueOnce(deferred.promise);
+    const input = createInput('exam');
+    const mounted = vi.fn(() => true);
+    const harness = await renderHook(() =>
+      usePracticeSessionReviewStageState({ ...input, isMounted: mounted }),
+    );
+    harness.result.current.onEndSession();
+    await expect
+      .poll(() => harness.result.current.reviewLoadState.status)
+      .toBe('loading');
+    mounted.mockReturnValue(false);
+    deferred.reject(new Error('Old session unavailable'));
+    await expect.poll(() => mounted.mock.results.at(-1)?.value).toBe(false);
+    expect(reportClientErrorSpy).not.toHaveBeenCalled();
+    expect(harness.result.current.reviewLoadState.status).toBe('loading');
+    expect(input.finalizeSession).not.toHaveBeenCalled();
+  });
+
   it('sets an error state when review loading throws', async () => {
     const error = new Error('Review load failed');
     getPracticeSessionReviewMock.mockRejectedValue(error);

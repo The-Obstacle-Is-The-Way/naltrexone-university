@@ -37,9 +37,6 @@ export const getCompletedSessionQuestionsWithFeedbackMock =
   >();
 export const saveCurrentExamDraftMock =
   vi.fn<() => Promise<ExamDraftSaveResult>>();
-export const getCurrentExamDraftMock = vi.fn<
-  UsePracticeSessionReviewStageInput['getCurrentExamDraft']
->(() => null);
 
 export function createInput(sessionMode: 'tutor' | 'exam') {
   return {
@@ -60,7 +57,6 @@ export function createInput(sessionMode: 'tutor' | 'exam') {
     getCompletedSessionQuestionsWithFeedbackFn:
       getCompletedSessionQuestionsWithFeedbackMock,
     saveCurrentExamDraft: saveCurrentExamDraftMock,
-    getCurrentExamDraft: getCurrentExamDraftMock,
   };
 }
 

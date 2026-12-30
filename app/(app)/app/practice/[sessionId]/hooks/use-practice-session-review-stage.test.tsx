@@ -99,7 +99,6 @@ describe('usePracticeSessionReviewStage', () => {
         resetQuestionState: () => undefined,
         loadSpecificQuestion: () => undefined,
         saveCurrentExamDraft: async () => ({ ok: true }),
-        getCurrentExamDraft: () => null,
         endPracticeSessionFn: async (): Promise<
           ActionResult<EndPracticeSessionOutput>
         > => {

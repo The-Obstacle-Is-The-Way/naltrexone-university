@@ -202,7 +202,12 @@ export function usePracticeSessionQuestionFlow(
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionId changes must clear session-scoped draft refs.
   useEffect(() => {
     savedExamDraftMsRef.current.clear();
-  }, [input.sessionId]);
+    // The next session can show a summary without issuing a new question
+    // request. Invalidate this session's outstanding reads on departure.
+    return () => {
+      createRequestSequenceId();
+    };
+  }, [input.sessionId, createRequestSequenceId]);
 
   // A new session can still be loading while the previous question is in state.
   const examQuestion =
@@ -309,7 +314,14 @@ export function usePracticeSessionQuestionFlow(
         },
       });
 
-      if (!saveResult.ok) return saveResult;
+      if (!saveResult.ok) {
+        // BUG-254: a save refused at the deadline can still be graded in
+        // the final flush. Exclude the time spent waiting for that refusal.
+        if (isExamExpiryDraftSaveConflict(saveResult)) {
+          await input.onExamServerExpiry?.(draft);
+        }
+        return saveResult;
+      }
 
       // The learner may have chosen again since this save began.
       if (unsavedChoiceIdRef.current === unsavedChoiceId) {
@@ -323,6 +335,7 @@ export function usePracticeSessionQuestionFlow(
       return { ok: true };
     }, [
       input.isMounted,
+      input.onExamServerExpiry,
       input.saveExamDraftAnswerFn,
       input.sessionId,
       examQuestion,
@@ -356,12 +369,7 @@ export function usePracticeSessionQuestionFlow(
         startTransition,
         run: async () => {
           const saveResult = await saveCurrentExamDraft();
-          if (!saveResult.ok) {
-            if (isExamExpiryDraftSaveConflict(saveResult)) {
-              await recoverServerExpiredExam();
-            }
-            return;
-          }
+          if (!saveResult.ok) return;
 
           await loadNextQuestion({
             ...loadQuestionConfig,
@@ -376,12 +384,7 @@ export function usePracticeSessionQuestionFlow(
         },
       });
     },
-    [
-      loadQuestionConfig,
-      recoverServerExpiredExam,
-      saveCurrentExamDraft,
-      startTransition,
-    ],
+    [loadQuestionConfig, saveCurrentExamDraft, startTransition],
   );
 
   const onNextQuestion = useCallback((): void => {
@@ -398,12 +401,7 @@ export function usePracticeSessionQuestionFlow(
       startTransition,
       run: async () => {
         const saveResult = await saveCurrentExamDraft();
-        if (!saveResult.ok) {
-          if (isExamExpiryDraftSaveConflict(saveResult)) {
-            await recoverServerExpiredExam();
-          }
-          return;
-        }
+        if (!saveResult.ok) return;
 
         await loadNextQuestion({
           ...loadQuestionConfig,
@@ -420,7 +418,6 @@ export function usePracticeSessionQuestionFlow(
   }, [
     loadQuestionConfig,
     question?.session?.index,
-    recoverServerExpiredExam,
     saveCurrentExamDraft,
     sessionInfo?.index,
     startTransition,
