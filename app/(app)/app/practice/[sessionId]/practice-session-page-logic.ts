@@ -80,6 +80,7 @@ export async function loadNextQuestion(input: {
   recoverSession?: SessionRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   isMounted?: (() => boolean) | undefined;
 }): Promise<void> {
   return runLoadQuestionFlow({
@@ -124,6 +125,7 @@ export async function loadNextQuestion(input: {
     recoverSession: input.recoverSession,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
+    isExamExpiring: input.isExamExpiring,
     isMounted: input.isMounted,
   });
 }
@@ -255,6 +257,7 @@ export async function endSession(input: {
   endSessionIdempotencyKey: string;
   finalDraftAnswer?: ExamDraftAnswer | undefined;
   onlyIfExpired?: boolean | undefined;
+  onExamEnded?: (() => void) | undefined;
   finalizeSessionFn: (
     input: EndPracticeSessionActionInput,
   ) => Promise<ActionResult<PracticeSessionFinalizationOutput>>;
@@ -302,6 +305,15 @@ export async function endSession(input: {
     let recoveryErrorMessage: string | null = null;
     const practiceSessionConflictReason =
       getActionResultPracticeSessionConflictReason(res);
+    if (
+      practiceSessionConflictReason ===
+        PracticeSessionConflictReasons.AlreadyEnded &&
+      input.onExamEnded
+    ) {
+      // The server has confirmed completion. Only the results read can fail now.
+      input.onExamEnded();
+      return true;
+    }
     if (
       practiceSessionConflictReason ===
       PracticeSessionConflictReasons.ExamNotExpired

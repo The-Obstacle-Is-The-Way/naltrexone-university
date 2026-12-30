@@ -95,7 +95,7 @@ The server owns expiry. The browser counts down from server remaining time, usin
 
 The fake and Postgres run the same ordered saves and reload checks in `tests/shared/exam-draft-overlap-contract.ts`. The Postgres integration suite also holds one write open while a second connection tries to update the same draft.
 
-### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected. Try again retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry.
+### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected. Try again retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
 
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `retries the live choice after leaving a failed read through Review & Submit`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
@@ -105,6 +105,7 @@ The fake and Postgres run the same ordered saves and reload checks in `tests/sha
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `saves the choice and stays on its question when Try again follows a failed exam save`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner went back to after a stored change lost its reply`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `grades the choice the learner went back to when time runs out after a lost reply`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx`: `retries only results after %s reports that another tab submitted`
 
 ### R8. Only an unfinished exam can be discarded. A tutor session, whose answers are graded attempts, can only be ended, so its attempts are never deleted. Discarding a session that is already gone is a silent success.
 

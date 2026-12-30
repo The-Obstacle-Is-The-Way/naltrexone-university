@@ -25,8 +25,7 @@ const EXAM_TIMER_MILESTONES = [
   { seconds: 30, announcement: '30 seconds remaining' },
 ] as const;
 
-// After the server refuses an early finalization and no fresh timing sample
-// arrives, the next attempt waits this long rather than one tick.
+// Pause after a failed timing read or repeated failures at a confirmed zero.
 const REFUSED_EXPIRY_RETRY_MS = 5_000;
 
 function getCrossedMilestoneAnnouncement(
@@ -147,9 +146,12 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     let expiresAt = performance.now() + remainingMs;
     let reading: Promise<boolean> | null = null;
     let expiryCount = 0;
+    let quickRetryAvailable = true;
+    let retryPending = false;
     let retryTimeoutId: number | undefined;
 
     function releaseExpiry() {
+      retryPending = false;
       if (firedDeadlineRef.current === deadlineAt)
         firedDeadlineRef.current = null;
     }
@@ -197,18 +199,31 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
           const handled = await callbacksRef.current.onExpire();
           if (handled !== false || firedDeadlineRef.current !== deadlineAt)
             return;
-          // The server's deadline has not passed. A newer sample already
-          // restarted this countdown if the effect is no longer active.
-          if (!active || (await resync())) {
+          // A new sample may replace this effect during the failed request.
+          if (!active) {
             releaseExpiry();
             return;
           }
-          // No fresh sample: a pause, not a mutation each tick.
-          if (active)
-            retryTimeoutId = window.setTimeout(
-              releaseExpiry,
-              REFUSED_EXPIRY_RETRY_MS,
-            );
+          retryPending = true;
+          const refreshed = await resync();
+          if (!active) return;
+          // Allow one quick retry inside the grace period. A server still
+          // reporting zero must not start a submission on every tick.
+          if (refreshed) {
+            if (expiresAt > performance.now()) {
+              releaseExpiry();
+              return;
+            }
+            if (quickRetryAvailable) {
+              quickRetryAvailable = false;
+              releaseExpiry();
+              return;
+            }
+          }
+          retryTimeoutId = window.setTimeout(
+            releaseExpiry,
+            REFUSED_EXPIRY_RETRY_MS,
+          );
         } catch {
           // onExpire reports its own failures; retry on the next tick.
           releaseExpiry();
@@ -231,7 +246,10 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
           )
             return false;
           expiresAt = performance.now() + timing.remainingMs;
-          if (timing.remainingMs > 0) callbacksRef.current.onTimeRemaining?.();
+          if (timing.remainingMs > 0) {
+            quickRetryAvailable = true;
+            callbacksRef.current.onTimeRemaining?.();
+          }
           return true;
         } catch {
           // A failed refresh keeps the last server sample; finalization still
@@ -265,6 +283,8 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       active = false;
       window.clearInterval(intervalId);
       window.clearTimeout(retryTimeoutId);
+      // A replacement countdown owns retries once the submission has failed.
+      if (retryPending) releaseExpiry();
       document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('focus', onReturn);
     };

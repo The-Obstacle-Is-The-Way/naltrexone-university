@@ -44,6 +44,8 @@ export type UsePracticeSessionQuestionFlowInput = {
   saveExamDraftAnswerFn: (
     input: unknown,
   ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  isExamExpiring?: () => boolean;
+  onExamEnded?: () => void;
   onExamServerExpiry?: (
     finalDraftAnswer: ExamDraftAnswer | null,
   ) => Promise<void>;
@@ -144,6 +146,7 @@ export function usePracticeSessionQuestionFlow(
   const loadQuestionConfig = useMemo(
     () => ({
       sessionId: input.sessionId,
+      isExamExpiring: input.isExamExpiring,
       getNextQuestionFn: input.getNextQuestionFn,
       nowMs: Date.now,
       setLoadState,
@@ -164,6 +167,7 @@ export function usePracticeSessionQuestionFlow(
     }),
     [
       input.sessionId,
+      input.isExamExpiring,
       input.getNextQuestionFn,
       input.recoverSession,
       applySessionInfo,
@@ -287,6 +291,8 @@ export function usePracticeSessionQuestionFlow(
         saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
         isMounted: input.isMounted,
         setLoadState,
+        isExamExpiring: input.isExamExpiring,
+        onExamEnded: input.onExamEnded,
         onSaved: (saved) => {
           savedExamDraftMsRef.current.set(saved.questionId, saved.cumulativeMs);
           if (saved.questionId === examQuestion.questionId) {
@@ -330,6 +336,8 @@ export function usePracticeSessionQuestionFlow(
       return { ok: true };
     }, [
       input.isMounted,
+      input.isExamExpiring,
+      input.onExamEnded,
       input.onExamServerExpiry,
       input.saveExamDraftAnswerFn,
       input.sessionId,

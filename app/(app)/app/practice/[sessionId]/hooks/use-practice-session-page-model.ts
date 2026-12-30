@@ -81,15 +81,18 @@ export function usePracticeSessionPageModel(
     deadlineAt: string | null;
     draft: ExamDraftAnswer | undefined;
   } | null>(null);
-  // At zero only the expiry attempt can decide what to show. A question,
-  // review or save already on the wire cannot reopen editing or submit again.
-  const isExamExpiring = useCallback(
-    () => expiryAttemptRef.current?.sessionId === sessionId,
-    [sessionId],
+  // A response from before zero cannot reopen editing or submit again.
+  // Confirmed completion also takes precedence over a pending submission.
+  const completedExamId = useRef<string | null>(null);
+  const canUpdateExam = useCallback(
+    () => isMounted() && completedExamId.current !== sessionId,
+    [isMounted, sessionId],
   );
-  const canApplyQuestionResponse = useCallback(
-    () => isMounted() && !isExamExpiring(),
-    [isMounted, isExamExpiring],
+  const isExamExpiring = useCallback(
+    () =>
+      expiryAttemptRef.current?.sessionId === sessionId ||
+      completedExamId.current === sessionId,
+    [sessionId],
   );
   const [serverExpiry, setServerExpiry] = useState<{
     sessionId: string;
@@ -115,6 +118,14 @@ export function usePracticeSessionPageModel(
     [sessionId],
   );
 
+  const onExamEnded = useCallback(() => {
+    if (!canUpdateExam()) return;
+    fireAndForget(
+      recoverSession({ reason: 'ended', canCommit: isMounted }),
+      logUnhandledAsyncError,
+    );
+  }, [canUpdateExam, isMounted, recoverSession]);
+
   useEffect(() => {
     if (summaryRecoveryRef.current?.sessionId !== sessionId) {
       summaryRecoveryRef.current = null;
@@ -124,10 +135,12 @@ export function usePracticeSessionPageModel(
   const questionFlow = usePracticeSessionQuestionFlow({
     sessionId,
     autoload: false,
-    isMounted: canApplyQuestionResponse,
+    isMounted,
+    isExamExpiring,
     getNextQuestionFn: getNextQuestion,
     submitAnswerFn: submitAnswer,
     saveExamDraftAnswerFn: saveExamDraftAnswer,
+    onExamEnded,
     onExamServerExpiry,
     recoverSession,
   });
@@ -145,7 +158,9 @@ export function usePracticeSessionPageModel(
   const reviewStage = usePracticeSessionReviewStage({
     onReviewEnded,
     sessionId,
+    canUpdateExam,
     isExamExpiring,
+    onExamEnded,
     isMounted,
     sessionInfo: questionFlow.sessionInfo,
     questionId: questionFlow.question?.questionId ?? null,
@@ -230,6 +245,7 @@ export function usePracticeSessionPageModel(
 
   const deadlineAt = questionFlow.sessionInfo?.deadlineAt ?? null;
   const finalizeExpiredExam = useCallback(async (): Promise<boolean> => {
+    if (!canUpdateExam()) return true;
     // Capture once at zero. A retry must not change the choice or include
     // the wait for a failed submission in the time spent on the question.
     let attempt = expiryAttemptRef.current;
@@ -249,7 +265,7 @@ export function usePracticeSessionPageModel(
         onlyIfExpired: true,
       });
     } catch (error) {
-      if (isMounted()) {
+      if (canUpdateExam()) {
         reportClientError(error, {
           component: 'UsePracticeSessionPageModel',
           action: 'finalizeExpiredExam',
@@ -264,7 +280,7 @@ export function usePracticeSessionPageModel(
   }, [
     cutoff,
     deadlineAt,
-    isMounted,
+    canUpdateExam,
     questionFlow.getCurrentExamDraft,
     questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
@@ -361,6 +377,9 @@ export function usePracticeSessionPageModel(
       const keepConflict =
         reason === 'ended' && questionFlow.sessionMode !== 'exam';
       if (reason !== 'empty' && !keepConflict) {
+        completedExamId.current = sessionId;
+        reviewStage.setReview(null);
+        reviewStage.setReviewLoadState({ status: 'idle' });
         questionFlow.resetQuestionState();
         questionFlow.setSessionMode(null);
         questionFlow.setLoadState({ status: 'loading' });
@@ -417,6 +436,8 @@ export function usePracticeSessionPageModel(
       readRecoverySummary,
       questionFlow.resetQuestionState,
       reviewStage.enterReview,
+      reviewStage.setReview,
+      reviewStage.setReviewLoadState,
       reviewStage.postExamSummary,
       reviewStage.summary,
       sessionId,
@@ -529,8 +550,9 @@ export function usePracticeSessionPageModel(
       applySessionInfo: questionFlow.applySessionInfo,
       setLoadState: questionFlow.setLoadState,
       setReview: reviewStage.setReview,
-      isMounted,
+      isMounted: canUpdateExam,
       setPracticeSessionQuestionMarkFn: setPracticeSessionQuestionMark,
+      onExamEnded,
       recoverServerExpiredExam: questionFlow.recoverServerExpiredExam,
     });
 

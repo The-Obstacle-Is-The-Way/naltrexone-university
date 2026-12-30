@@ -124,6 +124,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   recoverSession?: SessionRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   isMounted?: (() => boolean) | undefined;
 }): Promise<void> {
   assertRequestSequencingHooks(input);
@@ -147,7 +148,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
       LOAD_QUESTION_TIMEOUT_MS,
     );
   } catch (error) {
-    if (!canCommit()) return;
+    if (!canCommit() || input.isExamExpiring?.()) return;
 
     input.setLoadState({
       status: 'error',
@@ -161,7 +162,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     input.onLoaded?.(null);
     return;
   }
-  if (!canCommit()) return;
+  if (!canCommit() || blockedByExpiry(input, res)) return;
 
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({
@@ -211,14 +212,25 @@ export function createTransitionedLoadAction(input: {
   };
 }
 
+// At zero ignore ordinary responses, but another tab can have finished
+// the exam before the queued expiry even reaches the server.
+function blockedByExpiry(
+  input: { isExamExpiring?: (() => boolean) | undefined },
+  result: ActionResult<unknown>,
+): boolean {
+  return Boolean(
+    input.isExamExpiring?.() &&
+      !isPracticeSessionAlreadyEndedActionConflict(result),
+  );
+}
+
 export function isExamExpiryDraftSaveConflict(
   result: ExamDraftSaveResult,
 ): boolean {
   return (
     !result.ok &&
     result.code === 'CONFLICT' &&
-    (result.reason === PracticeSessionConflictReasons.AlreadyEnded ||
-      result.reason === PracticeSessionConflictReasons.ExamTimeExpired)
+    result.reason === PracticeSessionConflictReasons.ExamTimeExpired
   );
 }
 
@@ -272,6 +284,7 @@ export async function maybeSaveDraftBeforeNavigation<
   saveExamDraftAnswerFn: (
     input: unknown,
   ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  isExamExpiring?: (() => boolean) | undefined;
   isMounted?: () => boolean;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   onSaved?: (draft: {
@@ -279,6 +292,7 @@ export async function maybeSaveDraftBeforeNavigation<
     selectedChoiceId: string | null;
     cumulativeMs: number;
   }) => void;
+  onExamEnded?: (() => void) | undefined;
   onStateChangedConcurrently?: () => void;
 }): Promise<ExamDraftSaveResult> {
   if (!input.question) return { ok: true };
@@ -303,7 +317,8 @@ export async function maybeSaveDraftBeforeNavigation<
       SAVE_DRAFT_TIMEOUT_MS,
     );
   } catch (error) {
-    if (input.isMounted?.() === false) return { ok: false, code: null };
+    if (input.isMounted?.() === false || input.isExamExpiring?.())
+      return { ok: false, code: null };
     input.setLoadState({
       status: 'error',
       message: getThrownErrorMessage(error),
@@ -312,10 +327,18 @@ export async function maybeSaveDraftBeforeNavigation<
   }
 
   // A late save must not navigate or start finalization in a different session.
-  if (input.isMounted?.() === false) return { ok: false, code: null };
+  if (input.isMounted?.() === false || blockedByExpiry(input, res))
+    return { ok: false, code: null };
   if (!res.ok) {
     const reason = getActionResultConflictReason(res);
-    if (reason === PracticeSessionConflictReasons.StateChangedConcurrently) {
+    if (
+      reason === PracticeSessionConflictReasons.AlreadyEnded &&
+      input.onExamEnded
+    ) {
+      input.onExamEnded();
+    } else if (
+      reason === PracticeSessionConflictReasons.StateChangedConcurrently
+    ) {
       input.onStateChangedConcurrently?.();
     } else {
       input.setLoadState({
