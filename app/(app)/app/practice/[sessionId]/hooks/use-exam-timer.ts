@@ -254,7 +254,9 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
 
     // Refresh on activation too: a return from the review stage may have an
     // older question payload, and performance.now can pause during sleep.
-    void resync().then(() => update());
+    // At zero send the draft first. A timing action queued ahead of it can
+    // consume the grace period, and a refusal already triggers a fresh read.
+    if (remainingMs > 0) void resync().then(() => update());
     update();
     const intervalId = window.setInterval(() => update(), MS_PER_SECOND);
     document.addEventListener('visibilitychange', onReturn);

@@ -68,13 +68,14 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
 
-The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
+The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `refuses timer finalization before expiry even without a final draft`
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `keeps early exam finalization endedAt at now`
 - `src/adapters/controllers/practice-controller-finalize-idempotency-conflicts.test.ts`: `retries an early expiry with the same key and grades its final draft at the server deadline`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the choice at zero through a failed finalization and retry`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `shows an unexpected failure at zero and retries the captured choice`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx`: `keeps a late question locked at zero after a failed expiry and a failed timing check`
 - `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.browser.spec.tsx`: `rechecks a refused expiry without waiting for a pre-expiry read or applying its result`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the draft frozen when a positive sample requested before zero arrives during submission`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `allows changes again when the server corrects a premature expiry`

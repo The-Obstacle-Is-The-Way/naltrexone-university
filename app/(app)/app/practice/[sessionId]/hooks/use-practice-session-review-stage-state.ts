@@ -22,6 +22,7 @@ const SESSION_REVIEW_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 export type UsePracticeSessionReviewStageStateInput = {
   sessionId: string;
   isMounted: () => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   sessionMode: 'tutor' | 'exam' | null;
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   resetQuestionState: () => void;
@@ -98,6 +99,12 @@ export function usePracticeSessionReviewStageState(
   );
 
   const loadReview = useCallback(async (): Promise<void> => {
+    function canApplyReview() {
+      if (!input.isMounted()) return false;
+      if (!input.isExamExpiring?.()) return true;
+      setReviewLoadState({ status: 'idle' });
+      return false;
+    }
     if (isLoadingReviewRef.current) return;
     isLoadingReviewRef.current = true;
     setReviewLoadState({ status: 'loading' });
@@ -110,7 +117,7 @@ export function usePracticeSessionReviewStageState(
           SESSION_REVIEW_TIMEOUT_MS,
         );
       } catch (error) {
-        if (!input.isMounted()) return;
+        if (!canApplyReview()) return;
         reportClientError(error, {
           component: 'UsePracticeSessionReviewStageState',
           action: 'loadReview',
@@ -121,7 +128,7 @@ export function usePracticeSessionReviewStageState(
         });
         return;
       }
-      if (!input.isMounted()) return;
+      if (!canApplyReview()) return;
 
       if (!res.ok) {
         if (shouldReportClientError(res.error)) {
@@ -144,6 +151,7 @@ export function usePracticeSessionReviewStageState(
   }, [
     input.getPracticeSessionReviewFn,
     input.isMounted,
+    input.isExamExpiring,
     enterReview,
     input.sessionId,
     finalizeSessionSafely,

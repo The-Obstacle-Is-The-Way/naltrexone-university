@@ -53,24 +53,29 @@ function savedExamDraft(input: {
   });
 }
 
-function openExamQuestion(index: number) {
-  const questionAt = (position: number) =>
-    ok(
-      createQuestionResponse({
-        questionId:
-          position === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
-        choices: [CHOICE_1, CHOICE_2],
-        session: {
-          mode: 'exam',
-          index: position,
-          total: 2,
-          isMarkedForReview: false,
-        },
-      }),
-    );
+function examQuestionAt(position: number) {
+  return ok(
+    createQuestionResponse({
+      questionId:
+        position === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
+      choices: [CHOICE_1, CHOICE_2],
+      session: {
+        mode: 'exam',
+        index: position,
+        total: 2,
+        isMarkedForReview: false,
+      },
+    }),
+  );
+}
+
+function openExamQuestion(
+  index: number,
+  next?: ReturnType<typeof getNextQuestionMock>,
+) {
   getNextQuestionMock
-    .mockResolvedValueOnce(questionAt(index))
-    .mockResolvedValueOnce(questionAt(1));
+    .mockResolvedValueOnce(examQuestionAt(index))
+    .mockReturnValueOnce(next ?? Promise.resolve(examQuestionAt(1)));
   mockBookmarksAndReview(
     createReviewResponse({
       mode: 'exam',
@@ -86,6 +91,29 @@ function openExamQuestion(index: number) {
 }
 
 describe('an exam save on the session page (browser)', () => {
+  it.each(['loaded', 'failed'] as const)(
+    'ignores a late %s question read after opening another session',
+    async (outcome) => {
+      const pending =
+        createDeferred<Awaited<ReturnType<typeof getNextQuestionMock>>>();
+      openExamQuestion(0, pending.promise);
+      const page = await renderExamPageModel();
+      page.result.current.onNextQuestion();
+      await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(2);
+      const next = mockCompletedTutorSession();
+      await page.rerender({ sessionId: next.sessionId });
+      await expect
+        .poll(() => page.result.current.summary?.sessionId)
+        .toBe(next.sessionId);
+      if (outcome === 'loaded') pending.resolve(examQuestionAt(1));
+      else pending.reject(new Error('Old session unavailable'));
+      await expect.poll(() => page.result.current.isPending).toBe(false);
+      expect(page.result.current.loadState.status).toBe('ready');
+      expect(page.result.current.question).toBeNull();
+      expect(page.result.current.summary).toEqual(next);
+    },
+  );
+
   it.each(['saved', 'failed', 'expired'] as const)(
     'ignores a late %s draft response after opening another session',
     async (outcome) => {
