@@ -309,61 +309,16 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       }),
     );
     getCompletedSessionQuestionsWithFeedbackMock.mockResolvedValue(
-      ok({
-        sessionId: fixtureSession1Id,
-        mode: 'exam',
-        totalCount: 2,
-        answeredCount: 2,
-        scoredUnansweredCount: 0,
-        markedCount: 0,
-        rows: [
-          {
-            isAvailable: true,
-            availability: 'available',
-            superseded: false,
-            answerKeyChanged: false,
+      ok(
+        createPostExamReview(
+          createPostExamReviewRow({
             questionId: fixtureQ1Id,
-            slug: 'q-1',
-            stemMd: 'Stem 1',
-            difficulty: 'easy',
             order: 1,
-            isAnswered: true,
             isCorrect: false,
-            isOmitted: false,
-            markedForReview: false,
-            choices: [
-              { id: 'c1', label: 'A', textMd: 'Choice A' },
-              { id: 'c2', label: 'B', textMd: 'Choice B' },
-            ],
-            selectedChoiceId: 'c1',
-            correctChoiceId: 'c2',
-            explanationMd: 'Because B is correct.',
-            referenceMd: 'Reference 1',
-            choiceExplanations: [],
-          },
-          {
-            isAvailable: true,
-            availability: 'available',
-            superseded: false,
-            answerKeyChanged: false,
-            questionId: fixtureQ2Id,
-            slug: 'q-2',
-            stemMd: 'Stem 2',
-            difficulty: 'medium',
-            order: 2,
-            isAnswered: true,
-            isCorrect: true,
-            isOmitted: false,
-            markedForReview: false,
-            choices: [{ id: 'c3', label: 'A', textMd: 'Choice A' }],
-            selectedChoiceId: 'c3',
-            correctChoiceId: 'c3',
-            explanationMd: 'Because A is correct.',
-            referenceMd: null,
-            choiceExplanations: [],
-          },
-        ],
-      }),
+          }),
+          createPostExamReviewRow({ questionId: fixtureQ2Id, order: 2 }),
+        ),
+      ),
     );
 
     const input = createInput('exam');

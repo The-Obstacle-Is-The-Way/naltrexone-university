@@ -28,6 +28,7 @@ export function createPostExamReviewRow(input: {
   questionId: string;
   order: number;
   isAvailable?: boolean;
+  isCorrect?: boolean;
 }): GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number] {
   if (input.isAvailable === false) {
     return {
@@ -42,7 +43,9 @@ export function createPostExamReviewRow(input: {
     };
   }
 
-  const choiceId = crypto.randomUUID();
+  const selectedChoiceId = crypto.randomUUID();
+  const otherChoiceId = crypto.randomUUID();
+  const isCorrect = input.isCorrect ?? true;
   return {
     isAvailable: true,
     availability: 'available',
@@ -54,12 +57,15 @@ export function createPostExamReviewRow(input: {
     difficulty: 'easy',
     order: input.order,
     isAnswered: true,
-    isCorrect: true,
+    isCorrect,
     isOmitted: false,
     markedForReview: false,
-    choices: [{ id: choiceId, label: 'A', textMd: 'Choice A' }],
-    selectedChoiceId: choiceId,
-    correctChoiceId: choiceId,
+    choices: [
+      { id: selectedChoiceId, label: 'A', textMd: 'Choice A' },
+      { id: otherChoiceId, label: 'B', textMd: 'Choice B' },
+    ],
+    selectedChoiceId,
+    correctChoiceId: isCorrect ? selectedChoiceId : otherChoiceId,
     explanationMd: `Explanation for ${input.questionId}`,
     referenceMd: null,
     choiceExplanations: [],
