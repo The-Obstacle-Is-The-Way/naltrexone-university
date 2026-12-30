@@ -40,8 +40,8 @@ export type RequestSequencingHooks = {
   isLatestRequest: (requestId: number) => boolean;
 };
 
-export type NullQuestionRecovery = () => Promise<boolean>;
-export type EndedSessionConflictRecovery = (input: {
+export type SessionRecovery = (input: {
+  reason: 'empty' | 'ended' | 'review-ended';
   canCommit: () => boolean;
 }) => Promise<boolean>;
 
@@ -79,17 +79,18 @@ type EndedSessionConflictRecoveryResult =
 
 async function tryRecoverEndedSessionConflict(input: {
   result: ActionResult<unknown>;
-  recoverEndedSessionConflict: EndedSessionConflictRecovery | undefined;
+  recoverSession: SessionRecovery | undefined;
   canCommit: () => boolean;
 }): Promise<EndedSessionConflictRecoveryResult> {
   if (
-    !input.recoverEndedSessionConflict ||
+    !input.recoverSession ||
     !isPracticeSessionAlreadyEndedActionConflict(input.result)
   ) {
     return 'not-handled';
   }
 
-  const handled = await input.recoverEndedSessionConflict({
+  const handled = await input.recoverSession({
+    reason: 'ended',
     canCommit: input.canCommit,
   });
   if (!input.canCommit()) return 'stale-request';
@@ -119,8 +120,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   setQuestionLoadedAt: (loadedAtMs: number | null) => void;
   setQuestion: (question: TQuestion | null) => void;
   onLoaded?: ((question: TQuestion | null) => void) | undefined;
-  recoverNullQuestion?: NullQuestionRecovery | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
   isMounted?: (() => boolean) | undefined;
@@ -165,7 +165,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({
       result: res,
-      recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+      recoverSession: input.recoverSession,
       canCommit,
     });
     if (recovery === 'stale-request' || recovery === 'handled') return;
@@ -183,8 +183,8 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     return;
   }
 
-  if (res.data === null && input.recoverNullQuestion) {
-    const handled = await input.recoverNullQuestion();
+  if (res.data === null && input.recoverSession) {
+    const handled = await input.recoverSession({ reason: 'empty', canCommit });
     if (!canCommit()) return;
     if (handled) return;
   }
@@ -370,7 +370,7 @@ export async function runSubmitAnswerFlow<
     questionId?: string | null,
   ) => void;
   onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   /**
    * Reloads the item after a not-found answer, resolving true when that
    * explains the failure, e.g. the question was withdrawn (ADR-021 §3).
@@ -429,7 +429,7 @@ export async function runSubmitAnswerFlow<
     );
     const recovery = await tryRecoverEndedSessionConflict({
       result: res,
-      recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+      recoverSession: input.recoverSession,
       canCommit,
     });
     if (recovery === 'stale-request' || recovery === 'handled') return;

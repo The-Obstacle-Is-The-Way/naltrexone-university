@@ -73,6 +73,8 @@ export type PracticeSessionReviewRow =
 
 export type GetPracticeSessionReviewOutput = {
   sessionId: string;
+  /** Present only when the session was over at the time of this read. */
+  endedAt?: string;
   mode: 'tutor' | 'exam';
   totalCount: number;
   answeredCount: number;
@@ -212,6 +214,7 @@ export class GetPracticeSessionReviewUseCase {
 
     return {
       sessionId: session.id,
+      ...(session.endedAt ? { endedAt: session.endedAt.toISOString() } : {}),
       mode: session.mode,
       totalCount: session.questionIds.length,
       answeredCount,

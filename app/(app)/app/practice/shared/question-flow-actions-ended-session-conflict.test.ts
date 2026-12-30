@@ -18,7 +18,7 @@ describe('question-flow-actions ended-session conflict recovery', () => {
   it('runs ended-session recovery instead of committing load error for structured AlreadyEnded conflicts', async () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'idle' };
     let question: unknown = { questionId: fixtureQuestionOldId };
-    const recoverEndedSessionConflict = vi.fn(async () => {
+    const recoverSession = vi.fn(async () => {
       loadState = { status: 'ready' };
       return true;
     });
@@ -45,17 +45,20 @@ describe('question-flow-actions ended-session conflict recovery', () => {
       setQuestion: (next) => {
         question = next;
       },
-      recoverEndedSessionConflict,
+      recoverSession,
     });
 
-    expect(recoverEndedSessionConflict).toHaveBeenCalledTimes(1);
+    expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
+      reason: 'ended',
+      canCommit: expect.any(Function),
+    });
     expect(loadState).toEqual({ status: 'ready' });
     expect(question).toEqual({ questionId: fixtureQuestionOldId });
   });
 
   it('keeps reasonless load CONFLICT as a generic error', async () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'idle' };
-    const recoverEndedSessionConflict = vi.fn(async () => true);
+    const recoverSession = vi.fn(async () => true);
 
     await runLoadQuestionFlow({
       ...createRequestSequencing(),
@@ -76,10 +79,10 @@ describe('question-flow-actions ended-session conflict recovery', () => {
       setSubmitRequestToken: () => undefined,
       setQuestionLoadedAt: () => undefined,
       setQuestion: () => undefined,
-      recoverEndedSessionConflict,
+      recoverSession,
     });
 
-    expect(recoverEndedSessionConflict).not.toHaveBeenCalled();
+    expect(recoverSession).not.toHaveBeenCalled();
     expect(loadState).toEqual({
       status: 'error',
       message: PracticeSessionConflictMessages.AlreadyEnded,
@@ -88,7 +91,7 @@ describe('question-flow-actions ended-session conflict recovery', () => {
 
   it('runs ended-session recovery instead of committing submit error for structured AlreadyEnded conflicts', async () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'ready' };
-    const recoverEndedSessionConflict = vi.fn(async () => {
+    const recoverSession = vi.fn(async () => {
       loadState = { status: 'ready' };
       return true;
     });
@@ -113,16 +116,19 @@ describe('question-flow-actions ended-session conflict recovery', () => {
         loadState = next;
       },
       setSubmitResult: () => undefined,
-      recoverEndedSessionConflict,
+      recoverSession,
     });
 
-    expect(recoverEndedSessionConflict).toHaveBeenCalledTimes(1);
+    expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
+      reason: 'ended',
+      canCommit: expect.any(Function),
+    });
     expect(loadState).toEqual({ status: 'ready' });
   });
 
   it('keeps reasonless submit CONFLICT as a generic error', async () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'ready' };
-    const recoverEndedSessionConflict = vi.fn(async () => true);
+    const recoverSession = vi.fn(async () => true);
 
     await runSubmitAnswerFlow({
       ...createRequestSequencing(),
@@ -143,10 +149,10 @@ describe('question-flow-actions ended-session conflict recovery', () => {
         loadState = next;
       },
       setSubmitResult: () => undefined,
-      recoverEndedSessionConflict,
+      recoverSession,
     });
 
-    expect(recoverEndedSessionConflict).not.toHaveBeenCalled();
+    expect(recoverSession).not.toHaveBeenCalled();
     expect(loadState).toEqual({
       status: 'error',
       message: PracticeSessionConflictMessages.AlreadyEnded,

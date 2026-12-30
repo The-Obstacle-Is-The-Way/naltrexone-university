@@ -10,12 +10,11 @@ import {
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import {
-  type EndedSessionConflictRecovery,
   type ExamDraftAnswer,
   type ExamDraftSaveResult,
   isExamExpiryDraftSaveConflict,
   maybeSaveDraftBeforeNavigation,
-  type NullQuestionRecovery,
+  type SessionRecovery,
   STATE_CHANGED_CONCURRENTLY_NOTICE,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
@@ -48,15 +47,11 @@ export type UsePracticeSessionQuestionFlowInput = {
   onExamServerExpiry?: (
     finalDraftAnswer: ExamDraftAnswer | null,
   ) => Promise<void>;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
 };
 
 type SubmitOptions = {
   allowExamCommit?: boolean;
-};
-
-type TryAgainOptions = {
-  recoverNullQuestion?: NullQuestionRecovery | undefined;
 };
 
 export type UsePracticeSessionQuestionFlowOutput = {
@@ -82,7 +77,7 @@ export type UsePracticeSessionQuestionFlowOutput = {
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   setLoadState: (state: LoadState) => void;
   resetQuestionState: () => void;
-  onTryAgain: (options?: TryAgainOptions) => void;
+  onTryAgain: () => void;
   onNextQuestion: () => void;
   onNavigateQuestion: (questionId: string) => void;
   onSelectChoice: (choiceId: string, origin: ChoiceSelectionOrigin) => void;
@@ -162,7 +157,7 @@ export function usePracticeSessionQuestionFlow(
       setQuestion,
       setSessionInfo: applySessionInfo,
       setUnavailableItem,
-      recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+      recoverSession: input.recoverSession,
       createRequestSequenceId,
       isLatestRequest,
       isMounted,
@@ -170,7 +165,7 @@ export function usePracticeSessionQuestionFlow(
     [
       input.sessionId,
       input.getNextQuestionFn,
-      input.recoverEndedSessionConflict,
+      input.recoverSession,
       applySessionInfo,
       createRequestSequenceId,
       isLatestRequest,
@@ -453,7 +448,7 @@ export function usePracticeSessionQuestionFlow(
             onSuccess: (result) => {
               captured = result;
             },
-            recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+            recoverSession: input.recoverSession,
             // ADR-021 §3: a not-found answer reloads the item, which shows the
             // notice if the question became unavailable while open.
             reload: loadQuestionConfig,
@@ -478,7 +473,7 @@ export function usePracticeSessionQuestionFlow(
       createIdempotencyKey,
       input.sessionId,
       input.submitAnswerFn,
-      input.recoverEndedSessionConflict,
+      input.recoverSession,
       isLatestRequest,
       isMounted,
       loadQuestionConfig,

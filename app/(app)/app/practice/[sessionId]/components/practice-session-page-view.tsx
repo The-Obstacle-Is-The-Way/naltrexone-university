@@ -199,7 +199,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
     );
   }
   // A failed jump from review leaves no question carrying the session mode.
-  const mode = props.sessionInfo?.mode ?? props.sessionMode ?? 'tutor';
+  const mode = props.sessionInfo?.mode ?? props.sessionMode;
   const onFinalizeReview =
     props.onFinalizeReview ??
     (async () => {
@@ -251,11 +251,18 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       />
     );
   }
-  const title = mode === 'exam' ? 'Exam Session' : 'Tutor Session';
+  const title =
+    mode === 'exam'
+      ? 'Exam Session'
+      : mode === 'tutor'
+        ? 'Tutor Session'
+        : 'Practice Session';
   const modeHint =
     mode === 'exam'
       ? 'Explanations shown after you submit the exam.'
-      : 'Explanations shown after each answer.';
+      : mode === 'tutor'
+        ? 'Explanations shown after each answer.'
+        : undefined;
   const description = props.sessionInfo
     ? `Question ${props.sessionInfo.index + 1} of ${props.sessionInfo.total} — ${modeHint}`
     : modeHint;
@@ -315,7 +322,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       bookmarkMessageVersion={props.bookmarkMessageVersion}
       questionFeedback={props.questionFeedback ?? null}
       endSessionLabel={mode === 'exam' ? 'Review & Submit' : 'End session'}
-      onEndSession={props.onEndSession}
+      onEndSession={mode ? props.onEndSession : undefined}
       onTryAgain={onTryAgainResolved}
       onRetryBookmarks={props.onRetryBookmarks}
       onToggleBookmark={props.onToggleBookmark}

@@ -120,6 +120,12 @@ Question displayed
   → Feedback and scores become visible
 ```
 
+### Reopening a session
+
+A reload or resume opens the first unanswered question. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
+
+The review screen has no countdown. Time keeps running. If opening a question grades the expired exam, show the summary. If another tab has already submitted by the time the review is read, show the summary then too. If a completed session’s results fail to load, offer a retry without another submit action.
+
 ### Action bar layout
 
 **Any non-last question:**
@@ -236,75 +242,17 @@ Quick Practice matches this contract. Next remains hidden before feedback.
 
 ### Session summary
 
-After a tutor session ends, the user sees a summary page with:
-- Stats cards (answered, correct, accuracy, duration)
-- Per-question breakdown
-- CTAs: "New Session" and "View in History"
+The summary shows answered and correct counts, accuracy over scored questions, duration, a breakdown and **New Session**. Available rows on a tutor summary link to question review. There is no separate **Review Answers** button for tutor sessions.
 
-After an exam is submitted, the flow is now:
-
-```text
-Review & Submit
-  → Submit exam
-  → Post-exam review stage
-  → View Summary / Finish review
-  → Session Summary
-```
-
-The post-exam review stage shows:
-- Score banner (`Score: X% (correct/total)`)
-- Correctness-colored navigator (green/red/outline)
-- Full question feedback inline
-- Top-right outline `View Summary` escape hatch
-- Whole-page document flow across `PracticeView` and `PostExamReviewView`: content scrolls with the page, and the bottom action bar sits at the natural end of the content stack rather than in a sticky viewport shell
-- Bottom bar in DOM order: `Previous` (when available), `Next` / `Finish review`, then `Bookmark` when the current question is available. On `sm+`, the bookmark button is pushed to the right with `sm:ml-auto`
-- Last reviewed question swaps the forward CTA to `Finish review`
-- No reattempt action
+A successful exam submission opens post-exam review. **View Summary** opens the summary. Reopening an ended session goes directly to the summary.
 
 ### Summary ↔ Post-exam review re-entry loop
 
-For the routed exam-results flow inside `/app/practice/[sessionId]`, the terminal summary exposes:
-- `Review Answers` — re-enters `PostExamReviewView` in-session via `onReenterPostExamReview()` because `renderPracticeSessionExamResults()` passes `onReviewAnswers`
-- Clickable breakdown rows — re-enter at a specific question via `onReenterPostExamReview(questionId)`
-- `New Session` — route exit to `/app/practice`
-- `View in History` — route exit to `/app/history`
+Both views stay at `/app/practice/[sessionId]`. **Review Answers** opens the first available question. An available breakdown row opens that question. If the requested item is missing, use the last available item viewed, then the first available item, then the first row. An untargeted review starts fresh. The cursor lasts only while the page stays open.
 
-`SessionSummaryView` still retains a fallback link-based branch when it is rendered without `onReviewAnswers` but does have a reviewable slug. That fallback links to `/app/questions/[slug]?from=summary&mode=review&sessionId=...`. The practice-session orchestrator does not use that fallback.
+`enterPostExamReview()` fetches the completed questions and feedback. Re-entry reuses the in-memory payload or fetches it if missing. Only the latest request can update it.
 
-**State machine:**
-
-```text
-post_exam_review ↔ session_summary (bidirectional, in-session)
-```
-
-Both substages render within the same `/app/practice/[sessionId]` orchestrator. Transitions are state toggles (`setExamResultsSubstage`), not route navigations. The user can cycle between summary and review indefinitely.
-
-**Cursor semantics:**
-
-| Entry type | Cursor behavior | Rationale |
-|------------|----------------|-----------|
-| Initial (after exam submit) | First available question (Q1); if none are available, the first review row | Fresh review pass — user has never seen feedback |
-| Re-entry via `Review Answers` button | First available question; if none are available, the first review row | Untargeted `onReenterPostExamReview()` now clears the persisted cursor so the CTA reopens the review as a fresh pass while the shared resolver keeps the final first-row fallback |
-| Re-entry via breakdown row click | Lands on the clicked question when available; otherwise falls back to the last viewed available question, then the first available question, then the first review row | `resolvePostExamReviewCurrentQuestionId()` prefers `requestedQuestionId`, then `persistedQuestionId` |
-| Re-entry after page refresh / cold start | First available question after the payload is fetched; if none are available, the first review row | The in-memory cursor is gone, so no persisted question ID exists |
-
-The shared cursor resolver order remains: requested available question -> persisted available question -> first available row -> first review row. Untargeted `Review Answers` re-entry changes only by clearing the persisted cursor before resolution.
-
-**Load behavior:**
-
-- On initial entry: `enterPostExamReview()` fetches `GetCompletedSessionQuestionsWithFeedbackOutput` from the server
-- On re-entry (payload cached): reuse the in-memory `postExamReview` payload without re-fetching. Answers are already finalized, so there is no expected stale-data risk from additional in-session user actions
-- On re-entry (payload missing, e.g., page refresh): lazy-hydrate via `loadPostExamReview()` with the same fetch
-- Overlapping fetches are race-guarded by `latestPostExamReviewRequestIdRef` — only the latest response is allowed to update state
-
-**Button labels:**
-
-| Context | Last-question CTA | Header button |
-|---------|-------------------|---------------|
-| Initial post-exam review | `Finish review` | `View Summary` |
-| Re-entry from summary | `Finish review` | `View Summary` |
-
-The current implementation does not distinguish label copy by entry source. Possible product changes are discussed in BS-063, which was promoted to DEBT-364, and DEBT-359.
+The header shows the percentage and the number correct out of the scored items. The navigator shows results and each available item has inline feedback. There is no reattempt action. **View Summary** appears in the header and replaces **Next** on the last item. The bottom bar scrolls with the page and also offers **Previous** where applicable and a bookmark control for available items.
 
 ### Question review page (non-exam, standalone)
 

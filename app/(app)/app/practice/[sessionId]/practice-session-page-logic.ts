@@ -1,11 +1,10 @@
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import {
-  type EndedSessionConflictRecovery,
   type ExamDraftAnswer,
   getActionResultPracticeSessionConflictReason,
-  type NullQuestionRecovery,
   runLoadQuestionFlow,
   runSubmitAnswerFlow,
+  type SessionRecovery,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import {
   getActionResultErrorMessage,
@@ -48,9 +47,6 @@ import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answ
 const END_SESSION_TIMEOUT_MS = STANDARD_MUTATION_TIMEOUT_MS;
 const SESSION_REVIEW_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 type SessionIdInput = { sessionId: string };
-type LoadNextQuestionOptions = {
-  recoverNullQuestion?: NullQuestionRecovery | undefined;
-};
 type EndPracticeSessionActionInput = SessionIdInput & {
   idempotencyKey?: string;
   finalDraftAnswer?: ExamDraftAnswer;
@@ -81,8 +77,7 @@ export async function loadNextQuestion(input: {
    * began (ADR-022 Decision 5).
    */
   setUnavailableItem: (item: UnavailableSessionItem | null) => void;
-  recoverNullQuestion?: NullQuestionRecovery | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
   isMounted?: (() => boolean) | undefined;
@@ -123,52 +118,30 @@ export async function loadNextQuestion(input: {
       if (!loaded?.session) return;
       input.setSessionInfo(loaded.session);
     },
-    recoverNullQuestion: input.recoverNullQuestion,
-    recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+    recoverSession: input.recoverSession,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
     isMounted: input.isMounted,
   });
 }
 
-export function createLoadNextQuestionAction(input: {
-  sessionId: string;
-  fromIndex?: number | undefined;
-  startTransition: (fn: () => void) => void;
-  getNextQuestionFn: (
-    input: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
-  nowMs: () => number;
-  setLoadState: (state: LoadState) => void;
-  setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
-  setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  setQuestionLoadedAt: (loadedAtMs: number | null) => void;
-  setQuestion: (question: NextQuestion | null) => void;
-  setSessionInfo: (info: NextQuestion['session']) => void;
-  setUnavailableItem: (item: UnavailableSessionItem | null) => void;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
-  createRequestSequenceId: () => number;
-  isLatestRequest: (requestId: number) => boolean;
-  isMounted?: (() => boolean) | undefined;
-}): (options?: LoadNextQuestionOptions) => void {
-  return (options) => {
+export function createLoadNextQuestionAction(
+  input: SessionQuestionReload & { startTransition: (fn: () => void) => void },
+): () => void {
+  return () => {
     input.startTransition(() => {
-      void loadNextQuestion({
-        ...input,
-        recoverNullQuestion: options?.recoverNullQuestion,
-      });
+      void loadNextQuestion(input);
     });
   };
 }
 
-/** What a session needs to reload its current item (ADR-021 §3). */
 /** An active session's item whose question became unavailable (F-11). */
 export type UnavailableSessionItem = Pick<
   UnavailableSessionQuestion,
   'questionId' | 'availability' | 'countsIfEndedNow'
 >;
 
+/** What a session needs to reload its current item (ADR-021 §3). */
 export type SessionQuestionReload = Omit<
   Parameters<typeof loadNextQuestion>[0],
   'questionId' | 'fromIndex'
@@ -209,7 +182,7 @@ export async function submitAnswerForQuestion(input: {
   setLoadState: (state: LoadState) => void;
   setSubmitResult: (result: SubmitAnswerOutput | null) => void;
   onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   /** Reloads the item after a not-found answer (ADR-021 §3). */
   reload?: SessionQuestionReload | undefined;
   createRequestSequenceId: () => number;
@@ -264,7 +237,7 @@ export async function submitAnswerForQuestion(input: {
         input.setSubmitRequestToken,
       );
     },
-    recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+    recoverSession: input.recoverSession,
     recoverQuestionNotFound: reload
       ? () => reloadUnavailableQuestion(reload, fingerprintQuestionId)
       : undefined,

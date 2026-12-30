@@ -52,6 +52,7 @@ export type UsePracticeSessionReviewStageInput = {
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   setLoadState: (state: LoadState) => void;
   resetQuestionState: () => void;
+  onReviewEnded: (canCommit: () => boolean) => void;
   loadSpecificQuestion: (questionId: string) => void;
   saveCurrentExamDraft: () => Promise<ExamDraftSaveResult>;
   getCurrentExamDraft: () => ExamDraftAnswer | null;
@@ -164,6 +165,7 @@ export function usePracticeSessionReviewStage(
     resetQuestionState: input.resetQuestionState,
     loadSpecificQuestion: input.loadSpecificQuestion,
     finalizeSession,
+    onReviewEnded: input.onReviewEnded,
     getPracticeSessionReviewFn: input.getPracticeSessionReviewFn,
   });
   const onRetryNavigator = useCallback(() => {
@@ -267,6 +269,7 @@ export function usePracticeSessionReviewStage(
     summaryReviewLoadState,
     review: reviewStage.review,
     setReview: reviewStage.setReview,
+    enterReview: reviewStage.enterReview,
     reviewLoadState: reviewStage.reviewLoadState,
     navigator,
     navigatorLoadState,

@@ -39,6 +39,9 @@ function createInput(
     isMounted: () => true,
     sessionMode,
     setSessionMode: vi.fn(),
+    onReviewEnded: () => {
+      throw new Error('Unexpected ended review');
+    },
     resetQuestionState: vi.fn(),
     loadSpecificQuestion: vi.fn(),
     finalizeSession: vi.fn().mockResolvedValue(true),
