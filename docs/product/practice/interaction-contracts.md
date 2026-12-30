@@ -148,9 +148,9 @@ This is the BS-055-selected model for mutable exam answers: draft state while th
 
 #### Draft-save triggers
 
-Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. When the save fails, the question and its selection stay visible. **Try again** retries the save and reloads that question (R41).
+Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. **Try again** retries the save and reloads that question (R41).
 
-At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
+At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 
@@ -165,7 +165,7 @@ Drafts live in each question's `practice_session_question_states` row, in fields
 
 #### Finalization
 
-Entering review saves the last question. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If the request fails, it shows the error and allows another attempt. A lost response leaves the original submission key available for that retry.
+Entering review saves the last question. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If submission fails, it shows the error and allows another attempt. If a save, mark or submission reports that the exam has already ended, the page closes the question and review controls. **Try again** then reloads results without submitting again. A lost response leaves the original submission key available for that retry.
 
 `src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read rolls the transaction back. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
 

@@ -44,6 +44,8 @@ export { resolvePostExamReviewCurrentQuestionId };
 export type UsePracticeSessionReviewStageInput = {
   sessionId: string;
   isMounted: () => boolean;
+  canUpdateExam?: () => boolean;
+  onExamEnded?: () => void;
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
@@ -137,6 +139,7 @@ export function usePracticeSessionReviewStage(
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
         ...(finalDraftAnswer ? { finalDraftAnswer } : {}),
         ...(options?.onlyIfExpired ? { onlyIfExpired: true } : {}),
+        onExamEnded: input.onExamEnded,
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
         setLoadState: options?.review?.setLoadState ?? input.setLoadState,
@@ -145,7 +148,7 @@ export function usePracticeSessionReviewStage(
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
         },
-        isMounted: input.isMounted,
+        isMounted: input.canUpdateExam ?? input.isMounted,
       }).finally(() => {
         if (pendingSubmission.current?.result === result)
           pendingSubmission.current = null;
@@ -155,6 +158,8 @@ export function usePracticeSessionReviewStage(
     },
     [
       examResults.setSummary,
+      input.canUpdateExam,
+      input.onExamEnded,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
@@ -269,6 +274,7 @@ export function usePracticeSessionReviewStage(
     summaryReviewLoadState,
     review: reviewStage.review,
     setReview: reviewStage.setReview,
+    setReviewLoadState: reviewStage.setReviewLoadState,
     reviewLoadState: reviewStage.reviewLoadState,
     navigator,
     navigatorLoadState,

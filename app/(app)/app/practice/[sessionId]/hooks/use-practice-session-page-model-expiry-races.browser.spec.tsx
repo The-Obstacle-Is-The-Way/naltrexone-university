@@ -24,6 +24,7 @@ import {
   getCompletedSessionQuestionsWithFeedbackMock,
   getNextQuestionMock,
   getPracticeSessionReviewMock,
+  getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   mockBookmarksAndReview,
   PracticeSessionPageModelViewProbe,
@@ -76,6 +77,197 @@ function timedQuestion(index: 0 | 1, total = 2) {
 describe('exam expiry during navigation', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it.each(['draft save', 'mark', 'submission', 'expiry'] as const)(
+    'retries only results after %s reports that another tab submitted',
+    {
+      meta: {
+        ruleProof: {
+          file: 'app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx',
+          title:
+            'retries only results after %s reports that another tab submitted',
+        },
+      },
+    },
+    async (action) => {
+      startExam(1);
+      const screen = await render(<PracticeSessionPageModelViewProbe />);
+      await screen.getByRole('radio', { name: 'Option A' }).click();
+      const ended = errorResult('CONFLICT', 'Practice session already ended', {
+        reason: 'practice_session_already_ended',
+      });
+      finalizeExamAnswersMock.mockResolvedValue(ended);
+      getPracticeSessionSummaryMock.mockResolvedValue(
+        errorResult('INTERNAL_ERROR', 'Results unavailable'),
+      );
+      getPracticeSessionTimingMock.mockResolvedValue(
+        ok({ deadlineAt: '2026-05-22T12:00:01.000Z', remainingMs: 0 }),
+      );
+      if (action === 'draft save') {
+        getPracticeSessionSummaryMock.mockRejectedValueOnce(
+          new Error('Could not load your results.'),
+        );
+        saveExamDraftAnswerMock.mockResolvedValueOnce(ended);
+        await screen.getByRole('button', { name: 'Review & Submit' }).click();
+      } else if (action === 'mark') {
+        setPracticeSessionQuestionMarkMock.mockResolvedValueOnce(ended);
+        await screen.getByRole('button', { name: 'Mark for review' }).click();
+      } else if (action === 'submission') {
+        mockBookmarksAndReview(
+          createReviewResponse({
+            mode: 'exam',
+            totalCount: 1,
+            answeredCount: 1,
+            markedCount: 0,
+            rows: [
+              createReviewRow({
+                questionId: BROWSER_QUESTION_1_ID,
+                order: 1,
+                isAnswered: true,
+              }),
+            ],
+          }),
+        );
+        await screen.getByRole('button', { name: 'Review & Submit' }).click();
+        await screen.getByRole('button', { name: 'Submit exam' }).click();
+        await screen.getByRole('button', { name: 'Confirm submit' }).click();
+      }
+      await vi.advanceTimersByTimeAsync(8_000);
+      const expectedSubmissions =
+        action === 'expiry' || action === 'submission' ? 1 : 0;
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(
+        expectedSubmissions,
+      );
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      await expect
+        .element(
+          screen.getByText(
+            action === 'draft save'
+              ? 'Could not load your results.'
+              : 'Results unavailable',
+          ),
+        )
+        .toBeVisible();
+      await expect
+        .element(screen.getByRole('heading', { name: 'Practice Session' }))
+        .toBeVisible();
+      for (const name of [
+        'Submit exam',
+        'End session',
+        'Review & Submit',
+        /Open question 1/,
+      ]) {
+        await expect
+          .element(screen.getByRole('button', { name }))
+          .not.toBeInTheDocument();
+      }
+      await expect
+        .element(screen.getByRole('radio', { name: 'Option A' }))
+        .not.toBeInTheDocument();
+      getPracticeSessionSummaryMock.mockResolvedValueOnce(
+        ok(
+          createSummary({
+            sessionId: BROWSER_SESSION_ID,
+            endedAt: '2026-05-22T12:00:01.000Z',
+            questionCount: 1,
+            totals: {
+              answered: 1,
+              scored: 1,
+              correct: 1,
+              accuracy: 1,
+              durationSeconds: 1,
+            },
+          }),
+        ),
+      );
+      await screen.getByRole('button', { name: 'Try again' }).click();
+      await expect
+        .element(screen.getByRole('heading', { name: 'Session Summary' }))
+        .toBeVisible();
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(3);
+      expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+      expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(
+        action === 'draft save' || action === 'submission' ? 1 : 0,
+      );
+      expect(setPracticeSessionQuestionMarkMock).toHaveBeenCalledTimes(
+        action === 'mark' ? 1 : 0,
+      );
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(
+        expectedSubmissions,
+      );
+    },
+  );
+
+  it.each(['save', 'question', 'mark'] as const)(
+    'honors completion from a late %s even if the queued expiry fails',
+    async (action) => {
+      startExam();
+      const screen = await render(<PracticeSessionPageModelViewProbe />);
+      await screen.getByRole('radio', { name: 'Option A' }).click();
+      const ended = errorResult('CONFLICT', 'Practice session already ended', {
+        reason: 'practice_session_already_ended',
+      });
+      const late = createDeferred<typeof ended>();
+      const expiry =
+        createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+      finalizeExamAnswersMock.mockReturnValueOnce(expiry.promise);
+      if (action === 'save')
+        saveExamDraftAnswerMock.mockReturnValueOnce(late.promise);
+      if (action === 'question')
+        getNextQuestionMock.mockReturnValueOnce(late.promise);
+      if (action === 'mark')
+        setPracticeSessionQuestionMarkMock.mockReturnValueOnce(late.promise);
+      await screen
+        .getByRole('button', {
+          name: action === 'mark' ? 'Mark for review' : 'Next',
+          exact: true,
+        })
+        .click();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+      getPracticeSessionSummaryMock.mockResolvedValueOnce(
+        errorResult('INTERNAL_ERROR', 'Results unavailable'),
+      );
+      late.resolve(ended);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      expiry.resolve(errorResult('INTERNAL_ERROR', 'Late submission failed'));
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+      await expect
+        .element(screen.getByText('Results unavailable'))
+        .toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: 'Try again' }))
+        .toBeEnabled();
+    },
+  );
+
+  it('retries results if completion overtakes the first question before mode is known', async () => {
+    startExam(1);
+    getNextQuestionMock.mockReset().mockResolvedValue(
+      errorResult('CONFLICT', 'Practice session already ended', {
+        reason: 'practice_session_already_ended',
+      }),
+    );
+    getPracticeSessionSummaryMock
+      .mockResolvedValueOnce(
+        errorResult('CONFLICT', 'Practice session has not ended'),
+      )
+      .mockRejectedValueOnce(new Error('Results unavailable'));
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await expect
+      .element(screen.getByText('Practice session already ended'))
+      .toBeVisible();
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(
+      ok(createSummary({ sessionId: BROWSER_SESSION_ID })),
+    );
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
   });
 
   it('keeps a late question locked at zero after a failed expiry and a failed timing check', async () => {
