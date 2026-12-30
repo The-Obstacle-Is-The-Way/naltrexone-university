@@ -23,17 +23,16 @@ Treat schema rollback as incident response work, not a routine deploy step.
 ## Restore Point Before a Risky Production Data Change
 
 Point-in-time restore reaches back only as far as the project's history window:
-6 hours on Neon's Free plan, and 1 day by default on paid plans, which Launch
-can raise to 7 days. Check the [owner’s Launch and history-window verification](../../business/README.md#before-the-first-live-sale)
-(DEBT-534). A damaging change
-found after the window has passed cannot be undone that way. So before any
+7 days, the most that Neon's Launch plan allows. It was 6 hours until
+2026-12-30 (DEBT-534), so the full 7 days are there from 2027-01-06. A damaging
+change found after the window has passed cannot be undone that way. So before any
 production change that writes data in bulk, such as the content bootstrap, a
 production seed or a data fix, the owner takes a restore point:
 
 1. In the Neon Console, opened from Vercel Storage → `naltrexone-db`, open
    **Backup & restore** and create a manual snapshot of `main` named
-   `pre-YYYYMMDD-<change>`, expiring in 7 days. Free allows one manual
-   snapshot, so delete an older one first. A snapshot keeps its state until it
+   `pre-YYYYMMDD-<change>`, expiring in 7 days. Launch allows 100 manual
+   snapshots and bills their storage. A snapshot keeps its state until it
    expires, whatever the history window. Before step 2, confirm the snapshot
    is listed there, and record its time beside the change.
 2. Make the change, then check its result straight away.

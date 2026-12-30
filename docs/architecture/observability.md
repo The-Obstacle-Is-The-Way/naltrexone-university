@@ -311,8 +311,10 @@ which would copy the scope's user past `scrubEvent`.
     then the domain in Vercel.
   - A pass does not prove the database, sign-in, Checkout or a webhook: Vercel
     can answer the home page from its cache. The monitor stays off
-    `/api/health` until Neon Launch, because that route queries the database on
-    every check. DEBT-548's row in the records index has the steps for moving it.
+    `/api/health` for now, because that route queries the database: a check
+    every five minutes would keep the database awake, for up to about $19 a
+    month at Neon's prices on 2026-12-30. The owner decides when that is worth
+    it. DEBT-548's row in the records index has the steps for moving it.
   - A check that meets a server error can also record one, with a user agent
     that contains `SentryUptimeBot`. That is at most 288 errors a day, against
     the plan's 5,000 a month.

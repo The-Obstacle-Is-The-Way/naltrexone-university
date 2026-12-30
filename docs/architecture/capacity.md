@@ -38,7 +38,7 @@ Each action below is one request from the browser. The app answers it with state
 |Public pages|The fixed part of every page is built ahead of time. A signed-out visitor to the home or pricing page costs no database query|Vercel's|
 |Servers|Vercel runs several requests on one server, adds servers and spreads requests among them. A new server is slow at first: its first request takes over a second|Each has one processor, which fills first. Vercel [publishes](https://vercel.com/docs/fluid-compute) no number of requests for each server|
 |Database connections|Each server shares ten among everyone it serves. [Neon's pooler](https://neon.com/docs/connect/connection-pooling) shares the database's own connections among the servers|A request waits its turn, until Vercel ends it at 30 seconds|
-|Database|The one part that Vercel cannot multiply. A larger size is a setting in Neon|Neon's plan (DEBT-534)|
+|Database|The one part that Vercel cannot multiply. It grows with the work, up to a size set in Neon|[The size set there](./environments.md#current-vercelneon-branch-contract), kept small so that a runaway costs little|
 |Sign-in|The app checks a fresh session itself. Clerk handles new accounts and expired sessions|Clerk allows [five sign-ups in ten seconds](https://clerk.com/docs/guides/how-clerk-works/system-limits) from one address. The app limits returning visitors from one network (DEBT-503)|
 |Email|The app saves each email before it sends it. One that Resend refuses for going over a limit is sent on a later day|Resend's: [10 requests a second](https://resend.com/docs/api-reference/rate-limit), and the plan's emails a day|
 |Stripe|Called for checkout, billing and webhooks, never for practice|[100 requests a second](https://docs.stripe.com/rate-limits)|
@@ -63,7 +63,6 @@ The tests are in `tests/integration/`, each ending in `.integration.test.ts`.
 |Gap|Effect|Next step|
 |---|---|---|
 |Nobody has seen how Vercel adds servers under a real crowd|The first minutes of a crowd may be slower than the load test shows|Read Vercel's timings when the first groups arrive ([Before a Crowd](#before-a-crowd))|
-|Production's database is on Neon's Free plan|Every environment shares its monthly allowances|DEBT-534, on the [owner checklist](../business/README.md#before-the-first-live-sale)|
 |Practice pages open empty, then ask for their data in three or four requests, one after another|The first question shows later than it could|An idea in [the ideas list](../product/ideas.md): load the first view on the server, as the dashboard does|
 |Browser speed is not measured|Slow phones and networks go unseen|DEBT-479|
 |Published questions are read again for every request|More database work than a cache would need|DEBT-349|
@@ -82,8 +81,8 @@ A load balancer, containers, read replicas, a message queue, Redis, a second ser
 
 A crowd is 500 people at once, or 30 on one network, such as a classroom. A course, a group sale, a conference or a large mailing can bring one. Allow two weeks.
 
-1. Confirm that Neon is on its paid plan (DEBT-534).
-2. Ask the owner for the script, repeat the [local load test](#how-it-was-measured) on the current code, and fix what gives way first. Never load-test Vercel, the live site, Clerk or Stripe.
+1. Ask the owner for the script, repeat the [local load test](#how-it-was-measured) on the current code, and fix what gives way first. Never load-test Vercel, the live site, Clerk or Stripe.
+2. Raise the largest [compute size](./environments.md#current-vercelneon-branch-contract) of Neon's `main` branch. Saving it briefly interrupts connections, so do it before the day. Lower it afterwards.
 3. Finish the budget review on the [owner checklist](../business/README.md#before-the-first-live-sale) (DEBT-512).
 4. Check that the email plan's daily limit covers one confirmation for each buyer.
 5. Ask people who will share one network to create their accounts beforehand.
