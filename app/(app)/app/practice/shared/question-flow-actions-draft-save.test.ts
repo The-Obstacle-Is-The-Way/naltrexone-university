@@ -81,9 +81,9 @@ describe('question-flow-actions', () => {
   ])(
     'reports a choice the server did not keep when it kept $kept',
     async ({ keptChoiceId }) => {
-      const onSaved = vi.fn();
-      const onStateChangedConcurrently = vi.fn();
-      const setLoadState = vi.fn();
+      const savedDrafts: unknown[] = [];
+      const transientNotices: string[] = [];
+      const loadStates: AsyncLoadStateWithIdle[] = [];
       const saveExamDraftAnswerFn = vi
         .fn<
           (input: unknown) => Promise<ActionResult<SaveExamDraftAnswerOutput>>
@@ -111,9 +111,15 @@ describe('question-flow-actions', () => {
         currentCumulativeMs: 20_000,
         lastSavedDraftCumulativeMs: 0,
         saveExamDraftAnswerFn,
-        setLoadState,
-        onSaved,
-        onStateChangedConcurrently,
+        setLoadState: (state) => {
+          loadStates.push(state);
+        },
+        onSaved: (draft) => {
+          savedDrafts.push(draft);
+        },
+        onStateChangedConcurrently: () => {
+          transientNotices.push('state-changed');
+        },
       });
 
       expect(saveResult).toEqual({
@@ -121,20 +127,22 @@ describe('question-flow-actions', () => {
         code: 'CONFLICT',
         reason: PracticeSessionConflictReasons.StateChangedConcurrently,
       });
-      expect(onStateChangedConcurrently).toHaveBeenCalledOnce();
-      expect(setLoadState).not.toHaveBeenCalled();
+      expect(transientNotices).toEqual(['state-changed']);
+      expect(loadStates).toEqual([]);
       // The next try counts on from the kept time, so the server takes it.
-      expect(onSaved).toHaveBeenCalledWith({
-        questionId: fixtureQuestion1Id,
-        selectedChoiceId: keptChoiceId,
-        cumulativeMs: 50_000,
-      });
+      expect(savedDrafts).toEqual([
+        {
+          questionId: fixtureQuestion1Id,
+          selectedChoiceId: keptChoiceId,
+          cumulativeMs: 50_000,
+        },
+      ]);
     },
   );
 
   it('saves only the time and moves on when no choice was made here, even if another tab saved one', async () => {
-    const onSaved = vi.fn();
-    const onStateChangedConcurrently = vi.fn();
+    const savedDrafts: unknown[] = [];
+    const transientNotices: string[] = [];
     const saveExamDraftAnswerFn = vi
       .fn<
         (input: unknown) => Promise<ActionResult<SaveExamDraftAnswerOutput>>
@@ -163,23 +171,29 @@ describe('question-flow-actions', () => {
       lastSavedDraftCumulativeMs: 5_000,
       saveExamDraftAnswerFn,
       setLoadState: () => {},
-      onSaved,
-      onStateChangedConcurrently,
+      onSaved: (draft) => {
+        savedDrafts.push(draft);
+      },
+      onStateChangedConcurrently: () => {
+        transientNotices.push('state-changed');
+      },
     });
 
     expect(saveResult).toEqual({ ok: true });
-    expect(onStateChangedConcurrently).not.toHaveBeenCalled();
+    expect(transientNotices).toEqual([]);
     expect(saveExamDraftAnswerFn).toHaveBeenCalledWith({
       sessionId: fixtureSession1Id,
       questionId: fixtureQuestion1Id,
       selectedChoiceId: null,
       cumulativeMs: 20_000,
     });
-    expect(onSaved).toHaveBeenCalledWith({
-      questionId: fixtureQuestion1Id,
-      selectedChoiceId: fixtureChoice1Id,
-      cumulativeMs: 50_000,
-    });
+    expect(savedDrafts).toEqual([
+      {
+        questionId: fixtureQuestion1Id,
+        selectedChoiceId: fixtureChoice1Id,
+        cumulativeMs: 50_000,
+      },
+    ]);
   });
 
   it('persists cumulative time for unanswered exam questions before navigation', async () => {

@@ -90,7 +90,7 @@ A crowd is 500 people at once, or 30 on one network, such as a classroom. A cour
 
 ## Is It Fast Enough Now?
 
-ADR-028's target is 95% of saved answers within 500 ms on a warm server. Vercel's timings do not name the action, but about one request in five from a session page is a save. So if 99% of them all finish within 500 ms, about 95% of saves do too, even if every slow one is a save:
+ADR-028's target is 95% of saved answers within 500 ms on a warm server. Vercel's timings do not name the action, so read them for all requests from a session page. If 99% of those finish within 500 ms, then at least 95% of saves do too, even if every slow one is a save, as long as saves are at least one request in five. For a tutor question they are one in five ([the table above](#what-one-learner-asks-for)). Nobody has counted the share on the live site:
 
 ```bash
 vercel metrics --since 30d --data '{"metrics":{"requests":{"metric":"vercel.function_invocation.count","aggregation":"count"},"p99":{"metric":"vercel.function_invocation.function_duration_ms","aggregation":"p99"}},"outputs":["requests","p99"],"groupBy":["route"],"filter":"environment:\"production\" AND requestMethod:\"POST\" AND functionStartType:\"hot\""}'
