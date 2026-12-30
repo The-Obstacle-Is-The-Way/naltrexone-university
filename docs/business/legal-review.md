@@ -10,7 +10,7 @@
 
 **Keep the separate renewal opt-in and Terms acceptance.** [ROSCA][rosca] requires conspicuous material terms before collecting billing information, express informed consent before charging and a simple way to stop. [FTC Act § 5][ftc5] prohibits unfair or deceptive practices. The Eighth Circuit [vacated the entire 2024 negative-option rule][custom] in July 2025. The FTC [restored the prior text][restore] in February 2026. [Part 425][425] covers prenotified merchandise selections (eCFR through December 21, 2026). The [March inquiry][anpr] imposed no new rule.
 
-Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can leave a subscription without that proof. Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][ilpa] starts at 15 days.
+Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can still leave a subscription without that proof. The app alerts on such cases but cannot always recover the proof. Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][ilpa] starts at 15 days.
 
 [New York][nydef] and [California][cadef] test personal, family or household use. [Vermont][vtdef] reaches some business use and [Virginia][va] includes qualifying small businesses. [Colorado (1)(d)][co] states no purpose limit. For covered recurring debits check authenticated authorization and a copy under [Regulation E § 1005.10(b), (d)][rege]. A varying transfer may require ten days’ written notice of amount and date absent an applicable election. Ten days exceeds the free trial. Resolve this before a tax variation or restoring Link (off since 2026-11-28). Does “card” cover bank funding? Revise and test if necessary.
 
@@ -187,9 +187,11 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 |---|---|---|
 | Display renewal terms and require separate opt-in | Met | Q1 enforceability open |
 | Retain valid consent and queue acknowledgment | Met | Verify delivery in DEBT-414 F21 |
-| Detect and resolve missing consent evidence | Gap | DEBT-552 and DEBT-414 F19b |
+| Detect a current subscription without consent evidence | Met | Daily check (DEBT-552) |
+| Respond when that evidence cannot be recovered | Unknown | Q1, owner with counsel |
 | Debit authority and signed business disclosures | Unknown | Q1, F20 |
-| Trial dates and second annual notice | Gap | DEBT-414 F19b and F19a |
+| Show a trial’s exact end before acceptance | Met | Q1 coverage open |
+| Second annual notice | Gap | DEBT-414 F19a |
 | Schedule annual and crossing-renewal reminders | Met | Confirm F02 and Maryland scope |
 | Verified address and production delivery evidence | Gap | DEBT-502, DEBT-511, DEBT-414 F21 |
 | Per-charge notice and medium | Unknown | F19c, F19d |
