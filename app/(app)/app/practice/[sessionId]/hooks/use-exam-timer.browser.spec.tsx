@@ -159,6 +159,47 @@ describe('useExamTimer', () => {
   // The server refused an early finalization (exam_not_expired). A retry
   // waits for a fresh server sample, so ticks do not become a mutation each
   // second against the same countdown.
+  it('rechecks a refused expiry without waiting for a pre-expiry read or applying its result', async () => {
+    vi.useFakeTimers();
+    const deadlineAt = '2026-05-22T12:00:01.000Z';
+    const old = createDeferred<{ deadlineAt: string; remainingMs: number }>();
+    const fresh = createDeferred<{ deadlineAt: string; remainingMs: number }>();
+    const readTiming = vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(fresh.promise)
+      .mockResolvedValue(null);
+    const onExpire = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    function Timer() {
+      const timer = useExamTimer({
+        deadlineAt,
+        remainingMs: 1_000,
+        isExamActive: true,
+        onExpire,
+        readTiming,
+      });
+      return <output>{timer?.remainingSeconds}</output>;
+    }
+    const screen = await render(<Timer />);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(readTiming).toHaveBeenCalledTimes(2);
+    old.resolve({ deadlineAt, remainingMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(0);
+    await expect.element(screen.getByRole('status')).toHaveTextContent('0');
+    window.dispatchEvent(new Event('focus'));
+    expect(readTiming).toHaveBeenCalledTimes(2);
+
+    fresh.resolve({ deadlineAt, remainingMs: 2_000 });
+    await vi.advanceTimersByTimeAsync(0);
+    await expect.element(screen.getByRole('status')).toHaveTextContent('2');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+  });
+
   it('retries a refused expiry once a fresh server sample arrives', async () => {
     vi.useFakeTimers();
     const timing = createDeferred<{

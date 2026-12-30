@@ -15,6 +15,7 @@ export type UseExamTimerInput = {
   remainingMs: number | null;
   readTiming: () => Promise<PracticeSessionTimingSnapshot | null>;
   isExamActive: boolean;
+  onTimeRemaining?: () => void;
   onExpire: () => boolean | undefined | Promise<boolean | undefined>;
 };
 
@@ -126,8 +127,7 @@ export function mergeMilestoneAnnouncement(input: {
 }
 
 export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
-  const onExpireRef = useRef(input.onExpire);
-  const readTimingRef = useRef(input.readTiming);
+  const callbacksRef = useRef(input);
   const previousDeadlineRef = useRef<string | null>(null);
   const firedDeadlineRef = useRef<string | null>(null);
   const previousRemainingSecondsRef = useRef<number | null>(null);
@@ -138,15 +138,15 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
   );
 
   useEffect(() => {
-    onExpireRef.current = input.onExpire;
-    readTimingRef.current = input.readTiming;
-  }, [input.onExpire, input.readTiming]);
+    callbacksRef.current = input;
+  }, [input]);
 
   useEffect(() => {
     if (deadlineAt === null || remainingMs === null) return;
     let active = true;
     let expiresAt = performance.now() + remainingMs;
     let reading: Promise<boolean> | null = null;
+    let expiryCount = 0;
     let retryTimeoutId: number | undefined;
 
     function releaseExpiry() {
@@ -188,9 +188,13 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       )
         return;
       firedDeadlineRef.current = deadlineAt;
+      // A read started before zero cannot reopen the exam or delay the
+      // fresh sample needed if the server refuses this attempt.
+      expiryCount += 1;
+      reading = null;
       void (async () => {
         try {
-          const handled = await onExpireRef.current();
+          const handled = await callbacksRef.current.onExpire();
           if (handled !== false || firedDeadlineRef.current !== deadlineAt)
             return;
           // The server's deadline has not passed. A newer sample already
@@ -215,24 +219,29 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     /** True when a server sample for this deadline moved the countdown. */
     function resync(): Promise<boolean> {
       if (reading) return reading;
+      const atStart = expiryCount;
       reading = (async () => {
         try {
-          const timing = await readTimingRef.current();
+          const timing = await callbacksRef.current.readTiming();
           if (
             !active ||
+            atStart !== expiryCount ||
             timing?.deadlineAt !== deadlineAt ||
             timing.remainingMs === null
           )
             return false;
           expiresAt = performance.now() + timing.remainingMs;
+          if (timing.remainingMs > 0) callbacksRef.current.onTimeRemaining?.();
           return true;
         } catch {
           // A failed refresh keeps the last server sample; finalization still
           // checks the server cutoff and the next focus can refresh again.
           return false;
         } finally {
-          reading = null;
-          if (active) update(false);
+          if (atStart === expiryCount) {
+            reading = null;
+            if (active) update(false);
+          }
         }
       })();
       return reading;

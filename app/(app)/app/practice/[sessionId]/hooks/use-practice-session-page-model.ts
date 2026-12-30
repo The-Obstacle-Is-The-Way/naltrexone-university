@@ -286,23 +286,17 @@ export function usePracticeSessionPageModel(
       getPracticeSessionTiming({ sessionId }),
       STANDARD_READ_TIMEOUT_MS,
     );
-    if (!result.ok) return null;
-    const attempt = expiryAttemptRef.current;
-    // React can batch zero and the corrected countdown into one render.
-    // Release the captured draft on the server sample itself.
-    if (
-      attempt?.sessionId === sessionId &&
-      result.data.deadlineAt === attempt.deadlineAt &&
-      (result.data.remainingMs ?? 0) > 0
-    ) {
-      expiryAttemptRef.current = null;
-    }
-    return result.data;
+    return result.ok ? result.data : null;
   }, [sessionId]);
   const timerState = useExamTimer({
     deadlineAt,
     remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
     readTiming: readExamTiming,
+    // React can batch zero and a corrected countdown into one render.
+    // Only an accepted timing sample can release the draft frozen at zero.
+    onTimeRemaining: () => {
+      expiryAttemptRef.current = null;
+    },
     isExamActive: isTimerActive,
     onExpire: finalizeExpiredExam,
   });
