@@ -66,6 +66,7 @@ For internal scheduling, the first real sale excludes the owner’s refunded tes
 - [ ] **Owner · DEBT-479, DEBT-464.** Before enabling browser performance measurement, replay or profiling, choose the source, quota and privacy terms. Record them and arrange matching disclosures and collection notice. The [four-page analytics decision](#five-decisions-after-the-vercel-upgrade) covers page views only.
 - [ ] **Owner · DEBT-474.** At the first paying customer or a second engineer, tell engineering to reassess E2E on Dependabot PRs. Record the decision on a separate Stripe Sandbox and Clerk instance. Shared credentials remain prohibited.
 - [ ] **Owner · BUG-352.** If Docker Hub and the mirror both fail to serve CI’s pinned PgBouncer digest or the mirror delays a refresh over 14 days from tag publication, decide whether to approve an independent GHCR package and write-scoped copy step. Record the decision. Engineering checks both sources weekly.
+- [ ] **Owner · DEBT-525.** Tell engineering two weeks before anything that could bring 500 people at once, or 30 on one network: a course, a classroom, a group sale, a conference or a large mailing. Engineering then follows [Before a crowd](../architecture/capacity.md#before-a-crowd). Record the event and the decision here.
 - [ ] **Owner · DEBT-460.** The TypeScript 6 removal was parked on 2026-12-23. Tell engineering when to schedule the port so each migrated guard can prove it still catches violations. Record the start decision here.
 
 ### Five decisions after the Vercel upgrade
