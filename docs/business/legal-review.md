@@ -10,7 +10,7 @@
 
 **Keep the separate renewal opt-in and Terms acceptance.** [ROSCA][rosca] requires conspicuous material terms before collecting billing information, express informed consent before charging and a simple way to stop. [FTC Act § 5][ftc5] prohibits unfair or deceptive practices. The Eighth Circuit [vacated the entire 2024 negative-option rule][custom] in July 2025. The FTC [restored the prior text][restore] in February 2026. [Part 425][425] covers prenotified merchandise selections (eCFR through December 21, 2026). The [March inquiry][anpr] imposed no new rule.
 
-Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can still leave a subscription without that proof. The app alerts on such cases but cannot always recover the proof. Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][ilpa] starts at 15 days.
+Apply [Wu][wu] to the screens for conspicuous notice and objective assent. Both [dialogs](../../components/consent-terms.tsx) start with an unchecked renewal box beside bold terms. Checkout also requires Terms acceptance. With valid evidence, the app queues a retainable acknowledgment and keeps consent through the later of three years from assent or one year after termination. Missing or unverified metadata can still leave a subscription without that proof. The app alerts on such cases. Recovery needs a person to resend Stripe’s original event within a limited time and cannot repair metadata that was missing or wrong at checkout. If the proof cannot be recovered, may the subscription renew, or must we end or refund it? Test delivery and the annual contract against [Vermont’s bold text and separate opt-in rule][vt]. Check [California][ca] and [New York][ny] for proximity, consent and acknowledgment. Their special trial reminders start above 31 days and above one month respectively. [Illinois][ilpa] starts at 15 days.
 
 [New York][nydef] and [California][cadef] test personal, family or household use. [Vermont][vtdef] reaches some business use and [Virginia][va] includes qualifying small businesses. [Colorado (1)(d)][co] states no purpose limit. For covered recurring debits check authenticated authorization and a copy under [Regulation E § 1005.10(b), (d)][rege]. A varying transfer may require ten days’ written notice of amount and date absent an applicable election. Ten days exceeds the free trial. Resolve this before a tax variation or restoring Link (off since 2026-11-28). Does “card” cover bank funding? Revise and test if necessary.
 
@@ -195,7 +195,7 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 | Schedule annual and crossing-renewal reminders | Met | Confirm F02 and Maryland scope |
 | Verified address and production delivery evidence | Gap | DEBT-502, DEBT-511, DEBT-414 F21 |
 | Per-charge notice and medium | Unknown | F19c, F19d |
-| Direct online cancellation | Gap | DEBT-549, hosted equivalence open |
+| Direct online cancellation from Billing | Met | Q6, hosted equivalence open |
 | Locked-out card trial with no charge history | Unknown | F04, test the new procedure and review delay |
 | Refunds, missed notices and deletion warning | Unknown | Q6, F16 |
 | Disclaimer, warranties, cap and forum | Unknown | Q2–Q4 |
@@ -206,6 +206,6 @@ Ask whether self-study is a course related to certification under [§ 12189][ada
 | Privacy coverage and notice | Unknown | F14 and provider review |
 | Breach channel and incident stores | Gap | F09, F12 |
 | Template classification and marketing prerequisites | Gap | F08, #772, transactional only |
-| Keyboard focus and announcements | Gap | BUG-396 |
+| Keyboard focus and announcement after removing a bookmark | Met | Broader accessibility testing open |
 | Exam time adjustment | Gap | DEBT-551 |
 | Course coverage and other accommodations | Unknown | Counsel and accessibility testing |

@@ -199,8 +199,9 @@ The alerts only notify. Unless one of Stripe's automatic retries succeeds, a mis
 
 - **Stripe's resend window, for every checkout.** [Manual retries](https://docs.stripe.com/webhooks#manual-retries) work for 15 days after the event in the Dashboard and 30 days with the CLI.
 - **The first renewal, for a paid checkout.** Once the plan renews, the original deadline can no longer be proved and the app refuses to record the agreement. A trial's original end can still be proved after it converts.
+- **A changed account.** The app refuses if the stored subscription, customer or plan no longer matches the checkout, or the account was deleted.
 
-Resending cannot repair evidence that was wrong at checkout. If step 2 finds that, go straight to the escalation in step 5.
+Resending cannot repair evidence that was wrong at checkout. If step 2 finds that, or a limit has passed, go straight to the escalation in step 5.
 
 ### Recovery steps
 

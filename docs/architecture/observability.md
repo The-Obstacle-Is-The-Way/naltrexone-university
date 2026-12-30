@@ -386,9 +386,9 @@ which would copy the scope's user past `scrubEvent`.
   A scheduled job with no gaps logs `Checkout consent check completed` with
   both counts zero. Gaps repeat while present. A read failure returns
   `unreadable` and alerts separately. A green cron response or silence in
-  Sentry alone cannot establish a clean check. For the first run after
-  promotion verify the scheduled invocation and this log on the deployed
-  revision. Record only the result and any escalation, without counts or IDs.
+  Sentry alone cannot establish a clean check. After a change to this
+  check, verify its first scheduled run and this log on the deployed revision.
+  Record only the result and any escalation, without counts or IDs.
 - **Watching the reconcile.** The daily Stripe reconcile is the repair path
   behind the webhooks, and nothing else notices it stop (DEBT-501 item 9). Each
   scheduled full run (`dryRun=false&scope=all`) records its start in
