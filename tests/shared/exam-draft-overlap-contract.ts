@@ -10,7 +10,10 @@ import type { PracticeSessionRepository } from '@/src/application/ports/reposito
 export type ExamDraftOverlapHarness = {
   /** One active exam over one question, with nothing saved yet. */
   seed(): Promise<{
-    repository: Pick<PracticeSessionRepository, 'saveDraftAnswer'>;
+    repository: Pick<
+      PracticeSessionRepository,
+      'saveDraftAnswer' | 'findByIdAndUserId'
+    >;
     sessionId: string;
     userId: string;
     questionId: string;
@@ -24,6 +27,23 @@ type Save = { choice: 'first' | 'second' | null; cumulativeMs: number };
 type Scenario = { name: string; saves: readonly Save[]; kept: Save };
 
 const scenarios: readonly Scenario[] = [
+  {
+    name: 'keeps the longer time when a shorter visit is the first to choose',
+    saves: [
+      { choice: null, cumulativeMs: 60_000 },
+      { choice: 'first', cumulativeMs: 10_000 },
+    ],
+    kept: { choice: null, cumulativeMs: 60_000 },
+  },
+  {
+    name: 'accepts a new choice at equal time and keeps it through a replay',
+    saves: [
+      { choice: 'first', cumulativeMs: 10_000 },
+      { choice: 'second', cumulativeMs: 10_000 },
+      { choice: 'second', cumulativeMs: 10_000 },
+    ],
+    kept: { choice: 'second', cumulativeMs: 10_000 },
+  },
   {
     name: 'keeps a saved choice when a longer visit elsewhere made none',
     saves: [
@@ -77,10 +97,20 @@ export function runExamDraftOverlapContract(
         );
       }
 
-      expect(returned.at(-1)).toMatchObject({
+      const expected = {
+        questionId: seeded.questionId,
         draftSelectedChoiceId: choiceIdOf(kept.choice),
         draftCumulativeMs: kept.cumulativeMs,
-      });
+      };
+      // Check the decision before any replay can hide the wrong reply.
+      for (const response of returned.slice(1)) {
+        expect(response).toMatchObject(expected);
+      }
+      const reloaded = await seeded.repository.findByIdAndUserId(
+        seeded.sessionId,
+        seeded.userId,
+      );
+      expect(reloaded?.questionStates).toMatchObject([expected]);
     });
   });
 }

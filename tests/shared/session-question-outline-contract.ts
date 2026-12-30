@@ -96,6 +96,12 @@ export function runSessionQuestionOutlineContract(
             questionId: first.questionId,
             questionRevisionId: second.currentRevisionId,
           },
+          // The foreign revision is present in the batch, but it belongs
+          // only to the second question.
+          {
+            questionId: second.questionId,
+            questionRevisionId: second.currentRevisionId,
+          },
         ]),
       ).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
     });
