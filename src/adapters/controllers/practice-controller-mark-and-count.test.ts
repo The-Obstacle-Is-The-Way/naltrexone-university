@@ -378,6 +378,25 @@ describe('practice-controller', () => {
       expect(deps.countAvailableQuestionsByStatusUseCase.inputs).toEqual([]);
     });
 
+    it.each([-1, 1.5])(
+      'rejects an invalid badge count of %s from the use case',
+      async (incorrect) => {
+        const deps = createDeps({
+          countByStatusOutput: {
+            counts: { unanswered: 2, incorrect, bookmarked: 1 },
+          },
+        });
+        const result = await countAvailableQuestionsByStatus(
+          { tagSlugs: [], difficulties: [] },
+          deps,
+        );
+        expect(result.ok).toBe(false);
+        expect(deps.countAvailableQuestionsByStatusUseCase.inputs).toHaveLength(
+          1,
+        );
+      },
+    );
+
     it("returns every status's count from one use case call", async () => {
       const counts = { unanswered: 12, incorrect: 3, bookmarked: 7 };
       const deps = createDeps({ countByStatusOutput: { counts } });

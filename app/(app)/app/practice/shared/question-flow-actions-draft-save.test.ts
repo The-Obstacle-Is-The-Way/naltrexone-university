@@ -251,6 +251,37 @@ describe('question-flow-actions', () => {
     });
   });
 
+  it('sends a new choice even when cumulative time has not advanced', async () => {
+    const save = vi.fn(async () =>
+      ok({
+        questionId: fixtureQuestion1Id,
+        markedForReview: false,
+        latestSelectedChoiceId: null,
+        latestIsCorrect: null,
+        latestAnsweredAt: null,
+        draftSelectedChoiceId: fixtureChoice2Id,
+        draftSavedAt: '2026-02-01T00:00:00.000Z',
+        draftCumulativeMs: 15_000,
+      }),
+    );
+    const result = await maybeSaveDraftBeforeNavigation({
+      sessionId: fixtureSession1Id,
+      question: { questionId: fixtureQuestion1Id, session: { mode: 'exam' } },
+      unsavedChoiceId: fixtureChoice2Id,
+      currentCumulativeMs: 15_000,
+      lastSavedDraftCumulativeMs: 15_000,
+      saveExamDraftAnswerFn: save,
+      setLoadState: () => {},
+    });
+    expect(result).toEqual({ ok: true });
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      sessionId: fixtureSession1Id,
+      questionId: fixtureQuestion1Id,
+      selectedChoiceId: fixtureChoice2Id,
+      cumulativeMs: 15_000,
+    });
+  });
+
   it('does not save a time-only exam draft when cumulative time did not advance', async () => {
     const saveExamDraftAnswerFn =
       vi.fn<

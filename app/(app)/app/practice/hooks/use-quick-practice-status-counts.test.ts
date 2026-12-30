@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { err, ok } from '@/src/adapters/controllers/action-result';
+import {
+  type ActionResult,
+  err,
+  ok,
+} from '@/src/adapters/controllers/action-result';
+import type { CountAvailableQuestionsByStatusOutput } from '@/src/adapters/controllers/practice-controller';
+import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
   createEmptyQuickPracticeStatusCounts,
   createQuickPracticeStatusCountsEffect,
@@ -15,7 +22,7 @@ describe('useQuickPracticeStatusCounts helpers', () => {
   // badge held up the learner's next question.
   it('sets loading null counts, then every status from one request', async () => {
     const setCounts = vi.fn();
-    const logError = vi.fn();
+    const logger = new FakeLogger();
     const counts = { unanswered: 11, incorrect: 4, bookmarked: 2 };
     const countAvailableQuestionsByStatusFn = vi.fn(async () => ok({ counts }));
 
@@ -23,7 +30,7 @@ describe('useQuickPracticeStatusCounts helpers', () => {
       countAvailableQuestionsByStatusFn,
       filters: baseFilters,
       setCounts,
-      logError,
+      logError: (message, error) => logger.error({ error }, message),
     });
 
     expect(setCounts).toHaveBeenCalledWith(
@@ -36,8 +43,48 @@ describe('useQuickPracticeStatusCounts helpers', () => {
       [baseFilters],
     ]);
     expect(setCounts).toHaveBeenLastCalledWith(counts);
-    expect(logError).not.toHaveBeenCalled();
+    expect(logger.errorCalls).toEqual([]);
   });
+
+  it.each(['success', 'error', 'rejection'] as const)(
+    'ignores a late %s after a newer count request takes over',
+    async (outcome) => {
+      const counts = { unanswered: 8, incorrect: 2, bookmarked: 1 };
+      const response =
+        createDeferred<ActionResult<CountAvailableQuestionsByStatusOutput>>();
+      const updates: unknown[] = [];
+      const logError = vi.fn();
+      const shared = {
+        filters: baseFilters,
+        setCounts: (value: unknown) => updates.push(value),
+        logError,
+      };
+      const cancel = createQuickPracticeStatusCountsEffect({
+        ...shared,
+        countAvailableQuestionsByStatusFn: () => response.promise,
+      });
+      cancel();
+      createQuickPracticeStatusCountsEffect({
+        ...shared,
+        countAvailableQuestionsByStatusFn: async () => ok({ counts }),
+      });
+      await Promise.resolve();
+      if (outcome === 'success') {
+        response.resolve(ok({ counts: { ...counts, unanswered: 9 } }));
+      } else if (outcome === 'error') {
+        response.resolve(err('INTERNAL_ERROR', 'Late failure'));
+      } else {
+        response.reject(new Error('Late rejection'));
+      }
+      await Promise.resolve();
+      expect(updates).toEqual([
+        createEmptyQuickPracticeStatusCounts(),
+        createEmptyQuickPracticeStatusCounts(),
+        counts,
+      ]);
+      expect(logError).not.toHaveBeenCalled();
+    },
+  );
 
   it('falls back to labels-without-counts when the count request returns non-ok', async () => {
     const setCounts = vi.fn();

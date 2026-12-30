@@ -48,6 +48,7 @@ function createDeps(overrides?: {
 
   const checkEntitlementUseCase = new CheckEntitlementUseCase(
     subscriptionRepository,
+    () => new Date('2026-02-01T00:00:00Z'),
   );
 
   const getAttemptedQuestionsUseCase = new FakeGetAttemptedQuestionsUseCase(
