@@ -199,19 +199,25 @@ describe('exam expiry during navigation', () => {
     },
   );
 
-  it.each(['save', 'question', 'mark'] as const)(
+  it.each(['save', 'question', 'mark', 'review'] as const)(
     'honors completion from a late %s even if the queued expiry fails',
     async (action) => {
-      startExam();
+      startExam(action === 'review' ? 1 : 2);
       const screen = await render(<PracticeSessionPageModelViewProbe />);
       await screen.getByRole('radio', { name: 'Option A' }).click();
       const ended = errorResult('CONFLICT', 'Practice session already ended', {
         reason: 'practice_session_already_ended',
       });
       const late = createDeferred<typeof ended>();
+      const review =
+        createDeferred<
+          Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
+        >();
       const expiry =
         createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
       finalizeExamAnswersMock.mockReturnValueOnce(expiry.promise);
+      if (action === 'review')
+        getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
       if (action === 'save')
         saveExamDraftAnswerMock.mockReturnValueOnce(late.promise);
       if (action === 'question')
@@ -220,7 +226,12 @@ describe('exam expiry during navigation', () => {
         setPracticeSessionQuestionMarkMock.mockReturnValueOnce(late.promise);
       await screen
         .getByRole('button', {
-          name: action === 'mark' ? 'Mark for review' : 'Next',
+          name: {
+            mark: 'Mark for review',
+            save: 'Next',
+            question: 'Next',
+            review: 'Review & Submit',
+          }[action],
           exact: true,
         })
         .click();
@@ -229,7 +240,29 @@ describe('exam expiry during navigation', () => {
       getPracticeSessionSummaryMock.mockResolvedValueOnce(
         errorResult('INTERNAL_ERROR', 'Results unavailable'),
       );
-      late.resolve(ended);
+      if (action === 'review') {
+        review.resolve(
+          ok({
+            ...createReviewResponse({
+              mode: 'exam',
+              totalCount: 1,
+              answeredCount: 1,
+              markedCount: 0,
+              rows: [
+                createReviewRow({
+                  questionId: BROWSER_QUESTION_1_ID,
+                  order: 1,
+                  isAnswered: true,
+                  isCorrect: true,
+                }),
+              ],
+            }),
+            endedAt: '2026-05-22T12:00:01.000Z',
+          }),
+        );
+      } else {
+        late.resolve(ended);
+      }
       await vi.advanceTimersByTimeAsync(50);
       expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
       expiry.resolve(errorResult('INTERNAL_ERROR', 'Late submission failed'));

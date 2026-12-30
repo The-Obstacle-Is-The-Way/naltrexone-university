@@ -99,9 +99,11 @@ export function usePracticeSessionReviewStageState(
   );
 
   const loadReview = useCallback(async (): Promise<void> => {
-    function canApplyReview() {
+    function canApplyReview(ended = false) {
       if (!input.isMounted()) return false;
-      if (!input.isExamExpiring?.()) return true;
+      // A completed review proves another submission won. Even at zero the
+      // only remaining action is to read results.
+      if (ended || !input.isExamExpiring?.()) return true;
       setReviewLoadState({ status: 'idle' });
       return false;
     }
@@ -128,7 +130,7 @@ export function usePracticeSessionReviewStageState(
         });
         return;
       }
-      if (!canApplyReview()) return;
+      if (!canApplyReview(res.ok && Boolean(res.data.endedAt))) return;
 
       if (!res.ok) {
         if (shouldReportClientError(res.error)) {
