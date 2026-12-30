@@ -130,7 +130,6 @@ export function usePracticeSessionQuestionFlow(
   // choice from another tab or device.
   const unsavedChoiceIdRef = useRef<string | null>(null);
   const currentExamDraftEnteredAtRef = useRef<number | null>(null);
-  const currentExamDraftCumulativeMsRef = useRef(0);
   const commitInFlightRef = useRef(false);
 
   const applySessionInfo = useCallback<
@@ -203,33 +202,36 @@ export function usePracticeSessionQuestionFlow(
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionId changes must clear session-scoped draft refs.
   useEffect(() => {
     savedExamDraftMsRef.current.clear();
-    currentExamDraftEnteredAtRef.current = null;
-    currentExamDraftCumulativeMsRef.current = 0;
   }, [input.sessionId]);
 
+  // A new session can still be loading while the previous question is in state.
+  const examQuestion =
+    question?.session?.mode === 'exam' &&
+    question.session.sessionId === input.sessionId
+      ? question
+      : null;
+
   useEffect(() => {
-    if (question?.session?.mode !== 'exam') {
+    if (!examQuestion?.session?.sessionId) {
       currentExamDraftEnteredAtRef.current = null;
-      currentExamDraftCumulativeMsRef.current = 0;
       return;
     }
 
     const serverDraftSelectedChoiceId =
-      question.session.draftSelectedChoiceId ?? null;
-    const serverDraftCumulativeMs = question.session.draftCumulativeMs ?? 0;
+      examQuestion.session.draftSelectedChoiceId ?? null;
+    const serverDraftCumulativeMs = examQuestion.session.draftCumulativeMs ?? 0;
     const draftCumulativeMs =
       serverDraftSelectedChoiceId !== null || serverDraftCumulativeMs > 0
         ? serverDraftCumulativeMs
-        : (savedExamDraftMsRef.current.get(question.questionId) ?? 0);
+        : (savedExamDraftMsRef.current.get(examQuestion.questionId) ?? 0);
 
-    savedExamDraftMsRef.current.set(question.questionId, draftCumulativeMs);
-    currentExamDraftCumulativeMsRef.current = draftCumulativeMs;
+    savedExamDraftMsRef.current.set(examQuestion.questionId, draftCumulativeMs);
     currentExamDraftEnteredAtRef.current = Date.now();
   }, [
-    question?.questionId,
-    question?.session?.mode,
-    question?.session?.draftSelectedChoiceId,
-    question?.session?.draftCumulativeMs,
+    examQuestion?.questionId,
+    examQuestion?.session?.sessionId,
+    examQuestion?.session?.draftSelectedChoiceId,
+    examQuestion?.session?.draftCumulativeMs,
   ]);
 
   const resetQuestionState = useCallback(() => {
@@ -240,48 +242,62 @@ export function usePracticeSessionQuestionFlow(
     setSelectedChoiceId(null);
     savedExamDraftMsRef.current.clear();
     currentExamDraftEnteredAtRef.current = null;
-    currentExamDraftCumulativeMsRef.current = 0;
   }, [setQuestion, setSelectedChoiceId, setSubmitResult]);
+
+  // Navigation and expiry must agree on the choice and time (BUG-254).
+  // The server can grade a local choice even if a save missed the deadline.
+  const readExamDraft = useCallback(() => {
+    if (!examQuestion) return null;
+    const nowMs = Date.now();
+    const enteredAtMs = currentExamDraftEnteredAtRef.current;
+    const elapsedMs =
+      enteredAtMs === null ? 0 : Math.max(0, nowMs - enteredAtMs);
+    const savedMs =
+      savedExamDraftMsRef.current.get(examQuestion.questionId) ?? 0;
+    return {
+      nowMs,
+      savedMs,
+      draft: {
+        questionId: examQuestion.questionId,
+        selectedChoiceId: unsavedChoiceIdRef.current,
+        cumulativeMs: savedMs + elapsedMs,
+      },
+    };
+  }, [examQuestion]);
+
+  const getCurrentExamDraft = useCallback(
+    () => readExamDraft()?.draft ?? null,
+    [readExamDraft],
+  );
 
   const saveCurrentExamDraft =
     useCallback(async (): Promise<ExamDraftSaveResult> => {
-      // `=== 'exam'` on the optional chain narrows both `question` and
-      // `question.session` to non-null for the body below (drops the `?.`).
-      if (question?.session?.mode !== 'exam') return { ok: true };
+      const snapshot = readExamDraft();
+      if (!snapshot || !examQuestion?.session) return { ok: true };
 
-      const currentQuestion = question;
-      const currentSession = question.session;
-      const nowMs = Date.now();
-      const enteredAtMs = currentExamDraftEnteredAtRef.current;
-      const elapsedMs =
-        enteredAtMs === null ? 0 : Math.max(0, nowMs - enteredAtMs);
-      const currentCumulativeMs =
-        currentExamDraftCumulativeMsRef.current + elapsedMs;
-      const unsavedChoiceId = unsavedChoiceIdRef.current;
-
+      const { nowMs, savedMs, draft } = snapshot;
+      const currentSession = examQuestion.session;
+      const unsavedChoiceId = draft.selectedChoiceId;
       const saveResult = await maybeSaveDraftBeforeNavigation({
         sessionId: input.sessionId,
-        question: currentQuestion,
+        question: examQuestion,
         unsavedChoiceId,
-        currentCumulativeMs,
-        lastSavedDraftCumulativeMs:
-          savedExamDraftMsRef.current.get(currentQuestion.questionId) ??
-          currentSession.draftCumulativeMs ??
-          0,
+        currentCumulativeMs: draft.cumulativeMs,
+        lastSavedDraftCumulativeMs: savedMs,
         saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
+        isMounted: input.isMounted,
         setLoadState,
-        onSaved: (draft) => {
-          savedExamDraftMsRef.current.set(draft.questionId, draft.cumulativeMs);
-          if (draft.questionId === currentQuestion.questionId) {
+        onSaved: (saved) => {
+          savedExamDraftMsRef.current.set(saved.questionId, saved.cumulativeMs);
+          if (saved.questionId === examQuestion.questionId) {
             setQuestion({
-              ...currentQuestion,
+              ...examQuestion,
               session: {
                 ...currentSession,
-                draftSelectedChoiceId: draft.selectedChoiceId,
-                draftCumulativeMs: draft.cumulativeMs,
+                draftSelectedChoiceId: saved.selectedChoiceId,
+                draftCumulativeMs: saved.cumulativeMs,
               },
             });
-            currentExamDraftCumulativeMsRef.current = draft.cumulativeMs;
             currentExamDraftEnteredAtRef.current = nowMs;
           }
         },
@@ -306,9 +322,11 @@ export function usePracticeSessionQuestionFlow(
 
       return { ok: true };
     }, [
+      input.isMounted,
       input.saveExamDraftAnswerFn,
       input.sessionId,
-      question,
+      examQuestion,
+      readExamDraft,
       selectedChoiceId,
       notify,
       setLoadState,
@@ -326,29 +344,6 @@ export function usePracticeSessionQuestionFlow(
       }),
     [saveCurrentExamDraft, startTransition],
   );
-
-  // BUG-254: the single candidate draft for the question currently on-screen.
-  // The exam-expiry finalize path forwards this so the server can grade the
-  // selection visible at timer expiry, even when the deadline rejects the save.
-  // Only an unsaved choice is sent, so it cannot replace a newer one from
-  // another tab.
-  const getCurrentExamDraft = useCallback<
-    UsePracticeSessionQuestionFlowOutput['getCurrentExamDraft']
-  >(() => {
-    if (question?.session?.mode !== 'exam') return null;
-
-    const nowMs = Date.now();
-    const enteredAtMs = currentExamDraftEnteredAtRef.current;
-    const elapsedMs =
-      enteredAtMs === null ? 0 : Math.max(0, nowMs - enteredAtMs);
-    const cumulativeMs = currentExamDraftCumulativeMsRef.current + elapsedMs;
-
-    return {
-      questionId: question.questionId,
-      selectedChoiceId: unsavedChoiceIdRef.current,
-      cumulativeMs,
-    };
-  }, [question]);
 
   const recoverServerExpiredExam = useCallback(async (): Promise<void> => {
     if (!input.onExamServerExpiry) return;

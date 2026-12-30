@@ -268,6 +268,7 @@ export async function maybeSaveDraftBeforeNavigation<
   saveExamDraftAnswerFn: (
     input: unknown,
   ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  isMounted?: () => boolean;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   onSaved?: (draft: {
     questionId: string;
@@ -298,6 +299,7 @@ export async function maybeSaveDraftBeforeNavigation<
       SAVE_DRAFT_TIMEOUT_MS,
     );
   } catch (error) {
+    if (input.isMounted?.() === false) return { ok: false, code: null };
     input.setLoadState({
       status: 'error',
       message: getThrownErrorMessage(error),
@@ -305,6 +307,8 @@ export async function maybeSaveDraftBeforeNavigation<
     return { ok: false, code: null };
   }
 
+  // A late save must not navigate or start finalization in a different session.
+  if (input.isMounted?.() === false) return { ok: false, code: null };
   if (!res.ok) {
     const reason = getActionResultConflictReason(res);
     if (reason === PracticeSessionConflictReasons.StateChangedConcurrently) {

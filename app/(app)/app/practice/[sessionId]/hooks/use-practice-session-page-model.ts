@@ -68,7 +68,15 @@ type PracticeSessionPageModelOutput = Omit<
 export function usePracticeSessionPageModel(
   sessionId: string,
 ): PracticeSessionPageModelOutput {
-  const isMounted = useIsMounted();
+  const isPageMounted = useIsMounted();
+  // A late response belongs to the session that started the request, even
+  // if the same page component is now displaying a different session.
+  const currentSessionIdRef = useRef(sessionId);
+  currentSessionIdRef.current = sessionId;
+  const isMounted = useCallback(
+    () => isPageMounted() && currentSessionIdRef.current === sessionId,
+    [isPageMounted, sessionId],
+  );
   const bootstrapRequestIdRef = useRef(0);
   const expiryAttemptRef = useRef<{
     sessionId: string;
@@ -83,8 +91,6 @@ export function usePracticeSessionPageModel(
     useRef<EndedSessionConflictRecovery | null>(null);
   const recoverEndedSessionSummaryPromiseRef =
     useRef<EndedSessionSummaryRecovery | null>(null);
-  const currentSessionIdRef = useRef(sessionId);
-  currentSessionIdRef.current = sessionId;
   const [shouldRetryBootstrap, setShouldRetryBootstrap] = useState(false);
   const onExamServerExpiry = useCallback(
     async (finalDraftAnswer: ExamDraftAnswer | null): Promise<void> => {
@@ -252,6 +258,10 @@ export function usePracticeSessionPageModel(
           component: 'UsePracticeSessionPageModel',
           action: 'finalizeExpiredExam',
         });
+        questionFlow.setLoadState({
+          status: 'error',
+          message: 'Could not submit your exam. Retrying automatically.',
+        });
       }
       return false;
     }
@@ -259,6 +269,7 @@ export function usePracticeSessionPageModel(
     deadlineAt,
     isMounted,
     questionFlow.getCurrentExamDraft,
+    questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
     sessionId,
   ]);

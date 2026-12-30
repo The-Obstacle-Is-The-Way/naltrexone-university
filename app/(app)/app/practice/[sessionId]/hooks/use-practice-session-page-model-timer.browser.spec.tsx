@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 
 import {
   createQuestionResponse,
   createReviewResponse,
+  createReviewRow,
 } from './practice-session-page-model.browser.fixtures';
+import { createSummary } from './use-practice-session-exam-results-continuity.fixtures';
 import {
   BROWSER_CHOICE_1_ID,
   BROWSER_CHOICE_2_ID,
@@ -20,9 +23,11 @@ import {
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   mockBookmarksAndReview,
+  mockCompletedTutorSession,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelReviewProbe,
   PracticeSessionPageModelViewProbe,
+  renderExamPageModel,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
@@ -62,6 +67,7 @@ function mockActiveTimedExam(deadlineAt: string) {
       totalCount: 1,
       answeredCount: 0,
       markedCount: 0,
+      rows: [createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 })],
     }),
   );
 }
@@ -371,6 +377,97 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       [{ finalDraftAnswer: atZero }],
     ]);
     expect(disabledAtZero).toBe(true);
+  });
+
+  it('shows an unexpected failure at zero and retries the captured choice', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    mockActiveTimedExam('2026-05-22T12:00:01.000Z');
+    mockFinalizeSummaryFromFinalFlush();
+
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    const uuid = vi.spyOn(crypto, 'randomUUID');
+    try {
+      const failure = errorResult('INTERNAL_ERROR', 'Finalize failed');
+      finalizeExamAnswersMock
+        .mockImplementationOnce(async () => {
+          // The action returned, but preparing a fresh key failed. The
+          // server will replay the cached error for the original key.
+          uuid.mockImplementationOnce(() => {
+            throw new Error('Failed to prepare a new request');
+          });
+          return failure;
+        })
+        .mockResolvedValueOnce(failure);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect
+        .element(screen.getByRole('alert'))
+        .toMatchTextContent(
+          'Could not submit your exam. Retrying automatically.',
+        );
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect
+        .element(screen.getByRole('alert'))
+        .toMatchTextContent('Finalize failed');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect
+        .element(screen.getByRole('heading', { name: 'Session Summary' }))
+        .toBeVisible();
+      const attempt = {
+        sessionId: BROWSER_SESSION_ID,
+        onlyIfExpired: true,
+        idempotencyKey: expect.any(String),
+        finalDraftAnswer: {
+          questionId: BROWSER_QUESTION_1_ID,
+          selectedChoiceId: BROWSER_CHOICE_1_ID,
+          cumulativeMs: 1_000,
+        },
+      };
+      const calls = finalizeExamAnswersMock.mock.calls;
+      expect(calls).toEqual([[attempt], [attempt], [attempt]]);
+      expect(calls[1]).toEqual(calls[0]);
+      expect(calls[2]).not.toEqual(calls[0]);
+    } finally {
+      uuid.mockRestore();
+    }
+  });
+
+  it('does not replace the new session with late results from an expired exam', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    mockActiveTimedExam('2026-05-22T12:00:01.000Z');
+    const pending =
+      createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+    finalizeExamAnswersMock.mockReturnValueOnce(pending.promise);
+    const page = await renderExamPageModel();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+
+    const next = mockCompletedTutorSession();
+    await page.rerender({ sessionId: next.sessionId });
+    await expect
+      .poll(() => page.result.current.summary?.sessionId)
+      .toBe(next.sessionId);
+    pending.resolve(
+      ok(
+        createSummary({
+          sessionId: BROWSER_SESSION_ID,
+          endedAt: '2026-05-22T12:00:01.000Z',
+          questionCount: 1,
+          totals: {
+            answered: 0,
+            scored: 1,
+            correct: 0,
+            accuracy: 0,
+            durationSeconds: 72,
+          },
+        }),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    await page.rerender({ sessionId: next.sessionId });
+    expect(page.result.current.summary).toEqual(next);
   });
 
   it('allows changes again when the server corrects a premature expiry', async () => {

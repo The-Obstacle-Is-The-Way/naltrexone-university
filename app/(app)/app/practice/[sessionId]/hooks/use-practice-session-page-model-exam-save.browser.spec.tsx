@@ -22,13 +22,16 @@ import {
   BROWSER_SESSION_ID,
   CHOICE_1,
   CHOICE_2,
+  errorResult,
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
   getNextQuestionMock,
   getPracticeSessionReviewMock,
   mockBookmarksAndReview,
+  mockCompletedTutorSession,
   mockExamReviewNavigationSession,
   PracticeSessionPageModelViewProbe,
+  renderExamPageModel,
   saveExamDraftAnswerMock,
   setupPracticeSessionPageModelBrowserSpec,
 } from './use-practice-session-page-model-test-helpers';
@@ -50,7 +53,85 @@ function savedExamDraft(input: {
   });
 }
 
+function openExamQuestion(index: number) {
+  const questionAt = (position: number) =>
+    ok(
+      createQuestionResponse({
+        questionId:
+          position === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
+        choices: [CHOICE_1, CHOICE_2],
+        session: {
+          mode: 'exam',
+          index: position,
+          total: 2,
+          isMarkedForReview: false,
+        },
+      }),
+    );
+  getNextQuestionMock
+    .mockResolvedValueOnce(questionAt(index))
+    .mockResolvedValueOnce(questionAt(1));
+  mockBookmarksAndReview(
+    createReviewResponse({
+      mode: 'exam',
+      totalCount: 2,
+      answeredCount: 0,
+      markedCount: 0,
+      rows: [
+        createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 }),
+        createReviewRow({ questionId: BROWSER_QUESTION_2_ID, order: 2 }),
+      ],
+    }),
+  );
+}
+
 describe('an exam save on the session page (browser)', () => {
+  it.each(['saved', 'failed', 'expired'] as const)(
+    'ignores a late %s draft response after opening another session',
+    async (outcome) => {
+      openExamQuestion(0);
+      const save = createDeferred<ActionResult<SaveExamDraftAnswerOutput>>();
+      saveExamDraftAnswerMock.mockReturnValueOnce(save.promise);
+      const page = await renderExamPageModel();
+      page.result.current.onSelectChoice(BROWSER_CHOICE_1_ID, 'pointer');
+      await expect
+        .poll(() => page.result.current.selectedChoiceId)
+        .toBe(BROWSER_CHOICE_1_ID);
+      page.result.current.onNextQuestion();
+      await expect
+        .poll(() => saveExamDraftAnswerMock.mock.calls.length)
+        .toBe(1);
+
+      const next = mockCompletedTutorSession();
+      await page.rerender({ sessionId: next.sessionId });
+      await expect
+        .poll(() => page.result.current.summary?.sessionId)
+        .toBe(next.sessionId);
+      if (outcome === 'saved') {
+        save.resolve(
+          savedExamDraft({
+            questionId: BROWSER_QUESTION_1_ID,
+            draftSelectedChoiceId: BROWSER_CHOICE_1_ID,
+          }),
+        );
+      } else if (outcome === 'failed') {
+        save.reject(new Error('Lost response'));
+      } else {
+        save.resolve(
+          errorResult('CONFLICT', 'Exam time has expired', {
+            reason: 'exam_time_expired',
+          }),
+        );
+      }
+      await expect.poll(() => page.result.current.isPending).toBe(false);
+      expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+      expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+      expect(page.result.current.loadState.status).toBe('ready');
+      expect(page.result.current.question).toBeNull();
+      expect(page.result.current.summary).toEqual(next);
+    },
+  );
+
   it.each([
     { button: 'Next', index: 0 },
     { button: 'Review & Submit', index: 1 },
@@ -67,35 +148,7 @@ describe('an exam save on the session page (browser)', () => {
     async ({ button, index }) => {
       const save = createDeferred<ActionResult<SaveExamDraftAnswerOutput>>();
       saveExamDraftAnswerMock.mockReturnValue(save.promise);
-      const questionAt = (position: number) =>
-        ok(
-          createQuestionResponse({
-            questionId:
-              position === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
-            choices: [CHOICE_1, CHOICE_2],
-            session: {
-              mode: 'exam',
-              index: position,
-              total: 2,
-              isMarkedForReview: false,
-            },
-          }),
-        );
-      getNextQuestionMock
-        .mockResolvedValueOnce(questionAt(index))
-        .mockResolvedValueOnce(questionAt(1));
-      mockBookmarksAndReview(
-        createReviewResponse({
-          mode: 'exam',
-          totalCount: 2,
-          answeredCount: 0,
-          markedCount: 0,
-          rows: [
-            createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 }),
-            createReviewRow({ questionId: BROWSER_QUESTION_2_ID, order: 2 }),
-          ],
-        }),
-      );
+      openExamQuestion(index);
 
       const screen = await render(<PracticeSessionPageModelViewProbe />);
       const choiceA = screen.getByRole('radio', { name: 'Option A' });

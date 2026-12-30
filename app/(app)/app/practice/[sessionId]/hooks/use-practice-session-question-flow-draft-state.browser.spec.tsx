@@ -5,6 +5,7 @@ import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/pract
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import { usePracticeSessionQuestionFlow } from './use-practice-session-question-flow';
 
@@ -382,6 +383,62 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       questionId: fixtureQ1Id,
       selectedChoiceId: fixtureChoice2Id,
       cumulativeMs: 50_000,
+    });
+  });
+
+  it('starts timing again when a new exam opens on the same unanswered question', async () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const open = (sessionId: string) =>
+      ok(
+        createNextQuestion({
+          questionId: fixtureQ1Id,
+          session: {
+            sessionId,
+            mode: 'exam',
+            index: 0,
+            total: 1,
+            deadlineAt: new Date(now + 72_000).toISOString(),
+            remainingMs: 72_000,
+            draftSelectedChoiceId: null,
+            draftCumulativeMs: 0,
+          },
+        }),
+      );
+    const second = createDeferred<ReturnType<typeof open>>();
+    const getNextQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+      .mockImplementationOnce(async () => open(fixtureSession1Id))
+      .mockReturnValueOnce(second.promise);
+    const harness = await renderHook(
+      (props?: { sessionId: string }) =>
+        usePracticeSessionQuestionFlow({
+          sessionId: props?.sessionId ?? fixtureSession1Id,
+          isMounted: () => true,
+          getNextQuestionFn,
+          submitAnswerFn: vi.fn(),
+          saveExamDraftAnswerFn: vi.fn(),
+        }),
+      { initialProps: { sessionId: fixtureSession1Id } },
+    );
+    await expect
+      .poll(() => harness.result.current.sessionInfo?.sessionId)
+      .toBe(fixtureSession1Id);
+    now = 31_000;
+    await harness.rerender({ sessionId: fixtureSession2Id });
+    await expect.poll(() => getNextQuestionFn.mock.calls.length).toBe(2);
+    const duringSwitch = harness.result.current.getCurrentExamDraft();
+    now = 36_000;
+    second.resolve(open(fixtureSession2Id));
+    await expect
+      .poll(() => harness.result.current.sessionInfo?.sessionId)
+      .toBe(fixtureSession2Id);
+    expect(duringSwitch).toBeNull();
+    now = 37_000;
+    expect(harness.result.current.getCurrentExamDraft()).toEqual({
+      questionId: fixtureQ1Id,
+      selectedChoiceId: null,
+      cumulativeMs: 1_000,
     });
   });
 
