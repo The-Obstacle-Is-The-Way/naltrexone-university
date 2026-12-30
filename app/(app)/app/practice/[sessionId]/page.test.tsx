@@ -73,6 +73,14 @@ describe('app/(app)/app/practice/[sessionId]', () => {
     });
   });
 
+  it('uses the database UUID casing for the draft owner when resuming a mixed-case session URL', async () => {
+    const sessionId = '6e25b90A-5CE0-44B8-aeaf-1720408cafe6';
+    const element = await PracticeSessionPage({
+      params: Promise.resolve({ sessionId }),
+    });
+    expect(element.props.sessionId).toBe(sessionId.toLowerCase());
+  });
+
   it('starts searchParams before params resolves', async () => {
     let releaseParams: (() => void) | undefined;
     const params = new Promise<{ sessionId: string }>((resolve) => {
