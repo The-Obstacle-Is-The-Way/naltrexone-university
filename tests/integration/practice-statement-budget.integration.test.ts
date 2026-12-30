@@ -144,82 +144,96 @@ async function startSession(mode: PracticeMode, questionCount: number) {
   return { ...learner, sessionId: session.id, first };
 }
 
+async function tutorActionCosts(questionCount: number) {
+  const { practice, question, feedback, sessionId, first } = await startSession(
+    'tutor',
+    questionCount,
+  );
+
+  const next = await statementsOf(() =>
+    getNextQuestion({ sessionId }, question),
+  );
+  const buttons = await statementsOf(() =>
+    getPracticeSessionReview({ sessionId }, practice),
+  );
+  const answer = await statementsOf(() =>
+    submitAnswer(
+      {
+        questionId: first.questionId,
+        choiceId: first.correctChoiceId,
+        sessionId,
+        idempotencyKey: randomUUID(),
+      },
+      question,
+    ),
+  );
+  const rating = await statementsOf(() =>
+    getQuestionRating({ questionId: first.questionId }, feedback),
+  );
+
+  expect(
+    [next, buttons, answer, rating].map(({ result }) => result.ok),
+  ).toEqual([true, true, true, true]);
+  return {
+    next: next.sent.length,
+    buttons: buttons.sent.length,
+    answer: answer.sent.length,
+    rating: rating.sent.length,
+  };
+}
+
+async function examSaveCost(questionCount: number) {
+  const { practice, sessionId, first } = await startSession(
+    'exam',
+    questionCount,
+  );
+
+  const { result, sent } = await statementsOf(() =>
+    saveExamDraftAnswer(
+      {
+        sessionId,
+        questionId: first.questionId,
+        selectedChoiceId: first.correctChoiceId,
+        cumulativeMs: 1_000,
+      },
+      practice,
+    ),
+  );
+
+  expect(result.ok).toBe(true);
+  return sent.length;
+}
+
 describe('what a practice action costs the database (BUG-398)', () => {
-  it.each([3, 12])(
-    'keeps each tutor action within its budget in a session of %i questions',
-    async (questionCount) => {
-      const { practice, question, feedback, sessionId, first } =
-        await startSession('tutor', questionCount);
+  it('keeps each tutor action within its budget, and no dearer in a longer session', async () => {
+    const short = await tutorActionCosts(3);
+    const long = await tutorActionCosts(12);
 
-      const next = await statementsOf(() =>
-        getNextQuestion({ sessionId }, question),
-      );
-      const buttons = await statementsOf(() =>
-        getPracticeSessionReview({ sessionId }, practice),
-      );
-      const answer = await statementsOf(() =>
-        submitAnswer(
-          {
-            questionId: first.questionId,
-            choiceId: first.correctChoiceId,
-            sessionId,
-            idempotencyKey: randomUUID(),
-          },
-          question,
-        ),
-      );
+    expect(long).toEqual(short);
+    expect(long.next).toBeLessThanOrEqual(9);
+    expect(long.buttons).toBeLessThanOrEqual(9);
+    // One of these prunes expired rate limits, on a window's first answer.
+    expect(long.answer).toBeLessThanOrEqual(21);
+    expect(long.rating).toBeLessThanOrEqual(5);
+  });
 
-      const rating = await statementsOf(() =>
-        getQuestionRating({ questionId: first.questionId }, feedback),
-      );
+  it('keeps saving an exam choice within its budget, and no dearer in a longer session', async () => {
+    const short = await examSaveCost(3);
+    const long = await examSaveCost(12);
 
-      expect(
-        [next, buttons, answer, rating].map(({ result }) => result.ok),
-      ).toEqual([true, true, true, true]);
-      expect(next.sent.length).toBeLessThanOrEqual(9);
-      expect(buttons.sent.length).toBeLessThanOrEqual(9);
-      // One of these prunes expired rate limits, on a window's first answer.
-      expect(answer.sent.length).toBeLessThanOrEqual(21);
-      expect(rating.sent.length).toBeLessThanOrEqual(5);
-    },
-  );
+    expect(long).toBe(short);
+    // One of these prunes expired rate limits, on a window's first save.
+    expect(long).toBeLessThanOrEqual(15);
+  });
 
-  it.each([3, 12])(
-    'keeps saving an exam choice within its budget in a session of %i questions',
-    async (questionCount) => {
-      const { practice, sessionId, first } = await startSession(
-        'exam',
-        questionCount,
-      );
-
-      const { result, sent } = await statementsOf(() =>
-        saveExamDraftAnswer(
-          {
-            sessionId,
-            questionId: first.questionId,
-            selectedChoiceId: first.correctChoiceId,
-            cumulativeMs: 1_000,
-          },
-          practice,
-        ),
-      );
-
-      expect(result.ok).toBe(true);
-      // One of these prunes expired rate limits, on a window's first save.
-      expect(sent.length).toBeLessThanOrEqual(15);
-    },
-  );
-
-  it('keeps each Quick Practice action within its budget', async () => {
-    const { question } = await createLearner();
+  it('keeps the four requests of a Quick Practice question within their budgets', async () => {
+    const { practice, question, feedback } = await createLearner();
     const [first] = await createItems(1);
     if (!first) throw new Error('A question is needed');
+    const filters = { tagSlugs: [], difficulties: [] };
 
     const next = await statementsOf(() =>
-      getNextQuestion(
-        { filters: { tagSlugs: [], difficulties: [] } },
-        question,
-      ),
+      getNextQuestion({ filters }, question),
     );
     const answer = await statementsOf(() =>
       submitAnswer(
@@ -231,25 +245,21 @@ describe('what a practice action costs the database (BUG-398)', () => {
         question,
       ),
     );
+    const rating = await statementsOf(() =>
+      getQuestionRating({ questionId: first.questionId }, feedback),
+    );
+    const badges = await statementsOf(() =>
+      countAvailableQuestionsByStatus(filters, practice),
+    );
 
-    expect([next, answer].map(({ result }) => result.ok)).toEqual([true, true]);
+    expect(
+      [next, answer, rating, badges].map(({ result }) => result.ok),
+    ).toEqual([true, true, true, true]);
     expect(next.sent.length).toBeLessThanOrEqual(6);
     // One of these prunes expired rate limits, on a window's first answer.
     expect(answer.sent.length).toBeLessThanOrEqual(10);
-  });
-
-  it("counts Quick Practice's three statuses within the budget of one count", async () => {
-    const { practice } = await createLearner();
-
-    const { result, sent } = await statementsOf(() =>
-      countAvailableQuestionsByStatus(
-        { tagSlugs: [], difficulties: [] },
-        practice,
-      ),
-    );
-
-    expect(result.ok).toBe(true);
-    expect(sent.length).toBeLessThanOrEqual(4);
+    expect(rating.sent.length).toBeLessThanOrEqual(5);
+    expect(badges.sent.length).toBeLessThanOrEqual(4);
   });
 });
 

@@ -32,7 +32,8 @@ Seen on 2026-12-29 in a real browser, against a local production build of `main`
 The cause:
 
 - `GetNextQuestionUseCase` returns `null` in both cases. It looks for the first unanswered question, and in an exam a saved choice counts as an answer, so a fully answered exam has none. An exam whose time is over is graded first, and then has no next question either.
-- After a `null`, the page looks for a summary, but only on its first load (`recoverBootstrapSummaryAfterNullQuestion` in `use-practice-session-page-model.ts`, BUG-256). The first exam is still active, so it has none. The second has one, and the page does not ask for it.
+- On its first load, the page asks for the session's summary. An active session answers with a conflict, and only then does the page load a question. If that is `null`, it asks for the summary once more (`recoverBootstrapSummaryAfterNullQuestion` in `use-practice-session-page-model.ts`, BUG-256). The first exam is still active, so it has none.
+- A question opened later has no such second step: after a `null`, the page asks for nothing. So it never shows the second exam's summary, which exists by then.
 - The page learns the session's mode from the question it loads. Without one, `practice-session-page-view.tsx` falls back to the tutor title.
 
 The browser test `keeps the generic empty state when expired-exam recovery still reports an active session` expects this card.

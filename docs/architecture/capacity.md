@@ -24,12 +24,12 @@ Each action below is one request from the browser. The app answers it with state
 |Read the learner's rating of the question|Once|5|
 |**Total**|**5 requests**|**53**|
 
-- **A Quick Practice question** takes four requests and at most 25 statements. Its three badges are one of the requests.
+- **A Quick Practice question** takes four requests and at most 25 statements: 6 to load it, 10 to save the answer, 5 to read its rating and 4 to count for all three badges.
 - **Saving an exam choice** takes one request and at most 15 statements.
 - **Submitting an exam** saves each question in turn, so a long exam takes longest. DEBT-450 says when to change that.
 - **Independent work runs side by side.** The dashboard asks for its figures together. The daily jobs handle up to ten customers, or four emails, at a time.
 
-`tests/integration/practice-statement-budget.integration.test.ts` holds these numbers and fails if an action goes over. It runs a session's actions at two lengths, so a cost that grows with the session fails too. Submitting an exam, bookmarks and marks for review have no budget yet.
+`tests/integration/practice-statement-budget.integration.test.ts` sets these limits, and fails if an action goes over its own. It also runs a session's actions in a short and a longer session, and fails if any takes more statements in the longer one. Submitting an exam, bookmarks and marks for review have no budget yet.
 
 ## What Each Part Does in a Crowd
 

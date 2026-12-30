@@ -27,13 +27,13 @@
 
 ### Positive
 
-- A change that adds a database statement to a practice action with a budget fails a test, instead of surfacing in a crowd.
+- A change that takes a practice action over its budget of database statements fails a test, instead of surfacing in a crowd.
 - The app stays one deployable service with one database, which one person can run.
 - Work goes to what the evidence names, not to what looks slow in the code.
 
 ### Negative
 
-- Each budget must be raised on purpose when a feature needs another statement.
+- When a feature needs more statements than a budget allows, someone must raise that budget on purpose.
 - How large a crowd the live site can take stays an estimate until real groups arrive, because our machine is not Vercel's.
 - An engineer must ask the owner for exact limits, because the public pages leave them out.
 
