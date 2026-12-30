@@ -55,7 +55,7 @@ What this record asked for, and what differs from its earlier plan:
 - **A changed secret** makes an open pricing page show its offer again. A card setup already open fails its check, so the [environment guide](../architecture/environments.md) says to change it when none is pending. Old keys are not kept.
 - **A customer with a payment method on file and no subscription** cannot check out until support clears it: a trial is due, and Stripe would charge it. The app never puts a customer in that state, and each refusal is logged as an error.
 - **Release.** One pull request ships the reader and the writer. Splitting them would protect only trials sold and then rolled back, and the [Stripe guide](../architecture/integrations/stripe.md#checkout-rules) says why not to roll back past it.
-- **DEBT-552 stays separate.** It covers paid offers and lost evidence. F19b alerts on its own trials only (`trial_consent_unusable`).
+- **DEBT-552 was separate.** It covered paid offers and lost evidence, and closed on 2026-12-30. F19b alerts on its own trials only (`trial_consent_unusable`).
 - **DEBT-530's Waiting trigger** was met when this merged, since it touches pricing and the text registry. Its scope is separate, so DEBT-553 carries it.
 
 ### F19a · Second annual notice
