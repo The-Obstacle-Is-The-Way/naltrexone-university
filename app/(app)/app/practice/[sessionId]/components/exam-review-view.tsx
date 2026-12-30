@@ -12,6 +12,7 @@ import {
   getReviewVariant,
   isResultNotScored,
 } from '@/app/(app)/app/shared/components/review-navigator-utils';
+import { ErrorCard } from '@/components/error-card';
 import {
   questionAvailabilityHeading,
   questionAvailabilityLabel,
@@ -50,12 +51,14 @@ export function QuestionNavigator({
   review,
   currentQuestionId,
   controlledPanelId,
+  disabled = false,
   mode = 'exam',
   onNavigateQuestion,
 }: {
   review: NavigatorReview;
   currentQuestionId: string | null;
   controlledPanelId: string;
+  disabled?: boolean;
   mode?: 'exam' | 'review' | undefined;
   onNavigateQuestion: (questionId: string) => void;
 }) {
@@ -115,7 +118,7 @@ export function QuestionNavigator({
                   'relative rounded-full',
                   mode === 'review' && isCurrent && 'ring-[3px] ring-ring/50',
                 )}
-                disabled={!row.isAvailable}
+                disabled={disabled || !row.isAvailable}
                 onClick={() => onNavigateQuestion(row.questionId)}
                 aria-label={`Question ${row.order}: ${statusParts.join(', ')}`}
                 aria-current={isCurrent ? 'step' : undefined}
@@ -146,11 +149,13 @@ export function QuestionNavigator({
 export function ExamReviewView({
   review,
   isPending,
+  submissionError,
   onOpenQuestion,
   onFinalizeReview,
 }: {
   review: GetPracticeSessionReviewOutput;
   isPending: boolean;
+  submissionError?: string | null;
   onOpenQuestion: (questionId: string) => void;
   onFinalizeReview: () => Promise<boolean | undefined>;
 }) {
@@ -257,6 +262,7 @@ export function ExamReviewView({
                   type="button"
                   variant="secondary"
                   className={examReviewRowButtonClasses}
+                  disabled={isPending}
                   onClick={() => onOpenQuestion(row.questionId)}
                 >
                   <span className="sr-only">Open question </span>
@@ -272,6 +278,7 @@ export function ExamReviewView({
         })}
       </ul>
 
+      {submissionError ? <ErrorCard>{submissionError}</ErrorCard> : null}
       <div className="flex flex-col gap-3 sm:flex-row">
         <AlertDialog>
           <AlertDialogTrigger asChild>

@@ -233,7 +233,10 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
     return (
       <ExamReviewView
         review={review}
-        isPending={props.isPending}
+        isPending={props.isPending || reviewLoadState.status === 'loading'}
+        submissionError={
+          reviewLoadState.status === 'error' ? reviewLoadState.message : null
+        }
         onOpenQuestion={props.onOpenReviewQuestion ?? (() => undefined)}
         onFinalizeReview={onFinalizeReview}
       />
@@ -260,6 +263,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
             review={navigator}
             currentQuestionId={currentQuestionId}
             controlledPanelId={questionPanelId}
+            disabled={props.isPending || props.loadState.status === 'loading'}
             onNavigateQuestion={navigateToQuestion}
           />
         ) : navigatorLoadState.status === 'error' ? (

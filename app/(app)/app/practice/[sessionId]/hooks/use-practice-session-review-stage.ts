@@ -117,7 +117,13 @@ export function usePracticeSessionReviewStage(
   const finalizeExamSession = useCallback(
     (
       finalDraftAnswer?: ExamDraftAnswer,
-      options?: { onlyIfExpired: boolean },
+      options?: {
+        onlyIfExpired?: boolean;
+        review?: Pick<
+          Parameters<typeof endSession>[0],
+          'setLoadState' | 'setSummary'
+        >;
+      },
     ) => {
       return endSession({
         sessionId: input.sessionId,
@@ -126,8 +132,8 @@ export function usePracticeSessionReviewStage(
         ...(options?.onlyIfExpired ? { onlyIfExpired: true } : {}),
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: input.setLoadState,
-        setSummary: examResults.setSummary,
+        setLoadState: options?.review?.setLoadState ?? input.setLoadState,
+        setSummary: options?.review?.setSummary ?? examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
@@ -145,32 +151,6 @@ export function usePracticeSessionReviewStage(
       input.setLoadState,
     ],
   );
-  const finalizeExamSessionForPostReview = useCallback(async () => {
-    let finalizedSummary: EndPracticeSessionOutput | null = null;
-    await endSession({
-      sessionId: input.sessionId,
-      endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
-      finalizeSessionFn: input.finalizeExamAnswersFn,
-      getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-      setLoadState: input.setLoadState,
-      setSummary: (nextSummary) => {
-        finalizedSummary = nextSummary;
-      },
-      resetQuestionState: input.resetQuestionState,
-      rotateIdempotencyKey: () => {
-        finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
-      },
-      isMounted: input.isMounted,
-    });
-    return finalizedSummary;
-  }, [
-    input.finalizeExamAnswersFn,
-    input.getPracticeSessionSummaryFn,
-    input.isMounted,
-    input.resetQuestionState,
-    input.sessionId,
-    input.setLoadState,
-  ]);
   const finalizeSession = useCallback(
     () =>
       input.sessionMode === 'exam' ? finalizeExamSession() : endTutorSession(),
@@ -250,7 +230,17 @@ export function usePracticeSessionReviewStage(
     if (input.sessionMode !== 'exam') {
       return reviewStage.onFinalizeReview();
     }
-    const finalizedSummary = await finalizeExamSessionForPostReview();
+    // Keep errors on the review screen. Only switch to the results after a
+    // successful submission or recovery of a previously completed exam.
+    let finalizedSummary: EndPracticeSessionOutput | null = null;
+    await finalizeExamSession(undefined, {
+      review: {
+        setLoadState: reviewStage.setReviewLoadState,
+        setSummary: (nextSummary) => {
+          finalizedSummary = nextSummary;
+        },
+      },
+    });
     if (!input.isMounted()) return false;
     if (!finalizedSummary) return false;
     reviewStage.setReview(null);
@@ -258,7 +248,7 @@ export function usePracticeSessionReviewStage(
     return true;
   }, [
     examResults.enterPostExamReview,
-    finalizeExamSessionForPostReview,
+    finalizeExamSession,
     input.isMounted,
     input.sessionMode,
     reviewStage,

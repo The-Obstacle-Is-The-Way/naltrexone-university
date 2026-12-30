@@ -36,6 +36,7 @@ export type UsePracticeSessionReviewStageStateOutput = {
   review: GetPracticeSessionReviewOutput | null;
   setReview: Dispatch<SetStateAction<GetPracticeSessionReviewOutput | null>>;
   reviewLoadState: LoadState;
+  setReviewLoadState: (state: LoadState) => void;
   isInReviewStage: boolean;
   isReviewQuestionActive: boolean;
   onEndSession: () => void;
@@ -177,6 +178,7 @@ export function usePracticeSessionReviewStageState(
     review,
     setReview,
     reviewLoadState,
+    setReviewLoadState,
     isInReviewStage,
     isReviewQuestionActive,
     onEndSession,

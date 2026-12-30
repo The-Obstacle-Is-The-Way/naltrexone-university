@@ -7,16 +7,26 @@ import { ok } from '@/tests/test-helpers/ok';
 import {
   createQuestionResponse,
   createReviewResponse,
+  createReviewRow,
 } from './practice-session-page-model.browser.fixtures';
+import {
+  createPostExamReview,
+  createPostExamReviewRow,
+  createSummary,
+} from './use-practice-session-exam-results-continuity.fixtures';
 import {
   BROWSER_CHOICE_1_ID,
   BROWSER_QUESTION_1_ID,
   BROWSER_QUESTION_2_ID,
+  BROWSER_QUESTION_3_ID,
   BROWSER_SESSION_ID,
   CHOICE_1,
   CHOICE_2,
+  finalizeExamAnswersMock,
+  getCompletedSessionQuestionsWithFeedbackMock,
   getNextQuestionMock,
   mockBookmarksAndReview,
+  mockExamReviewNavigationSession,
   PracticeSessionPageModelViewProbe,
   saveExamDraftAnswerMock,
   setupPracticeSessionPageModelBrowserSpec,
@@ -56,26 +66,33 @@ describe('an exam save on the session page (browser)', () => {
     async ({ button, index }) => {
       const save = createDeferred<ActionResult<SaveExamDraftAnswerOutput>>();
       saveExamDraftAnswerMock.mockReturnValue(save.promise);
-      getNextQuestionMock.mockResolvedValue(
+      const questionAt = (position: number) =>
         ok(
           createQuestionResponse({
-            questionId: BROWSER_QUESTION_1_ID,
+            questionId:
+              position === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
             choices: [CHOICE_1, CHOICE_2],
             session: {
               mode: 'exam',
-              index,
+              index: position,
               total: 2,
               isMarkedForReview: false,
             },
           }),
-        ),
-      );
+        );
+      getNextQuestionMock
+        .mockResolvedValueOnce(questionAt(index))
+        .mockResolvedValueOnce(questionAt(1));
       mockBookmarksAndReview(
         createReviewResponse({
           mode: 'exam',
           totalCount: 2,
           answeredCount: 0,
           markedCount: 0,
+          rows: [
+            createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 }),
+            createReviewRow({ questionId: BROWSER_QUESTION_2_ID, order: 2 }),
+          ],
         }),
       );
 
@@ -87,23 +104,106 @@ describe('an exam save on the session page (browser)', () => {
       await expect.element(choiceA).toBeChecked();
       await expect.element(choiceB).toBeEnabled();
 
+      const jump = screen.getByRole('button', {
+        name: index === 0 ? /^Question 2:/ : /^Question 1:/,
+      });
+      await expect.element(jump).toBeEnabled();
       await leave.click();
 
       await expect.element(choiceB).toBeDisabled();
       await expect.element(leave).toBeDisabled();
 
+      // Native click is a no-op for a disabled button. A second save would
+      // race the first destination, even if the server queues the two writes.
+      const navigatorButton = jump.element();
+      if (!(navigatorButton instanceof HTMLButtonElement)) {
+        throw new Error('Expected a question button');
+      }
+      navigatorButton.click();
+      const writes = saveExamDraftAnswerMock.mock.calls.length;
       save.resolve(
         savedExamDraft({
-          questionId: BROWSER_QUESTION_1_ID,
+          questionId:
+            index === 0 ? BROWSER_QUESTION_1_ID : BROWSER_QUESTION_2_ID,
           draftSelectedChoiceId: BROWSER_CHOICE_1_ID,
         }),
       );
-      // The page goes on once the save answers.
-      await expect
-        .poll(() => choiceB.query()?.matches(':disabled') ?? false)
-        .toBe(false);
+      expect(writes).toBe(1);
+      if (index === 0) {
+        await expect
+          .element(screen.getByTestId('question-id'))
+          .toMatchTextContent(BROWSER_QUESTION_2_ID);
+        await expect.element(choiceB).toBeEnabled();
+        expect(getNextQuestionMock).toHaveBeenCalledTimes(2);
+        expect(getNextQuestionMock).toHaveBeenLastCalledWith({
+          sessionId: BROWSER_SESSION_ID,
+          questionId: BROWSER_QUESTION_2_ID,
+        });
+      } else {
+        await expect
+          .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+          .toBeVisible();
+        expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+      }
     },
   );
+
+  it('shows a failed exam submission on review and locks the questions while retrying', async () => {
+    mockExamReviewNavigationSession();
+    const retry =
+      createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+    finalizeExamAnswersMock
+      .mockRejectedValueOnce(new Error('Could not reach the server'))
+      .mockReturnValueOnce(retry.promise);
+
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    const submit = screen.getByRole('button', { name: 'Submit exam' });
+    const confirm = screen.getByRole('button', { name: 'Confirm submit' });
+    const question = screen.getByRole('button', { name: /Open question 1/ });
+    await submit.click();
+    await confirm.click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Could not reach the server');
+    await expect.element(question).toBeEnabled();
+    await submit.click();
+    await confirm.click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Submitting…' }))
+      .toBeDisabled();
+    await expect.element(question).toBeDisabled();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+    expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toEqual(
+      finalizeExamAnswersMock.mock.calls[0]?.[0],
+    );
+    getCompletedSessionQuestionsWithFeedbackMock.mockResolvedValueOnce(
+      ok({
+        ...createPostExamReview(
+          ...[
+            BROWSER_QUESTION_1_ID,
+            BROWSER_QUESTION_2_ID,
+            BROWSER_QUESTION_3_ID,
+          ].map((questionId, index) =>
+            createPostExamReviewRow({ questionId, order: index + 1 }),
+          ),
+        ),
+        sessionId: BROWSER_SESSION_ID,
+      }),
+    );
+    const summary = createSummary({ sessionId: BROWSER_SESSION_ID });
+    retry.resolve(
+      ok({
+        ...summary,
+        totals: { ...summary.totals, correct: 3, accuracy: 1 },
+      }),
+    );
+    await expect
+      .element(screen.getByRole('heading', { name: 'Exam complete' }))
+      .toBeVisible();
+    await expect.element(screen.getByText(/3 of 3 correct/)).toBeVisible();
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+  });
 
   it('saves the choice and stays on its question when Try again follows a failed exam save', async () => {
     // Question 1 was skipped, so it is the next unanswered one.
