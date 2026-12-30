@@ -42,10 +42,18 @@ can cost money. Get approval before creating, replacing or deleting anything.
 4. Replacing `main` moves its compute to the restored branch. The old branch
    becomes `main (old)`. Keep it for reconciliation. The host stays the same
    but if the original was protected, every database role gets a new password.
-   Arrange the credential update with the owner before replacing the branch.
-   Neon currently excludes branches created by snapshot restore from instant
-   restore. Verify the next recovery path before relying on it.
-5. Reconcile as below using `main (old)` as the source. Verify HTTP 200 and
+   Before replacement, agree on the recovery release and credential change
+   with the owner. Check the release against the restored schema and its
+   [build-time migrations](../release/promote-to-production.md#1-migration-contract-build-command-migration)
+   to avoid replaying a harmful migration. Neon currently excludes branches
+   created by snapshot restore from instant restore. Verify the next recovery
+   path before relying on it.
+5. If credentials changed, get owner approval, update `DATABASE_URL` in the
+   affected Vercel environment and redeploy the compatible release through
+   the normal release checks. [Vercel environment changes](https://vercel.com/docs/environment-variables)
+   apply only to new deployments. Confirm the intended domain serves the
+   new deployment before checking health.
+6. Reconcile as below using `main (old)` as the source. Verify HTTP 200 and
    both `ok` and `db` true at `/api/health` and check affected flows.
 
 ## Neon Instant Restore: Recovery-Point Loss and Reconciliation
