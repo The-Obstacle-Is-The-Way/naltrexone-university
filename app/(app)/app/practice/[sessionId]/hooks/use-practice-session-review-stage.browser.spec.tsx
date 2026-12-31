@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
 import { ok } from '@/tests/test-helpers/ok';
 
+import {
+  createReviewResponse,
+  createReviewRow,
+} from './practice-session-page-model.browser.fixtures';
 import { usePracticeSessionReviewStage } from './use-practice-session-review-stage';
 import {
   createInput,
@@ -120,6 +124,41 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       .toBe(fixtureSession1Id);
     expect(endPracticeSessionMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
+
+  it('hands an already graded review to results without offering another submission', async () => {
+    getPracticeSessionReviewMock.mockResolvedValueOnce(
+      ok({
+        ...createReviewResponse({
+          sessionId: fixtureSession1Id,
+          mode: 'exam',
+          totalCount: 1,
+          answeredCount: 1,
+          markedCount: 0,
+          rows: [
+            createReviewRow({
+              questionId: fixtureQ1Id,
+              order: 1,
+              isAnswered: true,
+              isCorrect: true,
+            }),
+          ],
+        }),
+        endedAt: '2026-02-07T00:20:00.000Z',
+      }),
+    );
+    const input = createInput('exam');
+    const harness = await renderHook(() =>
+      usePracticeSessionReviewStage(input),
+    );
+    harness.result.current.onEndSession();
+
+    await expect.poll(() => input.onReviewEnded.mock.calls.length).toBe(1);
+    expect(input.onReviewEnded).toHaveBeenCalledWith(input.isMounted);
+    expect(harness.result.current.isInReviewStage).toBe(false);
+    expect(harness.result.current.review).toBeNull();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    expect(endPracticeSessionMock).not.toHaveBeenCalled();
   });
 
   it('sets review load error when exam review loading throws', async () => {

@@ -27,7 +27,6 @@ import {
   PracticeSessionPageModelHookProbe,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
-  PracticeSessionPageModelViewProbe,
   setupPracticeSessionPageModelBrowserSpec,
 } from './use-practice-session-page-model-test-helpers';
 
@@ -260,48 +259,6 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(/^$/);
-  });
-
-  it('keeps the generic empty state when expired-exam recovery still reports an active session', async () => {
-    getPracticeSessionSummaryMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Practice session has not ended'),
-    );
-    getNextQuestionMock.mockResolvedValue(ok(null));
-
-    const screen = await render(<PracticeSessionPageModelViewProbe />);
-
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
-    await expect
-      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
-    await expect
-      .element(screen.getByTestId('active-view'))
-      .toMatchTextContent(/^$/);
-    await expect
-      .element(screen.getByText('No more questions found.'))
-      .toBeVisible();
-  });
-
-  it('keeps the generic empty state when expired-exam recovery summary re-read throws', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockRejectedValueOnce(new Error('Summary recovery failed'));
-    getNextQuestionMock.mockResolvedValue(ok(null));
-
-    const screen = await render(<PracticeSessionPageModelViewProbe />);
-
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
-    await expect
-      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
-    await expect
-      .element(screen.getByTestId('active-view'))
-      .toMatchTextContent(/^$/);
-    await expect
-      .element(screen.getByText('No more questions found.'))
-      .toBeVisible();
   });
 
   it('does not commit expired-exam recovery results after unmount', async () => {

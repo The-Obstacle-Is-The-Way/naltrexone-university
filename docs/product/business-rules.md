@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, and R40 and R41 with BUG-398's pull request.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, and R42 with BUG-399.
 
 ## Practice sessions
 
@@ -37,6 +37,12 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `src/application/use-cases/start-practice-session.test.ts`: `throws CONFLICT when an incomplete session exists`
 - `tests/integration/session-attempt-repository.integration.test.ts`: `maps the real duplicate-incomplete-session constraint to the resume-or-abandon conflict`
 - `src/application/use-cases/discard-practice-session.test.ts`: `frees the incomplete-session slot so the user can start over`
+
+### R42. Reopening a fully answered, active exam opens Review & Submit. Reopening a fully answered tutor session leaves it open. If opening a question grades an expired exam, the learner sees the results.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `reopens a fully answered exam on Review & Submit without ending it`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `keeps a fully answered tutor session active even when its read has to be retried`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `shows the summary if opening a question from review graded the expired exam`
 
 ### R4. Tutor mode shows the answer and explanation at once; an active exam reveals no correctness until it ends.
 
@@ -91,6 +97,7 @@ The fake and Postgres run the same ordered saves and reload checks in `tests/sha
 
 ### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected while the exam is active. After a competing edit notice, retry navigation (R40). For a save error with Try again, that button retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
 
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `retries the live choice after leaving a failed read through Review & Submit`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `remembers the exam when both a review question and the next review read fail`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `shows a failed exam submission on review and locks the questions while retrying`

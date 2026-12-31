@@ -199,10 +199,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
     );
   }
   // A failed jump from review leaves no question carrying the session mode.
-  const mode =
-    props.sessionInfo?.mode ??
-    props.sessionMode ??
-    (props.loadState.status === 'ready' ? 'tutor' : null);
+  const mode = props.sessionInfo?.mode ?? props.sessionMode;
   const onFinalizeReview =
     props.onFinalizeReview ??
     (async () => {

@@ -45,6 +45,9 @@ describe('usePracticeSessionReviewStage', () => {
         sessionMode: null,
         setSessionMode: () => undefined,
         setLoadState: () => undefined,
+        onReviewEnded: () => {
+          throw new Error('Unexpected ended review');
+        },
         resetQuestionState: () => undefined,
         loadSpecificQuestion: () => undefined,
         saveCurrentExamDraft: async () => ({ ok: true }),

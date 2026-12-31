@@ -1179,6 +1179,7 @@ export type PracticeSessionReviewRow =
 
 export type GetPracticeSessionReviewOutput = {
   sessionId: string;
+  endedAt?: string; // ISO timestamp, present only for an ended session
   mode: 'tutor' | 'exam';
   totalCount: number;
   answeredCount: number;

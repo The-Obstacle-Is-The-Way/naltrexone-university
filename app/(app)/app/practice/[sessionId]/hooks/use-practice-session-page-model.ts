@@ -19,9 +19,9 @@ import {
 import { usePracticeQuestionBookmarks } from '@/app/(app)/app/practice/hooks/use-practice-question-bookmarks';
 import { usePracticeQuestionFeedback } from '@/app/(app)/app/practice/hooks/use-practice-question-feedback';
 import {
-  type EndedSessionConflictRecovery,
   type ExamDraftAnswer,
   getActionResultPracticeSessionConflictReason,
+  type SessionRecovery,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import {
   endPracticeSession,
@@ -47,11 +47,9 @@ import type { GetPracticeSessionSummaryOutput } from '@/src/adapters/controllers
 
 const BOOTSTRAP_SUMMARY_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 
-type EndedSessionSummaryRecovery = {
+type SummaryRecovery = {
   sessionId: string;
-  promise: Promise<Awaited<
-    ReturnType<typeof getPracticeSessionSummary>
-  > | null>;
+  promise: ReturnType<typeof getPracticeSessionSummary>;
 };
 
 type PracticeSessionPageModelOutput = Omit<
@@ -101,11 +99,8 @@ export function usePracticeSessionPageModel(
     draft: ExamDraftAnswer | null;
   } | null>(null);
   const cutoff = serverExpiry?.sessionId === sessionId ? serverExpiry : null;
-  const recoverEndedSessionConflictRef =
-    useRef<EndedSessionConflictRecovery | null>(null);
-  const recoverEndedSessionSummaryPromiseRef =
-    useRef<EndedSessionSummaryRecovery | null>(null);
-  const [shouldRetryBootstrap, setShouldRetryBootstrap] = useState(false);
+  const recoverSessionRef = useRef<SessionRecovery | null>(null);
+  const summaryRecoveryRef = useRef<SummaryRecovery | null>(null);
   const onExamServerExpiry = useCallback(
     async (draft: ExamDraftAnswer | null): Promise<void> => {
       // The server can reach zero first. Run the same timer submission and
@@ -115,24 +110,25 @@ export function usePracticeSessionPageModel(
     },
     [isMounted, isExamExpiring, sessionId],
   );
-  const recoverEndedSessionConflict = useCallback(
-    async (input: { canCommit: () => boolean }): Promise<boolean> => {
-      return (await recoverEndedSessionConflictRef.current?.(input)) ?? false;
+  const recoverSession = useCallback<SessionRecovery>(
+    async (input) => {
+      if (currentSessionIdRef.current !== sessionId) return true;
+      return (await recoverSessionRef.current?.(input)) ?? false;
     },
-    [],
+    [sessionId],
   );
 
   const onExamEnded = useCallback(() => {
     if (!canUpdateExam()) return;
     fireAndForget(
-      recoverEndedSessionConflict({ canCommit: isMounted }),
+      recoverSession({ reason: 'ended', canCommit: isMounted }),
       logUnhandledAsyncError,
     );
-  }, [canUpdateExam, isMounted, recoverEndedSessionConflict]);
+  }, [canUpdateExam, isMounted, recoverSession]);
 
   useEffect(() => {
-    if (recoverEndedSessionSummaryPromiseRef.current?.sessionId !== sessionId) {
-      recoverEndedSessionSummaryPromiseRef.current = null;
+    if (summaryRecoveryRef.current?.sessionId !== sessionId) {
+      summaryRecoveryRef.current = null;
     }
   }, [sessionId]);
 
@@ -146,10 +142,21 @@ export function usePracticeSessionPageModel(
     saveExamDraftAnswerFn: saveExamDraftAnswer,
     onExamEnded,
     onExamServerExpiry,
-    recoverEndedSessionConflict,
+    recoverSession,
   });
 
+  const onReviewEnded = useCallback(
+    (canCommit: () => boolean) => {
+      fireAndForget(
+        recoverSession({ reason: 'review-ended', canCommit }),
+        logUnhandledAsyncError,
+      );
+    },
+    [recoverSession],
+  );
+
   const reviewStage = usePracticeSessionReviewStage({
+    onReviewEnded,
     sessionId,
     canUpdateExam,
     isExamExpiring,
@@ -332,137 +339,133 @@ export function usePracticeSessionPageModel(
     ],
   );
 
-  const recoverBootstrapSummaryAfterNullQuestion = useCallback(
-    async (requestId: number): Promise<boolean> => {
-      let result: Awaited<ReturnType<typeof getPracticeSessionSummary>>;
-      try {
-        result = await withTimeout(
-          getPracticeSessionSummary({ sessionId }),
-          BOOTSTRAP_SUMMARY_TIMEOUT_MS,
-        );
-      } catch (error) {
-        if (isMounted()) {
-          reportClientError(error, {
-            component: 'UsePracticeSessionPageModel',
-            action: 'recoverBootstrapSummaryAfterNullQuestion',
-          });
-        }
-        return false;
-      }
-
-      if (requestId !== bootstrapRequestIdRef.current || !isMounted()) {
-        return true;
-      }
-      if (!result.ok) return false;
-
-      setShouldRetryBootstrap(false);
-      applyBootstrapSummary(result.data);
-      return true;
+  const showReadError = useCallback(
+    (message: string) => {
+      questionFlow.resetQuestionState();
+      questionFlow.setLoadState({ status: 'error', message });
     },
-    [applyBootstrapSummary, isMounted, sessionId],
+    [questionFlow.resetQuestionState, questionFlow.setLoadState],
   );
 
-  const recoverEndedSessionSummary = useCallback(
-    (input: { canCommit: () => boolean }): Promise<boolean> => {
-      if (reviewStage.summary || reviewStage.postExamSummary) {
-        return Promise.resolve(true);
+  const readRecoverySummary = useCallback(() => {
+    const current = summaryRecoveryRef.current;
+    if (current?.sessionId === sessionId) return current.promise;
+    const promise = withTimeout(
+      getPracticeSessionSummary({ sessionId }),
+      BOOTSTRAP_SUMMARY_TIMEOUT_MS,
+    ).finally(() => {
+      if (summaryRecoveryRef.current?.promise === promise) {
+        summaryRecoveryRef.current = null;
       }
-      const endedExam = questionFlow.sessionMode === 'exam';
-      if (endedExam) {
+    });
+    summaryRecoveryRef.current = { sessionId, promise };
+    return promise;
+  }, [sessionId]);
+
+  const recoverSessionView = useCallback<SessionRecovery>(
+    async ({ reason, canCommit }) => {
+      if (reviewStage.summary || reviewStage.postExamSummary) return true;
+      if (reason === 'empty' && questionFlow.sessionMode === 'tutor')
+        return false;
+
+      const requestId = bootstrapRequestIdRef.current;
+      const stillCurrent = () =>
+        bootstrapRequestIdRef.current === requestId &&
+        isMounted() &&
+        canCommit();
+
+      // After the final answer, expiry can overtake either read. Only a
+      // completed session may interrupt the timer's retry at that point.
+      const canApply = (ended: boolean) =>
+        stillCurrent() && (ended || reason !== 'empty' || !isExamExpiring());
+
+      // Keep the original conflict for a tutor or a session of unknown mode.
+      // A completed review or a known ended exam can only retry results.
+      const keepConflict =
+        reason === 'ended' && questionFlow.sessionMode !== 'exam';
+      if (reason !== 'empty' && !keepConflict) {
         completedExamId.current = sessionId;
-        // Stop the timer and discard the stale review before reading results.
         reviewStage.setReview(null);
         reviewStage.setReviewLoadState({ status: 'idle' });
         questionFlow.resetQuestionState();
         questionFlow.setSessionMode(null);
         questionFlow.setLoadState({ status: 'loading' });
       }
-      let recovery = recoverEndedSessionSummaryPromiseRef.current;
-      if (recovery?.sessionId !== sessionId) {
-        recovery = null;
-      }
-      if (!recovery) {
-        const recoverySessionId = sessionId;
-        const promise = (async (): Promise<Awaited<
-          ReturnType<typeof getPracticeSessionSummary>
-        > | null> => {
-          try {
-            return await withTimeout(
-              getPracticeSessionSummary({ sessionId: recoverySessionId }),
-              BOOTSTRAP_SUMMARY_TIMEOUT_MS,
-            );
-          } catch (error) {
-            if (isMounted()) {
-              reportClientError(error, {
-                component: 'UsePracticeSessionPageModel',
-                action: 'recoverEndedSessionSummary',
-              });
-            }
-            return null;
-          }
-        })();
-        recovery = { sessionId: recoverySessionId, promise };
-        recoverEndedSessionSummaryPromiseRef.current = recovery;
-        const activeRecovery = recovery;
-        void promise.finally(() => {
-          if (recoverEndedSessionSummaryPromiseRef.current === activeRecovery) {
-            recoverEndedSessionSummaryPromiseRef.current = null;
-          }
-        });
-      }
 
-      const recoverySessionId = recovery.sessionId;
-      return recovery.promise.then((result) => {
-        if (currentSessionIdRef.current !== recoverySessionId) return false;
-        if (!isMounted() || !input.canCommit()) return false;
-        if (!result?.ok) {
-          setShouldRetryBootstrap(true);
-          if (!endedExam) return false;
-          questionFlow.setLoadState({
-            status: 'error',
-            message: result
-              ? getActionResultErrorMessage(result)
-              : 'Could not load your results.',
-          });
+      try {
+        const result = await readRecoverySummary();
+        if (!canApply(result.ok)) return true;
+        if (result.ok) {
+          applyBootstrapSummary(result.data);
           return true;
         }
+        if (keepConflict) return false;
 
-        setShouldRetryBootstrap(false);
-        applyBootstrapSummary(result.data);
+        // Only the summary API's reasonless conflict means "still active".
+        // An explicit End session can finish a tutor session. Reopening one
+        // must only read its mode, including after a failed read and retry.
+        if (
+          reason !== 'empty' ||
+          result.error.code !== 'CONFLICT' ||
+          result.error.details?.reason !== undefined
+        ) {
+          showReadError(getActionResultErrorMessage(result));
+          return true;
+        }
+        const review = await withTimeout(
+          getPracticeSessionReview({ sessionId }),
+          STANDARD_READ_TIMEOUT_MS,
+        );
+        if (!canApply(review.ok && Boolean(review.data.endedAt))) return true;
+        if (!review.ok) {
+          showReadError(getActionResultErrorMessage(review));
+          return true;
+        }
+        questionFlow.setLoadState({ status: 'ready' });
+        return reviewStage.enterReview(review.data, stillCurrent);
+      } catch (error) {
+        if (!canApply(false)) return true;
+        reportClientError(error, {
+          component: 'UsePracticeSessionPageModel',
+          action: 'recoverSessionView',
+        });
+        if (keepConflict) return false;
+        showReadError(getThrownErrorMessage(error));
         return true;
-      });
+      }
     },
     [
       applyBootstrapSummary,
+      isExamExpiring,
       isMounted,
-      questionFlow.resetQuestionState,
       questionFlow.sessionMode,
       questionFlow.setLoadState,
       questionFlow.setSessionMode,
+      readRecoverySummary,
+      questionFlow.resetQuestionState,
+      reviewStage.enterReview,
       reviewStage.setReview,
       reviewStage.setReviewLoadState,
       reviewStage.postExamSummary,
       reviewStage.summary,
       sessionId,
+      showReadError,
     ],
   );
 
   useEffect(() => {
-    recoverEndedSessionConflictRef.current = recoverEndedSessionSummary;
+    recoverSessionRef.current = recoverSessionView;
     return () => {
-      if (
-        recoverEndedSessionConflictRef.current === recoverEndedSessionSummary
-      ) {
-        recoverEndedSessionConflictRef.current = null;
+      if (recoverSessionRef.current === recoverSessionView) {
+        recoverSessionRef.current = null;
       }
     };
-  }, [recoverEndedSessionSummary]);
+  }, [recoverSessionView]);
 
   const bootstrapSessionSummary = useCallback(() => {
     const requestId = bootstrapRequestIdRef.current + 1;
     bootstrapRequestIdRef.current = requestId;
     reviewStage.setSummary(null);
-    setShouldRetryBootstrap(false);
     questionFlow.setLoadState({ status: 'loading' });
 
     void withTimeout(
@@ -486,18 +489,11 @@ export function usePracticeSessionPageModel(
           practiceSessionConflictReason !== undefined ||
           isLegacyReasonlessConflict
         ) {
-          questionFlow.onTryAgain({
-            recoverNullQuestion: () =>
-              recoverBootstrapSummaryAfterNullQuestion(requestId),
-          });
+          questionFlow.onTryAgain();
           return;
         }
 
-        setShouldRetryBootstrap(true);
-        questionFlow.setLoadState({
-          status: 'error',
-          message: getActionResultErrorMessage(result),
-        });
+        showReadError(getActionResultErrorMessage(result));
       })
       .catch((error: unknown) => {
         if (requestId !== bootstrapRequestIdRef.current || !isMounted()) return;
@@ -505,11 +501,7 @@ export function usePracticeSessionPageModel(
           component: 'UsePracticeSessionPageModel',
           action: 'bootstrapSessionSummary',
         });
-        setShouldRetryBootstrap(true);
-        questionFlow.setLoadState({
-          status: 'error',
-          message: getThrownErrorMessage(error),
-        });
+        showReadError(getThrownErrorMessage(error));
       });
   }, [
     sessionId,
@@ -517,7 +509,7 @@ export function usePracticeSessionPageModel(
     applyBootstrapSummary,
     questionFlow.onTryAgain,
     questionFlow.setLoadState,
-    recoverBootstrapSummaryAfterNullQuestion,
+    showReadError,
     reviewStage.setSummary,
   ]);
 
@@ -529,7 +521,9 @@ export function usePracticeSessionPageModel(
   }, [bootstrapSessionSummary]);
 
   const onTryAgain = useCallback(() => {
-    if (shouldRetryBootstrap) {
+    // A failed Next can leave the exam clock running. Retry the question
+    // directly so a failed bootstrap cannot clear a pending expiry retry.
+    if (!questionFlow.question && !isTimerActive) {
       bootstrapSessionSummary();
       return;
     }
@@ -544,10 +538,10 @@ export function usePracticeSessionPageModel(
     questionFlow.onTryAgain();
   }, [
     bootstrapSessionSummary,
+    isTimerActive,
     questionFlow.onNavigateQuestion,
     questionFlow.onTryAgain,
     questionFlow.question,
-    shouldRetryBootstrap,
   ]);
   const onSubmit = useCallback((): void => {
     fireAndForget(
