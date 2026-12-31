@@ -154,7 +154,7 @@ describe('FakePracticeSessionRepository', () => {
       message: 'Practice session already ended',
     });
     await expect(repo.end('session-1', 'user-1')).rejects.toMatchObject({
-      details: undefined,
+      details: { reason: PracticeSessionConflictReasons.AlreadyEnded },
     });
   });
 

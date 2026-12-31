@@ -269,9 +269,19 @@ export function getActionResultPracticeSessionConflictReason(
 export function getActionResultConflictReason(
   result: ActionResult<unknown>,
 ): ApplicationConflictReason | undefined {
-  if (result.ok) return undefined;
+  if (result.ok || result.error.code !== 'CONFLICT') return undefined;
   const reason = result.error.details?.reason;
   return isApplicationConflictReason(reason) ? reason : undefined;
+}
+
+export function isUnrecognizedPracticeSessionConflict(
+  result: ActionResult<unknown>,
+): boolean {
+  return (
+    !result.ok &&
+    result.error.code === 'CONFLICT' &&
+    getActionResultPracticeSessionConflictReason(result) === undefined
+  );
 }
 
 export function isPracticeSessionAlreadyEndedActionConflict(

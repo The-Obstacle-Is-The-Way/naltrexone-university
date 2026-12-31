@@ -2,6 +2,7 @@ import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import {
   type ExamDraftAnswer,
   getActionResultPracticeSessionConflictReason,
+  isUnrecognizedPracticeSessionConflict,
   runLoadQuestionFlow,
   runSubmitAnswerFlow,
   type SessionRecovery,
@@ -265,6 +266,7 @@ export async function endSession(input: {
   finalDraftAnswer?: ExamDraftAnswer | undefined;
   onlyIfExpired?: boolean | undefined;
   onExamEnded?: (() => void) | undefined;
+  onResultsUnavailable?: (() => void) | undefined;
   finalizeSessionFn: (
     input: EndPracticeSessionActionInput,
   ) => Promise<ActionResult<PracticeSessionFinalizationOutput>>;
@@ -314,26 +316,19 @@ export async function endSession(input: {
       getActionResultPracticeSessionConflictReason(res);
     if (
       practiceSessionConflictReason ===
-        PracticeSessionConflictReasons.AlreadyEnded &&
-      input.onExamEnded
-    ) {
-      // The server has confirmed completion. Only the results read can fail now.
-      input.onExamEnded();
-      return true;
-    }
-    if (
-      practiceSessionConflictReason ===
       PracticeSessionConflictReasons.ExamNotExpired
     ) {
       input.setLoadState({ status: 'ready' });
       return false;
     }
-    const isLegacyReasonlessConflict =
-      res.error.code === 'CONFLICT' && res.error.details?.reason === undefined;
-    const shouldAttemptSessionRecovery =
-      practiceSessionConflictReason !== undefined || isLegacyReasonlessConflict;
-
-    if (shouldAttemptSessionRecovery) {
+    if (
+      practiceSessionConflictReason ===
+      PracticeSessionConflictReasons.AlreadyEnded
+    ) {
+      if (input.onExamEnded) {
+        input.onExamEnded();
+        return true;
+      }
       try {
         const summaryRes = await withTimeout(
           input.getPracticeSessionSummaryFn({
@@ -358,17 +353,12 @@ export async function endSession(input: {
         });
         recoveryErrorMessage = getThrownErrorMessage(error);
       }
+      input.onResultsUnavailable?.();
     }
 
-    if (res.error.code === 'CONFLICT' && !shouldAttemptSessionRecovery) {
-      input.setLoadState({
-        status: 'error',
-        message: getActionResultErrorMessage(res),
-      });
-      return false;
+    if (!isUnrecognizedPracticeSessionConflict(res)) {
+      input.rotateIdempotencyKey?.();
     }
-
-    input.rotateIdempotencyKey?.();
     input.setLoadState({
       status: 'error',
       message: recoveryErrorMessage ?? getActionResultErrorMessage(res),

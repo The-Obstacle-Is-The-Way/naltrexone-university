@@ -1,6 +1,6 @@
 # DEBT-557: The Practice Session Page Has No Named Stage
 
-**Status:** In Progress — name the session stage and the reasons for refusing a write
+**Status:** Verifying — check both modes, expiry and a second tab on the dev preview, then verify promotion; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -56,9 +56,10 @@ Use that first read on opening and the same contract on subsequent loads. Decide
 
 - [x] Step 1, use cases and actions. Cover each stage in both modes, an explicit target, an unavailable item, expiry, a competing finalizer, genuine failures and the old clients' exact replies.
 - [x] Step 1, browser. One stage read on opening, with no expected refusal. Cover all three replies on retry and from Review & Submit, stale replies, failed results, ended review and navigator reads, and no default mode.
-- [ ] Step 2. Pin the reason in the use case, both repository paths in `practice-session-writes.integration.test.ts` and the fake. Guard against reasonless routing. Check concurrent changes, early expiry and unknown conflicts.
+- [x] Step 2. Pin the reason in the use case, both repository paths in `practice-session-writes.integration.test.ts` and the fake. Guard against reasonless routing. Check concurrent changes, early expiry, unknown conflicts and retrying failed results after a refusal.
 - [ ] In a real browser, answer and finish both modes, let an exam expire and finish from another tab.
-- [ ] Record the PR, promotion and verification. Carry the later work into Waiting.
+- [ ] When closing, carry step 3 and retirement of the older session contract into Waiting.
+- [ ] Check both modes on the dev preview, including expiry and another tab ending a session. Record the PR, promotion and verification.
 
 ## Related
 

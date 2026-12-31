@@ -143,6 +143,12 @@ export function usePracticeSessionPageModel(
     recoverSession,
   });
 
+  const lockCompletedSession = useCallback(() => {
+    completedSessionId.current = sessionId;
+    questionFlow.resetQuestionState();
+    questionFlow.setSessionMode(null);
+  }, [sessionId, questionFlow.resetQuestionState, questionFlow.setSessionMode]);
+
   const onReviewEnded = useCallback(
     (canCommit: () => boolean) => {
       fireAndForget(
@@ -155,6 +161,7 @@ export function usePracticeSessionPageModel(
 
   const reviewStage = usePracticeSessionReviewStage({
     onReviewEnded,
+    onResultsUnavailable: lockCompletedSession,
     sessionId,
     canUpdateExam,
     isExamExpiring,
@@ -387,17 +394,15 @@ export function usePracticeSessionPageModel(
         reason === 'ended' && questionFlow.sessionMode !== 'exam';
       const readFailed = (message: string) => {
         if (keepConflict) {
-          completedSessionId.current = sessionId;
+          lockCompletedSession();
           return false;
         }
         showReadError(message);
         return true;
       };
       if (reason !== 'all-answered' && !keepConflict) {
-        completedSessionId.current = sessionId;
+        lockCompletedSession();
         reviewStage.resetReview();
-        questionFlow.resetQuestionState();
-        questionFlow.setSessionMode(null);
         questionFlow.setLoadState({ status: 'loading' });
       }
 
@@ -437,7 +442,7 @@ export function usePracticeSessionPageModel(
       questionFlow.setLoadState,
       questionFlow.setSessionMode,
       readRecoverySummary,
-      questionFlow.resetQuestionState,
+      lockCompletedSession,
       reviewStage.enterReview,
       reviewStage.resetReview,
       reviewStage.postExamSummary,

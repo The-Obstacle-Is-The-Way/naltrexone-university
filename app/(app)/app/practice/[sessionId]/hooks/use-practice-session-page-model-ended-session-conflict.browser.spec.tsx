@@ -25,6 +25,7 @@ import {
   getSessionQuestionMock,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
+  PracticeSessionPageModelViewProbe,
   setupPracticeSessionPageModelBrowserSpec,
   submitAnswerMock,
 } from './use-practice-session-page-model-test-helpers';
@@ -430,5 +431,33 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await expect
       .element(screen.getByTestId('summary-session-id'))
       .toMatchTextContent(BROWSER_SESSION_2_ID);
+  });
+
+  it('retires the tutor question when answer submission confirms an end but results fail to load', async () => {
+    mockActiveTutorQuestionThenEndedConflict();
+    mockTutorReview();
+    submitAnswerMock.mockResolvedValueOnce(alreadyEndedConflict());
+    getPracticeSessionSummaryMock
+      .mockRejectedValueOnce(new Error('Results unavailable'))
+      .mockResolvedValueOnce(mockTutorSummary());
+
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent(PracticeSessionConflictMessages.AlreadyEnded);
+    await expect.element(choice).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('button', { name: 'End session' }))
+      .not.toBeInTheDocument();
+
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    expect(submitAnswerMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
   });
 });

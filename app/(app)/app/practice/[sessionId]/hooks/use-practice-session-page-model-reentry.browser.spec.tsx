@@ -30,6 +30,7 @@ import {
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getSessionQuestionMock,
+  mockCompletedTutorSession,
   mockExamReviewNavigationSession,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
@@ -595,5 +596,34 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .not.toBeInTheDocument();
     expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
+  });
+
+  it('retries only results if another tab ended the tutor session before End session', async () => {
+    mockCompletedTutorSession(BROWSER_SESSION_ID);
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'tutor' }),
+    );
+    endPracticeSessionMock.mockResolvedValueOnce(
+      errorResult('CONFLICT', PracticeSessionConflictMessages.AlreadyEnded, {
+        reason: PracticeSessionConflictReasons.AlreadyEnded,
+      }),
+    );
+    getPracticeSessionSummaryMock.mockRejectedValueOnce(
+      new Error('Results unavailable'),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    const end = screen.getByRole('button', { name: 'End session' });
+    await end.last().click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('Results unavailable');
+    await expect.element(end).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    expect(endPracticeSessionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
   });
 });

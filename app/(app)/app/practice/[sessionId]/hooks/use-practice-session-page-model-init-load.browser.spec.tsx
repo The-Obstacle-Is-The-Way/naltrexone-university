@@ -368,7 +368,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
-  it('recovers a summary when ending an active tutor session returns CONFLICT', async () => {
+  it('recovers a summary when ending a tutor session reports AlreadyEnded', async () => {
     getPracticeSessionSummaryMock.mockResolvedValueOnce(
       ok({
         sessionId: BROWSER_SESSION_ID,
@@ -416,7 +416,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
       ),
     );
     endPracticeSessionMock.mockResolvedValue(
-      errorResult('CONFLICT', PracticeSessionConflictMessages.AlreadyEnded),
+      errorResult('CONFLICT', PracticeSessionConflictMessages.AlreadyEnded, {
+        reason: ApplicationConflictReasons.AlreadyEnded,
+      }),
     );
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);

@@ -46,6 +46,7 @@ export type UsePracticeSessionReviewStageInput = {
   isMounted: () => boolean;
   canUpdateExam?: () => boolean;
   onExamEnded?: () => void;
+  onResultsUnavailable?: () => void;
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
@@ -97,6 +98,7 @@ export function usePracticeSessionReviewStage(
         sessionId: input.sessionId,
         endSessionIdempotencyKey: endSessionIdempotencyKeyRef.current,
         finalizeSessionFn: input.endPracticeSessionFn,
+        onResultsUnavailable: input.onResultsUnavailable,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
         setLoadState: input.setLoadState,
         setSummary: examResults.setSummary,
@@ -109,6 +111,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.endPracticeSessionFn,
+      input.onResultsUnavailable,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
       input.resetQuestionState,

@@ -887,14 +887,14 @@ export type EndPracticeSessionOutput = {
 * `UNSUBSCRIBED`
 * `VALIDATION_ERROR` if input invalid, or the session is an active exam
 * `NOT_FOUND` if session not found or not owned by user
-* `CONFLICT` if session already ended
+* `CONFLICT` with `details.reason` set to `practice_session_already_ended` if the session has ended
 * `RATE_LIMITED` if the session mutation limit is exceeded
 * `INTERNAL_ERROR`
 
 **Behavior:**
 
 1. Enforce per-user rate limit: max 60 per 60s window (`practice:endPracticeSession`). Load session by id and user_id.
-2. If `ended_at` is not null: return `CONFLICT`. If the session is an exam: return `VALIDATION_ERROR`; an exam ends through `finalizeExamAnswers` or `discardPracticeSession`, not this action.
+2. Return the already-ended conflict if `ended_at` is set or another writer ends the session first. An active exam returns `VALIDATION_ERROR`. It ends through `finalizeExamAnswers` or `discardPracticeSession`.
 3. Set `ended_at = now()` and, in the same statement, record each item's `fair_chance_at_end` (ADR-022 Amendment, DEBT-494): its question is published now, or, in tutor mode, the learner already answered it.
 4. Compute summary:
 

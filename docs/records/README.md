@@ -2,9 +2,9 @@
 
 Open bugs and debt that a change to this repository can fix. Each has one file, `bug-NNN-slug.md` or `debt-NNN-slug.md`. Closing deletes the file and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-30.
+**Now** — 2026-12-31.
 - **Next.** DEBT-540’s first mutation wave.
-- **Practice.** Build steps 1 and 2 of DEBT-557 together. Fix older-question retries (BUG-400) and mixed review revisions (BUG-401) separately.
+- **Practice.** Verify steps 1 and 2 of DEBT-557 through promotion by 2027-01-12. Fix older-question retries (BUG-400) and mixed review revisions (BUG-401) separately.
 - **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. Follow up on DEBT-556 on 2027-01-04. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report, BUG-398’s production check and BUG-399’s release check are due 2027-01-12. DEBT-511’s count is due 2027-02-12. Pin BUG-402’s test clock by 2027-05-31.
 - **Launch review.** Review the Vercel project pause before the first live sale (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
@@ -31,7 +31,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 |[DEBT-556](./debt-556-monitor-database-availability.md)|Monitor database availability|P3|Blocked — await the owner’s decision on recurring database checks, follow-up due 2027-01-04|
-|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P2|In Progress — name the session stage and the reasons for refusing a write|
+|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P2|Verifying — check both modes, expiry and a second tab on the dev preview, then verify promotion; due 2027-01-12|
 
 ## Waiting
 
