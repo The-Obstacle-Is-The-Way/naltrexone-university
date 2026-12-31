@@ -345,10 +345,40 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
-    expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
     expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(2);
     expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
+
+  it.each(['on opening', 'after its last answer'])(
+    'can submit a fully answered exam whose review fails to load %s',
+    async (when) => {
+      const onOpening = when === 'on opening';
+      if (onOpening) mockExamReviewNavigationSession();
+      const answered = onOpening
+        ? null
+        : await answerLastOutstandingQuestionWithoutNavigator();
+      getSessionQuestionMock.mockResolvedValue(
+        ok({ stage: 'all-answered', mode: 'exam' }),
+      );
+      getPracticeSessionReviewMock.mockResolvedValue(
+        errorResult('INTERNAL_ERROR', 'Review unavailable'),
+      );
+      finalizeExamAnswersMock.mockResolvedValue(ok(completedExam().summary));
+      await answered?.getByRole('button', { name: 'Next' }).click();
+      const screen =
+        answered ?? (await render(<PracticeSessionPageModelViewProbe />));
+      await expect
+        .element(screen.getByText('Review unavailable'))
+        .toBeVisible();
+
+      await screen.getByRole('button', { name: 'Submit exam' }).click();
+      await screen.getByRole('button', { name: 'Confirm submit' }).click();
+      await expect
+        .poll(() => finalizeExamAnswersMock.mock.calls.length)
+        .toBe(1);
+    },
+  );
 
   it.each(['tutor', 'exam'] as const)(
     'retries only results after an ended %s session fails its first summary read',
@@ -474,7 +504,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     stage.resolve(ok({ stage: 'over', mode: 'exam' }));
   });
 
-  it('retries the live choice after leaving a failed read through Review & Submit', async () => {
+  it('retries the live choice on a question reopened after a failed review', async () => {
     // The other questions have answers. With no navigator, Next asks for
     // the first unanswered item and finds none after saving question 1.
     const screen = await answerLastOutstandingQuestionWithoutNavigator();
@@ -484,7 +514,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
     await expect.element(screen.getByText('Review unavailable')).toBeVisible();
 
-    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
     await screen.getByRole('button', { name: /Open question 1/ }).click();
     await screen.getByRole('radio', { name: 'Option B' }).click();
     saveExamDraftAnswerMock.mockRejectedValueOnce(

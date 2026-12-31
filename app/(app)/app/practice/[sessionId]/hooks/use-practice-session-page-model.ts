@@ -393,6 +393,14 @@ export function usePracticeSessionPageModel(
           lockCompletedSession();
           return false;
         }
+        if (reason === 'all-answered') {
+          // The learner can still submit an exam whose review fails to load.
+          questionFlow.setSessionMode('exam');
+          questionFlow.resetQuestionState();
+          questionFlow.setLoadState({ status: 'ready' });
+          reviewStage.setReviewLoadState({ status: 'error', message });
+          return true;
+        }
         showReadError(message);
         return true;
       };
@@ -435,12 +443,14 @@ export function usePracticeSessionPageModel(
       isExamExpiring,
       isMounted,
       questionFlow.sessionMode,
+      questionFlow.resetQuestionState,
       questionFlow.setLoadState,
       questionFlow.setSessionMode,
       readRecoverySummary,
       lockCompletedSession,
       reviewStage.enterReview,
       reviewStage.resetReview,
+      reviewStage.setReviewLoadState,
       reviewStage.postExamSummary,
       reviewStage.summary,
       sessionId,
