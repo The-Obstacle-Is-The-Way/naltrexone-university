@@ -624,11 +624,17 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toEqual([{ sessionId: next }]);
     expect(page.result.current.sessionMode).toBeNull();
     expect(page.result.current.question).toBeNull();
+    expect(getPracticeSessionReviewMock).not.toHaveBeenCalledWith({
+      sessionId: next,
+    });
     stage.resolve(ok({ stage: 'all-answered', mode: 'tutor' }));
     await expect.poll(() => page.result.current.sessionMode).toBe('tutor');
     expect(page.result.current.sessionInfo).toBeNull();
     expect(page.result.current.examTimer).toBeUndefined();
     expect(page.result.current.navigator).toBeNull();
+    expect(getPracticeSessionReviewMock).not.toHaveBeenCalledWith({
+      sessionId: next,
+    });
     expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
@@ -692,9 +698,13 @@ describe('usePracticeSessionPageModel (browser)', () => {
     getSessionQuestionMock.mockResolvedValueOnce(
       ok({ stage: 'all-answered', mode: 'tutor' }),
     );
-    await page.rerender({ sessionId: crypto.randomUUID() });
+    const next = crypto.randomUUID();
+    await page.rerender({ sessionId: next });
     await expect.poll(() => page.result.current.summary).toBeNull();
     await expect.poll(() => page.result.current.loadState.status).toBe('ready');
+    expect(getPracticeSessionReviewMock).not.toHaveBeenCalledWith({
+      sessionId: next,
+    });
     getSessionQuestionMock.mockRejectedValueOnce(new Error('Offline'));
     await page.rerender({ sessionId: BROWSER_SESSION_ID });
     await expect

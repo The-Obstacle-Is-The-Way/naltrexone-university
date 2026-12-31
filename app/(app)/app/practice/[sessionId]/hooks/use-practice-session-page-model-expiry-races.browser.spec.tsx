@@ -753,4 +753,37 @@ describe('exam expiry during navigation', () => {
       ]);
     },
   );
+
+  it('retries a failed stage when returning to an exam after a failed expiry', async () => {
+    startExam();
+    const page = await renderExamPageModel();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'tutor' }),
+    );
+    await page.rerender({ sessionId: crypto.randomUUID() });
+    await expect.poll(() => page.result.current.sessionMode).toBe('tutor');
+
+    getSessionQuestionMock.mockRejectedValueOnce(new Error('Offline'));
+    await page.rerender({ sessionId: BROWSER_SESSION_ID });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(3);
+    expect(page.result.current.loadState).toEqual({
+      status: 'error',
+      message: 'Offline',
+    });
+
+    const summary = twoQuestionSummary(2);
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(summary);
+    getPracticeSessionReviewMock.mockResolvedValueOnce(
+      answeredReview(summary.data.endedAt),
+    );
+    page.result.current.onTryAgain();
+    await expect.poll(() => page.result.current.summary).toEqual(summary.data);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+  });
 });

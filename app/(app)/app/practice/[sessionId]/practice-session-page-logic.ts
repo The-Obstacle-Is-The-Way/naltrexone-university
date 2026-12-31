@@ -387,7 +387,11 @@ export function createNavigatorEffect(input: {
 }): () => void {
   const isMounted = input.isMounted ?? (() => true);
 
-  if (input.summary || input.isInReviewStage || !input.sessionInfo) {
+  if (
+    input.summary ||
+    input.isInReviewStage ||
+    input.sessionInfo?.sessionId !== input.sessionId
+  ) {
     input.setNavigator(null);
     input.setNavigatorLoadState({ status: 'idle' });
     return () => {};
@@ -453,7 +457,7 @@ export function createSummaryReviewEffect(input: {
 }): () => void {
   const isMounted = input.isMounted ?? (() => true);
 
-  if (!input.summary) {
+  if (input.summary?.sessionId !== input.sessionId) {
     input.setSummaryReview(null);
     input.setSummaryReviewLoadState({ status: 'idle' });
     return () => {};

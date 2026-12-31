@@ -124,12 +124,6 @@ export function usePracticeSessionPageModel(
     );
   }, [canUpdateExam, isMounted, recoverSession]);
 
-  useEffect(() => {
-    if (summaryRecoveryRef.current?.sessionId !== sessionId) {
-      summaryRecoveryRef.current = null;
-    }
-  }, [sessionId]);
-
   const questionFlow = usePracticeSessionQuestionFlow({
     sessionId,
     autoload: false,
@@ -462,14 +456,19 @@ export function usePracticeSessionPageModel(
   }, [recoverSessionView]);
 
   useEffect(() => {
-    completedSessionId.current = null;
-    reviewStage.setSummary(null);
-    reviewStage.resetReview();
-    questionFlow.resetQuestionState();
-    questionFlow.setSessionMode(null);
     questionFlow.onTryAgain();
     return () => {
+      // Next keeps hidden routes mounted. Clear this visit on departure
+      // so its timer, navigator and breakdown wait for a fresh stage.
       sessionGenerationRef.current += 1;
+      summaryRecoveryRef.current = null;
+      completedSessionId.current = null;
+      expiryAttemptRef.current = null;
+      setServerExpiry(null);
+      reviewStage.setSummary(null);
+      reviewStage.resetReview();
+      questionFlow.resetQuestionState();
+      questionFlow.setSessionMode(null);
     };
   }, [
     questionFlow.onTryAgain,
