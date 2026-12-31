@@ -127,6 +127,7 @@ export function usePracticeSessionQuestionFlow(
   // choice from another tab or device.
   const unsavedChoiceIdRef = useRef<string | null>(null);
   const currentExamDraftEnteredAtRef = useRef<number | null>(null);
+  const leftAtRef = useRef<number | null>(null);
   const commitInFlightRef = useRef(false);
 
   const applySessionInfo = useCallback<
@@ -204,6 +205,7 @@ export function usePracticeSessionQuestionFlow(
     // Invalidate this session's outstanding reads on departure.
     return () => {
       createRequestSequenceId();
+      leftAtRef.current = Date.now();
     };
   }, [input.sessionId, createRequestSequenceId]);
 
@@ -229,7 +231,16 @@ export function usePracticeSessionQuestionFlow(
         : (savedExamDraftMsRef.current.get(examQuestion.questionId) ?? 0);
 
     savedExamDraftMsRef.current.set(examQuestion.questionId, draftCumulativeMs);
-    currentExamDraftEnteredAtRef.current = Date.now();
+    // Next keeps a page the learner leaves. A question still on it goes on
+    // timing on return, without the time away.
+    const nowMs = Date.now();
+    const enteredAtMs = currentExamDraftEnteredAtRef.current;
+    const leftAtMs = leftAtRef.current;
+    leftAtRef.current = null;
+    currentExamDraftEnteredAtRef.current =
+      enteredAtMs !== null && leftAtMs !== null
+        ? enteredAtMs + (nowMs - leftAtMs)
+        : nowMs;
   }, [
     examQuestion?.questionId,
     examQuestion?.session?.sessionId,

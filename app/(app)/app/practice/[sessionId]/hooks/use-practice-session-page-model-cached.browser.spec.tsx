@@ -1,5 +1,5 @@
 import { Activity } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
@@ -14,10 +14,12 @@ import {
   createSummary,
 } from './use-practice-session-exam-results-continuity.fixtures';
 import {
+  BROWSER_CHOICE_1_ID,
   BROWSER_QUESTION_1_ID,
   BROWSER_SESSION_ID,
   CHOICE_1,
   CHOICE_2,
+  errorResult,
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
   getPracticeSessionReviewMock,
@@ -58,12 +60,18 @@ function examReview(isAnswered = false) {
   });
 }
 
-function startExam() {
+function startExam(remainingMs = 72_000) {
   const item = ok(
     createQuestionResponse({
       questionId: BROWSER_QUESTION_1_ID,
       choices: [CHOICE_1, CHOICE_2],
-      session: { mode: 'exam', total: 1, index: 0, isMarkedForReview: false },
+      session: {
+        mode: 'exam',
+        remainingMs,
+        total: 1,
+        index: 0,
+        isMarkedForReview: false,
+      },
     }),
   );
   getSessionQuestionMock.mockResolvedValue(item);
@@ -109,9 +117,49 @@ function completedExam() {
   };
   mockBookmarksAndReview(endedReview);
   getSessionQuestionMock.mockResolvedValue(ok({ stage: 'over', mode: 'exam' }));
+  return ok(summary);
+}
+
+type Screen = Awaited<ReturnType<typeof render>>;
+
+async function openExam() {
+  startExam();
+  const screen = await render(sessionPage('visible'));
+  await expect
+    .element(screen.getByTestId('navigator-load-status'))
+    .toHaveTextContent('ready');
+  return screen;
+}
+
+async function openReview() {
+  const screen = await openExam();
+  await screen.getByRole('button', { name: 'Review & Submit' }).click();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+    .toBeVisible();
+  return screen;
+}
+
+async function submitAndHold(screen: Screen) {
+  const submission =
+    createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+  finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
+  await screen.getByRole('button', { name: 'Submit exam' }).click();
+  await screen.getByRole('button', { name: 'Confirm submit' }).click();
+  await expect.poll(() => finalizeExamAnswersMock.mock.calls.length).toBe(1);
+  return submission;
+}
+
+/** Lets the page finish with a reply before the next step. */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve));
 }
 
 describe('returning to a cached session', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('keeps a new choice when the previous visit returns its manual review', async () => {
     startExam();
     const screen = await render(sessionPage('visible'));
@@ -273,8 +321,7 @@ describe('returning to a cached session', () => {
           ok({ questionId: BROWSER_QUESTION_1_ID, markedForReview: true }),
         );
       await mark.promise.catch(() => undefined);
-      // Let the page finish with the reply before it is shown again.
-      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
 
       await screen.rerender(sessionPage('visible'));
       await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
@@ -282,27 +329,247 @@ describe('returning to a cached session', () => {
     },
   );
 
-  it('keeps a failed draft save from an earlier visit off the reopened question', async () => {
-    startExam();
+  it('keeps the choice, not the error, when a save from an earlier visit fails', async () => {
+    const screen = await openExam();
     const save =
       createDeferred<Awaited<ReturnType<typeof saveExamDraftAnswerMock>>>();
     saveExamDraftAnswerMock.mockReturnValueOnce(save.promise);
-    const screen = await render(sessionPage('visible'));
-    await screen.getByRole('radio', { name: 'Option A' }).click();
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
     await expect.poll(() => saveExamDraftAnswerMock.mock.calls.length).toBe(1);
     await screen.rerender(sessionPage('hidden'));
     await screen.rerender(sessionPage('visible'));
     save.reject(new Error('Previous save failed'));
-    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
     await expect
       .element(screen.getByRole('button', { name: 'Review & Submit' }))
       .toBeEnabled();
+    await expect.element(choice).toBeChecked();
     await expect
       .element(screen.getByText('Previous save failed'))
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByTestId('active-view'))
       .toHaveTextContent('question');
+  });
+
+  it('keeps an unsaved choice and the time spent on it, not the time away', async () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const screen = await openExam();
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
+    now += 5_000;
+    await screen.rerender(sessionPage('hidden'));
+    now += 10_000;
+    await screen.rerender(sessionPage('visible'));
+    await expect.element(choice).toBeChecked();
+
+    now += 3_000;
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    expect(saveExamDraftAnswerMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        selectedChoiceId: BROWSER_CHOICE_1_ID,
+        cumulativeMs: 8_000,
+      }),
+    );
+  });
+
+  it('shows a clock that kept running while the learner was away', async () => {
+    vi.useFakeTimers();
+    const screen = await openExam();
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await expect.element(screen.getByRole('timer')).toMatchTextContent('1:1');
+    await screen.rerender(sessionPage('hidden'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await screen.rerender(sessionPage('visible'));
+    await expect.element(screen.getByRole('timer')).toMatchTextContent('0:4');
+  });
+
+  it.each(['before', 'during', 'after'])(
+    'submits the choice first on return when the learner leaves %s the submission at zero',
+    async (left) => {
+      vi.useFakeTimers();
+      startExam(1_000);
+      const screen = await render(sessionPage('visible'));
+      await screen.getByRole('radio', { name: 'Option A' }).click();
+      const submission =
+        createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+      if (left !== 'before') {
+        finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+      }
+      if (left === 'after') {
+        submission.resolve(errorResult('INTERNAL_ERROR', 'Submission failed'));
+        await expect
+          .element(screen.getByText('Submission failed'))
+          .toBeVisible();
+      }
+      await screen.rerender(sessionPage('hidden'));
+      const results = completedExam();
+      if (left === 'during') submission.resolve(results);
+      await vi.advanceTimersByTimeAsync(2_000);
+      finalizeExamAnswersMock.mockClear();
+
+      await screen.rerender(sessionPage('visible'));
+      await expect
+        .element(screen.getByRole('heading', { name: 'Session Summary' }))
+        .toBeVisible();
+      expect(finalizeExamAnswersMock).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          onlyIfExpired: true,
+          finalDraftAnswer: expect.objectContaining({
+            questionId: BROWSER_QUESTION_1_ID,
+            selectedChoiceId: BROWSER_CHOICE_1_ID,
+          }),
+        }),
+      );
+      // At zero, reading a question grades the exam without this choice.
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([1, 2])(
+    'reopens the review an exam was left on, read again after %i absences',
+    async (absences) => {
+      const screen = await openReview();
+      for (let left = 1; left < absences; left += 1) {
+        await screen.rerender(sessionPage('hidden'));
+        getPracticeSessionReviewMock.mockReturnValueOnce(new Promise(() => {}));
+        await screen.rerender(sessionPage('visible'));
+        await expect
+          .element(screen.getByText('Loading review...'))
+          .toBeVisible();
+      }
+      await screen.rerender(sessionPage('hidden'));
+      mockBookmarksAndReview(examReview(true));
+      await screen.rerender(sessionPage('visible'));
+      await expect
+        .element(
+          screen.getByRole('button', { name: /Open question 1\..*Answered/ }),
+        )
+        .toBeEnabled();
+      await expect
+        .element(screen.getByRole('button', { name: 'Submit exam' }))
+        .toBeEnabled();
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['open', 'unavailable'])(
+    'keeps a submission left running on its %s review, where a failure shows',
+    async (review) => {
+      const screen = review === 'open' ? await openReview() : await openExam();
+      if (review === 'unavailable') {
+        getPracticeSessionReviewMock.mockResolvedValueOnce(
+          errorResult('INTERNAL_ERROR', 'Review unavailable'),
+        );
+        await screen.getByRole('button', { name: 'Review & Submit' }).click();
+      }
+      const submission = await submitAndHold(screen);
+      await screen.rerender(sessionPage('hidden'));
+      await screen.rerender(sessionPage('visible'));
+      await expect
+        .element(
+          screen.getByText(
+            review === 'open' ? 'Submitting…' : 'Loading review...',
+          ),
+        )
+        .toBeVisible();
+
+      submission.resolve(errorResult('INTERNAL_ERROR', 'Submission failed'));
+      await expect.element(screen.getByText('Submission failed')).toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: 'Submit exam' }))
+        .toBeEnabled();
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['succeeds', 'fails'])(
+    'catches up with a submission that %s while the learner is away',
+    async (outcome) => {
+      const screen = await openReview();
+      const submission = await submitAndHold(screen);
+      await screen.rerender(sessionPage('hidden'));
+      submission.resolve(
+        outcome === 'succeeds'
+          ? completedExam()
+          : errorResult('INTERNAL_ERROR', 'Submission failed'),
+      );
+      await submission.promise;
+      await settle();
+
+      await screen.rerender(sessionPage('visible'));
+      await expect
+        .element(
+          outcome === 'succeeds'
+            ? screen.getByRole('heading', { name: 'Session Summary' })
+            : screen.getByRole('button', { name: 'Submit exam' }),
+        )
+        .toBeEnabled();
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('opens the next review when the read left behind by an earlier visit arrives first', async () => {
+    const screen = await openExam();
+    const reads = [0, 1].map(() =>
+      createDeferred<
+        Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
+      >(),
+    );
+    const [earlier, latest] = reads;
+    if (!earlier || !latest) throw new Error('Missing review read');
+    const review = screen.getByRole('button', { name: 'Review & Submit' });
+    getPracticeSessionReviewMock.mockReturnValueOnce(earlier.promise);
+    await review.click();
+    await expect.element(screen.getByText('Loading review...')).toBeVisible();
+    await screen.rerender(sessionPage('hidden'));
+    await screen.rerender(sessionPage('visible'));
+    await expect
+      .element(screen.getByTestId('navigator-load-status'))
+      .toHaveTextContent('ready');
+
+    getPracticeSessionReviewMock.mockReturnValueOnce(latest.promise);
+    await review.click();
+    await expect.element(screen.getByText('Loading review...')).toBeVisible();
+    earlier.resolve(ok(examReview()));
+    await earlier.promise;
+    await settle();
+    latest.resolve(ok(examReview()));
+    await expect
+      .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+      .toBeVisible();
+  });
+
+  it('stays on the answer review when results from an earlier visit arrive', async () => {
+    const screen = await openExam();
+    const earlier =
+      createDeferred<
+        Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
+      >();
+    getPracticeSessionSummaryMock.mockReturnValueOnce(earlier.promise);
+    setPracticeSessionQuestionMarkMock.mockResolvedValueOnce(
+      errorResult('CONFLICT', 'Practice session already ended', {
+        reason: 'practice_session_already_ended',
+      }),
+    );
+    await screen.getByRole('button', { name: 'Mark for review' }).click();
+    await expect
+      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
+      .toBe(1);
+    await screen.rerender(sessionPage('hidden'));
+    const results = completedExam();
+    await screen.rerender(sessionPage('visible'));
+    await screen.getByRole('button', { name: 'Review Answers' }).click();
+    const view = screen.getByTestId('active-view');
+    await expect.element(view).toHaveTextContent('post-exam-review');
+
+    earlier.resolve(results);
+    await earlier.promise;
+    await settle();
+    await expect.element(view).toHaveTextContent('post-exam-review');
   });
 });

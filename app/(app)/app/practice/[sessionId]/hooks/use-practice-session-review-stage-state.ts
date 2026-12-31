@@ -37,6 +37,7 @@ export type UsePracticeSessionReviewStageStateInput = {
 export type UsePracticeSessionReviewStageStateOutput = {
   review: GetPracticeSessionReviewOutput | null;
   resetReview: () => void;
+  suspendReview: () => void;
   enterReview: (
     data: GetPracticeSessionReviewOutput,
     canCommit: () => boolean,
@@ -172,8 +173,15 @@ export function usePracticeSessionReviewStageState(
     [input.loadSpecificQuestion],
   );
 
+  // Returning to a cached route starts a new visit to the same session. A
+  // review the learner left shows as loading until that visit reads it again.
+  const suspendReview = useCallback(() => {
+    pendingReview.current = null;
+    setReview(null);
+    setReviewLoadState({ status: 'loading' });
+  }, []);
+
   const resetReview = useCallback(() => {
-    // Returning to a cached route starts a new visit to the same session.
     pendingReview.current = null;
     setReview(null);
     setReviewLoadState({ status: 'idle' });
@@ -205,6 +213,7 @@ export function usePracticeSessionReviewStageState(
   return {
     review,
     resetReview,
+    suspendReview,
     enterReview,
     setReview,
     reviewLoadState,

@@ -256,7 +256,7 @@ export function usePracticeSessionReviewStage(
     });
     if (!input.isMounted()) return false;
     if (!finalizedSummary) return false;
-    reviewStage.setReview(null);
+    reviewStage.resetReview();
     await examResults.enterPostExamReview(finalizedSummary);
     return true;
   }, [
@@ -266,6 +266,21 @@ export function usePracticeSessionReviewStage(
     input.sessionMode,
     reviewStage,
   ]);
+  const isSubmitting = useCallback(
+    () => pendingSubmission.current?.sessionId === input.sessionId,
+    [input.sessionId],
+  );
+  // A question reopened instead may offer no way back to the review, and a
+  // submission still running reports its outcome to this screen.
+  const keepReview = useCallback((): boolean => {
+    if (isSubmitting()) return true;
+    if (!reviewStage.isInReviewStage) return false;
+    reviewStage.suspendReview();
+    return true;
+  }, [isSubmitting, reviewStage.isInReviewStage, reviewStage.suspendReview]);
+  const resumeReview = useCallback(() => {
+    if (!isSubmitting()) reviewStage.onRetryReview();
+  }, [isSubmitting, reviewStage.onRetryReview]);
 
   return {
     summary,
@@ -281,6 +296,8 @@ export function usePracticeSessionReviewStage(
     review: reviewStage.review,
     setReview: reviewStage.setReview,
     resetReview: reviewStage.resetReview,
+    keepReview,
+    resumeReview,
     enterReview: reviewStage.enterReview,
     setReviewLoadState: reviewStage.setReviewLoadState,
     reviewLoadState: reviewStage.reviewLoadState,

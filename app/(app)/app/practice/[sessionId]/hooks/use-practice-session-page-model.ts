@@ -97,6 +97,8 @@ export function usePracticeSessionPageModel(
     draft: ExamDraftAnswer | null;
   } | null>(null);
   const cutoff = serverExpiry?.sessionId === sessionId ? serverExpiry : null;
+  // What the page still holds for a learner who left and may return.
+  const keptRef = useRef<'question' | 'review' | null>(null);
   const recoverSessionRef = useRef<SessionRecovery | null>(null);
   const summaryRecoveryRef = useRef<SummaryRecovery | null>(null);
   const onExamServerExpiry = useCallback(
@@ -455,31 +457,65 @@ export function usePracticeSessionPageModel(
     };
   }, [recoverSessionView]);
 
-  useEffect(() => {
+  const openSession = useCallback(() => {
+    // The read runs in a transition, and React holds back what one sets until
+    // Next has the reply. Show that it is loading first.
+    questionFlow.setLoadState({ status: 'loading' });
     questionFlow.onTryAgain();
-    return () => {
-      // Next keeps hidden routes mounted. Clear this visit on departure
-      // so its timer, navigator and breakdown wait for a fresh stage.
-      sessionGenerationRef.current += 1;
-      summaryRecoveryRef.current = null;
-      completedSessionId.current = null;
-      expiryAttemptRef.current = null;
-      setServerExpiry(null);
-      reviewStage.setSummary(null);
+  }, [questionFlow.onTryAgain, questionFlow.setLoadState]);
+
+  function startVisit() {
+    const kept = keptRef.current;
+    keptRef.current = null;
+    // A kept question goes on as it was. At zero the timer has already sent
+    // its choice, and a question read would grade the exam without it.
+    if (kept === 'review') reviewStage.resumeReview();
+    else if (kept === null) openSession();
+  }
+
+  // Next keeps hidden routes mounted. Clear this visit on departure so its
+  // timer, navigator and breakdown wait for a fresh stage. Keep only what a
+  // fresh stage cannot bring back.
+  function endVisit(leftSessionId: string) {
+    sessionGenerationRef.current += 1;
+    summaryRecoveryRef.current = null;
+    completedSessionId.current = null;
+    // The page can also be moving on to another session.
+    const canReturn = currentSessionIdRef.current === leftSessionId;
+    const unsavedChoiceId =
+      questionFlow.getCurrentExamDraft()?.selectedChoiceId ?? null;
+    if (
+      canReturn &&
+      (unsavedChoiceId !== null || (isTimerActive && isExamExpiring()))
+    ) {
+      keptRef.current = 'question';
       reviewStage.resetReview();
-      questionFlow.resetQuestionState();
-      questionFlow.setSessionMode(null);
-      // Without a question, ready would read as "No more questions found."
-      questionFlow.setLoadState({ status: 'loading' });
-    };
-  }, [
-    questionFlow.onTryAgain,
-    questionFlow.resetQuestionState,
-    questionFlow.setLoadState,
-    questionFlow.setSessionMode,
-    reviewStage.resetReview,
-    reviewStage.setSummary,
-  ]);
+      return;
+    }
+    expiryAttemptRef.current = null;
+    setServerExpiry(null);
+    reviewStage.setSummary(null);
+    questionFlow.resetQuestionState();
+    // Without a question, ready would read as "No more questions found."
+    questionFlow.setLoadState({ status: 'loading' });
+    if (canReturn && reviewStage.keepReview()) {
+      keptRef.current = 'review';
+      return;
+    }
+    reviewStage.resetReview();
+    questionFlow.setSessionMode(null);
+  }
+
+  // A visit starts and ends with what is on the page at that moment, but only
+  // a new session or a return starts another one.
+  const visitRef = useRef({ start: startVisit, end: endVisit });
+  useEffect(() => {
+    visitRef.current = { start: startVisit, end: endVisit };
+  });
+  useEffect(() => {
+    visitRef.current.start();
+    return () => visitRef.current.end(sessionId);
+  }, [sessionId]);
 
   const onTryAgain = useCallback(() => {
     if (completedSessionId.current === sessionId) {
@@ -487,9 +523,14 @@ export function usePracticeSessionPageModel(
       return;
     }
 
-    // A failed load leaves no question on screen. An exam question that is
-    // still there may hold an unsaved choice, which loading would drop.
-    if (questionFlow.question?.session?.mode === 'exam') {
+    if (!questionFlow.question) {
+      openSession();
+      return;
+    }
+
+    // An exam question still on screen after a failed load may hold an
+    // unsaved choice, which loading would drop.
+    if (questionFlow.question.session?.mode === 'exam') {
       questionFlow.onNavigateQuestion(questionFlow.question.questionId);
       return;
     }
@@ -499,6 +540,7 @@ export function usePracticeSessionPageModel(
     sessionId,
     onReviewEnded,
     isMounted,
+    openSession,
     questionFlow.onNavigateQuestion,
     questionFlow.onTryAgain,
     questionFlow.question,
