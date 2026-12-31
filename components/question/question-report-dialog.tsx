@@ -213,7 +213,10 @@ export function QuestionReportDialog({
 
   useLayoutEffect(() => {
     return () => {
+      // Next keeps an open dialog while its page is hidden. The reply is
+      // ignored from here, so the form must be usable again on return.
       submissionGenerationRef.current += 1;
+      setIsSubmitting(false);
     };
   }, []);
 

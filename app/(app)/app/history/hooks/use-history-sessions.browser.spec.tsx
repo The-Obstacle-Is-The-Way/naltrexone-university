@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import * as reportClientError from '@/lib/report-client-error';
@@ -85,6 +86,34 @@ describe('useHistorySessions (browser)', () => {
   afterEach(() => {
     vi.resetAllMocks();
   });
+
+  it.each(['arrives', 'fails'])(
+    'settles a breakdown whose read %s while the page is hidden',
+    async (outcome) => {
+      const read =
+        createDeferred<ActionResult<GetPracticeSessionReviewOutput>>();
+      getPracticeSessionReview.mockReturnValueOnce(read.promise);
+      // Next keeps recently visited routes mounted inside a hidden Activity.
+      const page = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <Probe />
+        </Activity>
+      );
+      const screen = await render(page('visible'));
+      await screen.getByTestId('open-s1').click();
+      await screen.rerender(page('hidden'));
+      if (outcome === 'arrives') read.resolve(ok(makeReviewOutput('s1')));
+      else read.reject(new Error('Offline'));
+      await read.promise.catch(() => undefined);
+      // Let the page finish with the reply before it is shown again.
+      await new Promise((resolve) => setTimeout(resolve));
+      await screen.rerender(page('visible'));
+
+      await expect
+        .element(screen.getByTestId('load-status'))
+        .toMatchTextContent(outcome === 'arrives' ? 'ready' : 'error');
+    },
+  );
 
   it('opens a session and transitions to ready on success', async () => {
     getPracticeSessionReview.mockResolvedValue(ok(makeReviewOutput('s1')));

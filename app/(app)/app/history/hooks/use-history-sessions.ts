@@ -62,23 +62,25 @@ export function useHistorySessions(): UseHistorySessionsOutput {
           SESSION_REVIEW_TIMEOUT_MS,
         );
       } catch (error) {
-        if (!isMounted()) return;
         if (latestRequestId.current !== requestId) return;
-        reportClientError(error, {
-          component: 'UseHistorySessions',
-          action: 'openSession',
-        });
+        if (isMounted()) {
+          reportClientError(error, {
+            component: 'UseHistorySessions',
+            action: 'openSession',
+          });
+        }
         setReviewLoadState({
           status: 'error',
           message: getThrownErrorMessage(error),
         });
         return;
       }
-      if (!isMounted()) return;
+      // Next keeps an open row while the page is hidden, so a reply that
+      // arrives then must still settle it.
       if (latestRequestId.current !== requestId) return;
 
       if (!res.ok) {
-        if (shouldReportClientError(res.error)) {
+        if (isMounted() && shouldReportClientError(res.error)) {
           reportClientError(res.error, {
             component: 'UseHistorySessions',
             action: 'openSession',
