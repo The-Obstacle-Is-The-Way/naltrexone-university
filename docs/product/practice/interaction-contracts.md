@@ -13,8 +13,8 @@ These principles govern both modes. They are derived from BS-055 first-principle
 
 1. **"Submit" means one thing per mode.** In tutor mode, Submit = "reveal feedback for this question." In exam mode, Submit = "finalize the entire exam." There is no per-question submit in exam mode.
 2. **Buttons don't move.** Action bar slots are fixed per mode. The user builds spatial memory — shifting button positions causes misclicks.
-3. **What you see is what gets saved.** If the UI shows a highlighted selection, that selection must be durable. A visual state that silently disappears on navigation is a contract violation.
-4. **Exam answers are drafts until the exam is submitted.** Like a paper exam — circle, erase, re-circle freely until you hand it in. Nothing is locked until `Submit exam`.
+3. **Keep a choice through in-session navigation.** In an exam, save a new choice before moving on. A restored choice can be stale if another tab has changed it (R40). An unsaved choice lives only on this page until a save or the timer's final submission reaches the server.
+4. **Exam answers are drafts until submission.** Choices lock during a save and at zero. You can change them again if the save finishes with time left or the server confirms time remains. Submission makes the answers final.
 5. **Tutor answers are locked after feedback.** Once you see the correct answer, your response is permanently recorded. This prevents gaming.
 6. **Choice activation and choice selection are distinct signals.** In Tutor and Quick Practice, pointer activation commits immediately; keyboard/AT radio selection only selects until `Submit` or `Enter` commits the selected choice. In Exam, selection remains a mutable draft.
 
@@ -113,10 +113,10 @@ Paper exam. Select answers, navigate freely, change your mind, hand it in when d
 Question displayed
   → User may select a choice (local draft, highlighted)
   → User clicks Next / Previous / navigator button / Review & Submit
-  → Leaving the question persists the current selection as a draft (if one exists)
-  → User may revisit any question and change the draft answer freely
+  → Leaving the question persists a new selection as a draft, and the time spent
+  → While time remains, the user can revisit a question and change the draft
   → Review stage shows answered / unanswered / marked counts
-  → "Submit exam" finalizes all answers in a single transaction
+  → The user confirms submission, or the server processes an expired exam
   → Feedback and scores become visible
 ```
 
@@ -139,23 +139,18 @@ Question displayed
 - Position 2 inside the primary navigation group is the sequential progression control: `Next` on non-terminal questions. On the last question, the label changes to `Review & Submit` and clicking it enters the review stage.
 - The footer holds navigation only. `Mark for review` lives in the question header rail (`data-testid="question-header-actions"`), beside the exam timer, not in the footer.
 - There is no persistent header-level exam-exit CTA in the shipped exam flow.
-- Next is always enabled. No selection = skip (navigate without saving). Selection exists = save draft and advance.
+- Next works without a selection. Send any new choice and elapsed time before advancing. Without a new choice, save only time that has advanced. This keeps a choice saved in another tab (R40).
 - **No Submit button in the action bar.** The only submit is `Submit exam` inside the review stage.
 
 ### Persistence model: Save-as-draft + finalize
 
-This is the BS-055-selected model for mutable exam answers: draft state while the session is `in_progress`, then batch finalization when the user clicks `Submit exam`.
+The server grades the drafts together after confirmed submission or expiry (BS-055). While review is open, the clock is hidden and the deadline still applies. The next expiry-aware request can finalize the exam.
 
 #### Draft-save triggers
 
-| Trigger | What it catches |
-|---------|-----------------|
-| **Navigation boundary** (Next, Previous, navigator jump) | User moves on — save current selection |
-| **Review stage entry** (last-question `Review & Submit`) | User wants to review — save current question first |
-| **Periodic autosave** (every 30-60 seconds, future enhancement) | User sits on one question for a long time, then crashes |
-| **`visibilitychange` / `beforeunload`** (future enhancement) | Tab switch, browser close |
+Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. A concurrent edit or a different choice kept by the server shows a notice. Try the navigation again (R40). For a save error with **Try again**, that button retries the save and reloads the question (R41).
 
-The navigation boundary is the minimum viable persistence point. Autosave and visibility-change saves are recommended follow-ups for crash resilience but are not required for the initial implementation.
+At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 
@@ -170,17 +165,9 @@ Drafts live in each question's `practice_session_question_states` row, in fields
 
 #### Finalization
 
-When the user clicks `Submit exam` in the review stage:
+Opening review from a question saves its draft. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If submission fails, it shows the error and allows another attempt. After a lost response, a retry on the same page reuses the submission key. If a save, mark or submission reports that the exam has already ended, the page closes the question and review controls. **Try again** then reloads results without submitting again.
 
-1. Save the current question's selection (if any unsaved draft exists).
-2. In a single database transaction:
-   - For each question with a draft answer: run a finalization write path that creates exactly one `attempts` row and writes finalized `latestSelectedChoiceId`, `latestIsCorrect`, and `latestAnsweredAt` exactly once.
-   - End the session, recording each item's fair chance, and score it (`summarizePracticeSession`) inside the same transaction, so a failed read rolls finalization back instead of failing after it commits.
-3. Return results. Feedback and scores become visible.
-
-The implementation is `src/application/use-cases/finalize-exam-answers.ts`.
-
-This preserves the existing `attempts` table constraint — each answered question gets exactly one final answer write, but it happens at exam submission rather than during the question loop.
+`src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read inside the transaction rolls it back. A later failure to display results leaves the committed exam intact. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
 
 #### Per-question time accumulation
 
@@ -193,19 +180,18 @@ Exam questions use **stopwatch accumulation**, since a question can be visited s
 ```text
 On enter question:  enteredAt = Date.now()
 On leave question:  cumulativeMs += (Date.now() - enteredAt); enteredAt = null
-On draft save:      persist cumulativeMs as draftCumulativeMs alongside the draft choice
+On draft save:      persist cumulativeMs as draftCumulativeMs alongside a new draft choice, if any
 On finalize:        timeSpentSeconds = Math.floor(draftCumulativeMs / 1000)
 ```
 
-Saved drafts never move backwards: a save older than the stored `draftSavedAt`, or carrying a smaller `cumulativeMs` than the stored `draftCumulativeMs`, is ignored, and finalization clamps the value to the draft limit.
+Saved drafts never move backwards: a save older than the stored `draftSavedAt`, or carrying a smaller `cumulativeMs` than the stored `draftCumulativeMs`, is ignored, and finalization clamps the value to the draft limit. When this ignores a choice made here, the page says so, keeps it selected and can save it again (R40).
 
 This handles revisits naturally: visit Q1 for 30s → jump to Q3 → come back to Q1 for 20s → Q1 total = 50s.
 
 ### Locking
 
-- **No per-question locking during the exam.** Answers are freely changeable.
-- **Exam-level locking on `Submit exam`.** All answers become permanent. Feedback is revealed.
-- This matches the intended paper-exam mental model and common digital-assessment behavior.
+- **Temporary.** You can revisit a question and change your answer. Choices lock during a save and at zero. You can edit again after a save finishes with time left or the server corrects an early zero.
+- **Final.** Once the server grades the exam after submission or expiry, answers are final and feedback is available.
 
 ### Implementation note
 

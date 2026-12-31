@@ -21,6 +21,16 @@ export type QuestionFilters = {
   userId?: string;
 };
 
+/** Filters for a count by status: every status, for one learner. */
+export type PerStatusQuestionFilters = Pick<
+  QuestionFilters,
+  'tagSlugs' | 'difficulties'
+> & { userId: string };
+
+export type PublishedCandidateCountByStatus = Readonly<
+  Record<QuestionProgressStatus, number>
+>;
+
 /**
  * A question and the revision a session item or attempt is bound to
  * (ADR-021). A `PracticeSessionQuestionState` and an `Attempt` are each one;
@@ -30,6 +40,15 @@ export type QuestionRevisionBinding = {
   readonly questionId: string;
   readonly questionRevisionId: string;
 };
+
+/**
+ * What a session's list of questions shows, or scores, of each item: the
+ * question as its bound revision, without the choices, explanation or tags.
+ */
+export type SessionQuestionOutline = Pick<
+  Question,
+  'id' | 'slug' | 'stemMd' | 'difficulty' | 'availability' | 'answerKeyChanged'
+>;
 
 export interface QuestionRepository {
   findPublishedById(id: string): Promise<Question | null>;
@@ -68,6 +87,16 @@ export interface QuestionRepository {
   ): Promise<readonly Question[]>;
 
   /**
+   * Returns the outlines of session items, as `findByIdsForSession` returns
+   * their questions: same order, same omissions, same restriction on callers.
+   * A session's list is read again after every answer, so it reads this
+   * rather than each question's whole content (BUG-398).
+   */
+  findOutlinesForSession(
+    items: readonly QuestionRevisionBinding[],
+  ): Promise<readonly SessionQuestionOutline[]>;
+
+  /**
    * Returns each question's availability by id, whatever its status, derived
    * as every other read derives it (ADR-022 Decision 1). An id with no
    * question is left out. It reveals no content, so it serves a reference
@@ -97,4 +126,12 @@ export interface QuestionRepository {
    * - Applies the same filter semantics as `listPublishedCandidateIds`.
    */
   countPublishedCandidateIds(filters: QuestionFilters): Promise<number>;
+
+  /**
+   * Return what `countPublishedCandidateIds` returns for each progress status
+   * on its own, in one read. A question can be in more than one status.
+   */
+  countPublishedCandidateIdsByStatus(
+    filters: PerStatusQuestionFilters,
+  ): Promise<PublishedCandidateCountByStatus>;
 }

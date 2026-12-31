@@ -43,6 +43,9 @@ export const StartPracticeSessionInputSchema = z
 export const CountAvailableQuestionsInputSchema =
   PracticeFiltersSchema.strict();
 
+export const CountAvailableQuestionsByStatusInputSchema =
+  PracticeFiltersSchema.omit({ statuses: true }).strict();
+
 export const EndPracticeSessionInputSchema = z
   .object({
     sessionId: zUuid,
@@ -141,6 +144,12 @@ export const StartPracticeSessionOutputSchema = z
 export const CountAvailableQuestionsOutputSchema = z
   .object({
     count: z.number().int().min(0),
+  })
+  .strict();
+
+export const CountAvailableQuestionsByStatusOutputSchema = z
+  .object({
+    counts: z.record(zQuestionProgressStatus, z.number().int().min(0)),
   })
   .strict();
 

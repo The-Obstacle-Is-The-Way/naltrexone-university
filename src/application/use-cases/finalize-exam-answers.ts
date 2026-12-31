@@ -141,10 +141,7 @@ export class FinalizeExamAnswersUseCase {
       }
 
       if (loadedSession.endedAt) {
-        throw new ApplicationError(
-          'CONFLICT',
-          'Cannot finalize a completed session',
-        );
+        throw practiceSessionAlreadyEndedError();
       }
 
       if (

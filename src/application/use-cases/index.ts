@@ -19,6 +19,11 @@ export {
   CountAvailableQuestionsUseCase,
 } from './count-available-questions';
 export {
+  type CountAvailableQuestionsByStatusInput,
+  type CountAvailableQuestionsByStatusOutput,
+  CountAvailableQuestionsByStatusUseCase,
+} from './count-available-questions-by-status';
+export {
   type CreateCheckoutSessionInput,
   type CreateCheckoutSessionOutput,
   CreateCheckoutSessionUseCase,

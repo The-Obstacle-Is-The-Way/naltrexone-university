@@ -123,6 +123,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   isMounted?: (() => boolean) | undefined;
 }): Promise<void> {
   assertRequestSequencingHooks(input);
@@ -146,7 +147,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
       LOAD_QUESTION_TIMEOUT_MS,
     );
   } catch (error) {
-    if (!canCommit()) return;
+    if (!canCommit() || input.isExamExpiring?.()) return;
 
     input.setLoadState({
       status: 'error',
@@ -160,7 +161,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     input.onLoaded?.(null);
     return;
   }
-  if (!canCommit()) return;
+  if (!canCommit() || blockedByExpiry(input, res)) return;
 
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({
@@ -207,14 +208,25 @@ export function createTransitionedLoadAction(input: {
   };
 }
 
+// At zero ignore ordinary responses, but another tab can have finished
+// the exam before the queued expiry even reaches the server.
+function blockedByExpiry(
+  input: { isExamExpiring?: (() => boolean) | undefined },
+  result: ActionResult<unknown>,
+): boolean {
+  return Boolean(
+    input.isExamExpiring?.() &&
+      !isPracticeSessionAlreadyEndedActionConflict(result),
+  );
+}
+
 export function isExamExpiryDraftSaveConflict(
   result: ExamDraftSaveResult,
 ): boolean {
   return (
     !result.ok &&
     result.code === 'CONFLICT' &&
-    (result.reason === PracticeSessionConflictReasons.AlreadyEnded ||
-      result.reason === PracticeSessionConflictReasons.ExamTimeExpired)
+    result.reason === PracticeSessionConflictReasons.ExamTimeExpired
   );
 }
 
@@ -258,30 +270,34 @@ export async function maybeSaveDraftBeforeNavigation<
 >(input: {
   sessionId: string;
   question: TQuestion | null;
-  selectedChoiceId: string | null;
+  /**
+   * The choice the learner made here that is not saved yet. Null saves only the
+   * time, so a newer choice from another tab or device stays.
+   */
+  unsavedChoiceId: string | null;
   currentCumulativeMs: number;
-  lastSavedDraftSelectedChoiceId: string | null;
   lastSavedDraftCumulativeMs: number;
   saveExamDraftAnswerFn: (
     input: unknown,
   ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  isExamExpiring?: (() => boolean) | undefined;
+  isMounted?: () => boolean;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   onSaved?: (draft: {
     questionId: string;
     selectedChoiceId: string | null;
     cumulativeMs: number;
   }) => void;
+  onExamEnded?: (() => void) | undefined;
   onStateChangedConcurrently?: () => void;
 }): Promise<ExamDraftSaveResult> {
   if (!input.question) return { ok: true };
   if (input.question.session?.mode !== 'exam') return { ok: true };
 
-  const hasDraftChanged =
-    input.selectedChoiceId !== input.lastSavedDraftSelectedChoiceId;
   const hasCumulativeTimeAdvanced =
     input.currentCumulativeMs > input.lastSavedDraftCumulativeMs;
 
-  if (!hasDraftChanged && !hasCumulativeTimeAdvanced) {
+  if (input.unsavedChoiceId === null && !hasCumulativeTimeAdvanced) {
     return { ok: true };
   }
 
@@ -291,12 +307,14 @@ export async function maybeSaveDraftBeforeNavigation<
       input.saveExamDraftAnswerFn({
         sessionId: input.sessionId,
         questionId: input.question.questionId,
-        selectedChoiceId: input.selectedChoiceId,
+        selectedChoiceId: input.unsavedChoiceId,
         cumulativeMs: input.currentCumulativeMs,
       }),
       SAVE_DRAFT_TIMEOUT_MS,
     );
   } catch (error) {
+    if (input.isMounted?.() === false || input.isExamExpiring?.())
+      return { ok: false, code: null };
     input.setLoadState({
       status: 'error',
       message: getThrownErrorMessage(error),
@@ -304,9 +322,19 @@ export async function maybeSaveDraftBeforeNavigation<
     return { ok: false, code: null };
   }
 
+  // A late save must not navigate or start finalization in a different session.
+  if (input.isMounted?.() === false || blockedByExpiry(input, res))
+    return { ok: false, code: null };
   if (!res.ok) {
     const reason = getActionResultConflictReason(res);
-    if (reason === PracticeSessionConflictReasons.StateChangedConcurrently) {
+    if (
+      reason === PracticeSessionConflictReasons.AlreadyEnded &&
+      input.onExamEnded
+    ) {
+      input.onExamEnded();
+    } else if (
+      reason === PracticeSessionConflictReasons.StateChangedConcurrently
+    ) {
       input.onStateChangedConcurrently?.();
     } else {
       input.setLoadState({
@@ -326,6 +354,21 @@ export async function maybeSaveDraftBeforeNavigation<
     selectedChoiceId: res.data.draftSelectedChoiceId,
     cumulativeMs: res.data.draftCumulativeMs,
   });
+
+  // Another tab or device saved this question after more time, so the server
+  // kept its draft. Say so instead of moving on as if this choice were saved.
+  if (
+    input.unsavedChoiceId !== null &&
+    res.data.draftSelectedChoiceId !== input.unsavedChoiceId
+  ) {
+    input.onStateChangedConcurrently?.();
+    return {
+      ok: false,
+      code: 'CONFLICT',
+      reason: PracticeSessionConflictReasons.StateChangedConcurrently,
+    };
+  }
+
   return { ok: true };
 }
 

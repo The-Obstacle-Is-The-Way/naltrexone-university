@@ -5,10 +5,6 @@ import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import {
-  isValidQuestionProgressStatus,
-  type QuestionProgressStatus,
-} from '@/src/domain/value-objects';
 import { ok } from '@/tests/test-helpers/ok';
 import QuickPracticeClient from './quick-practice-client';
 
@@ -26,8 +22,8 @@ vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
 vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
 
-const countAvailableQuestions = vi.mocked(
-  practiceActions.countAvailableQuestions,
+const countAvailableQuestionsByStatus = vi.mocked(
+  practiceActions.countAvailableQuestionsByStatus,
 );
 const getBookmarkQuestionIds = vi.mocked(
   bookmarkActions.getBookmarkQuestionIds,
@@ -39,18 +35,6 @@ const submitAnswer = vi.mocked(questionActions.submitAnswer);
 const fixtureQuestionId = crypto.randomUUID();
 const fixtureChoiceAId = crypto.randomUUID();
 const fixtureChoiceBId = crypto.randomUUID();
-
-function getRequestedStatus(input: unknown): QuestionProgressStatus {
-  const statuses =
-    typeof input === 'object' && input !== null && 'statuses' in input
-      ? (input as { statuses?: readonly unknown[] }).statuses
-      : undefined;
-  const status = statuses?.[0];
-  if (typeof status !== 'string' || !isValidQuestionProgressStatus(status)) {
-    throw new Error('Quick practice count request omitted a valid status');
-  }
-  return status;
-}
 
 function setupQuestion() {
   getNextQuestion.mockResolvedValue(
@@ -83,11 +67,9 @@ function setupStatusCounts(
     bookmarked: number;
   },
 ) {
-  countAvailableQuestions.mockImplementation(async (input) => {
-    const status = getRequestedStatus(input);
-    const counts = getCounts();
-    return ok({ count: counts[status] });
-  });
+  countAvailableQuestionsByStatus.mockImplementation(async () =>
+    ok({ counts: getCounts() }),
+  );
 }
 
 afterEach(async () => {

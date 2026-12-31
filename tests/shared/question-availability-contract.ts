@@ -23,7 +23,7 @@ export type QuestionAvailabilitySeed = {
 export type SeededQuestion = {
   repository: Pick<
     QuestionRepository,
-    'findByIdsForSession' | 'findAvailabilityByIds'
+    'findByIdsForSession' | 'findOutlinesForSession' | 'findAvailabilityByIds'
   >;
   questionId: string;
   currentRevisionId: string;
@@ -143,6 +143,39 @@ export function runQuestionAvailabilityContract(
         ).toEqual([
           { revisionId: seeded.currentRevisionId, availability: expected },
           { revisionId: seeded.earlierRevisionId, availability: expected },
+        ]);
+      },
+    );
+
+    // A session's question list reads outlines (BUG-398).
+    it.each(questionAvailabilityContractScenarios)(
+      '$name, read as an outline',
+      {
+        meta: {
+          ruleProof: {
+            file: 'tests/shared/question-availability-contract.ts',
+            title: '$name, read as an outline',
+          },
+        },
+      },
+      async ({ seed, expected }) => {
+        const harness = await createHarness();
+        const seeded = await harness.seed(seed);
+
+        const read = await seeded.repository.findOutlinesForSession([
+          {
+            questionId: seeded.questionId,
+            questionRevisionId: seeded.currentRevisionId,
+          },
+          {
+            questionId: seeded.questionId,
+            questionRevisionId: seeded.earlierRevisionId,
+          },
+        ]);
+
+        expect(read.map(({ availability }) => availability)).toEqual([
+          expected,
+          expected,
         ]);
       },
     );

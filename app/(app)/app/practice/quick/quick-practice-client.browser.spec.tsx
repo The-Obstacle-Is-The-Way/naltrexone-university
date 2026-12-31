@@ -28,8 +28,8 @@ const getBookmarkQuestionIds = vi.mocked(
 );
 const getNextQuestion = vi.mocked(questionActions.getNextQuestion);
 const submitAnswer = vi.mocked(questionActions.submitAnswer);
-const countAvailableQuestions = vi.mocked(
-  practiceActions.countAvailableQuestions,
+const countAvailableQuestionsByStatus = vi.mocked(
+  practiceActions.countAvailableQuestionsByStatus,
 );
 
 const fixtureQuestionId = crypto.randomUUID();
@@ -44,7 +44,9 @@ test('pushes a new status query param without scrolling', async () => {
   useSearchParamsMock.mockReturnValue(new URLSearchParams(''));
   getNextQuestion.mockResolvedValue(ok(null));
   getBookmarkQuestionIds.mockResolvedValue(ok({ questionIds: [] }));
-  countAvailableQuestions.mockResolvedValue(ok({ count: 0 }));
+  countAvailableQuestionsByStatus.mockResolvedValue(
+    ok({ counts: { unanswered: 0, incorrect: 0, bookmarked: 0 } }),
+  );
 
   const screen = await render(<QuickPracticeClient />);
 
@@ -62,7 +64,9 @@ test('removes the status query param without scrolling when toggling off', async
   useSearchParamsMock.mockReturnValue(new URLSearchParams('status=incorrect'));
   getNextQuestion.mockResolvedValue(ok(null));
   getBookmarkQuestionIds.mockResolvedValue(ok({ questionIds: [] }));
-  countAvailableQuestions.mockResolvedValue(ok({ count: 0 }));
+  countAvailableQuestionsByStatus.mockResolvedValue(
+    ok({ counts: { unanswered: 0, incorrect: 0, bookmarked: 0 } }),
+  );
 
   const screen = await render(<QuickPracticeClient />);
 
@@ -109,7 +113,9 @@ test('submits a keyboard-selected choice from the visible Submit action', async 
     }),
   );
   getBookmarkQuestionIds.mockResolvedValue(ok({ questionIds: [] }));
-  countAvailableQuestions.mockResolvedValue(ok({ count: 1 }));
+  countAvailableQuestionsByStatus.mockResolvedValue(
+    ok({ counts: { unanswered: 1, incorrect: 1, bookmarked: 1 } }),
+  );
 
   const screen = await render(<QuickPracticeClient />);
   const choiceA = screen.getByRole('radio', { name: 'Choice Alpha' });

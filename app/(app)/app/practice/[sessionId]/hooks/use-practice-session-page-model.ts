@@ -68,24 +68,52 @@ type PracticeSessionPageModelOutput = Omit<
 export function usePracticeSessionPageModel(
   sessionId: string,
 ): PracticeSessionPageModelOutput {
-  const isMounted = useIsMounted();
+  const isPageMounted = useIsMounted();
+  // A late response belongs to the session that started the request, even
+  // if the same page component is now displaying a different session.
+  const currentSessionIdRef = useRef(sessionId);
+  currentSessionIdRef.current = sessionId;
+  const isMounted = useCallback(
+    () => isPageMounted() && currentSessionIdRef.current === sessionId,
+    [isPageMounted, sessionId],
+  );
   const bootstrapRequestIdRef = useRef(0);
-  const expiryFinalizeInFlightRef = useRef(false);
-  const onExamServerExpiryRef = useRef<
-    ((finalDraftAnswer: ExamDraftAnswer | null) => Promise<void>) | null
-  >(null);
+  const expiryAttemptRef = useRef<{
+    sessionId: string;
+    deadlineAt: string | null;
+    draft: ExamDraftAnswer | undefined;
+  } | null>(null);
+  // A response from before zero cannot reopen editing or submit again.
+  // Confirmed completion also takes precedence over a pending submission.
+  const completedExamId = useRef<string | null>(null);
+  const canUpdateExam = useCallback(
+    () => isMounted() && completedExamId.current !== sessionId,
+    [isMounted, sessionId],
+  );
+  const isExamExpiring = useCallback(
+    () =>
+      expiryAttemptRef.current?.sessionId === sessionId ||
+      completedExamId.current === sessionId,
+    [sessionId],
+  );
+  const [serverExpiry, setServerExpiry] = useState<{
+    sessionId: string;
+    draft: ExamDraftAnswer | null;
+  } | null>(null);
+  const cutoff = serverExpiry?.sessionId === sessionId ? serverExpiry : null;
   const recoverEndedSessionConflictRef =
     useRef<EndedSessionConflictRecovery | null>(null);
   const recoverEndedSessionSummaryPromiseRef =
     useRef<EndedSessionSummaryRecovery | null>(null);
-  const currentSessionIdRef = useRef(sessionId);
-  currentSessionIdRef.current = sessionId;
   const [shouldRetryBootstrap, setShouldRetryBootstrap] = useState(false);
   const onExamServerExpiry = useCallback(
-    async (finalDraftAnswer: ExamDraftAnswer | null): Promise<void> => {
-      await onExamServerExpiryRef.current?.(finalDraftAnswer);
+    async (draft: ExamDraftAnswer | null): Promise<void> => {
+      // The server can reach zero first. Run the same timer submission and
+      // retry path regardless of which response reported expiry first.
+      if (isMounted() && !isExamExpiring())
+        setServerExpiry({ sessionId, draft });
     },
-    [],
+    [isMounted, isExamExpiring, sessionId],
   );
   const recoverEndedSessionConflict = useCallback(
     async (input: { canCommit: () => boolean }): Promise<boolean> => {
@@ -93,6 +121,14 @@ export function usePracticeSessionPageModel(
     },
     [],
   );
+
+  const onExamEnded = useCallback(() => {
+    if (!canUpdateExam()) return;
+    fireAndForget(
+      recoverEndedSessionConflict({ canCommit: isMounted }),
+      logUnhandledAsyncError,
+    );
+  }, [canUpdateExam, isMounted, recoverEndedSessionConflict]);
 
   useEffect(() => {
     if (recoverEndedSessionSummaryPromiseRef.current?.sessionId !== sessionId) {
@@ -104,15 +140,20 @@ export function usePracticeSessionPageModel(
     sessionId,
     autoload: false,
     isMounted,
+    isExamExpiring,
     getNextQuestionFn: getNextQuestion,
     submitAnswerFn: submitAnswer,
     saveExamDraftAnswerFn: saveExamDraftAnswer,
+    onExamEnded,
     onExamServerExpiry,
     recoverEndedSessionConflict,
   });
 
   const reviewStage = usePracticeSessionReviewStage({
     sessionId,
+    canUpdateExam,
+    isExamExpiring,
+    onExamEnded,
     isMounted,
     sessionInfo: questionFlow.sessionInfo,
     questionId: questionFlow.question?.questionId ?? null,
@@ -129,29 +170,7 @@ export function usePracticeSessionPageModel(
       getCompletedSessionQuestionsWithFeedback,
     getPracticeSessionSummaryFn: getPracticeSessionSummary,
     saveCurrentExamDraft: questionFlow.saveCurrentExamDraft,
-    getCurrentExamDraft: questionFlow.getCurrentExamDraft,
   });
-
-  const handleExamServerExpiry = useCallback(
-    async (finalDraftAnswer: ExamDraftAnswer | null): Promise<void> => {
-      if (reviewStage.summary || reviewStage.postExamSummary) return;
-      await reviewStage.finalizeExamSession(finalDraftAnswer ?? undefined);
-    },
-    [
-      reviewStage.finalizeExamSession,
-      reviewStage.postExamSummary,
-      reviewStage.summary,
-    ],
-  );
-
-  useEffect(() => {
-    onExamServerExpiryRef.current = handleExamServerExpiry;
-    return () => {
-      if (onExamServerExpiryRef.current === handleExamServerExpiry) {
-        onExamServerExpiryRef.current = null;
-      }
-    };
-  }, [handleExamServerExpiry]);
 
   const currentPostExamBookmarkQuestion = useMemo(() => {
     const currentRow =
@@ -217,45 +236,54 @@ export function usePracticeSessionPageModel(
     isMounted,
   });
 
-  const finalizeExpiredExam = useCallback((): Promise<boolean> => {
-    if (expiryFinalizeInFlightRef.current) return Promise.resolve(true);
-    expiryFinalizeInFlightRef.current = true;
-
-    return (async () => {
-      // BUG-254: forward the on-screen draft to finalization so the server
-      // grades it. BUG-347: the countdown reaches zero only after the server's
-      // deadline, so an ordinary draft save here is always refused; awaiting
-      // one could delay this flush past the server's grace window.
-      const finalDraftAnswer = questionFlow.getCurrentExamDraft() ?? undefined;
-      try {
-        const finalized = await reviewStage.finalizeExamSession(
-          finalDraftAnswer,
-          { onlyIfExpired: true },
-        );
-        if (!finalized && isMounted()) {
-          expiryFinalizeInFlightRef.current = false;
-        }
-        return finalized;
-      } catch (error) {
-        if (isMounted()) {
-          expiryFinalizeInFlightRef.current = false;
-          reportClientError(error, {
-            component: 'UsePracticeSessionPageModel',
-            action: 'finalizeExpiredExam',
-          });
-        }
-        return false;
+  const deadlineAt = questionFlow.sessionInfo?.deadlineAt ?? null;
+  const finalizeExpiredExam = useCallback(async (): Promise<boolean> => {
+    if (!canUpdateExam()) return true;
+    // Capture once at zero. A retry must not change the choice or include
+    // the wait for a failed submission in the time spent on the question.
+    let attempt = expiryAttemptRef.current;
+    if (attempt?.sessionId !== sessionId || attempt.deadlineAt !== deadlineAt) {
+      attempt = {
+        sessionId,
+        deadlineAt,
+        draft:
+          (cutoff ? cutoff.draft : questionFlow.getCurrentExamDraft()) ??
+          undefined,
+      };
+      expiryAttemptRef.current = attempt;
+    }
+    try {
+      // BUG-254, BUG-347: send the draft directly within the grace window.
+      return await reviewStage.finalizeExamSession(attempt.draft, {
+        onlyIfExpired: true,
+      });
+    } catch (error) {
+      if (canUpdateExam()) {
+        reportClientError(error, {
+          component: 'UsePracticeSessionPageModel',
+          action: 'finalizeExpiredExam',
+        });
+        questionFlow.setLoadState({
+          status: 'error',
+          message: 'Could not submit your exam. Retrying automatically.',
+        });
       }
-    })();
+      return false;
+    }
   }, [
-    isMounted,
+    cutoff,
+    deadlineAt,
+    canUpdateExam,
     questionFlow.getCurrentExamDraft,
+    questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
+    sessionId,
   ]);
 
   const isTimerActive =
     questionFlow.sessionMode === 'exam' &&
-    typeof questionFlow.sessionInfo?.deadlineAt === 'string' &&
+    questionFlow.sessionInfo?.sessionId === sessionId &&
+    typeof questionFlow.sessionInfo.deadlineAt === 'string' &&
     !reviewStage.summary &&
     !reviewStage.review &&
     !reviewStage.postExamSummary &&
@@ -268,9 +296,16 @@ export function usePracticeSessionPageModel(
     return result.ok ? result.data : null;
   }, [sessionId]);
   const timerState = useExamTimer({
-    deadlineAt: questionFlow.sessionInfo?.deadlineAt ?? null,
+    deadlineAt,
     remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
+    serverExpired: cutoff !== null,
     readTiming: readExamTiming,
+    // React can batch zero and a corrected countdown into one render.
+    // Only an accepted timing sample can release the draft frozen at zero.
+    onTimeRemaining: () => {
+      expiryAttemptRef.current = null;
+      setServerExpiry(null);
+    },
     isExamActive: isTimerActive,
     onExpire: finalizeExpiredExam,
   });
@@ -332,6 +367,16 @@ export function usePracticeSessionPageModel(
       if (reviewStage.summary || reviewStage.postExamSummary) {
         return Promise.resolve(true);
       }
+      const endedExam = questionFlow.sessionMode === 'exam';
+      if (endedExam) {
+        completedExamId.current = sessionId;
+        // Stop the timer and discard the stale review before reading results.
+        reviewStage.setReview(null);
+        reviewStage.setReviewLoadState({ status: 'idle' });
+        questionFlow.resetQuestionState();
+        questionFlow.setSessionMode(null);
+        questionFlow.setLoadState({ status: 'loading' });
+      }
       let recovery = recoverEndedSessionSummaryPromiseRef.current;
       if (recovery?.sessionId !== sessionId) {
         recovery = null;
@@ -370,7 +415,17 @@ export function usePracticeSessionPageModel(
       return recovery.promise.then((result) => {
         if (currentSessionIdRef.current !== recoverySessionId) return false;
         if (!isMounted() || !input.canCommit()) return false;
-        if (!result?.ok) return false;
+        if (!result?.ok) {
+          setShouldRetryBootstrap(true);
+          if (!endedExam) return false;
+          questionFlow.setLoadState({
+            status: 'error',
+            message: result
+              ? getActionResultErrorMessage(result)
+              : 'Could not load your results.',
+          });
+          return true;
+        }
 
         setShouldRetryBootstrap(false);
         applyBootstrapSummary(result.data);
@@ -380,6 +435,12 @@ export function usePracticeSessionPageModel(
     [
       applyBootstrapSummary,
       isMounted,
+      questionFlow.resetQuestionState,
+      questionFlow.sessionMode,
+      questionFlow.setLoadState,
+      questionFlow.setSessionMode,
+      reviewStage.setReview,
+      reviewStage.setReviewLoadState,
       reviewStage.postExamSummary,
       reviewStage.summary,
       sessionId,
@@ -473,8 +534,21 @@ export function usePracticeSessionPageModel(
       return;
     }
 
+    // A failed load leaves no question on screen. An exam question that is
+    // still there may hold an unsaved choice, which loading would drop.
+    if (questionFlow.question?.session?.mode === 'exam') {
+      questionFlow.onNavigateQuestion(questionFlow.question.questionId);
+      return;
+    }
+
     questionFlow.onTryAgain();
-  }, [bootstrapSessionSummary, questionFlow.onTryAgain, shouldRetryBootstrap]);
+  }, [
+    bootstrapSessionSummary,
+    questionFlow.onNavigateQuestion,
+    questionFlow.onTryAgain,
+    questionFlow.question,
+    shouldRetryBootstrap,
+  ]);
   const onSubmit = useCallback((): void => {
     fireAndForget(
       questionFlow.onSubmit({
@@ -493,8 +567,9 @@ export function usePracticeSessionPageModel(
       applySessionInfo: questionFlow.applySessionInfo,
       setLoadState: questionFlow.setLoadState,
       setReview: reviewStage.setReview,
-      isMounted,
+      isMounted: canUpdateExam,
       setPracticeSessionQuestionMarkFn: setPracticeSessionQuestionMark,
+      onExamEnded,
       recoverServerExpiredExam: questionFlow.recoverServerExpiredExam,
     });
 
@@ -513,6 +588,7 @@ export function usePracticeSessionPageModel(
     navigator: reviewStage.navigator,
     navigatorLoadState: reviewStage.navigatorLoadState,
     examTimer,
+    sessionMode: questionFlow.sessionMode,
     sessionInfo: questionFlow.sessionInfo,
     loadState: questionFlow.loadState,
     question: questionFlow.question,
@@ -520,7 +596,10 @@ export function usePracticeSessionPageModel(
     selectedChoiceId: questionFlow.selectedChoiceId,
     isAnswered: questionFlow.isAnswered,
     submitResult: questionFlow.submitResult,
-    isPending: questionFlow.isPending,
+    isPending:
+      questionFlow.isPending ||
+      (isTimerActive && cutoff !== null) ||
+      timerState?.isExpired === true,
     bookmarkStatus: bookmarks.bookmarkStatus,
     isBookmarked: bookmarks.isBookmarked,
     isMarkingForReview,

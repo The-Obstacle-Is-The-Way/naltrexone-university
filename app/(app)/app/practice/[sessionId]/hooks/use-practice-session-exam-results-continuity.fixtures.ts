@@ -3,11 +3,13 @@ import type {
   GetCompletedSessionQuestionsWithFeedbackOutput,
 } from '@/src/adapters/controllers/practice-controller';
 
+const sessionId = crypto.randomUUID();
+
 export function createSummary(
   input?: Partial<EndPracticeSessionOutput>,
 ): EndPracticeSessionOutput {
   return {
-    sessionId: 'session-1',
+    sessionId,
     endedAt: '2026-02-07T00:20:00.000Z',
     mode: 'exam',
     questionCount: 3,
@@ -26,6 +28,7 @@ export function createPostExamReviewRow(input: {
   questionId: string;
   order: number;
   isAvailable?: boolean;
+  isCorrect?: boolean;
 }): GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number] {
   if (input.isAvailable === false) {
     return {
@@ -40,6 +43,9 @@ export function createPostExamReviewRow(input: {
     };
   }
 
+  const selectedChoiceId = crypto.randomUUID();
+  const otherChoiceId = crypto.randomUUID();
+  const isCorrect = input.isCorrect ?? true;
   return {
     isAvailable: true,
     availability: 'available',
@@ -51,14 +57,15 @@ export function createPostExamReviewRow(input: {
     difficulty: 'easy',
     order: input.order,
     isAnswered: true,
-    isCorrect: true,
+    isCorrect,
     isOmitted: false,
     markedForReview: false,
     choices: [
-      { id: `${input.questionId}-choice-1`, label: 'A', textMd: 'Choice A' },
+      { id: selectedChoiceId, label: 'A', textMd: 'Choice A' },
+      { id: otherChoiceId, label: 'B', textMd: 'Choice B' },
     ],
-    selectedChoiceId: `${input.questionId}-choice-1`,
-    correctChoiceId: `${input.questionId}-choice-1`,
+    selectedChoiceId,
+    correctChoiceId: isCorrect ? selectedChoiceId : otherChoiceId,
     explanationMd: `Explanation for ${input.questionId}`,
     referenceMd: null,
     choiceExplanations: [],
@@ -69,7 +76,7 @@ export function createPostExamReview(
   ...rows: GetCompletedSessionQuestionsWithFeedbackOutput['rows']
 ): GetCompletedSessionQuestionsWithFeedbackOutput {
   return {
-    sessionId: 'session-1',
+    sessionId,
     mode: 'exam',
     totalCount: rows.length,
     answeredCount: rows.filter((row) => row.isAnswered).length,

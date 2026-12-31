@@ -1,4 +1,6 @@
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as schema from '@/db/schema';
 import {
   ClerkAuthGateway,
   DrizzleRateLimiter,
@@ -26,9 +28,7 @@ import {
   DrizzleTrialPaymentMethodSetupOperationRepository,
 } from '@/src/adapters/repositories';
 import { DrizzleUserRepository } from '@/src/adapters/repositories/drizzle-user-repository';
-import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import {
-  FakeLogger,
   FakePaymentGateway,
   FakeSha256Hasher,
   FakeStripeCustomerRepository,
@@ -38,6 +38,7 @@ import {
   CheckEntitlementUseCase,
   CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
+  CountAvailableQuestionsByStatusUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
   CreatePortalSessionUseCase,
@@ -74,16 +75,14 @@ import {
 } from '@/tests/shared/process-env';
 
 vi.mock('server-only', () => ({}));
-vi.mock('stripe', () => ({
-  default: class StripeMock {},
-}));
 
 const ORIGINAL_ENV = snapshotProcessEnv();
 
 delete process.env.RESEND_API_KEY;
+delete process.env.RESEND_WEBHOOK_SECRET;
 process.env.DATABASE_URL ??=
   'postgresql://user:pass@localhost:5432/addiction_boards_test';
-process.env.STRIPE_SECRET_KEY ??= 'sk_test_dummy';
+process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
 process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ??= 'pk_test_dummy';
 process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_dummy';
 process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY ??= 'price_dummy_monthly';
@@ -91,37 +90,37 @@ process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL ??= 'price_dummy_annual';
 process.env.NEXT_PUBLIC_APP_URL ??= 'http://localhost:3000';
 process.env.NEXT_PUBLIC_SKIP_CLERK ??= 'true';
 
-async function loadContainer() {
-  const mod = await import('./container');
-  return mod.createContainer;
-}
-
-let createContainer: Awaited<ReturnType<typeof loadContainer>>;
+let createContainer: typeof import('./container').createContainer;
+let env: typeof import('./env').env;
 
 beforeAll(async () => {
-  createContainer = await loadContainer();
+  ({ createContainer } = await import('./container'));
+  ({ env } = await import('./env'));
 });
 
 afterAll(() => {
   restoreProcessEnv(ORIGINAL_ENV);
 });
 
+function testPrimitives() {
+  return {
+    db: drizzle.mock({ schema }),
+    env: {
+      ...env,
+      NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: 'price_m',
+      NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: 'price_a',
+      STRIPE_WEBHOOK_SECRET: 'whsec',
+      CONSENT_STATE_SECRET: 'a-test-only-consent-secret-of-32-chars',
+      NEXT_PUBLIC_APP_URL: 'https://app.example.com',
+    },
+    now: () => new Date('2026-02-01T00:00:00Z'),
+  };
+}
+
 describe('container factories', () => {
   it('exposes factory functions for repositories, use cases, and controllers', () => {
     const container = createContainer({
-      primitives: {
-        db: {} as unknown as DrizzleDb,
-        env: {
-          NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: 'price_m',
-          NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: 'price_a',
-          STRIPE_WEBHOOK_SECRET: 'whsec',
-          NEXT_PUBLIC_APP_URL: 'https://app.example.com',
-        } as unknown as typeof import('./env').env,
-        logger: new FakeLogger() as unknown as typeof import('./logger').logger,
-        getStripe: () =>
-          ({}) as unknown as ReturnType<typeof import('./stripe').getStripe>,
-        now: () => new Date('2026-02-01T00:00:00Z'),
-      },
+      primitives: { db: drizzle.mock({ schema }) },
     });
 
     expect(typeof container.createAttemptRepository).toBe('function');
@@ -201,20 +200,7 @@ describe('container factories', () => {
   it('wires concrete implementations for all factories', async () => {
     const sha256Hasher = new FakeSha256Hasher();
     const container = createContainer({
-      primitives: {
-        db: {} as unknown as DrizzleDb,
-        env: {
-          NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: 'price_m',
-          NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: 'price_a',
-          STRIPE_WEBHOOK_SECRET: 'whsec',
-          NEXT_PUBLIC_APP_URL: 'https://app.example.com',
-        } as unknown as typeof import('./env').env,
-        logger: new FakeLogger() as unknown as typeof import('./logger').logger,
-        getStripe: () =>
-          ({}) as unknown as ReturnType<typeof import('./stripe').getStripe>,
-        now: () => new Date('2026-02-01T00:00:00Z'),
-        sha256Hasher,
-      },
+      primitives: { ...testPrimitives(), sha256Hasher },
     });
 
     expect(container.createAttemptRepository()).toBeInstanceOf(
@@ -495,6 +481,9 @@ describe('container factories', () => {
     expect(practiceDeps.countAvailableQuestionsUseCase).toBeInstanceOf(
       CountAvailableQuestionsUseCase,
     );
+    expect(practiceDeps.countAvailableQuestionsByStatusUseCase).toBeInstanceOf(
+      CountAvailableQuestionsByStatusUseCase,
+    );
     expect(practiceDeps.startPracticeSessionUseCase).toBeInstanceOf(
       StartPracticeSessionUseCase,
     );
@@ -544,20 +533,7 @@ describe('container factories', () => {
     await stripeCustomers.insert('user-1', 'cus_existing');
 
     const container = createContainer({
-      primitives: {
-        db: {} as unknown as DrizzleDb,
-        env: {
-          NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY: 'price_m',
-          NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL: 'price_a',
-          STRIPE_WEBHOOK_SECRET: 'whsec',
-          CONSENT_STATE_SECRET: 'a-test-only-consent-secret-of-32-chars',
-          NEXT_PUBLIC_APP_URL: 'https://app.example.com',
-        } as unknown as typeof import('./env').env,
-        logger: new FakeLogger() as unknown as typeof import('./logger').logger,
-        getStripe: () =>
-          ({}) as unknown as ReturnType<typeof import('./stripe').getStripe>,
-        now: () => new Date('2026-02-01T00:00:00Z'),
-      },
+      primitives: testPrimitives(),
       repositories: {
         createStripeCustomerRepository: () => stripeCustomers,
         createSubscriptionRepository: () => new FakeSubscriptionRepository(),

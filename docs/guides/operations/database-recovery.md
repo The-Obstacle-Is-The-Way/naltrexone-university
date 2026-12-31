@@ -20,60 +20,90 @@ Preferred order of operations:
 
 Treat schema rollback as incident response work, not a routine deploy step.
 
+## Release Checks for Either Restore Method
+
+Before replacing a branch, get owner approval for the restore, its costs
+and a release that works with the restored schema. Check its
+[build-time migrations](../release/promote-to-production.md#1-migration-contract-build-command-migration)
+to avoid replaying a harmful migration. Coordinate a write pause, including
+scheduled jobs, webhook effects, billing retries and sends. Record deliveries
+and writes during recovery. Hold unsafe retries until reconciliation is complete.
+
+After replacement, verify the backup branch exists and holds the target's
+pre-restore state. If it is missing, keep writes paused and alert the owner.
+Keep the backup for reconciliation. Verify the serving release against the
+restored schema even if credentials stayed the same.
+
+1. If credentials changed, get owner approval and update `DATABASE_URL` in
+   the affected Vercel environment.
+2. If the serving release is incompatible or the credentials changed, deploy
+   the compatible release through the normal release checks.
+   [Vercel environment changes](https://vercel.com/docs/environment-variables/managing-environment-variables)
+   apply only to new deployments.
+3. Confirm the intended domain serves the compatible deployment. Open tabs
+   can still call [older releases](../database/migrations.md#deployed-code-compatibility).
+   If any can no longer use the schema or credentials, keep affected traffic
+   paused until those releases stop serving. With owner approval, use the
+   [Skew Protection threshold and verification](../release/promote-to-production.md#after-a-security-fix)
+   to retire them sooner.
+4. Verify HTTP 200 and both `ok` and `db` true at `/api/health`. Check the
+   affected flows and [reconcile recent writes](#reconcile-recent-writes)
+   before resuming normal operations.
+
 ## Restore Point Before a Risky Production Data Change
 
-Point-in-time restore reaches back only as far as the project's history window:
-6 hours on Neon's Free plan, and 1 day by default on paid plans, which Launch
-can raise to 7 days. Check the [owner’s Launch and history-window verification](../../business/README.md#before-the-first-live-sale)
-(DEBT-534). A damaging change
-found after the window has passed cannot be undone that way. So before any
-production change that writes data in bulk, such as the content bootstrap, a
-production seed or a data fix, the owner takes a restore point:
+The [Launch history window](https://neon.com/docs/introduction/plans) was
+extended from six hours to seven days on 2026-12-30 (DEBT-534). Older history
+does not appear retroactively. Verify the earliest available point in Neon.
+Before a bulk production change such as a content bootstrap, seed or data
+repair, agree on recovery with the owner. Snapshot storage and extra branches
+can cost money. Get approval before creating, replacing or deleting anything.
 
 1. In the Neon Console, opened from Vercel Storage → `naltrexone-db`, open
    **Backup & restore** and create a manual snapshot of `main` named
-   `pre-YYYYMMDD-<change>`, expiring in 7 days. Free allows one manual
-   snapshot, so delete an older one first. A snapshot keeps its state until it
-   expires, whatever the history window. Before step 2, confirm the snapshot
-   is listed there, and record its time beside the change.
-2. Make the change, then check its result straight away.
-3. If the change went wrong, restore from the snapshot:
-   - A **multi-step restore** creates a new branch from the snapshot, to
-     inspect and copy rows back from while `main` keeps serving.
-   - A **one-step restore** replaces `main` with the snapshot and keeps its
-     connection string. Every write since the snapshot moves to the
-     `main (old)` backup branch it creates. Reconcile them with the next
-     section's steps, reading `main (old)` wherever they name Instant
-     Restore's timestamped backup branch, then confirm `/api/health` reports
-     the database.
+   `pre-YYYYMMDD-<change>`, expiring in 7 days. Launch allows 100 manual
+   snapshots. Confirm the snapshot is ready and record its time. Check
+   that a restore can create another root branch (Launch allows five).
+2. Make the approved change and verify its result promptly.
+3. If recovery is needed, identify the exact target branch and hold unsafe
+   operations. Prefer
+   [multi-step restore](https://neon.com/docs/guides/backup-restore#restore-from-a-snapshot)
+   to a separate branch for inspection and selective repair.
+4. If replacing `main`, follow the [release checks](#release-checks-for-either-restore-method).
+   Its compute moves to the restored branch. The host stays the same but if
+   the original was protected, every database role gets a new password.
+   In the Console, confirm the old branch (`main (old)` by default) and keep
+   it for reconciliation. Neon currently excludes branches created by
+   snapshot restore from instant restore. Verify the next recovery path
+   before relying on it.
 
 ## Neon Instant Restore: Recovery-Point Loss and Reconciliation
 
-**RPO warning:** [Neon Instant Restore](https://neon.com/docs/introduction/branch-restore)
-is a complete overwrite, not a merge or refresh. The selected root branch's
-schema and data are replaced by the chosen historical state, and every change
-after that recovery point is excluded. The operation applies to every database
-on the branch and temporarily interrupts connections.
+[Neon Instant Restore](https://neon.com/docs/guides/backup-restore)
+replaces the schema and data of every database on the target branch and
+interrupts connections. Without a backup the previous state can be lost.
 
-Before restoring:
+### Before restoring
 
-1. Record the target root branch, incident start, proposed timestamp/LSN, and
-   the write window that will be lost. Ordinary child branches do not support
-   Instant Restore.
+1. Record the target branch, incident start, proposed timestamp/LSN and
+   affected write window. Confirm eligibility and available root branch
+   slots. Both root and child targets can be eligible. In the Console the
+   source must be a root. Restoring a root from another branch can turn the
+   target into a child and stop scheduled backups. For `main` prefer its own
+   history.
 2. Use Neon **Time Travel Assist** to run read-only queries at the proposed
    point and confirm both the data and schema are the intended recovery state.
-3. Pause or hold unsafe billing retries and other non-idempotent operator work
-   until the post-restore idempotency state is understood.
-
-Neon preserves the target branch's final pre-restore state in a separate root
-backup branch. Console restores automatically use a
-`{branch_name}_old_{head_timestamp}`-style name; CLI self-history restores
-require an explicit `--preserve-under-name <backup_name>`. Keep that branch
-available while reconciling post-point writes; it is the source for diffing
-state that the overwrite removed. The preserved branch has no compute by
-default, so attach a read-only compute (or use another provider-supported
-read-only inspection path) before querying it. The restored target keeps its
-connection details, but existing connections are interrupted and must recover.
+3. Plan a backup for every restore, including a child restored from another
+   branch. The Console creates one automatically. With the
+   [CLI](https://neon.com/docs/cli/branches), set
+   `--preserve-under-name <backup_name>`. With the
+   [API](https://neon.com/docs/reference/api/branches/restore-project-branch),
+   set `preserve_under_name`. Require a backup even when Neon makes it
+   optional. Confirm the target and any supplied backup name before restoring.
+4. Follow the [release checks](#release-checks-for-either-restore-method).
+   Instant Restore keeps the target's connection details. The backup has no
+   compute by default. Use read-only access to inspect it and get approval
+   before adding compute.
 
 ### Disposable restore-drill observations (2026-07-23)
 
@@ -96,12 +126,27 @@ a disposable project:
   rows. This directly validated overwrite-not-merge behavior and the backup's
   role as the reconciliation source.
 
-After the restore, reconcile by operation rather than assuming provider retry
-queues will reconstruct acknowledged work:
+### Reconcile recent writes
 
+Provider retries alone cannot reconstruct all acknowledged work.
+
+- Compare `idempotency_keys` before retrying any command. Hold billing retries
+  until the local key, Stripe idempotency result and provider history agree.
+- Before replaying Checkout or setup events, compare
+  `trial_payment_method_setup_operations`, `renewal_consent_records` and
+  `renewal_notice_deliveries` with the backup, provider activity and actual
+  send outcomes. Checkout replay can send an acknowledgment with a new
+  delivery ID. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys)
+  deduplicates only the same key within 24 hours. Hold unknown outcomes
+  and follow the [requeue guide](./requeue-renewal-notice.md).
+- Compare the [active release and its history](../../architecture/content-pipeline.md#releases-bootstrap-stage-activate-roll-back-and-hold),
+  question revisions, withdrawals and holds with the backup. Preserve
+  permanent withdrawals and honor current holds. Recover the original
+  revision and choice IDs needed by saved answers before replaying them.
 - Compare the backup branch with restored `users`, `practice_sessions`,
-  `practice_session_question_states`, and `attempts`; restore or replay valid
-  post-point user/practice writes deliberately.
+  `practice_session_question_states`, `attempts`, `bookmarks` and
+  `question_feedback`. Reconcile valid changes since the restore point,
+  including removals.
 - Compare `stripe_customers` and `stripe_subscriptions` with current Stripe
   customer/subscription state. Run and review the Stripe subscription
   reconciler before reopening normal billing operations.
@@ -111,10 +156,6 @@ queues will reconstruct acknowledged work:
 - Reconcile pending cleanup state, especially
   `pending_stripe_cancellations` and `deleted_clerk_users`, against both the
   provider and the backup branch so lost obligations are re-enqueued once.
-- Diff `idempotency_keys` before retrying any application or billing command.
-  A rewound key can make an already-completed operation executable again; hold
-  unsafe billing retries until the local key, Stripe idempotency result, and
-  provider event history agree.
 
 The restore exercise itself remains OWNER-GATED: validate these steps only in a
 disposable non-production Neon project on its root branch, and never turn the
@@ -123,17 +164,7 @@ fix wave.
 
 ## Local / Test Database
 
-For local integration testing, prefer recreating the database state:
-
-```bash
-pnpm db:test:reset
-TEST_DATABASE_URL="$(pnpm local:test:target database-url)"
-DATABASE_URL="$TEST_DATABASE_URL" pnpm db:migrate
-DATABASE_URL="$TEST_DATABASE_URL" pnpm db:seed
-```
-
-Notes:
-
-- `pnpm db:test:reset` restarts the resolved Docker Compose Postgres service. It does **not** read `DATABASE_URL`.
-- Drizzle commands such as `pnpm db:migrate` and `pnpm db:seed` **do** read `DATABASE_URL`, so prefix them explicitly when targeting the local test database.
-- After a reset, rerun both migrations and seed data before running `pnpm test:integration`.
+Use `pnpm test:integration` to start this clone's database, migrate, seed
+the placeholders and run the tests. The [local reset](../testing/integration-tests.md#reset-nuclear-option)
+deletes the clone's test volumes. Get approval before a reset, then run
+`pnpm test:integration` to prepare the new database.

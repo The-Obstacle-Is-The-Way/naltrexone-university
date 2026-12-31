@@ -55,6 +55,12 @@ export interface PracticeSessionRepository {
     mode: 'tutor' | 'exam';
     paramsJson: unknown; // adapter validates + persists exact shape
   }): Promise<PracticeSession>;
+  /**
+   * Saves an exam draft and returns the one kept. The question may also be open
+   * in another tab or on another device, so a save with less time than the kept
+   * draft changes nothing, and one without a choice keeps the saved choice: an
+   * exam choice cannot be cleared, so none was made there.
+   */
   saveDraftAnswer(input: {
     sessionId: string;
     userId: string;

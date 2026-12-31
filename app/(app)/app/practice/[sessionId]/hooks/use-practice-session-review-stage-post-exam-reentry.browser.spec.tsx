@@ -380,37 +380,15 @@ describe('usePracticeSessionReviewStage (browser)', () => {
     getCompletedSessionQuestionsWithFeedbackMock
       .mockRejectedValueOnce(new Error('Review fetch failed'))
       .mockResolvedValueOnce(
-        ok({
-          sessionId: fixtureSession1Id,
-          mode: 'exam',
-          totalCount: 1,
-          answeredCount: 1,
-          scoredUnansweredCount: 0,
-          markedCount: 0,
-          rows: [
-            {
-              isAvailable: true,
-              availability: 'available',
-              superseded: false,
-              answerKeyChanged: false,
+        ok(
+          createPostExamReview(
+            createPostExamReviewRow({
               questionId: fixtureQ1Id,
-              slug: 'q-1',
-              stemMd: 'Stem 1',
-              difficulty: 'easy',
               order: 1,
-              isAnswered: true,
               isCorrect: false,
-              isOmitted: false,
-              markedForReview: false,
-              choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
-              selectedChoiceId: 'c1',
-              correctChoiceId: 'c2',
-              explanationMd: 'Because B is correct.',
-              referenceMd: null,
-              choiceExplanations: [],
-            },
-          ],
-        }),
+            }),
+          ),
+        ),
       );
 
     const input = createInput('exam');
@@ -503,15 +481,15 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       )
       .toBe(3);
 
-    retryB.resolve(ok(createPostExamReview('question-b')));
+    retryB.resolve(ok(createPostExamReview(fixtureQ2Id)));
     await expect
       .poll(() => harness.result.current.postExamReviewLoadState)
       .toEqual({ status: 'ready' });
     expect(harness.result.current.postExamReview?.rows[0]?.questionId).toBe(
-      'question-b',
+      fixtureQ2Id,
     );
     expect(harness.result.current.postExamReviewCurrentQuestionId).toBe(
-      'question-b',
+      fixtureQ2Id,
     );
 
     retryA.reject(new Error('Stale retry failed'));
@@ -521,10 +499,10 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       status: 'ready',
     });
     expect(harness.result.current.postExamReview?.rows[0]?.questionId).toBe(
-      'question-b',
+      fixtureQ2Id,
     );
     expect(harness.result.current.postExamReviewCurrentQuestionId).toBe(
-      'question-b',
+      fixtureQ2Id,
     );
   });
 
@@ -595,7 +573,7 @@ describe('usePracticeSessionReviewStage (browser)', () => {
     expect(harness.result.current.postExamReview).toBeNull();
     expect(harness.result.current.postExamReviewCurrentQuestionId).toBeNull();
 
-    retryA.resolve(ok(createPostExamReview('question-a')));
+    retryA.resolve(ok(createPostExamReview(fixtureQ1Id)));
     await flushDeferredSettlement();
 
     expect(harness.result.current.postExamReviewLoadState).toEqual({

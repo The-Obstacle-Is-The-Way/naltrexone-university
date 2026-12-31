@@ -12,6 +12,7 @@ import { DrizzlePracticeSessionRepository } from '@/src/adapters/repositories/dr
 import { DrizzleQuestionRepository } from '@/src/adapters/repositories/drizzle-question-repository';
 import {
   FakeAuthGateway,
+  FakeCountAvailableQuestionsByStatusUseCase,
   FakeCountAvailableQuestionsUseCase,
   FakeDiscardPracticeSessionUseCase,
   FakeEndPracticeSessionUseCase,
@@ -104,6 +105,10 @@ function createPracticeControllerDepsForBug238(input: {
     countAvailableQuestionsUseCase: new FakeCountAvailableQuestionsUseCase({
       count: 1,
     }),
+    countAvailableQuestionsByStatusUseCase:
+      new FakeCountAvailableQuestionsByStatusUseCase({
+        counts: { unanswered: 1, incorrect: 0, bookmarked: 0 },
+      }),
     discardPracticeSessionUseCase: new FakeDiscardPracticeSessionUseCase({
       discarded: true,
     }),

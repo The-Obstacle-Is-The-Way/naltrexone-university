@@ -1,8 +1,11 @@
 import { ApplicationError } from '@/src/application/errors';
 import type {
+  PerStatusQuestionFilters,
+  PublishedCandidateCountByStatus,
   QuestionFilters,
   QuestionRepository,
   QuestionRevisionBinding,
+  SessionQuestionOutline,
 } from '@/src/application/ports/repositories';
 import type { Question } from '@/src/domain/entities';
 import { answerKeyChanged } from '@/src/domain/services';
@@ -93,8 +96,11 @@ export class FakeQuestionRepository implements QuestionRepository {
   private readonly questions: readonly Question[];
   private readonly revisions: readonly Question[];
   readonly findByIdsForSessionCalls: string[][] = [];
+  readonly findOutlinesForSessionCalls: string[][] = [];
   readonly listPublishedCandidateIdsCalls: QuestionFilters[] = [];
   readonly countPublishedCandidateIdsCalls: QuestionFilters[] = [];
+  readonly countPublishedCandidateIdsByStatusCalls: PerStatusQuestionFilters[] =
+    [];
 
   constructor(questions: readonly Question[], overlay?: FakeQuestionOverlay) {
     // A withdrawal is question-wide; a hold on any revision of the question
@@ -156,6 +162,25 @@ export class FakeQuestionRepository implements QuestionRepository {
       .filter((q): q is Question => !!q);
   }
 
+  async findOutlinesForSession(
+    items: readonly QuestionRevisionBinding[],
+  ): Promise<readonly SessionQuestionOutline[]> {
+    this.findOutlinesForSessionCalls.push(items.map((item) => item.questionId));
+    return items
+      .map((item) => this.findByBinding(item))
+      .filter((q): q is Question => !!q)
+      .map(
+        ({ id, slug, stemMd, difficulty, availability, answerKeyChanged }) => ({
+          id,
+          slug,
+          stemMd,
+          difficulty,
+          availability,
+          answerKeyChanged,
+        }),
+      );
+  }
+
   async findAvailabilityByIds(
     questionIds: readonly string[],
   ): Promise<ReadonlyMap<string, QuestionAvailability>> {
@@ -205,6 +230,21 @@ export class FakeQuestionRepository implements QuestionRepository {
     validateStatusFilterInvariant(filters);
     this.countPublishedCandidateIdsCalls.push(filters);
 
+    return this.countPublished(filters);
+  }
+
+  async countPublishedCandidateIdsByStatus(
+    filters: PerStatusQuestionFilters,
+  ): Promise<PublishedCandidateCountByStatus> {
+    this.countPublishedCandidateIdsByStatusCalls.push(filters);
+    // The fake ignores status, as in every count, so each status counts all.
+    const count = this.countPublished(filters);
+    return { unanswered: count, incorrect: count, bookmarked: count };
+  }
+
+  private countPublished(
+    filters: Pick<QuestionFilters, 'tagSlugs' | 'difficulties'>,
+  ): number {
     return this.questions
       .filter((q) => q.status === 'published')
       .filter((q) => matchesDifficulty(q.difficulty, filters.difficulties))

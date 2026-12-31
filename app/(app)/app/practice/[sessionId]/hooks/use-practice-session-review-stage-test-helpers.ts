@@ -11,6 +11,10 @@ import type {
   GetPracticeSessionSummaryOutput,
 } from '@/src/adapters/controllers/practice-controller';
 
+import {
+  createPostExamReview as buildPostExamReview,
+  createPostExamReviewRow,
+} from './use-practice-session-exam-results-continuity.fixtures';
 import type { UsePracticeSessionReviewStageInput } from './use-practice-session-review-stage';
 
 export const fixtureSession1Id = crypto.randomUUID();
@@ -37,9 +41,6 @@ export const getCompletedSessionQuestionsWithFeedbackMock =
   >();
 export const saveCurrentExamDraftMock =
   vi.fn<() => Promise<ExamDraftSaveResult>>();
-export const getCurrentExamDraftMock = vi.fn<
-  UsePracticeSessionReviewStageInput['getCurrentExamDraft']
->(() => null);
 
 export function createInput(sessionMode: 'tutor' | 'exam') {
   return {
@@ -60,52 +61,10 @@ export function createInput(sessionMode: 'tutor' | 'exam') {
     getCompletedSessionQuestionsWithFeedbackFn:
       getCompletedSessionQuestionsWithFeedbackMock,
     saveCurrentExamDraft: saveCurrentExamDraftMock,
-    getCurrentExamDraft: getCurrentExamDraftMock,
   };
 }
 
-export function createPostExamReviewRow(input: {
-  questionId: string;
-  order: number;
-  isAvailable?: boolean;
-}): GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number] {
-  if (input.isAvailable === false) {
-    return {
-      isAvailable: false,
-      availability: null,
-      questionId: input.questionId,
-      order: input.order,
-      isAnswered: true,
-      isCorrect: false,
-      isOmitted: false,
-      markedForReview: false,
-    };
-  }
-
-  return {
-    isAvailable: true,
-    availability: 'available',
-    superseded: false,
-    answerKeyChanged: false,
-    questionId: input.questionId,
-    slug: `${input.questionId}-slug`,
-    stemMd: `Stem for ${input.questionId}`,
-    difficulty: 'easy',
-    order: input.order,
-    isAnswered: true,
-    isCorrect: true,
-    isOmitted: false,
-    markedForReview: false,
-    choices: [
-      { id: `${input.questionId}-choice-1`, label: 'A', textMd: 'Choice A' },
-    ],
-    selectedChoiceId: `${input.questionId}-choice-1`,
-    correctChoiceId: `${input.questionId}-choice-1`,
-    explanationMd: `Explanation for ${input.questionId}`,
-    referenceMd: null,
-    choiceExplanations: [],
-  };
-}
+export { createPostExamReviewRow };
 
 type PostExamReviewRowSpec =
   string | GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number];
@@ -123,12 +82,8 @@ export function createPostExamReview(
   );
 
   return {
+    ...buildPostExamReview(...reviewRows),
     sessionId: fixtureSession1Id,
-    mode: 'exam',
-    totalCount: reviewRows.length,
-    answeredCount: reviewRows.filter((row) => row.isAnswered).length,
-    markedCount: reviewRows.filter((row) => row.markedForReview).length,
-    rows: reviewRows,
   };
 }
 

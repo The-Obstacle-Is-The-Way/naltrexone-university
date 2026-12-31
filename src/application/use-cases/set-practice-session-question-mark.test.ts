@@ -215,8 +215,10 @@ describe('SetPracticeSessionQuestionMarkUseCase', () => {
         questionId: 'q1',
         markedForReview: true,
       }),
-    ).rejects.toEqual(
-      new ApplicationError('CONFLICT', 'Cannot modify a completed session'),
-    );
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Cannot modify a completed session',
+      details: { reason: 'practice_session_already_ended' },
+    });
   });
 });

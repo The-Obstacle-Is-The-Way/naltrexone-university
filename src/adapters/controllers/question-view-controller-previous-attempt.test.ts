@@ -24,10 +24,7 @@ describe('question-view-controller', () => {
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createQuestionViewControllerDeps();
 
-      const result = await getPreviousAttempt(
-        { questionId: '' },
-        deps as never,
-      );
+      const result = await getPreviousAttempt({ questionId: '' }, deps);
 
       expect(result).toMatchObject({
         ok: false,
@@ -48,7 +45,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: 'not-a-uuid' },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -67,7 +64,7 @@ describe('question-view-controller', () => {
           attemptId: '00000000-0000-4000-8000-000000000001',
           sessionId: '00000000-0000-4000-8000-000000000002',
         },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -81,7 +78,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -104,7 +101,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -134,10 +131,7 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getPreviousAttempt(
-        { questionId, attemptId },
-        deps as never,
-      );
+      const result = await getPreviousAttempt({ questionId, attemptId }, deps);
 
       expect(receivedInput).toEqual({ userId, questionId, attemptId });
       expect(result).toEqual({ ok: true, data: null });
@@ -163,10 +157,7 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getPreviousAttempt(
-        { questionId, sessionId },
-        deps as never,
-      );
+      const result = await getPreviousAttempt({ questionId, sessionId }, deps);
 
       expect(receivedInput).toEqual({ userId, questionId, sessionId });
       expect(result).toEqual({ ok: true, data: null });
@@ -191,6 +182,9 @@ describe('question-view-controller', () => {
             receivedInput = input;
             return {
               kind: 'attempt',
+              sessionMode: null,
+              isOmitted: false,
+              referenceMd: null,
               attemptId,
               selectedChoiceId: choiceId,
               isCorrect: true,
@@ -204,13 +198,16 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getPreviousAttempt({ questionId }, deps as never);
+      const result = await getPreviousAttempt({ questionId }, deps);
 
       expect(receivedInput).toEqual({ userId, questionId });
       expect(result).toEqual({
         ok: true,
         data: {
           kind: 'attempt',
+          sessionMode: null,
+          isOmitted: false,
+          referenceMd: null,
           attemptId,
           selectedChoiceId: choiceId,
           isCorrect: true,
@@ -246,6 +243,9 @@ describe('question-view-controller', () => {
         getPreviousAttemptUseCase: {
           execute: async () => ({
             kind: 'attempt',
+            sessionMode: null,
+            isOmitted: false,
+            referenceMd: null,
             attemptId,
             selectedChoiceId: choiceId,
             isCorrect: true,
@@ -258,12 +258,15 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getPreviousAttempt({ questionId }, deps as never);
+      const result = await getPreviousAttempt({ questionId }, deps);
 
       expect(result).toEqual({
         ok: true,
         data: {
           kind: 'attempt',
+          sessionMode: null,
+          isOmitted: false,
+          referenceMd: null,
           attemptId,
           selectedChoiceId: choiceId,
           isCorrect: true,
@@ -289,7 +292,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -306,6 +309,7 @@ describe('question-view-controller', () => {
         getPreviousAttemptUseCase: {
           execute: async () => ({
             kind: 'session_unanswered',
+            sessionMode: 'tutor',
             correctChoiceId,
             explanationMd: 'Explanation',
             referenceMd: null,
@@ -319,13 +323,14 @@ describe('question-view-controller', () => {
           questionId: validPreviousAttemptQuestionId,
           sessionId: '00000000-0000-4000-8000-000000000001',
         },
-        deps as never,
+        deps,
       );
 
       expect(result).toEqual({
         ok: true,
         data: {
           kind: 'session_unanswered',
+          sessionMode: 'tutor',
           correctChoiceId,
           explanationMd: 'Explanation',
           referenceMd: null,
@@ -357,7 +362,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toEqual({ ok: true, data: null });
@@ -388,7 +393,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -423,7 +428,7 @@ describe('question-view-controller', () => {
 
       const result = await getPreviousAttempt(
         { questionId: validPreviousAttemptQuestionId },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({

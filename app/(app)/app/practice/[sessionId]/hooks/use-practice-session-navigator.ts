@@ -42,6 +42,13 @@ export function usePracticeSessionNavigator(
     status: 'idle',
   });
 
+  // "Next" clears the result before the next question loads. The buttons have
+  // nothing new to show then, so only another answer counts (BUG-398).
+  const [lastAttemptId, setLastAttemptId] = useState<string | null>(null);
+  if (input.submitResult && input.submitResult.attemptId !== lastAttemptId) {
+    setLastAttemptId(input.submitResult.attemptId);
+  }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: navigator must refresh when the current question and answer state change.
   useEffect(() => {
     return createNavigatorEffect({
@@ -60,7 +67,7 @@ export function usePracticeSessionNavigator(
     input.sessionInfo,
     input.sessionId,
     input.questionId,
-    input.submitResult,
+    lastAttemptId,
     input.navigatorReloadCount,
     input.getPracticeSessionReviewFn,
   ]);

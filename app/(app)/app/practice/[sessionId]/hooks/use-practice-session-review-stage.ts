@@ -11,10 +11,9 @@ import { usePracticeSessionReviewStageState } from '@/app/(app)/app/practice/[se
 import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-summary-review';
 import { endSession } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
-import {
-  type ExamDraftAnswer,
-  type ExamDraftSaveResult,
-  isExamExpiryDraftSaveConflict,
+import type {
+  ExamDraftAnswer,
+  ExamDraftSaveResult,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { getThrownErrorMessage } from '@/app/(app)/app/shared/error-message-helpers';
 import { reportClientError } from '@/lib/report-client-error';
@@ -45,6 +44,9 @@ export { resolvePostExamReviewCurrentQuestionId };
 export type UsePracticeSessionReviewStageInput = {
   sessionId: string;
   isMounted: () => boolean;
+  canUpdateExam?: () => boolean;
+  onExamEnded?: () => void;
+  isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
   submitResult: SubmitAnswerOutput | null;
@@ -54,7 +56,6 @@ export type UsePracticeSessionReviewStageInput = {
   resetQuestionState: () => void;
   loadSpecificQuestion: (questionId: string) => void;
   saveCurrentExamDraft: () => Promise<ExamDraftSaveResult>;
-  getCurrentExamDraft: () => ExamDraftAnswer | null;
   endPracticeSessionFn: (
     input: EndPracticeSessionActionInput,
   ) => Promise<ActionResult<EndPracticeSessionOutput>>;
@@ -114,29 +115,51 @@ export function usePracticeSessionReviewStage(
       input.setLoadState,
     ],
   );
+  const pendingSubmission = useRef<{
+    sessionId: string;
+    result: Promise<boolean>;
+  } | null>(null);
   const finalizeExamSession = useCallback(
     (
       finalDraftAnswer?: ExamDraftAnswer,
-      options?: { onlyIfExpired: boolean },
+      options?: {
+        onlyIfExpired?: boolean;
+        review?: Pick<
+          Parameters<typeof endSession>[0],
+          'setLoadState' | 'setSummary'
+        >;
+      },
     ) => {
-      return endSession({
+      // Zero can arrive during confirmed submission after a failed review
+      // read. Let the timer retry only if that same session's request fails.
+      const pending = pendingSubmission.current;
+      if (pending?.sessionId === input.sessionId) return pending.result;
+      const result = endSession({
         sessionId: input.sessionId,
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
         ...(finalDraftAnswer ? { finalDraftAnswer } : {}),
         ...(options?.onlyIfExpired ? { onlyIfExpired: true } : {}),
+        onExamEnded: input.onExamEnded,
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: input.setLoadState,
-        setSummary: examResults.setSummary,
+        setLoadState: options?.review?.setLoadState ?? input.setLoadState,
+        setSummary: options?.review?.setSummary ?? examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
         },
-        isMounted: input.isMounted,
+        isMounted: input.canUpdateExam ?? input.isMounted,
+      }).finally(() => {
+        if (pendingSubmission.current?.result === result)
+          pendingSubmission.current = null;
       });
+      pendingSubmission.current = { sessionId: input.sessionId, result };
+      return result;
     },
     [
       examResults.setSummary,
+      input.canUpdateExam,
+      input.onExamEnded,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
@@ -145,38 +168,13 @@ export function usePracticeSessionReviewStage(
       input.setLoadState,
     ],
   );
-  const finalizeExamSessionForPostReview = useCallback(async () => {
-    let finalizedSummary: EndPracticeSessionOutput | null = null;
-    await endSession({
-      sessionId: input.sessionId,
-      endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
-      finalizeSessionFn: input.finalizeExamAnswersFn,
-      getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-      setLoadState: input.setLoadState,
-      setSummary: (nextSummary) => {
-        finalizedSummary = nextSummary;
-      },
-      resetQuestionState: input.resetQuestionState,
-      rotateIdempotencyKey: () => {
-        finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
-      },
-      isMounted: input.isMounted,
-    });
-    return finalizedSummary;
-  }, [
-    input.finalizeExamAnswersFn,
-    input.getPracticeSessionSummaryFn,
-    input.isMounted,
-    input.resetQuestionState,
-    input.sessionId,
-    input.setLoadState,
-  ]);
   const finalizeSession = useCallback(
     () =>
       input.sessionMode === 'exam' ? finalizeExamSession() : endTutorSession(),
     [endTutorSession, finalizeExamSession, input.sessionMode],
   );
   const reviewStage = usePracticeSessionReviewStageState({
+    isExamExpiring: input.isExamExpiring,
     sessionId: input.sessionId,
     isMounted: input.isMounted,
     sessionMode: input.sessionMode,
@@ -211,17 +209,8 @@ export function usePracticeSessionReviewStage(
     void (async () => {
       try {
         if (input.sessionMode === 'exam') {
-          // BUG-254: capture the on-screen draft before the save attempt so a
-          // selection made at the deadline can still be graded via the flush
-          // when the ordinary save is rejected for expiry.
-          const finalDraftAnswer = input.getCurrentExamDraft() ?? undefined;
           const saveResult = await input.saveCurrentExamDraft();
-          if (!saveResult.ok) {
-            if (isExamExpiryDraftSaveConflict(saveResult)) {
-              await finalizeExamSession(finalDraftAnswer);
-            }
-            return;
-          }
+          if (!saveResult.ok) return;
         }
       } catch (error) {
         if (!input.isMounted()) return;
@@ -238,19 +227,27 @@ export function usePracticeSessionReviewStage(
       reviewStage.onEndSession();
     })();
   }, [
-    input.getCurrentExamDraft,
     input.isMounted,
     input.saveCurrentExamDraft,
     input.sessionMode,
     input.setLoadState,
-    finalizeExamSession,
     reviewStage.onEndSession,
   ]);
   const onFinalizeReview = useCallback(async (): Promise<boolean> => {
     if (input.sessionMode !== 'exam') {
       return reviewStage.onFinalizeReview();
     }
-    const finalizedSummary = await finalizeExamSessionForPostReview();
+    // Keep errors on the review screen. Only switch to the results after a
+    // successful submission or recovery of a previously completed exam.
+    let finalizedSummary: EndPracticeSessionOutput | null = null;
+    await finalizeExamSession(undefined, {
+      review: {
+        setLoadState: reviewStage.setReviewLoadState,
+        setSummary: (nextSummary) => {
+          finalizedSummary = nextSummary;
+        },
+      },
+    });
     if (!input.isMounted()) return false;
     if (!finalizedSummary) return false;
     reviewStage.setReview(null);
@@ -258,7 +255,7 @@ export function usePracticeSessionReviewStage(
     return true;
   }, [
     examResults.enterPostExamReview,
-    finalizeExamSessionForPostReview,
+    finalizeExamSession,
     input.isMounted,
     input.sessionMode,
     reviewStage,
@@ -277,6 +274,7 @@ export function usePracticeSessionReviewStage(
     summaryReviewLoadState,
     review: reviewStage.review,
     setReview: reviewStage.setReview,
+    setReviewLoadState: reviewStage.setReviewLoadState,
     reviewLoadState: reviewStage.reviewLoadState,
     navigator,
     navigatorLoadState,

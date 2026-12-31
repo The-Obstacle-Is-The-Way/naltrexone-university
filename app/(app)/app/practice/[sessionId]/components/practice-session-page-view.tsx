@@ -24,11 +24,13 @@ import type { GetCompletedSessionQuestionsWithFeedbackOutput } from '@/src/appli
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import type { GetPracticeSessionReviewOutput } from '@/src/application/use-cases/get-practice-session-review';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
+import type { PracticeMode } from '@/src/domain/value-objects';
 import type { LoadState } from '../../practice-page-logic';
 import { ExamReviewView, QuestionNavigator } from './exam-review-view';
 import { renderPracticeSessionExamResults } from './practice-session-exam-results-renderer';
 import { findAdjacentAvailableQuestionId } from './practice-session-question-navigation';
 import { SessionSummaryView } from './session-summary-view';
+import { SubmitExamButton } from './submit-exam-button';
 export type PracticeSessionPageViewProps = {
   summary: EndPracticeSessionOutput | null;
   postExamSummary?: EndPracticeSessionOutput | null | undefined;
@@ -51,6 +53,7 @@ export type PracticeSessionPageViewProps = {
   navigatorLoadState?: LoadState | undefined;
   examTimer?: ReactNode | undefined;
   sessionInfo: NextQuestion['session'];
+  sessionMode?: PracticeMode | null;
   loadState: LoadState;
   question: NextQuestion | null;
   /**
@@ -195,6 +198,16 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       </Card>
     );
   }
+  // A failed jump from review leaves no question carrying the session mode.
+  const mode =
+    props.sessionInfo?.mode ??
+    props.sessionMode ??
+    (props.loadState.status === 'ready' ? 'tutor' : null);
+  const onFinalizeReview =
+    props.onFinalizeReview ??
+    (async () => {
+      props.onEndSession();
+    });
   if (reviewLoadState.status === 'error' && !review) {
     return (
       <div className="space-y-4">
@@ -207,44 +220,52 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
           >
             Try again
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              if (props.onFinalizeReview) {
-                fireAndForget(props.onFinalizeReview(), logUnhandledAsyncError);
-                return;
-              }
-              props.onEndSession();
-            }}
-          >
-            End session
-          </Button>
+          {mode === 'exam' ? (
+            <SubmitExamButton
+              isPending={props.isPending}
+              scoredUnansweredCount={null}
+              onFinalizeReview={onFinalizeReview}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                fireAndForget(onFinalizeReview(), logUnhandledAsyncError);
+              }}
+            >
+              End session
+            </Button>
+          )}
         </div>
       </div>
     );
   }
   if (review) {
-    const onFinalizeReview =
-      props.onFinalizeReview ??
-      (async () => {
-        props.onEndSession();
-      });
     return (
       <ExamReviewView
         review={review}
-        isPending={props.isPending}
+        isPending={props.isPending || reviewLoadState.status === 'loading'}
+        submissionError={
+          reviewLoadState.status === 'error' ? reviewLoadState.message : null
+        }
         onOpenQuestion={props.onOpenReviewQuestion ?? (() => undefined)}
         onFinalizeReview={onFinalizeReview}
       />
     );
   }
-  const mode = props.sessionInfo?.mode ?? 'tutor';
-  const title = mode === 'exam' ? 'Exam Session' : 'Tutor Session';
+  const title =
+    mode === 'exam'
+      ? 'Exam Session'
+      : mode === 'tutor'
+        ? 'Tutor Session'
+        : 'Practice Session';
   const modeHint =
     mode === 'exam'
       ? 'Explanations shown after you submit the exam.'
-      : 'Explanations shown after each answer.';
+      : mode === 'tutor'
+        ? 'Explanations shown after each answer.'
+        : undefined;
   const description = props.sessionInfo
     ? `Question ${props.sessionInfo.index + 1} of ${props.sessionInfo.total} — ${modeHint}`
     : modeHint;
@@ -260,6 +281,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
             review={navigator}
             currentQuestionId={currentQuestionId}
             controlledPanelId={questionPanelId}
+            disabled={props.isPending || props.loadState.status === 'loading'}
             onNavigateQuestion={navigateToQuestion}
           />
         ) : navigatorLoadState.status === 'error' ? (
@@ -303,7 +325,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       bookmarkMessageVersion={props.bookmarkMessageVersion}
       questionFeedback={props.questionFeedback ?? null}
       endSessionLabel={mode === 'exam' ? 'Review & Submit' : 'End session'}
-      onEndSession={props.onEndSession}
+      onEndSession={mode ? props.onEndSession : undefined}
       onTryAgain={onTryAgainResolved}
       onRetryBookmarks={props.onRetryBookmarks}
       onToggleBookmark={props.onToggleBookmark}

@@ -20,8 +20,22 @@ if (!databaseUrl) {
 }
 const integrationDatabaseUrl = databaseUrl;
 
-export function createIntegrationDb() {
-  const sql = postgres(integrationDatabaseUrl, { max: 1 });
+export function createIntegrationDb(
+  options: {
+    /** Receives the text of each statement as the driver sends it. */
+    onStatement?: (statement: string) => void;
+  } = {},
+) {
+  const { onStatement } = options;
+  const sql = postgres(integrationDatabaseUrl, {
+    max: 1,
+    ...(onStatement
+      ? {
+          debug: (_connection: number, statement: string) =>
+            onStatement(statement),
+        }
+      : {}),
+  });
   const db = drizzle(sql, { schema });
   return { db, sql };
 }

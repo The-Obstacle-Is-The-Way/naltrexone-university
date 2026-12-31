@@ -73,6 +73,14 @@ describe('app/(app)/app/practice/[sessionId]', () => {
     });
   });
 
+  it('uses the database UUID casing for the draft owner when resuming a mixed-case session URL', async () => {
+    const sessionId = '6e25b90A-5CE0-44B8-aeaf-1720408cafe6';
+    const element = await PracticeSessionPage({
+      params: Promise.resolve({ sessionId }),
+    });
+    expect(element.props.sessionId).toBe(sessionId.toLowerCase());
+  });
+
   it('starts searchParams before params resolves', async () => {
     let releaseParams: (() => void) | undefined;
     const params = new Promise<{ sessionId: string }>((resolve) => {
@@ -105,16 +113,18 @@ describe('app/(app)/app/practice/[sessionId]', () => {
     });
   });
 
-  it('renders a practice session shell', async () => {
+  it('withholds session actions until the practice mode is known', async () => {
     const element = await PracticeSessionPage({
       params: Promise.resolve({ sessionId: fixtureSession1Id }),
     } as never);
 
     const html = renderToStaticMarkup(element);
 
-    expect(html).toContain('Tutor Session');
-    expect(html).toContain('End session');
-    expect(html).not.toContain('Back to Dashboard');
+    expect(html).toContain('Practice Session');
+    expect(html).not.toContain('Tutor Session');
+    expect(html).not.toContain('End session');
+    expect(html).not.toContain('Review &amp; Submit');
+    expect(html).toContain('Back to Dashboard');
   });
 
   it('does not render bookmarkMessage inline when provided', async () => {

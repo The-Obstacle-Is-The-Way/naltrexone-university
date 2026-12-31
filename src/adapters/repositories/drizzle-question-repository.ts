@@ -21,6 +21,7 @@ import type {
 import {
   attempts,
   bookmarks,
+  choices,
   practiceSessions,
   questionHolds,
   questionRevisions,
@@ -31,11 +32,12 @@ import {
 } from '@/db/schema';
 import { ApplicationError } from '@/src/application/errors';
 import type {
+  PerStatusQuestionFilters,
   QuestionFilters,
   QuestionRepository,
   QuestionRevisionBinding,
 } from '@/src/application/ports/repositories';
-import { answerKeyChanged } from '@/src/domain/services';
+import { answerKeyChanged, type KeyChoice } from '@/src/domain/services';
 import {
   deriveQuestionAvailability,
   isValidChoiceLabel,
@@ -77,6 +79,15 @@ type QuestionRowWithRelations = Question & {
   currentRevision: RevisionWithChoices | null;
   questionTags: Array<QuestionTag & { tag: Tag }>;
 };
+
+// Composite keys make a session state's or attempt's revision one of its
+// question's, so any other binding is a broken invariant.
+function brokenBinding(binding: QuestionRevisionBinding): ApplicationError {
+  return new ApplicationError(
+    'INTERNAL_ERROR',
+    `Revision ${binding.questionRevisionId} is not a revision of question ${binding.questionId}`,
+  );
+}
 
 export class DrizzleQuestionRepository implements QuestionRepository {
   constructor(private readonly db: DrizzleDb) {}
@@ -184,6 +195,80 @@ export class DrizzleQuestionRepository implements QuestionRepository {
     return this.findByBindings(items);
   }
 
+  async findOutlinesForSession(items: readonly QuestionRevisionBinding[]) {
+    if (items.length === 0) return [];
+
+    const rows = await this.db
+      .select({
+        question: {
+          id: questions.id,
+          slug: questions.slug,
+          status: questions.status,
+          currentRevisionId: questions.currentRevisionId,
+        },
+        revision: {
+          id: questionRevisions.id,
+          stemMd: questionRevisions.stemMd,
+          difficulty: questionRevisions.difficulty,
+        },
+      })
+      .from(questions)
+      .leftJoin(
+        questionRevisions,
+        and(
+          eq(questionRevisions.questionId, questions.id),
+          inArray(
+            questionRevisions.id,
+            items.map((item) => item.questionRevisionId),
+          ),
+        ),
+      )
+      .where(
+        inArray(
+          questions.id,
+          items.map((item) => item.questionId),
+        ),
+      );
+    const overlays = await this.overlaysOf(
+      rows
+        .filter(({ question }) => question.status !== 'published')
+        .map(({ question }) => question.id),
+    );
+    const bound = rows.flatMap(({ question, revision }) =>
+      revision ? [{ question, revision }] : [],
+    );
+    const keyChangedIds = await this.revisionsWithChangedKey(
+      bound.map(({ question, revision }) => ({
+        revisionId: revision.id,
+        currentRevisionId: question.currentRevisionId,
+      })),
+    );
+
+    const questionIds = new Set(rows.map(({ question }) => question.id));
+    const boundByRevisionId = new Map(
+      bound.map((row) => [row.revision.id, row]),
+    );
+    return items.flatMap((item) => {
+      if (!questionIds.has(item.questionId)) return [];
+      const row = boundByRevisionId.get(item.questionRevisionId);
+      if (row?.question.id !== item.questionId) throw brokenBinding(item);
+      const { question, revision } = row;
+      return [
+        {
+          id: question.id,
+          slug: question.slug,
+          stemMd: revision.stemMd,
+          difficulty: revision.difficulty,
+          availability: deriveQuestionAvailability(
+            question.status,
+            overlays.get(question.id) ?? NO_QUESTION_OVERLAY,
+          ),
+          answerKeyChanged: keyChangedIds.has(revision.id),
+        },
+      ];
+    });
+  }
+
   async findAvailabilityByIds(questionIds: readonly string[]) {
     if (questionIds.length === 0)
       return new Map<string, QuestionAvailability>();
@@ -217,32 +302,39 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       where: byId,
       with: questionRelations,
     });
-    const boundRevisions = await this.db.query.questionRevisions.findMany({
-      where: inArray(questionRevisions.id, [
-        ...new Set(bindings.map((binding) => binding.questionRevisionId)),
-      ]),
-      with: { choices: true },
-    });
-
     const rowById = new Map(rows.map((row) => [row.id, row]));
+    // Most items are bound to their question's current revision, which the
+    // read above holds, so only a superseded one is read again.
+    const supersededRevisionIds = new Set(
+      bindings.flatMap((binding) => {
+        const row = rowById.get(binding.questionId);
+        return row && row.currentRevisionId !== binding.questionRevisionId
+          ? [binding.questionRevisionId]
+          : [];
+      }),
+    );
+    const supersededRevisions =
+      supersededRevisionIds.size === 0
+        ? []
+        : await this.db.query.questionRevisions.findMany({
+            where: inArray(questionRevisions.id, [...supersededRevisionIds]),
+            with: { choices: true },
+          });
+
     const overlays = await this.overlaysOf(
       rows.filter((row) => row.status !== 'published').map((row) => row.id),
     );
-    const revisionById = new Map(
-      boundRevisions.map((revision) => [revision.id, revision]),
+    const revisionById = new Map<string, RevisionWithChoices>(
+      [
+        ...rows.flatMap((row) => row.currentRevision ?? []),
+        ...supersededRevisions,
+      ].map((revision) => [revision.id, revision]),
     );
     return bindings.flatMap((binding) => {
       const row = rowById.get(binding.questionId);
       if (!row) return [];
       const revision = revisionById.get(binding.questionRevisionId);
-      // Composite keys make a session state's or attempt's revision one of its
-      // question's, so any other binding is a broken invariant.
-      if (!revision || revision.questionId !== row.id) {
-        throw new ApplicationError(
-          'INTERNAL_ERROR',
-          `Revision ${binding.questionRevisionId} is not a revision of question ${row.id}`,
-        );
-      }
+      if (revision?.questionId !== row.id) throw brokenBinding(binding);
       return [
         this.toDomain(
           row,
@@ -291,6 +383,39 @@ export class DrizzleQuestionRepository implements QuestionRepository {
 
     const [row] = await query;
     return row?.count ?? 0;
+  }
+
+  // One statement with a filtered count per status, so a learner's three
+  // badges cost one read (BUG-398).
+  async countPublishedCandidateIdsByStatus({
+    userId,
+    tagSlugs,
+    difficulties,
+  }: PerStatusQuestionFilters) {
+    const { hasTagFilter, where } = this.buildPublishedCandidateWhere({
+      tagSlugs,
+      difficulties,
+    });
+    const countOf = (status: QuestionProgressStatus) =>
+      sql<number>`(count(distinct ${questions.id}) filter (where ${this.buildStatusCondition(status, userId)}))::int`;
+
+    const baseQuery = this.db
+      .select({
+        unanswered: countOf('unanswered'),
+        incorrect: countOf('incorrect'),
+        bookmarked: countOf('bookmarked'),
+      })
+      .from(questions);
+
+    const query = hasTagFilter
+      ? baseQuery
+          .innerJoin(questionTags, eq(questionTags.questionId, questions.id))
+          .innerJoin(tags, eq(tags.id, questionTags.tagId))
+          .where(where)
+      : baseQuery.where(where);
+
+    const [row] = await query;
+    return row ?? { unanswered: 0, incorrect: 0, bookmarked: 0 };
   }
 
   private latestAttemptRowsSubquery(userId: string) {
@@ -418,6 +543,49 @@ export class DrizzleQuestionRepository implements QuestionRepository {
         id,
         { withdrawn: withdrawnIds.has(id), underReview: heldIds.has(id) },
       ]),
+    );
+  }
+
+  // ADR-022 Decision 4: the revisions whose answer key their question's
+  // current revision changes. Choices are read only for a superseded revision,
+  // so an outline of current questions costs nothing more.
+  private async revisionsWithChangedKey(
+    bound: readonly { revisionId: string; currentRevisionId: string }[],
+  ): Promise<ReadonlySet<string>> {
+    const superseded = bound.filter(
+      ({ revisionId, currentRevisionId }) => revisionId !== currentRevisionId,
+    );
+    if (superseded.length === 0) return new Set();
+    const rows = await this.db
+      .select({
+        revisionId: choices.questionRevisionId,
+        label: choices.label,
+        textMd: choices.textMd,
+        isCorrect: choices.isCorrect,
+      })
+      .from(choices)
+      .where(
+        and(
+          eq(choices.isCorrect, true),
+          inArray(choices.questionRevisionId, [
+            ...new Set(
+              superseded.flatMap(({ revisionId, currentRevisionId }) => [
+                revisionId,
+                currentRevisionId,
+              ]),
+            ),
+          ]),
+        ),
+      );
+    const keyByRevisionId = Map.groupBy(rows, (row) => row.revisionId);
+    const keyOf = (revisionId: string): readonly KeyChoice[] =>
+      keyByRevisionId.get(revisionId) ?? [];
+    return new Set(
+      superseded
+        .filter(({ revisionId, currentRevisionId }) =>
+          answerKeyChanged(keyOf(revisionId), keyOf(currentRevisionId)),
+        )
+        .map(({ revisionId }) => revisionId),
     );
   }
 
