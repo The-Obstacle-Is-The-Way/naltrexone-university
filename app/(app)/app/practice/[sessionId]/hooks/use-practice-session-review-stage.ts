@@ -9,7 +9,10 @@ import {
 import { usePracticeSessionNavigator } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-navigator';
 import { usePracticeSessionReviewStageState } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-review-stage-state';
 import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-summary-review';
-import { endSession } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
+import {
+  type EndSessionEffects,
+  endSession,
+} from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import type {
   ExamDraftAnswer,
@@ -128,10 +131,7 @@ export function usePracticeSessionReviewStage(
       finalDraftAnswer?: ExamDraftAnswer,
       options?: {
         onlyIfExpired?: boolean;
-        review?: Pick<
-          Parameters<typeof endSession>[0],
-          'setLoadState' | 'setSummary'
-        >;
+        review?: Pick<EndSessionEffects, 'setLoadState' | 'setSummary'>;
       },
     ) => {
       // Zero can arrive during confirmed submission after a failed review

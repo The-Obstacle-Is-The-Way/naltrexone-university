@@ -260,25 +260,30 @@ export async function submitAnswerForQuestion(input: {
   });
 }
 
-export async function endSession(input: {
+export type EndSessionEffects = {
+  onExamEnded?: (() => void) | undefined;
+  onResultsUnavailable?: (() => void) | undefined;
+  setLoadState: (state: LoadState) => void;
+  setSummary: (summary: PracticeSessionFinalizationOutput | null) => void;
+  resetQuestionState: () => void;
+  rotateIdempotencyKey?: (() => void) | undefined;
+};
+
+type EndSessionInput = EndSessionEffects & {
   sessionId: string;
   endSessionIdempotencyKey: string;
   finalDraftAnswer?: ExamDraftAnswer | undefined;
   onlyIfExpired?: boolean | undefined;
-  onExamEnded?: (() => void) | undefined;
-  onResultsUnavailable?: (() => void) | undefined;
   finalizeSessionFn: (
     input: EndPracticeSessionActionInput,
   ) => Promise<ActionResult<PracticeSessionFinalizationOutput>>;
   getPracticeSessionSummaryFn: (
     input: SessionIdInput,
   ) => Promise<ActionResult<GetPracticeSessionSummaryOutput>>;
-  setLoadState: (state: LoadState) => void;
-  setSummary: (summary: PracticeSessionFinalizationOutput | null) => void;
-  resetQuestionState: () => void;
-  rotateIdempotencyKey?: (() => void) | undefined;
   isMounted?: (() => boolean) | undefined;
-}): Promise<boolean> {
+};
+
+export async function endSession(input: EndSessionInput): Promise<boolean> {
   const isMounted = input.isMounted ?? (() => true);
 
   input.setLoadState({ status: 'loading' });
