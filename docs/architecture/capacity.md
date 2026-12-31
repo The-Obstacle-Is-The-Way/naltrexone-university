@@ -32,7 +32,7 @@ The [Postgres test](../../tests/integration/practice-statement-budget.integratio
 Ask for two weeks' notice of an expected group or shared network (DEBT-525).
 
 1. Agree on the group's timing, expected mix of sign-ins, purchases, practice and simultaneous submissions. Keep forecasts and measurements private. Suggest advance sign-in for classes.
-2. Repeat the local comparison below. Check the primary's utilization and waits, available spending room, email quota, alert delivery and who can respond. Get owner approval before any spend or configuration change. An increase in compute only helps a database bottleneck.
+2. [Test the current build locally](#how-it-was-measured) for the expected group. Check the primary's utilization and waits, available spending room, email quota, alert delivery and who can respond. Get owner approval before any spend or configuration change. An increase in compute only helps a database bottleneck.
 3. Allow separate acknowledgments for a trial and for adding a card. Project renewal dates together. The [daily job](../../src/adapters/jobs/send-due-renewal-notices.ts) selects up to 40 annual subscriptions and dispatches up to 80 messages. Each annual renewal currently needs two early messages. Count actual runs left between selection at 39 days and the 30-day cutoff, leaving room for backlog, monthly notices, retries and a missed run (DEBT-414 F19a). Escalate a shortfall before committing to the group.
 4. During the event watch timings, timeouts, provider refusals and backlog together. Afterwards verify that writes, deliveries and queues recovered. Record conclusions privately.
 
@@ -44,9 +44,11 @@ A slow route warrants investigation. A fast route can hide slow saves. The metri
 
 ## How It Was Measured
 
-The December 2026 comparison ran a local production build against Postgres through PgBouncer with synthetic learners and local authentication. It showed high CPU under load on one machine. The mix, pacing and short windows of completed requests limit the comparison. It omitted hosted scaling, real network distances, provider calls and browser timeouts.
+The December 2026 comparison used Postgres through PgBouncer and showed high CPU use on one machine. The mix, pacing and short windows of completed requests limit the comparison. It omitted hosted scaling, real network distances, provider calls and browser timeouts.
 
-For the next run, compare the same workload across revisions. Include arrivals, completions, failures and work still waiting. Measure slow requests, resource use and recovery after demand falls. Never load-test a deployed site or external service.
+Ask the owner for the private `local-load-test-method` note. It describes the December setup and procedure. Check it against the current app. Use an isolated local production build with synthetic data and local authentication. Never load-test a deployed site or external service.
+
+Match the next run to the expected group. In a private log, record the revision, starting data, number of simulated learners, action mix, pacing and duration. Use the same conditions for each revision you compare. Count arrivals, completions, failures and work still waiting. Measure slow requests, resource use and recovery after demand falls.
 
 ## What Is Missing
 
