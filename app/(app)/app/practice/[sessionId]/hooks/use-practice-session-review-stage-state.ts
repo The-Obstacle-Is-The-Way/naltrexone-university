@@ -179,6 +179,7 @@ export function usePracticeSessionReviewStageState(
     pendingReview.current = null;
     setReview(null);
     setReviewLoadState({ status: 'loading' });
+    setIsInReviewStage(true);
   }, []);
 
   const resetReview = useCallback(() => {

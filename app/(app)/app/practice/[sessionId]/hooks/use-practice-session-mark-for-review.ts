@@ -93,8 +93,12 @@ export function usePracticeSessionMarkForReview(
   const markRequestTokenRef = useRef<FingerprintBoundIdempotencyKey | null>(
     null,
   );
-  const currentQuestionIdRef = useRef<string | null>(null);
-  currentQuestionIdRef.current = input.question?.questionId ?? null;
+  // Two sessions can hold the same question.
+  const questionKey = input.question
+    ? `${input.sessionId}/${input.question.questionId}`
+    : null;
+  const currentQuestionKeyRef = useRef(questionKey);
+  currentQuestionKeyRef.current = questionKey;
 
   const onToggleMarkForReview = useCallback(async () => {
     if (!input.question) return;
@@ -103,6 +107,7 @@ export function usePracticeSessionMarkForReview(
     if (!input.sessionInfo) return;
 
     const requestQuestionId = input.question.questionId;
+    const isOnPage = () => currentQuestionKeyRef.current === questionKey;
     const markedForReview = !input.sessionInfo.isMarkedForReview;
     const fingerprint = markForReviewRequestFingerprint({
       sessionId: input.sessionId,
@@ -140,7 +145,7 @@ export function usePracticeSessionMarkForReview(
         component: 'UsePracticeSessionMarkForReview',
         action: 'toggleMarkForReview',
       });
-      if (currentQuestionIdRef.current === requestQuestionId) {
+      if (isOnPage()) {
         input.setLoadState({
           status: 'error',
           message: getThrownErrorMessage(error),
@@ -153,7 +158,9 @@ export function usePracticeSessionMarkForReview(
       isMarkingRef.current = false;
       setIsMarkingForReview(false);
     }
-    if (!input.isMounted()) return;
+    // Next also keeps a question with an unsaved choice, whose button must
+    // show this mark on return.
+    if (!input.isMounted() && !(res.ok && isOnPage())) return;
 
     if (!res.ok) {
       rotateIdempotencyKeyAfterDeterminateError(
@@ -191,7 +198,7 @@ export function usePracticeSessionMarkForReview(
           action: 'toggleMarkForReview',
         });
       }
-      if (currentQuestionIdRef.current === requestQuestionId) {
+      if (isOnPage()) {
         input.setLoadState({
           status: 'error',
           message: getActionResultErrorMessage(res),
@@ -200,7 +207,7 @@ export function usePracticeSessionMarkForReview(
       return;
     }
 
-    if (currentQuestionIdRef.current === requestQuestionId) {
+    if (isOnPage()) {
       input.applySessionInfo((prev) => {
         if (!prev) return prev;
         return {
@@ -225,6 +232,7 @@ export function usePracticeSessionMarkForReview(
 
     markRequestTokenRef.current = null;
   }, [
+    questionKey,
     input.isMounted,
     input.question,
     input.sessionId,

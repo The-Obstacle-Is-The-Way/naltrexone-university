@@ -272,12 +272,20 @@ export function usePracticeSessionReviewStage(
   );
   // A question reopened instead may offer no way back to the review, and a
   // submission still running reports its outcome to this screen.
+  const isReviewUnavailable =
+    input.sessionMode === 'exam' &&
+    reviewStage.reviewLoadState.status === 'error';
   const keepReview = useCallback((): boolean => {
     if (isSubmitting()) return true;
-    if (!reviewStage.isInReviewStage) return false;
+    if (!reviewStage.isInReviewStage && !isReviewUnavailable) return false;
     reviewStage.suspendReview();
     return true;
-  }, [isSubmitting, reviewStage.isInReviewStage, reviewStage.suspendReview]);
+  }, [
+    isReviewUnavailable,
+    isSubmitting,
+    reviewStage.isInReviewStage,
+    reviewStage.suspendReview,
+  ]);
   const resumeReview = useCallback(() => {
     if (!isSubmitting()) reviewStage.onRetryReview();
   }, [isSubmitting, reviewStage.onRetryReview]);

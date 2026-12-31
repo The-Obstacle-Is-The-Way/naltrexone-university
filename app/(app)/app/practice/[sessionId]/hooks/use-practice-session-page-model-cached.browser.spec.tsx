@@ -16,11 +16,13 @@ import {
 import {
   BROWSER_CHOICE_1_ID,
   BROWSER_QUESTION_1_ID,
+  BROWSER_QUESTION_2_ID,
   BROWSER_SESSION_ID,
   CHOICE_1,
   CHOICE_2,
   errorResult,
   finalizeExamAnswersMock,
+  getBookmarkQuestionIdsMock,
   getCompletedSessionQuestionsWithFeedbackMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
@@ -44,23 +46,25 @@ function sessionPage(mode: 'visible' | 'hidden') {
   );
 }
 
-function examReview(isAnswered = false) {
+function examReview(isAnswered = false, total = 1) {
   return createReviewResponse({
     mode: 'exam',
-    totalCount: 1,
+    totalCount: total,
     answeredCount: isAnswered ? 1 : 0,
     markedCount: 0,
-    rows: [
-      createReviewRow({
-        questionId: BROWSER_QUESTION_1_ID,
-        order: 1,
-        isAnswered,
-      }),
-    ],
+    rows: [BROWSER_QUESTION_1_ID, BROWSER_QUESTION_2_ID]
+      .slice(0, total)
+      .map((questionId, index) =>
+        createReviewRow({
+          questionId,
+          order: index + 1,
+          isAnswered: isAnswered && index === 0,
+        }),
+      ),
   });
 }
 
-function startExam(remainingMs = 72_000) {
+function startExam({ remainingMs = 72_000, total = 1 } = {}) {
   const item = ok(
     createQuestionResponse({
       questionId: BROWSER_QUESTION_1_ID,
@@ -68,14 +72,14 @@ function startExam(remainingMs = 72_000) {
       session: {
         mode: 'exam',
         remainingMs,
-        total: 1,
+        total,
         index: 0,
         isMarkedForReview: false,
       },
     }),
   );
   getSessionQuestionMock.mockResolvedValue(item);
-  mockBookmarksAndReview(examReview());
+  mockBookmarksAndReview(examReview(false, total));
   return item;
 }
 
@@ -122,8 +126,8 @@ function completedExam() {
 
 type Screen = Awaited<ReturnType<typeof render>>;
 
-async function openExam() {
-  startExam();
+async function openExam(total = 1) {
+  startExam({ total });
   const screen = await render(sessionPage('visible'));
   await expect
     .element(screen.getByTestId('navigator-load-status'))
@@ -131,11 +135,20 @@ async function openExam() {
   return screen;
 }
 
-async function openReview() {
+async function openReview(review: 'open' | 'unavailable' = 'open') {
   const screen = await openExam();
+  if (review === 'unavailable') {
+    getPracticeSessionReviewMock.mockResolvedValueOnce(
+      errorResult('INTERNAL_ERROR', 'Review unavailable'),
+    );
+  }
   await screen.getByRole('button', { name: 'Review & Submit' }).click();
   await expect
-    .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+    .element(
+      review === 'open'
+        ? screen.getByRole('heading', { name: 'Review & Submit' })
+        : screen.getByText('Review unavailable'),
+    )
     .toBeVisible();
   return screen;
 }
@@ -329,6 +342,27 @@ describe('returning to a cached session', () => {
     },
   );
 
+  it('shows a mark made just before leaving a question with an unsaved choice', async () => {
+    const screen = await openExam();
+    const mark =
+      createDeferred<
+        Awaited<ReturnType<typeof setPracticeSessionQuestionMarkMock>>
+      >();
+    setPracticeSessionQuestionMarkMock.mockReturnValueOnce(mark.promise);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await screen.getByRole('button', { name: 'Mark for review' }).click();
+    await screen.rerender(sessionPage('hidden'));
+    mark.resolve(
+      ok({ questionId: BROWSER_QUESTION_1_ID, markedForReview: true }),
+    );
+    await settle();
+
+    await screen.rerender(sessionPage('visible'));
+    await expect
+      .element(screen.getByRole('button', { name: 'Unmark review' }))
+      .toBeEnabled();
+  });
+
   it('keeps the choice, not the error, when a save from an earlier visit fails', async () => {
     const screen = await openExam();
     const save =
@@ -375,6 +409,61 @@ describe('returning to a cached session', () => {
     );
   });
 
+  it('times the next question from when it opens, not from before an absence', async () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const screen = await openExam(2);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    now += 5_000;
+    await screen.rerender(sessionPage('hidden'));
+    now += 10_000;
+    await screen.rerender(sessionPage('visible'));
+
+    getSessionQuestionMock.mockResolvedValue(
+      ok(
+        createQuestionResponse({
+          questionId: BROWSER_QUESTION_2_ID,
+          choices: [CHOICE_1, CHOICE_2],
+          session: {
+            mode: 'exam',
+            total: 2,
+            index: 1,
+            isMarkedForReview: false,
+          },
+        }),
+      ),
+    );
+    await screen.getByRole('button', { name: 'Next' }).click();
+    await expect.element(screen.getByText('Question 2 of 2')).toBeVisible();
+    await screen.getByRole('radio', { name: 'Option B' }).click();
+    now += 3_000;
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    expect(saveExamDraftAnswerMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        questionId: BROWSER_QUESTION_2_ID,
+        cumulativeMs: 3_000,
+      }),
+    );
+  });
+
+  it('reads the question again on a later return, once its choice is saved', async () => {
+    const screen = await openExam();
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
+    await screen.rerender(sessionPage('hidden'));
+    await screen.rerender(sessionPage('visible'));
+    await expect
+      .element(screen.getByTestId('navigator-load-status'))
+      .toHaveTextContent('ready');
+    getPracticeSessionReviewMock.mockReturnValueOnce(new Promise(() => {}));
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    await expect.element(screen.getByText('Loading review...')).toBeVisible();
+
+    await screen.rerender(sessionPage('hidden'));
+    await screen.rerender(sessionPage('visible'));
+    await expect.element(choice).toBeEnabled();
+  });
+
   it('shows a clock that kept running while the learner was away', async () => {
     vi.useFakeTimers();
     const screen = await openExam();
@@ -399,7 +488,7 @@ describe('returning to a cached session', () => {
     },
     async (left) => {
       vi.useFakeTimers();
-      startExam(1_000);
+      startExam({ remainingMs: 1_000 });
       const screen = await render(sessionPage('visible'));
       await screen.getByRole('radio', { name: 'Option A' }).click();
       const submission =
@@ -420,11 +509,21 @@ describe('returning to a cached session', () => {
       if (left === 'during') submission.resolve(results);
       await vi.advanceTimersByTimeAsync(2_000);
       finalizeExamAnswersMock.mockClear();
+      getBookmarkQuestionIdsMock.mockClear();
+      getPracticeSessionReviewMock.mockClear();
 
       await screen.rerender(sessionPage('visible'));
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
+      // Next sends requests one at a time, and the server accepts the choice
+      // for a few seconds only.
+      expect(finalizeExamAnswersMock).toHaveBeenCalledBefore(
+        getBookmarkQuestionIdsMock,
+      );
+      expect(finalizeExamAnswersMock).toHaveBeenCalledBefore(
+        getPracticeSessionReviewMock,
+      );
       expect(finalizeExamAnswersMock).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           onlyIfExpired: true,
@@ -439,10 +538,15 @@ describe('returning to a cached session', () => {
     },
   );
 
-  it.each([1, 2])(
-    'reopens the review an exam was left on, read again after %i absences',
-    async (absences) => {
-      const screen = await openReview();
+  it.each([
+    ['open', 1],
+    ['open', 2],
+    ['unavailable', 1],
+    ['unavailable', 2],
+  ] as const)(
+    'returns an exam to its %s review, read again after %i absences',
+    async (review, absences) => {
+      const screen = await openReview(review);
       for (let left = 1; left < absences; left += 1) {
         await screen.rerender(sessionPage('hidden'));
         getPracticeSessionReviewMock.mockReturnValueOnce(new Promise(() => {}));
@@ -466,16 +570,10 @@ describe('returning to a cached session', () => {
     },
   );
 
-  it.each(['open', 'unavailable'])(
+  it.each(['open', 'unavailable'] as const)(
     'keeps a submission left running on its %s review, where a failure shows',
     async (review) => {
-      const screen = review === 'open' ? await openReview() : await openExam();
-      if (review === 'unavailable') {
-        getPracticeSessionReviewMock.mockResolvedValueOnce(
-          errorResult('INTERNAL_ERROR', 'Review unavailable'),
-        );
-        await screen.getByRole('button', { name: 'Review & Submit' }).click();
-      }
+      const screen = await openReview(review);
       const submission = await submitAndHold(screen);
       await screen.rerender(sessionPage('hidden'));
       await screen.rerender(sessionPage('visible'));

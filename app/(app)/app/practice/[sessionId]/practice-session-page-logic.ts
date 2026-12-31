@@ -406,6 +406,10 @@ export function createNavigatorEffect(input: {
   input.setNavigatorLoadState({ status: 'loading' });
 
   void (async () => {
+    // Next sends requests one at a time. Wait until every effect of this render
+    // has run: on a return at zero, the exam timer's effect submits the exam.
+    await Promise.resolve();
+    if (!mounted) return;
     let res: Awaited<ReturnType<typeof input.getPracticeSessionReviewFn>>;
     try {
       res = await withTimeout(
