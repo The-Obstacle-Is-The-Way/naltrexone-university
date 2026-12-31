@@ -308,9 +308,20 @@ which would copy the scope's user past `scrubEvent`.
     and follow the [resume procedure](./environments.md#vercel-skew-protection-analytics-and-budgets).
     Otherwise check the latest production deployment and the domain in Vercel.
   - Vercel can serve the home page from cache. A pass leaves the database,
-    sign-in, Checkout and webhooks untested. A regular database check could
-    keep compute awake. DEBT-556 tracks the owner's decision and the steps
-    for changing the monitor.
+    sign-in, Checkout and webhooks untested.
+  - Just before the first live sale, move this monitor to `/api/health`, which
+    queries the database. The owner deferred the move on 2026-12-31 (DEBT-556):
+    a check this often can keep the database's compute awake, which adds a
+    recurring cost. Until then, check `/api/health` by hand during releases and
+    incidents. To move it:
+    1. Confirm the cost and how often to check with the owner, at Neon's
+       current rate.
+    2. Check that production `/api/health` passes.
+    3. Change `EXPECTED_UPTIME_MONITOR` in
+       `scripts/watchers/operational-alert-watcher.ts`, with a failing test
+       first. Keep `WATCHED.siteUrl` for diagnosis.
+    4. Change the monitor in Sentry when that release goes live. Then run the
+       watcher and update this section.
   - A check that meets a server error can also record one, with a user agent
     that contains `SentryUptimeBot`. That is at most 288 errors a day, against
     the plan's 5,000 a month.

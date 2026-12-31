@@ -1,6 +1,6 @@
 # DEBT-556: Monitor Database Availability
 
-**Status:** Blocked — await the owner’s decision on recurring database checks, follow-up due 2027-01-04
+**Status:** Open — return the deferred check to Waiting
 **Priority:** P3
 **Date:** 2026-12-30
 
@@ -10,7 +10,7 @@
 
 The [uptime monitor](../architecture/observability.md#operational-alerts) can pass during a database outage. On 2026-12-23 the owner chose to move it from the home page to the database check after Neon Launch (DEBT-548). The owner recorded Launch on 2026-12-30 (DEBT-534).
 
-Corrected 2026-12-30: the pending question is confirmation of the cost and timing of the agreed move.
+Corrected 2026-12-31: the owner deferred the move until just before the first live sale.
 
 ## Evidence
 
@@ -29,13 +29,13 @@ An outage affecting learners could go unnoticed until someone reports it or a sc
 
 ## Resolution (decided)
 
-The owner chose option 2 in DEBT-548. Keep the current monitor until the owner [confirms timing and cost](../business/README.md#decisions-that-can-lead-to-engineering-work) or revises the decision. A passing production check is also required before the move.
+The owner chose option 2 in DEBT-548. On 2026-12-31 the owner deferred the move until [just before the first live sale](../business/README.md#before-the-first-live-sale), because the check would add a recurring cost while nobody pays. Keep the home page check until then.
 
 ## Verification
 
 - [x] On 2026-12-31 after promotion #1930, the production `GET /api/health` returned HTTP 200 with `ok` and `db` both true. This verifies one request. The recurring monitor still checks the home page.
-- [ ] Record the owner's decision. If deferred, record the trigger and return the work to Waiting. If declined, record that decision.
-- [ ] If approved, first verify health again. Coordinate the Sentry change with a failing test and a change to `EXPECTED_UPTIME_MONITOR`. Retain `WATCHED.siteUrl` for diagnosis. Update the uptime instructions and verify the scheduled watcher against the new settings.
+- [x] Decided 2026-12-31: deferred. The owner checklist holds the trigger.
+- [ ] At the trigger, follow the [uptime steps](../architecture/observability.md#operational-alerts).
 
 ## Related
 
