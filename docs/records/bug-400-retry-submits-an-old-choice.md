@@ -34,7 +34,7 @@ Use the existing current-version link on superseded reviews. Keep the original r
 
 - [ ] Reproduce the rejected choice first. Check both **Practice Again** and **Try Again** on superseded answers and the retry offered after a failed review load.
 - [ ] Follow the link and submit a current choice. Check current-version retries, provenance, withdrawn questions and exam review.
-- [ ] Record the fix PR, promotion and browser check.
+- [ ] Link the standalone retry fix PR, separate from the DEBT-557 audit. Record its promotion and browser check.
 
 ## Related
 

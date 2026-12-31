@@ -34,7 +34,7 @@ Bind both parts to one answer. Preserve an explicit absence of a reviewable answ
 
 - [ ] Reproduce the two-tab ordering first. Show a single revision's stem, choices, selection, feedback and update notice in History and Bookmarks.
 - [ ] Check a pinned attempt, a session item, no prior answer, an omission, a corrected key and an active exam.
-- [ ] Record the fix PR, promotion and browser check.
+- [ ] Link the PR that binds the two standalone review reads, separate from the DEBT-557 audit. Record its promotion and browser check.
 
 ## Related
 

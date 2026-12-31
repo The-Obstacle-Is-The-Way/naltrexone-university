@@ -31,7 +31,7 @@ Pass the fake a fixed time inside the stored period. Keep the production guard a
 ## Verification
 
 - [ ] Reproduce the failure at the boundary, then pass the same test with the outside clock before, at and after it.
-- [ ] Record the fix PR and unit gate.
+- [ ] Link the subscription test fix PR, separate from the DEBT-557 audit. Record the unit gate.
 
 ## Related
 
