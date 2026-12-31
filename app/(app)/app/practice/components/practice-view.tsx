@@ -316,6 +316,7 @@ function ExamActionBar(props: ExamActionBarProps) {
 type UnavailableActionBarProps = Pick<
   PracticeViewProps,
   | 'canNavigatePrevious'
+  | 'hasNextQuestion'
   | 'hasPreviousQuestion'
   | 'isPending'
   | 'loadState'
@@ -324,15 +325,17 @@ type UnavailableActionBarProps = Pick<
   | 'onPreviousQuestion'
 > & {
   endLabel: string;
-  hasNextQuestion: boolean;
 };
 
 // Pattern Registry F-11: an unavailable item can't be answered, so it offers
-// navigation only, ending as the last question would.
+// navigation only, ending as the last question would. Without the navigator,
+// Next can lead back here, so it offers both.
 function UnavailableActionBar(props: UnavailableActionBarProps) {
   const isNavigationDisabled =
     props.isPending || props.loadState.status === 'loading';
-  const continues = props.hasNextQuestion || !props.onEndSession;
+  const onEndSession =
+    props.hasNextQuestion === true ? undefined : props.onEndSession;
+  const offersNext = props.hasNextQuestion !== false || !onEndSession;
 
   return (
     <div
@@ -350,14 +353,27 @@ function UnavailableActionBar(props: UnavailableActionBarProps) {
           Previous
         </Button>
       ) : null}
-      <Button
-        type="button"
-        className="rounded-full"
-        disabled={isNavigationDisabled}
-        onClick={continues ? props.onNextQuestion : props.onEndSession}
-      >
-        {continues ? 'Next' : props.endLabel}
-      </Button>
+      {offersNext ? (
+        <Button
+          type="button"
+          className="rounded-full"
+          disabled={isNavigationDisabled}
+          onClick={props.onNextQuestion}
+        >
+          Next
+        </Button>
+      ) : null}
+      {onEndSession ? (
+        <Button
+          type="button"
+          variant={offersNext ? 'outline' : 'default'}
+          className="rounded-full"
+          disabled={isNavigationDisabled}
+          onClick={onEndSession}
+        >
+          {props.endLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -482,7 +498,7 @@ export function PracticeView(props: PracticeViewProps) {
       <UnavailableActionBar
         canNavigatePrevious={props.canNavigatePrevious}
         endLabel={isExamMode ? 'Review & Submit' : endSessionLabel}
-        hasNextQuestion={hasNextQuestion}
+        hasNextQuestion={props.hasNextQuestion}
         hasPreviousQuestion={props.hasPreviousQuestion}
         isPending={props.isPending}
         loadState={props.loadState}

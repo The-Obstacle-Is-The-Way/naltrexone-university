@@ -194,9 +194,14 @@ test('ends an exam from the last question still available', async () => {
   expect(on.onEndSession).toHaveBeenCalledTimes(1);
 });
 
-test.each(['exam', 'tutor'] as const)(
-  'moves on from an unavailable first item in %s mode without the navigator',
-  async (mode) => {
+// Without the navigator, Next can return to this same item. That is every
+// time when the learner has answered all the others.
+test.each([
+  ['exam', 'Review & Submit'],
+  ['tutor', 'End session'],
+] as const)(
+  'offers both Next and the end of the session from an unavailable item in %s mode without the navigator',
+  async (mode, label) => {
     const on = handlers();
     const screen = await renderUnavailableItem({
       mode,
@@ -206,8 +211,11 @@ test.each(['exam', 'tutor'] as const)(
       handlers: on,
       overrides: { navigator: null },
     });
+    const bar = screen.getByTestId('bottom-action-bar');
 
-    await screen.getByRole('button', { name: 'Next' }).click();
+    await bar.getByRole('button', { name: 'Next' }).click();
     expect(on.onNextQuestion).toHaveBeenCalledTimes(1);
+    await bar.getByRole('button', { name: label }).click();
+    expect(on.onEndSession).toHaveBeenCalledTimes(1);
   },
 );
