@@ -475,9 +475,10 @@ describe('FinalizeExamAnswersUseCase', () => {
     ).resolves.toMatchObject({
       totals: { answered: 0, scored: 0, correct: 0 },
     });
-    // One read, the summary's, for the item's availability (ADR-022
-    // Decision 3); grading read nothing.
-    expect(questions.findByIdsForSessionCalls).toEqual([['q1']]);
+    // Grading read nothing. The summary read the item's outline, for its
+    // availability (ADR-022 Decision 3).
+    expect(questions.findByIdsForSessionCalls).toEqual([]);
+    expect(questions.findOutlinesForSessionCalls).toEqual([['q1']]);
     await expect(
       attempts.findBySessionId('session-1', 'user-1'),
     ).resolves.toMatchObject([

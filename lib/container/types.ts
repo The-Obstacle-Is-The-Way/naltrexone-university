@@ -46,6 +46,7 @@ import type {
   CheckEntitlementUseCase,
   CheckTrialCardSetupUseCase,
   CheckTrialSavedCardUseCase,
+  CountAvailableQuestionsByStatusUseCase,
   CountAvailableQuestionsUseCase,
   CreateCheckoutSessionUseCase,
   CreatePortalSessionUseCase,
@@ -177,6 +178,7 @@ export type UseCaseFactories = {
   createRecordRenewalConsentUseCase: () => RecordRenewalConsentUseCase;
   createPruneRenewalConsentsUseCase: () => PruneRenewalConsentsUseCase;
   createCountAvailableQuestionsUseCase: () => CountAvailableQuestionsUseCase;
+  createCountAvailableQuestionsByStatusUseCase: () => CountAvailableQuestionsByStatusUseCase;
   createDiscardPracticeSessionUseCase: () => DiscardPracticeSessionUseCase;
   createEndPracticeSessionUseCase: () => EndPracticeSessionUseCase;
   createFinalizeExamAnswersUseCase: () => FinalizeExamAnswersUseCase;

@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { countAvailableQuestions } from '@/app/(app)/app/shared/client-actions';
+import { countAvailableQuestionsByStatus } from '@/app/(app)/app/shared/client-actions';
 import {
   reportClientError,
   shouldReportClientError,
 } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
-import {
-  AllQuestionProgressStatuses,
-  type QuestionDifficulty,
-  type QuestionProgressStatus,
+import type { CountAvailableQuestionsByStatusOutput } from '@/src/adapters/controllers/practice-controller';
+import type {
+  QuestionDifficulty,
+  QuestionProgressStatus,
 } from '@/src/domain/value-objects';
 import type { PracticeFilters } from '../practice-page-logic';
 
@@ -24,36 +24,6 @@ export type QuickPracticeStatusCountFilters = {
   difficulties: readonly QuestionDifficulty[];
 };
 
-type QuickPracticeCountResponse = {
-  status: QuestionProgressStatus;
-  result: ActionResult<{ count: number }>;
-};
-
-type FailedQuickPracticeCountResponse = QuickPracticeCountResponse & {
-  result: Extract<ActionResult<{ count: number }>, { ok: false }>;
-};
-
-function createCountInput(input: {
-  filters: QuickPracticeStatusCountFilters;
-  status: QuestionProgressStatus;
-}): {
-  tagSlugs: readonly string[];
-  difficulties: readonly QuestionDifficulty[];
-  statuses: readonly QuestionProgressStatus[];
-} {
-  return {
-    tagSlugs: input.filters.tagSlugs,
-    difficulties: input.filters.difficulties,
-    statuses: [input.status],
-  };
-}
-
-function isFailedQuickPracticeCountResponse(
-  entry: QuickPracticeCountResponse,
-): entry is FailedQuickPracticeCountResponse {
-  return !entry.result.ok;
-}
-
 export function createEmptyQuickPracticeStatusCounts(): QuickPracticeStatusCounts {
   return {
     unanswered: null,
@@ -63,11 +33,9 @@ export function createEmptyQuickPracticeStatusCounts(): QuickPracticeStatusCount
 }
 
 export function createQuickPracticeStatusCountsEffect(input: {
-  countAvailableQuestionsFn: (input: {
-    tagSlugs: readonly string[];
-    difficulties: readonly QuestionDifficulty[];
-    statuses: readonly QuestionProgressStatus[];
-  }) => Promise<ActionResult<{ count: number }>>;
+  countAvailableQuestionsByStatusFn: (
+    input: QuickPracticeStatusCountFilters,
+  ) => Promise<ActionResult<CountAvailableQuestionsByStatusOutput>>;
   filters: QuickPracticeStatusCountFilters;
   setCounts: (counts: QuickPracticeStatusCounts) => void;
   logError: (message: string, context: unknown) => void;
@@ -77,36 +45,26 @@ export function createQuickPracticeStatusCountsEffect(input: {
 
   void (async () => {
     try {
-      const responses = await Promise.all(
-        AllQuestionProgressStatuses.map(async (status) => ({
-          status,
-          result: await input.countAvailableQuestionsFn(
-            createCountInput({ filters: input.filters, status }),
-          ),
-        })),
+      // One request for the three badges: a browser sends server actions one
+      // at a time, so each extra one delays the learner's next (BUG-398).
+      const result = await input.countAvailableQuestionsByStatusFn(
+        input.filters,
       );
 
       if (!mounted) return;
 
-      const failed = responses.find(isFailedQuickPracticeCountResponse);
-      if (failed) {
-        if (shouldReportClientError(failed.result.error)) {
+      if (!result.ok) {
+        if (shouldReportClientError(result.error)) {
           input.logError(
             'Failed to count available quick practice questions',
-            failed.result.error,
+            result.error,
           );
         }
         input.setCounts(createEmptyQuickPracticeStatusCounts());
         return;
       }
 
-      const next = createEmptyQuickPracticeStatusCounts();
-      for (const entry of responses) {
-        if (entry.result.ok) {
-          next[entry.status] = entry.result.data.count;
-        }
-      }
-      input.setCounts(next);
+      input.setCounts(result.data.counts);
     } catch (error) {
       if (!mounted) return;
       input.logError(
@@ -143,7 +101,7 @@ export function useQuickPracticeStatusCounts(input: {
     // Read solely to invalidate the effect after local answer/bookmark commits.
     void refreshSignal;
     return createQuickPracticeStatusCountsEffect({
-      countAvailableQuestionsFn: countAvailableQuestions,
+      countAvailableQuestionsByStatusFn: countAvailableQuestionsByStatus,
       filters: serverFilters,
       setCounts,
       logError: (_message: string, error: unknown) => {

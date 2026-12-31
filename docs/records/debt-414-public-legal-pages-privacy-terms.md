@@ -55,7 +55,7 @@ What this record asked for, and what differs from its earlier plan:
 - **A changed secret** makes an open pricing page show its offer again. A card setup already open fails its check, so the [environment guide](../architecture/environments.md) says to change it when none is pending. Old keys are not kept.
 - **A customer with a payment method on file and no subscription** cannot check out until support clears it: a trial is due, and Stripe would charge it. The app never puts a customer in that state, and each refusal is logged as an error.
 - **Release.** One pull request ships the reader and the writer. Splitting them would protect only trials sold and then rolled back, and the [Stripe guide](../architecture/integrations/stripe.md#checkout-rules) says why not to roll back past it.
-- **DEBT-552 stays separate.** It covers paid offers and lost evidence. F19b alerts on its own trials only (`trial_consent_unusable`).
+- **DEBT-552 was separate.** It covered paid offers and lost evidence, and closed on 2026-12-30. F19b alerts on its own trials only (`trial_consent_unusable`).
 - **DEBT-530's Waiting trigger** was met when this merged, since it touches pricing and the text registry. Its scope is separate, so DEBT-553 carries it.
 
 ### F19a · Second annual notice
@@ -63,7 +63,9 @@ What this record asked for, and what differs from its earlier plan:
 **Decided 2026-11-21 at the owner’s delegation regardless of coverage.** Ship before the first live annual renewal is 39 days away. Keep the existing `annual_reminder` and `renewal_notice` window. Add our own written notice about 25 calendar days before the cancellation deadline (the renewal instant). State the product, obligation, cancellation steps and both calendar dates. Confirm the channel under F19d. Use the account address decision in DEBT-511.
 
 - Add a distinct `renewal_notice_kind` in a **migration**. The [scheduled unique index](../../db/schema.ts) uses kind, subscription, renewal instant, disclosure version and destination. `anniversary_reminder` serves monthly plans. Give the new kind its own disclosure version and due query. The annual query skips renewals with both early rows. Prove on Postgres that these still get exactly one later reminder, and that changing its version never repeats either early notice (ADR-027 decision 7). Keep old readers safe during rollout and rollback.
-- Give this kind its own send-by constant beside `RENEWAL_NOTICE_MINIMUM_DAYS` in `src/application/shared/renewal-notice-schedule.ts` and its own missed-deadline alert. `dispatch-renewal-notice-delivery.ts` picks its checks from hard-coded lists of kinds. Leaving the new kind out skips the plan, cancellation and renewal-date checks. Adding it to the annual list applies the shared 30-day cutoff, which would refuse every 25-day notice. Test selection, content and channel, retries, pre-send revalidation, requeue and late reports across both windows. Cover calendar boundaries and changes of address. Prove the job still fits or adjust its bounds (40 subscriptions, 80 dispatches, 300 seconds in `src/adapters/jobs/send-due-renewal-notices.ts`).
+- Give this kind its own send-by constant beside `RENEWAL_NOTICE_MINIMUM_DAYS` in `src/application/shared/renewal-notice-schedule.ts` and its own missed-deadline alert. `dispatch-renewal-notice-delivery.ts` picks its checks from hard-coded lists of kinds. Leaving the new kind out skips the plan, cancellation and renewal-date checks. Adding it to the annual list applies the shared 30-day cutoff, which would refuse every 25-day notice. Test selection, content and channel, retries, pre-send revalidation, requeue and late reports across both windows. Cover calendar boundaries and changes of address. Prove the job still fits the [selection and dispatch limits](../../src/adapters/jobs/send-due-renewal-notices.ts) and the [route's time limit](../../app/api/cron/send-renewal-notices/route.ts) or adjust its bounds.
+
+Before a group sale, include the [capacity check](../architecture/capacity.md#before-a-crowd) in that proof. The current job schedules two early messages per annual renewal. Test F19a with the later notice in its own window too. Where different groups' windows overlap, include all messages due together, monthly reminders, confirmations, backlog and retries. Test delayed or missed runs against each deadline. More email quota alone cannot enlarge the job's batch.
 
 ### F21 · Report before the send response
 
@@ -102,5 +104,7 @@ The rule is beside `PUBLIC_PAGE_POLICY` in `lib/public-routes.ts`. The policy ge
 - BUG-364 carried F22 (a canceled trial still offered “Add a card”). Both closed 2026-11-24 after the owner’s check.
 - BUG-377 and DEBT-505 cover operational alerts. #1543 tracked the webhook and #1544 the Massachusetts decisions.
 - [Support cancellation procedure](../policies/security/support-cancellation-procedure.md) and the [requeue guide](../guides/operations/requeue-renewal-notice.md).
+
+Corrected 2026-12-30: F19a’s capacity check now covers group size, missed runs and overlapping delivery windows.
 
 Corrected 2026-12-23: separated owner work, corrected Massachusetts scope and the time zone claim, and added F19b’s test plan. Corrected 2026-12-24 after review: named the owner’s trial-length decision, F19b’s simpler design and F19a’s dispatch trap. Earlier decisions and corrections remain in Git before #1897. F19b’s design and test plan are at `a52ee9962`.

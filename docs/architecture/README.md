@@ -9,4 +9,5 @@ How the system is built, and why. The code is the source of truth for types and 
 - [Security](./security.md): authentication, authorization, rate limits, idempotency and data isolation.
 - [Environments](./environments.md): local, Preview and Production, their variables, and the CI secret standard.
 - [Observability](./observability.md): logging, Sentry, the operational alerts and their runbooks.
+- [Capacity](./capacity.md): what we measured, what can limit a group and how to prepare.
 - [Integrations](./integrations/README.md): Clerk, Stripe and Postgres.

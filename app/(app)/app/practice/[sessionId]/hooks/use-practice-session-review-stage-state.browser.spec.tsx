@@ -39,6 +39,9 @@ function createInput(
     isMounted: () => true,
     sessionMode,
     setSessionMode: vi.fn(),
+    onReviewEnded: () => {
+      throw new Error('Unexpected ended review');
+    },
     resetQuestionState: vi.fn(),
     loadSpecificQuestion: vi.fn(),
     finalizeSession: vi.fn().mockResolvedValue(true),
@@ -189,6 +192,26 @@ describe('usePracticeSessionReviewStageState (browser)', () => {
     await expect
       .poll(() => vi.mocked(input.finalizeSession).mock.calls.length)
       .toBe(1);
+  });
+
+  it('ignores a late review failure after leaving the session', async () => {
+    const deferred = createDeferred<ReviewLoadResult>();
+    getPracticeSessionReviewMock.mockReturnValueOnce(deferred.promise);
+    const input = createInput('exam');
+    const mounted = vi.fn(() => true);
+    const harness = await renderHook(() =>
+      usePracticeSessionReviewStageState({ ...input, isMounted: mounted }),
+    );
+    harness.result.current.onEndSession();
+    await expect
+      .poll(() => harness.result.current.reviewLoadState.status)
+      .toBe('loading');
+    mounted.mockReturnValue(false);
+    deferred.reject(new Error('Old session unavailable'));
+    await expect.poll(() => mounted.mock.results.at(-1)?.value).toBe(false);
+    expect(reportClientErrorSpy).not.toHaveBeenCalled();
+    expect(harness.result.current.reviewLoadState.status).toBe('loading');
+    expect(input.finalizeSession).not.toHaveBeenCalled();
   });
 
   it('sets an error state when review loading throws', async () => {

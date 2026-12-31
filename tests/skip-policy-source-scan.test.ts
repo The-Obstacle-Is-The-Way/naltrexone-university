@@ -6,6 +6,7 @@ import {
   readSkipPolicySources,
   type SkipPolicySourceFile,
 } from './skip-policy-source-scan';
+import { mayContainFrameworkControl } from './skip-policy-source-scan-script-kind';
 
 function source(filePath: string, contents: string): SkipPolicySourceFile {
   return { filePath, contents: contents.trimStart() };
@@ -113,6 +114,51 @@ describe('skip-policy source scan', () => {
       }),
     ]);
   });
+
+  // The scan parses only the files this filter keeps, so a shape it missed
+  // would pass unseen.
+  it.each([
+    ['optional chaining', 'test?.skip();'],
+    ['a line break before the dot', 'test\n  .skip();'],
+    ['a line break after the dot', 'test.\n  skip();'],
+    ['a block comment after the dot', 'test./* a * b */ skip();'],
+    ['a line comment after the dot', 'test. // why\n  skip();'],
+    ['a zero-width space after the dot', 'test.\u200Bskip();'],
+    ['a next-line character after the dot', 'test.\u0085skip();'],
+    ['spaces inside the brackets', "test[ 'skip' ]();"],
+    ['a comment inside the brackets', 'test[/* why */ "skip"]();'],
+    ['a template literal', 'test[`skip`]();'],
+    ['a line continuation in the quotes', "test['\\\nskip']();"],
+    ['a backslash before a plain letter', String.raw`test['\skip']();`],
+    ['an octal escape', String.raw`test['\163kip']();`],
+    ['a hex escape', String.raw`test['\x73kip']();`],
+    ['an escaped identifier', String.raw`test.\u0073kip();`],
+  ])('finds a control written with %s', (_label, statement) => {
+    const occurrences = collectFrameworkControlOccurrences([
+      source(
+        'tests/example.test.ts',
+        `import { test } from 'vitest';\n${statement}`,
+      ),
+    ]);
+
+    expect(occurrences).toEqual([
+      expect.objectContaining({ api: 'test', kind: 'call', method: 'skip' }),
+    ]);
+  });
+
+  it.each([
+    ['a comment', '// Runs only on CI. We skip nothing here.'],
+    ['a test title', "it('shows only the next todo item', () => {});"],
+    ['a plain variable', 'const skip = offset * pageSize;'],
+    ['a sentence before a comment', '// Done.\n// only the last page is short'],
+  ])(
+    'does not parse a file that has a control word only in %s',
+    (_label, contents) => {
+      expect(
+        mayContainFrameworkControl(source('src/example.ts', contents)),
+      ).toBe(false);
+    },
+  );
 
   it('recognizes direct import aliases and namespace APIs', () => {
     const occurrences = collectFrameworkControlOccurrences([

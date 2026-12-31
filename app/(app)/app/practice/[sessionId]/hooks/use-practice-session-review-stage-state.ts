@@ -22,11 +22,13 @@ const SESSION_REVIEW_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 export type UsePracticeSessionReviewStageStateInput = {
   sessionId: string;
   isMounted: () => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   sessionMode: 'tutor' | 'exam' | null;
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   resetQuestionState: () => void;
   loadSpecificQuestion: (questionId: string) => void;
   finalizeSession: () => Promise<boolean>;
+  onReviewEnded: (canCommit: () => boolean) => void;
   getPracticeSessionReviewFn: (
     input: Pick<GetPracticeSessionReviewUseCaseInput, 'sessionId'>,
   ) => Promise<ActionResult<GetPracticeSessionReviewOutput>>;
@@ -34,8 +36,13 @@ export type UsePracticeSessionReviewStageStateInput = {
 
 export type UsePracticeSessionReviewStageStateOutput = {
   review: GetPracticeSessionReviewOutput | null;
+  enterReview: (
+    data: GetPracticeSessionReviewOutput,
+    canCommit: () => boolean,
+  ) => boolean;
   setReview: Dispatch<SetStateAction<GetPracticeSessionReviewOutput | null>>;
   reviewLoadState: LoadState;
+  setReviewLoadState: (state: LoadState) => void;
   isInReviewStage: boolean;
   isReviewQuestionActive: boolean;
   onEndSession: () => void;
@@ -70,7 +77,36 @@ export function usePracticeSessionReviewStageState(
     });
   }, [input.finalizeSession, input.isMounted]);
 
+  // Reopening a session and explicitly asking to end one can share this
+  // transition. Only the explicit action may finish an active tutor session.
+  const enterReview = useCallback(
+    (data: GetPracticeSessionReviewOutput, canCommit: () => boolean) => {
+      const activeExam = data.mode === 'exam' && !data.endedAt;
+      setIsReviewQuestionActive(false);
+      setIsInReviewStage(activeExam);
+      setReviewLoadState({ status: activeExam ? 'ready' : 'idle' });
+      setReview(activeExam ? data : null);
+      // Another tab may have submitted since the preceding read or save.
+      if (data.endedAt) {
+        input.onReviewEnded(canCommit);
+        return true;
+      }
+      input.setSessionMode(data.mode);
+      if (activeExam) input.resetQuestionState();
+      return activeExam;
+    },
+    [input.onReviewEnded, input.resetQuestionState, input.setSessionMode],
+  );
+
   const loadReview = useCallback(async (): Promise<void> => {
+    function canApplyReview(ended = false) {
+      if (!input.isMounted()) return false;
+      // A completed review proves another submission won. Even at zero the
+      // only remaining action is to read results.
+      if (ended || !input.isExamExpiring?.()) return true;
+      setReviewLoadState({ status: 'idle' });
+      return false;
+    }
     if (isLoadingReviewRef.current) return;
     isLoadingReviewRef.current = true;
     setReviewLoadState({ status: 'loading' });
@@ -83,7 +119,7 @@ export function usePracticeSessionReviewStageState(
           SESSION_REVIEW_TIMEOUT_MS,
         );
       } catch (error) {
-        if (!input.isMounted()) return;
+        if (!canApplyReview()) return;
         reportClientError(error, {
           component: 'UsePracticeSessionReviewStageState',
           action: 'loadReview',
@@ -94,7 +130,7 @@ export function usePracticeSessionReviewStageState(
         });
         return;
       }
-      if (!input.isMounted()) return;
+      if (!canApplyReview(res.ok && Boolean(res.data.endedAt))) return;
 
       if (!res.ok) {
         if (shouldReportClientError(res.error)) {
@@ -110,31 +146,16 @@ export function usePracticeSessionReviewStageState(
         return;
       }
 
-      if (res.data.mode !== 'exam') {
-        setReview(null);
-        setReviewLoadState({ status: 'idle' });
-        setIsInReviewStage(false);
-        setIsReviewQuestionActive(false);
-        input.setSessionMode(res.data.mode);
-        finalizeSessionSafely();
-        return;
-      }
-
-      setReview(res.data);
-      setReviewLoadState({ status: 'ready' });
-      setIsInReviewStage(true);
-      setIsReviewQuestionActive(false);
-      input.setSessionMode(res.data.mode);
-      input.resetQuestionState();
+      if (!enterReview(res.data, input.isMounted)) finalizeSessionSafely();
     } finally {
       isLoadingReviewRef.current = false;
     }
   }, [
     input.getPracticeSessionReviewFn,
     input.isMounted,
-    input.resetQuestionState,
+    input.isExamExpiring,
+    enterReview,
     input.sessionId,
-    input.setSessionMode,
     finalizeSessionSafely,
   ]);
 
@@ -175,8 +196,10 @@ export function usePracticeSessionReviewStageState(
 
   return {
     review,
+    enterReview,
     setReview,
     reviewLoadState,
+    setReviewLoadState,
     isInReviewStage,
     isReviewQuestionActive,
     onEndSession,

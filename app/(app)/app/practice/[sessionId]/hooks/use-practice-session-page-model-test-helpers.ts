@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
-import type { render } from 'vitest-browser-react';
+import { type render, renderHook } from 'vitest-browser-react';
 import type {
   ActionErrorCode,
   ActionResult,
@@ -13,6 +13,7 @@ import {
   BROWSER_QUESTION_1_ID,
   BROWSER_QUESTION_2_ID,
   BROWSER_QUESTION_3_ID,
+  BROWSER_SESSION_ID,
   createChoice,
   createQuestionResponse,
   createReviewResponse,
@@ -22,6 +23,7 @@ import {
   getPracticeSessionPageModelBrowserMocks,
   resetPracticeSessionPageModelBrowserMocks,
 } from './practice-session-page-model.browser.setup';
+import { createSummary } from './use-practice-session-exam-results-continuity.fixtures';
 
 export let PracticeSessionPageModelBookmarkPendingProbe: typeof import('./practice-session-page-model.browser.probes').PracticeSessionPageModelBookmarkPendingProbe;
 export let PracticeSessionPageModelBookmarkProbe: typeof import('./practice-session-page-model.browser.probes').PracticeSessionPageModelBookmarkProbe;
@@ -90,6 +92,51 @@ export function mockBookmarksAndReview(
 ) {
   getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
   getPracticeSessionReviewMock.mockResolvedValue(ok(review));
+}
+
+export async function renderExamPageModel() {
+  const { usePracticeSessionPageModel } = await import(
+    './use-practice-session-page-model'
+  );
+  const page = await renderHook(
+    (props?: { sessionId: string }) =>
+      usePracticeSessionPageModel(props?.sessionId ?? BROWSER_SESSION_ID),
+    { initialProps: { sessionId: BROWSER_SESSION_ID } },
+  );
+  await expect
+    .poll(() => page.result.current.question?.questionId)
+    .toBe(BROWSER_QUESTION_1_ID);
+  return page;
+}
+
+export function mockCompletedTutorSession() {
+  const next = createSummary({
+    sessionId: crypto.randomUUID(),
+    mode: 'tutor',
+  });
+  getPracticeSessionSummaryMock.mockResolvedValue(ok(next));
+  mockBookmarksAndReview(
+    createReviewResponse({
+      sessionId: next.sessionId,
+      mode: 'tutor',
+      totalCount: next.questionCount,
+      answeredCount: next.totals.answered,
+      markedCount: 0,
+      rows: [
+        BROWSER_QUESTION_1_ID,
+        BROWSER_QUESTION_2_ID,
+        BROWSER_QUESTION_3_ID,
+      ].map((questionId, index) =>
+        createReviewRow({
+          questionId,
+          order: index + 1,
+          isAnswered: true,
+          isCorrect: index < next.totals.correct,
+        }),
+      ),
+    }),
+  );
+  return next;
 }
 
 export function mockExamReviewNavigationSession() {

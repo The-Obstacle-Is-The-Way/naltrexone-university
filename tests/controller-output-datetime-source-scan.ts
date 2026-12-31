@@ -89,7 +89,7 @@ export const EXPECTED_SCHEMALESS_ACTIONS: readonly PassThroughAction[] = [
   {
     filePath: 'src/adapters/controllers/practice-controller.ts',
     action: 'getPracticeSessionReview',
-    datetimeFields: [],
+    datetimeFields: ['endedAt'],
   },
   {
     filePath: 'src/adapters/controllers/practice-controller.ts',

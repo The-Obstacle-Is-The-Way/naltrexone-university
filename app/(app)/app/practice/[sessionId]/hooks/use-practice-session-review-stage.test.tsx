@@ -5,10 +5,13 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type {
   EndPracticeSessionOutput,
   FinalizeExamAnswersOutput,
-  GetCompletedSessionQuestionsWithFeedbackOutput,
   GetPracticeSessionReviewOutput,
 } from '@/src/adapters/controllers/practice-controller';
 import { renderHook } from '@/src/application/test-helpers/render-hook';
+import {
+  createPostExamReview,
+  createPostExamReviewRow,
+} from './use-practice-session-exam-results-continuity.fixtures';
 import {
   resolvePostExamReviewCurrentQuestionId,
   usePracticeSessionReviewStage,
@@ -26,60 +29,6 @@ const {
   fixtureSession1Id: crypto.randomUUID(),
 }));
 
-function createPostExamReviewRow(input: {
-  questionId: string;
-  order: number;
-  isAvailable?: boolean;
-}): GetCompletedSessionQuestionsWithFeedbackOutput['rows'][number] {
-  if (input.isAvailable === false) {
-    return {
-      isAvailable: false,
-      availability: null,
-      questionId: input.questionId,
-      order: input.order,
-      isAnswered: true,
-      isCorrect: false,
-      isOmitted: false,
-      markedForReview: false,
-    };
-  }
-
-  return {
-    isAvailable: true,
-    availability: 'available',
-    superseded: false,
-    answerKeyChanged: false,
-    questionId: input.questionId,
-    slug: `${input.questionId}-slug`,
-    stemMd: `Stem for ${input.questionId}`,
-    difficulty: 'easy',
-    order: input.order,
-    isAnswered: true,
-    isCorrect: true,
-    isOmitted: false,
-    markedForReview: false,
-    choices: [{ id: `${input.questionId}-choice-1`, label: 'A', textMd: 'A' }],
-    selectedChoiceId: `${input.questionId}-choice-1`,
-    correctChoiceId: `${input.questionId}-choice-1`,
-    explanationMd: `Explanation for ${input.questionId}`,
-    referenceMd: null,
-    choiceExplanations: [],
-  };
-}
-
-function createPostExamReview(
-  ...rows: GetCompletedSessionQuestionsWithFeedbackOutput['rows']
-): GetCompletedSessionQuestionsWithFeedbackOutput {
-  return {
-    sessionId: fixtureSession1Id,
-    mode: 'exam',
-    totalCount: rows.length,
-    answeredCount: rows.filter((row) => row.isAnswered).length,
-    markedCount: rows.filter((row) => row.markedForReview).length,
-    rows,
-  };
-}
-
 describe('usePracticeSessionReviewStage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -96,10 +45,12 @@ describe('usePracticeSessionReviewStage', () => {
         sessionMode: null,
         setSessionMode: () => undefined,
         setLoadState: () => undefined,
+        onReviewEnded: () => {
+          throw new Error('Unexpected ended review');
+        },
         resetQuestionState: () => undefined,
         loadSpecificQuestion: () => undefined,
         saveCurrentExamDraft: async () => ({ ok: true }),
-        getCurrentExamDraft: () => null,
         endPracticeSessionFn: async (): Promise<
           ActionResult<EndPracticeSessionOutput>
         > => {

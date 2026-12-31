@@ -81,6 +81,9 @@ export function createRequestCachedQuestionRepository(
         .map((item) => questionByBinding.get(serializeBinding(item)))
         .filter((question): question is Question => question !== undefined);
     },
+    findOutlinesForSession(items) {
+      return questionRepository.findOutlinesForSession(items);
+    },
     findAvailabilityByIds(questionIds) {
       return questionRepository.findAvailabilityByIds(questionIds);
     },
@@ -89,6 +92,9 @@ export function createRequestCachedQuestionRepository(
     },
     countPublishedCandidateIds(filters) {
       return questionRepository.countPublishedCandidateIds(filters);
+    },
+    countPublishedCandidateIdsByStatus(filters) {
+      return questionRepository.countPublishedCandidateIdsByStatus(filters);
     },
   };
 }

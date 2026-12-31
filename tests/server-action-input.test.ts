@@ -27,7 +27,7 @@ const ACTIONS = findServerActionModules().flatMap(({ file, exportedActions }) =>
 
 describe('exported server actions and their input', () => {
   it('finds the exported actions', () => {
-    expect(ACTIONS.length).toBe(30);
+    expect(ACTIONS.length).toBe(31);
   });
 
   it.each(ACTIONS)(

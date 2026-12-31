@@ -13,8 +13,8 @@ These principles govern both modes. They are derived from BS-055 first-principle
 
 1. **"Submit" means one thing per mode.** In tutor mode, Submit = "reveal feedback for this question." In exam mode, Submit = "finalize the entire exam." There is no per-question submit in exam mode.
 2. **Buttons don't move.** Action bar slots are fixed per mode. The user builds spatial memory — shifting button positions causes misclicks.
-3. **What you see is what gets saved.** If the UI shows a highlighted selection, that selection must be durable. A visual state that silently disappears on navigation is a contract violation.
-4. **Exam answers are drafts until the exam is submitted.** Like a paper exam — circle, erase, re-circle freely until you hand it in. Nothing is locked until `Submit exam`.
+3. **Keep a choice through in-session navigation.** In an exam, save a new choice before moving on. A restored choice can be stale if another tab has changed it (R40). An unsaved choice lives only on this page until a save or the timer's final submission reaches the server.
+4. **Exam answers are drafts until submission.** Choices lock during a save and at zero. You can change them again if the save finishes with time left or the server confirms time remains. Submission makes the answers final.
 5. **Tutor answers are locked after feedback.** Once you see the correct answer, your response is permanently recorded. This prevents gaming.
 6. **Choice activation and choice selection are distinct signals.** In Tutor and Quick Practice, pointer activation commits immediately; keyboard/AT radio selection only selects until `Submit` or `Enter` commits the selected choice. In Exam, selection remains a mutable draft.
 
@@ -113,12 +113,18 @@ Paper exam. Select answers, navigate freely, change your mind, hand it in when d
 Question displayed
   → User may select a choice (local draft, highlighted)
   → User clicks Next / Previous / navigator button / Review & Submit
-  → Leaving the question persists the current selection as a draft (if one exists)
-  → User may revisit any question and change the draft answer freely
+  → Leaving the question persists a new selection as a draft, and the time spent
+  → While time remains, the user can revisit a question and change the draft
   → Review stage shows answered / unanswered / marked counts
-  → "Submit exam" finalizes all answers in a single transaction
+  → The user confirms submission, or the server processes an expired exam
   → Feedback and scores become visible
 ```
+
+### Reopening a session
+
+A reload or resume opens the first unanswered question. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
+
+The review screen has no countdown. Time keeps running. If opening a question grades the expired exam, show the summary. If a question, review or navigator read reports that another tab has submitted, show the summary then too. If a completed session’s results fail to load, offer a retry without another submit action.
 
 ### Action bar layout
 
@@ -139,23 +145,18 @@ Question displayed
 - Position 2 inside the primary navigation group is the sequential progression control: `Next` on non-terminal questions. On the last question, the label changes to `Review & Submit` and clicking it enters the review stage.
 - The footer holds navigation only. `Mark for review` lives in the question header rail (`data-testid="question-header-actions"`), beside the exam timer, not in the footer.
 - There is no persistent header-level exam-exit CTA in the shipped exam flow.
-- Next is always enabled. No selection = skip (navigate without saving). Selection exists = save draft and advance.
+- Next works without a selection. Send any new choice and elapsed time before advancing. Without a new choice, save only time that has advanced. This keeps a choice saved in another tab (R40).
 - **No Submit button in the action bar.** The only submit is `Submit exam` inside the review stage.
 
 ### Persistence model: Save-as-draft + finalize
 
-This is the BS-055-selected model for mutable exam answers: draft state while the session is `in_progress`, then batch finalization when the user clicks `Submit exam`.
+The server grades the drafts together after confirmed submission or expiry (BS-055). While review is open, the clock is hidden and the deadline still applies. The next expiry-aware request can finalize the exam.
 
 #### Draft-save triggers
 
-| Trigger | What it catches |
-|---------|-----------------|
-| **Navigation boundary** (Next, Previous, navigator jump) | User moves on — save current selection |
-| **Review stage entry** (last-question `Review & Submit`) | User wants to review — save current question first |
-| **Periodic autosave** (every 30-60 seconds, future enhancement) | User sits on one question for a long time, then crashes |
-| **`visibilitychange` / `beforeunload`** (future enhancement) | Tab switch, browser close |
+Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. A concurrent edit or a different choice kept by the server shows a notice. Try the navigation again (R40). For a save error with **Try again**, that button retries the save and reloads the question (R41).
 
-The navigation boundary is the minimum viable persistence point. Autosave and visibility-change saves are recommended follow-ups for crash resilience but are not required for the initial implementation.
+At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 
@@ -170,17 +171,9 @@ Drafts live in each question's `practice_session_question_states` row, in fields
 
 #### Finalization
 
-When the user clicks `Submit exam` in the review stage:
+Opening review from a question saves its draft. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If submission fails, it shows the error and allows another attempt. After a lost response, a retry on the same page reuses the submission key. If a save, mark or submission reports that the exam has already ended, the page closes the question and review controls. **Try again** then reloads results without submitting again.
 
-1. Save the current question's selection (if any unsaved draft exists).
-2. In a single database transaction:
-   - For each question with a draft answer: run a finalization write path that creates exactly one `attempts` row and writes finalized `latestSelectedChoiceId`, `latestIsCorrect`, and `latestAnsweredAt` exactly once.
-   - End the session, recording each item's fair chance, and score it (`summarizePracticeSession`) inside the same transaction, so a failed read rolls finalization back instead of failing after it commits.
-3. Return results. Feedback and scores become visible.
-
-The implementation is `src/application/use-cases/finalize-exam-answers.ts`.
-
-This preserves the existing `attempts` table constraint — each answered question gets exactly one final answer write, but it happens at exam submission rather than during the question loop.
+`src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read inside the transaction rolls it back. A later failure to display results leaves the committed exam intact. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
 
 #### Per-question time accumulation
 
@@ -193,19 +186,18 @@ Exam questions use **stopwatch accumulation**, since a question can be visited s
 ```text
 On enter question:  enteredAt = Date.now()
 On leave question:  cumulativeMs += (Date.now() - enteredAt); enteredAt = null
-On draft save:      persist cumulativeMs as draftCumulativeMs alongside the draft choice
+On draft save:      persist cumulativeMs as draftCumulativeMs alongside a new draft choice, if any
 On finalize:        timeSpentSeconds = Math.floor(draftCumulativeMs / 1000)
 ```
 
-Saved drafts never move backwards: a save older than the stored `draftSavedAt`, or carrying a smaller `cumulativeMs` than the stored `draftCumulativeMs`, is ignored, and finalization clamps the value to the draft limit.
+Saved drafts never move backwards: a save older than the stored `draftSavedAt`, or carrying a smaller `cumulativeMs` than the stored `draftCumulativeMs`, is ignored, and finalization clamps the value to the draft limit. When this ignores a choice made here, the page says so, keeps it selected and can save it again (R40).
 
 This handles revisits naturally: visit Q1 for 30s → jump to Q3 → come back to Q1 for 20s → Q1 total = 50s.
 
 ### Locking
 
-- **No per-question locking during the exam.** Answers are freely changeable.
-- **Exam-level locking on `Submit exam`.** All answers become permanent. Feedback is revealed.
-- This matches the intended paper-exam mental model and common digital-assessment behavior.
+- **Temporary.** You can revisit a question and change your answer. Choices lock during a save and at zero. You can edit again after a save finishes with time left or the server corrects an early zero.
+- **Final.** Once the server grades the exam after submission or expiry, answers are final and feedback is available.
 
 ### Implementation note
 
@@ -249,75 +241,17 @@ Quick Practice matches this contract. Next remains hidden before feedback.
 
 ### Session summary
 
-After a tutor session ends, the user sees a summary page with:
-- Stats cards (answered, correct, accuracy, duration)
-- Per-question breakdown
-- CTAs: "New Session" and "View in History"
+The summary shows answered and correct counts, accuracy over scored questions, duration, a breakdown and **New Session**. Available rows on a tutor summary link to question review. There is no separate **Review Answers** button for tutor sessions.
 
-After an exam is submitted, the flow is now:
-
-```text
-Review & Submit
-  → Submit exam
-  → Post-exam review stage
-  → View Summary / Finish review
-  → Session Summary
-```
-
-The post-exam review stage shows:
-- Score banner (`Score: X% (correct/total)`)
-- Correctness-colored navigator (green/red/outline)
-- Full question feedback inline
-- Top-right outline `View Summary` escape hatch
-- Whole-page document flow across `PracticeView` and `PostExamReviewView`: content scrolls with the page, and the bottom action bar sits at the natural end of the content stack rather than in a sticky viewport shell
-- Bottom bar in DOM order: `Previous` (when available), `Next` / `Finish review`, then `Bookmark` when the current question is available. On `sm+`, the bookmark button is pushed to the right with `sm:ml-auto`
-- Last reviewed question swaps the forward CTA to `Finish review`
-- No reattempt action
+A successful exam submission opens post-exam review. **View Summary** opens the summary. Reopening an ended session goes directly to the summary.
 
 ### Summary ↔ Post-exam review re-entry loop
 
-For the routed exam-results flow inside `/app/practice/[sessionId]`, the terminal summary exposes:
-- `Review Answers` — re-enters `PostExamReviewView` in-session via `onReenterPostExamReview()` because `renderPracticeSessionExamResults()` passes `onReviewAnswers`
-- Clickable breakdown rows — re-enter at a specific question via `onReenterPostExamReview(questionId)`
-- `New Session` — route exit to `/app/practice`
-- `View in History` — route exit to `/app/history`
+Both views stay at `/app/practice/[sessionId]`. **Review Answers** opens the first available question. An available breakdown row opens that question. If the requested item is missing, use the last available item viewed, then the first available item, then the first row. An untargeted review starts fresh. The cursor lasts only while the page stays open.
 
-`SessionSummaryView` still retains a fallback link-based branch when it is rendered without `onReviewAnswers` but does have a reviewable slug. That fallback links to `/app/questions/[slug]?from=summary&mode=review&sessionId=...`. The practice-session orchestrator does not use that fallback.
+`enterPostExamReview()` fetches the completed questions and feedback. Re-entry reuses the in-memory payload or fetches it if missing. Only the latest request can update it.
 
-**State machine:**
-
-```text
-post_exam_review ↔ session_summary (bidirectional, in-session)
-```
-
-Both substages render within the same `/app/practice/[sessionId]` orchestrator. Transitions are state toggles (`setExamResultsSubstage`), not route navigations. The user can cycle between summary and review indefinitely.
-
-**Cursor semantics:**
-
-| Entry type | Cursor behavior | Rationale |
-|------------|----------------|-----------|
-| Initial (after exam submit) | First available question (Q1); if none are available, the first review row | Fresh review pass — user has never seen feedback |
-| Re-entry via `Review Answers` button | First available question; if none are available, the first review row | Untargeted `onReenterPostExamReview()` now clears the persisted cursor so the CTA reopens the review as a fresh pass while the shared resolver keeps the final first-row fallback |
-| Re-entry via breakdown row click | Lands on the clicked question when available; otherwise falls back to the last viewed available question, then the first available question, then the first review row | `resolvePostExamReviewCurrentQuestionId()` prefers `requestedQuestionId`, then `persistedQuestionId` |
-| Re-entry after page refresh / cold start | First available question after the payload is fetched; if none are available, the first review row | The in-memory cursor is gone, so no persisted question ID exists |
-
-The shared cursor resolver order remains: requested available question -> persisted available question -> first available row -> first review row. Untargeted `Review Answers` re-entry changes only by clearing the persisted cursor before resolution.
-
-**Load behavior:**
-
-- On initial entry: `enterPostExamReview()` fetches `GetCompletedSessionQuestionsWithFeedbackOutput` from the server
-- On re-entry (payload cached): reuse the in-memory `postExamReview` payload without re-fetching. Answers are already finalized, so there is no expected stale-data risk from additional in-session user actions
-- On re-entry (payload missing, e.g., page refresh): lazy-hydrate via `loadPostExamReview()` with the same fetch
-- Overlapping fetches are race-guarded by `latestPostExamReviewRequestIdRef` — only the latest response is allowed to update state
-
-**Button labels:**
-
-| Context | Last-question CTA | Header button |
-|---------|-------------------|---------------|
-| Initial post-exam review | `Finish review` | `View Summary` |
-| Re-entry from summary | `Finish review` | `View Summary` |
-
-The current implementation does not distinguish label copy by entry source. Possible product changes are discussed in BS-063, which was promoted to DEBT-364, and DEBT-359.
+The header shows the percentage and the number correct out of the scored items. The navigator shows results and each available item has inline feedback. There is no reattempt action. **View Summary** appears in the header and replaces **Next** on the last item. The bottom bar scrolls with the page and also offers **Previous** where applicable and a bookmark control for available items.
 
 ### Question review page (non-exam, standalone)
 

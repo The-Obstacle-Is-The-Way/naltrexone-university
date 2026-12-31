@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
-import type { ExamDraftSaveResult } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { ok } from '@/tests/test-helpers/ok';
 
+import {
+  createReviewResponse,
+  createReviewRow,
+} from './practice-session-page-model.browser.fixtures';
 import { usePracticeSessionReviewStage } from './use-practice-session-review-stage';
 import {
   createInput,
@@ -14,7 +17,6 @@ import {
   fixtureQ2Id,
   fixtureSession1Id,
   getCompletedSessionQuestionsWithFeedbackMock,
-  getCurrentExamDraftMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   saveCurrentExamDraftMock,
@@ -122,6 +124,41 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       .toBe(fixtureSession1Id);
     expect(endPracticeSessionMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
+
+  it('hands an already graded review to results without offering another submission', async () => {
+    getPracticeSessionReviewMock.mockResolvedValueOnce(
+      ok({
+        ...createReviewResponse({
+          sessionId: fixtureSession1Id,
+          mode: 'exam',
+          totalCount: 1,
+          answeredCount: 1,
+          markedCount: 0,
+          rows: [
+            createReviewRow({
+              questionId: fixtureQ1Id,
+              order: 1,
+              isAnswered: true,
+              isCorrect: true,
+            }),
+          ],
+        }),
+        endedAt: '2026-02-07T00:20:00.000Z',
+      }),
+    );
+    const input = createInput('exam');
+    const harness = await renderHook(() =>
+      usePracticeSessionReviewStage(input),
+    );
+    harness.result.current.onEndSession();
+
+    await expect.poll(() => input.onReviewEnded.mock.calls.length).toBe(1);
+    expect(input.onReviewEnded).toHaveBeenCalledWith(input.isMounted);
+    expect(harness.result.current.isInReviewStage).toBe(false);
+    expect(harness.result.current.review).toBeNull();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    expect(endPracticeSessionMock).not.toHaveBeenCalled();
   });
 
   it('sets review load error when exam review loading throws', async () => {
@@ -311,61 +348,16 @@ describe('usePracticeSessionReviewStage (browser)', () => {
       }),
     );
     getCompletedSessionQuestionsWithFeedbackMock.mockResolvedValue(
-      ok({
-        sessionId: fixtureSession1Id,
-        mode: 'exam',
-        totalCount: 2,
-        answeredCount: 2,
-        scoredUnansweredCount: 0,
-        markedCount: 0,
-        rows: [
-          {
-            isAvailable: true,
-            availability: 'available',
-            superseded: false,
-            answerKeyChanged: false,
+      ok(
+        createPostExamReview(
+          createPostExamReviewRow({
             questionId: fixtureQ1Id,
-            slug: 'q-1',
-            stemMd: 'Stem 1',
-            difficulty: 'easy',
             order: 1,
-            isAnswered: true,
             isCorrect: false,
-            isOmitted: false,
-            markedForReview: false,
-            choices: [
-              { id: 'c1', label: 'A', textMd: 'Choice A' },
-              { id: 'c2', label: 'B', textMd: 'Choice B' },
-            ],
-            selectedChoiceId: 'c1',
-            correctChoiceId: 'c2',
-            explanationMd: 'Because B is correct.',
-            referenceMd: 'Reference 1',
-            choiceExplanations: [],
-          },
-          {
-            isAvailable: true,
-            availability: 'available',
-            superseded: false,
-            answerKeyChanged: false,
-            questionId: fixtureQ2Id,
-            slug: 'q-2',
-            stemMd: 'Stem 2',
-            difficulty: 'medium',
-            order: 2,
-            isAnswered: true,
-            isCorrect: true,
-            isOmitted: false,
-            markedForReview: false,
-            choices: [{ id: 'c3', label: 'A', textMd: 'Choice A' }],
-            selectedChoiceId: 'c3',
-            correctChoiceId: 'c3',
-            explanationMd: 'Because A is correct.',
-            referenceMd: null,
-            choiceExplanations: [],
-          },
-        ],
-      }),
+          }),
+          createPostExamReviewRow({ questionId: fixtureQ2Id, order: 2 }),
+        ),
+      ),
     );
 
     const input = createInput('exam');
@@ -482,106 +474,33 @@ describe('usePracticeSessionReviewStage (browser)', () => {
     expect(callOrder).toEqual(['save', 'review']);
   });
 
-  it('finalizes with the captured exam draft when the current exam draft save fails with a conflict', async () => {
-    saveCurrentExamDraftMock.mockResolvedValue({
-      ok: false,
-      code: 'CONFLICT',
-      reason: 'exam_time_expired',
-    } as ExamDraftSaveResult);
-    getCurrentExamDraftMock.mockReturnValueOnce({
-      questionId: fixtureQ1Id,
-      selectedChoiceId: 'choice-1',
-      cumulativeMs: 30_000,
-    });
-    finalizeExamAnswersMock.mockResolvedValue(
-      ok({
-        sessionId: fixtureSession1Id,
-        endedAt: '2026-02-07T00:20:00.000Z',
-        mode: 'exam',
-        questionCount: 10,
-        totals: {
-          answered: 1,
-          scored: 10,
-          correct: 1,
-          accuracy: 1,
-          durationSeconds: 1200,
-        },
-      }),
-    );
-    getPracticeSessionSummaryMock.mockResolvedValue(
-      ok({
-        sessionId: fixtureSession1Id,
-        endedAt: '2026-02-07T00:20:00.000Z',
-        mode: 'exam',
-        questionCount: 10,
-        totals: {
-          answered: 1,
-          scored: 10,
-          correct: 1,
-          accuracy: 1,
-          durationSeconds: 1200,
-        },
-      }),
-    );
-    getPracticeSessionReviewMock.mockResolvedValue(
-      ok({
-        sessionId: fixtureSession1Id,
-        mode: 'exam',
-        totalCount: 1,
-        answeredCount: 1,
-        scoredUnansweredCount: 0,
-        markedCount: 0,
-        rows: [],
-      }),
-    );
-
-    const input = createInput('exam');
-    const harness = await renderHook(() =>
-      usePracticeSessionReviewStage(input),
-    );
-
-    harness.result.current.onEndSession();
-
-    await expect.poll(() => finalizeExamAnswersMock.mock.calls.length).toBe(1);
-    expect(finalizeExamAnswersMock).toHaveBeenCalledWith({
-      sessionId: fixtureSession1Id,
-      idempotencyKey: expect.any(String),
-      finalDraftAnswer: {
-        questionId: fixtureQ1Id,
-        selectedChoiceId: 'choice-1',
-        cumulativeMs: 30_000,
-      },
-    });
-    await expect
-      .poll(() => harness.result.current.summary?.totals.answered)
-      .toBe(1);
-  });
-
-  it('does not finalize when the current exam draft save fails with a transient state-write conflict', async () => {
-    saveCurrentExamDraftMock.mockResolvedValue({
-      ok: false,
-      code: 'CONFLICT',
-      reason: 'practice_session_state_changed_concurrently',
-    } as ExamDraftSaveResult);
-    getCurrentExamDraftMock.mockReturnValueOnce({
-      questionId: fixtureQ1Id,
-      selectedChoiceId: 'choice-1',
-      cumulativeMs: 30_000,
-    });
-
-    const input = createInput('exam');
-    const harness = await renderHook(() =>
-      usePracticeSessionReviewStage(input),
-    );
-
-    harness.result.current.onEndSession();
-
-    await expect.poll(() => saveCurrentExamDraftMock.mock.calls.length).toBe(1);
-    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
-    expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
-    await expect.poll(() => harness.result.current.isInReviewStage).toBe(false);
-    expect(harness.result.current.reviewLoadState).toEqual({ status: 'idle' });
-  });
+  it.each([
+    'exam_time_expired',
+    'practice_session_state_changed_concurrently',
+  ] as const)(
+    'leaves the %s save conflict to the draft handler without starting a second action',
+    async (reason) => {
+      saveCurrentExamDraftMock.mockResolvedValue({
+        ok: false,
+        code: 'CONFLICT',
+        reason,
+      });
+      const input = createInput('exam');
+      const harness = await renderHook(() =>
+        usePracticeSessionReviewStage(input),
+      );
+      harness.result.current.onEndSession();
+      await expect
+        .poll(() => saveCurrentExamDraftMock.mock.calls.length)
+        .toBe(1);
+      expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+      expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
+      expect(harness.result.current.isInReviewStage).toBe(false);
+      expect(harness.result.current.reviewLoadState).toEqual({
+        status: 'idle',
+      });
+    },
+  );
 
   it('does not finalize or enter review when the current exam draft save fails without a conflict', async () => {
     saveCurrentExamDraftMock.mockResolvedValue({

@@ -30,7 +30,11 @@ describe('FinalizeExamAnswersUseCase', () => {
       STARTED_AT.getTime() + EXAM_SECONDS_PER_QUESTION * MS_PER_SECOND,
     );
 
-    function createTimedExamUseCase(input: { now: Date }) {
+    function createTimedExamUseCase(input: {
+      now: Date;
+      savedChoiceId?: string | null;
+    }) {
+      const { now, savedChoiceId = 'q1-correct' } = input;
       const questions = new FakeQuestionRepository([
         createFinalizeQuestion('q1', 'q1-correct', 'q1-wrong'),
       ]);
@@ -49,7 +53,7 @@ describe('FinalizeExamAnswersUseCase', () => {
               latestSelectedChoiceId: null,
               latestIsCorrect: null,
               latestAnsweredAt: null,
-              draftSelectedChoiceId: 'q1-correct',
+              draftSelectedChoiceId: savedChoiceId,
               draftSavedAt: new Date(STARTED_AT.getTime() + 30_000),
               draftCumulativeMs: 30_000,
             },
@@ -61,7 +65,7 @@ describe('FinalizeExamAnswersUseCase', () => {
         attempts,
         sessions,
         passthroughTransaction(questions, attempts, sessions),
-        () => input.now,
+        () => now,
       );
 
       return { attempts, sessions, useCase };
@@ -242,7 +246,7 @@ describe('FinalizeExamAnswersUseCase', () => {
       ).resolves.toMatchObject({ endedAt: graceAnsweredAt });
     });
 
-    it('does not cap below the omitted attempt of a grace-window flush that clears the selection', async () => {
+    it('does not cap below the omitted attempt of a grace-window flush for a question with no choice saved', async () => {
       vi.useFakeTimers();
       const graceAnsweredAt = new Date(
         ONE_QUESTION_DEADLINE.getTime() + FINALIZE_FLUSH_DEADLINE_GRACE_MS,
@@ -250,6 +254,7 @@ describe('FinalizeExamAnswersUseCase', () => {
       vi.setSystemTime(graceAnsweredAt);
       const { attempts, sessions, useCase } = createTimedExamUseCase({
         now: graceAnsweredAt,
+        savedChoiceId: null,
       });
 
       const summary = await useCase.execute({

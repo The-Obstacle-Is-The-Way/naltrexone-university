@@ -1,5 +1,4 @@
-import { describe, expect, it } from 'vitest';
-import type { QuestionRepository } from '@/src/application/ports/repositories';
+import { describe, expect, it, vi } from 'vitest';
 import { buildShuffledChoiceViews } from '@/src/application/shared/shuffled-choice-views';
 import { FakeQuestionRepository } from '@/src/application/test-helpers/fakes';
 import {
@@ -55,43 +54,12 @@ function findUserIdWithNonCanonicalShuffle(
   );
 }
 
-function createThrowingQuestionRepository(
-  errorMessage = 'QuestionRepository should not be called',
-): QuestionRepository {
-  return {
-    findPublishedById: async () => {
-      throw new Error(errorMessage);
-    },
-    findPublishedBySlug: async () => {
-      throw new Error(errorMessage);
-    },
-    findIdBySlug: async () => {
-      throw new Error(errorMessage);
-    },
-    findByIdForSession: async () => {
-      throw new Error(errorMessage);
-    },
-    findByIdsForSession: async () => {
-      throw new Error(errorMessage);
-    },
-    findAvailabilityByIds: async () => {
-      throw new Error(errorMessage);
-    },
-    listPublishedCandidateIds: async () => {
-      throw new Error(errorMessage);
-    },
-    countPublishedCandidateIds: async () => {
-      throw new Error(errorMessage);
-    },
-  };
-}
-
 describe('question-view-controller', () => {
   describe('getQuestionBySlug', () => {
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createQuestionViewControllerDeps();
 
-      const result = await getQuestionBySlug({ slug: '' }, deps as never);
+      const result = await getQuestionBySlug({ slug: '' }, deps);
 
       expect(result).toMatchObject({
         ok: false,
@@ -102,7 +70,7 @@ describe('question-view-controller', () => {
     it('returns UNAUTHENTICATED when unauthenticated', async () => {
       const deps = createQuestionViewControllerDeps({ user: null });
 
-      const result = await getQuestionBySlug({ slug: 'q-1' }, deps as never);
+      const result = await getQuestionBySlug({ slug: 'q-1' }, deps);
 
       expect(result).toMatchObject({
         ok: false,
@@ -113,21 +81,22 @@ describe('question-view-controller', () => {
     it('returns UNSUBSCRIBED when not entitled', async () => {
       const deps = createQuestionViewControllerDeps({
         isEntitled: false,
-        questionRepository: createThrowingQuestionRepository(),
       });
+      const execute = vi.spyOn(deps.getQuestionForViewUseCase, 'execute');
 
-      const result = await getQuestionBySlug({ slug: 'q-1' }, deps as never);
+      const result = await getQuestionBySlug({ slug: 'q-1' }, deps);
 
       expect(result).toMatchObject({
         ok: false,
         error: { code: 'UNSUBSCRIBED' },
       });
+      expect(execute).not.toHaveBeenCalled();
     });
 
     it('returns NOT_FOUND when the question does not exist', async () => {
       const deps = createQuestionViewControllerDeps({ question: null });
 
-      const result = await getQuestionBySlug({ slug: 'q-404' }, deps as never);
+      const result = await getQuestionBySlug({ slug: 'q-404' }, deps);
 
       expect(result).toMatchObject({
         ok: false,
@@ -170,7 +139,7 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getQuestionBySlug({ slug: 'q-1' }, deps as never);
+      const result = await getQuestionBySlug({ slug: 'q-1' }, deps);
 
       expect(result).toEqual({
         ok: true,
@@ -211,7 +180,7 @@ describe('question-view-controller', () => {
 
       const result = await getQuestionBySlug(
         { slug: 'q-updated', review: { attemptId: attempt.id } },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -261,7 +230,7 @@ describe('question-view-controller', () => {
 
       const result = await getQuestionBySlug(
         { slug: 'q-key', review: { attemptId: attempt.id } },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -308,7 +277,7 @@ describe('question-view-controller', () => {
 
         const result = await getQuestionBySlug(
           { slug: 'q-withdrawn', review },
-          deps as never,
+          deps,
         );
 
         expect(result).toMatchObject({
@@ -330,10 +299,7 @@ describe('question-view-controller', () => {
         attempts: [createAttempt({ userId: user.id, questionId: question.id })],
       });
 
-      const result = await getQuestionBySlug(
-        { slug: 'q-withdrawn' },
-        deps as never,
-      );
+      const result = await getQuestionBySlug({ slug: 'q-withdrawn' }, deps);
 
       expect(result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     });
@@ -349,7 +315,7 @@ describe('question-view-controller', () => {
             sessionId: crypto.randomUUID(),
           },
         },
-        deps as never,
+        deps,
       );
 
       expect(result).toMatchObject({
@@ -411,7 +377,7 @@ describe('question-view-controller', () => {
         user: createUser({ id: userId }),
       });
 
-      const result = await getQuestionBySlug({ slug: 'q-2' }, deps as never);
+      const result = await getQuestionBySlug({ slug: 'q-2' }, deps);
 
       expect(result).toEqual({
         ok: true,

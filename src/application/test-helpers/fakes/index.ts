@@ -30,6 +30,7 @@ export { FakeTrialOfferSigner } from './fake-trial-offer-signer';
 export { FakeTrialPaymentMethodSetupOperationRepository } from './fake-trial-payment-method-setup-operation-repository';
 export {
   FakeCheckEntitlementUseCase,
+  FakeCountAvailableQuestionsByStatusUseCase,
   FakeCountAvailableQuestionsUseCase,
   FakeCreateCheckoutSessionUseCase,
   FakeCreatePortalSessionUseCase,
