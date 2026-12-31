@@ -1,6 +1,6 @@
 # ADR-028: Capacity and Performance
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-12-30)
 **Date:** 2026-12-30
 **Decision Makers:** The owner, after the capacity audit
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-010 (Caching Strategy), ADR-015 (Idempotency Strategy), ADR-016 (Rate Limiting)
@@ -30,3 +30,7 @@ Waiting for production traffic alone would miss the opportunity to catch regress
 - `tests/integration/practice-statement-budget.integration.test.ts` exercises the actions against Postgres. Review additional statements and their purpose before raising a budget. Test session length and content history separately.
 - The [capacity guide](../architecture/capacity.md#is-it-fast-enough-now) distinguishes route timings from save timings. The [owner checklist](../business/README.md#decisions-that-can-lead-to-engineering-work) triggers a [group review](../architecture/capacity.md#before-a-crowd) (DEBT-525).
 - Code review checks state ownership, redundant work, disclosure and the evidence for new dependencies.
+
+## Amendment — 2026-12-30
+
+In decision 7, “budgets” means spending limits. Keep those amounts, live traffic, operating thresholds and load-test details private. The public regression tests enforce the statement budgets in decision 3. They count SQL statements for fixed test data so that reviewers can see when an action starts doing more work. They say nothing about how many learners the site can serve.

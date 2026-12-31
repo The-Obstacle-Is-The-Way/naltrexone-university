@@ -773,8 +773,10 @@ export type SubmitAnswerOutput = {
 **Input (Zod):**
 
 ```ts
-// src/adapters/controllers/practice-schemas.ts; the filter fields are the
-// PracticeFiltersSchema that the two countAvailableQuestions actions also use.
+// src/adapters/controllers/practice-schemas.ts
+// countAvailableQuestions accepts all three filters below.
+// countAvailableQuestionsByStatus accepts only tagSlugs and difficulties.
+// It computes all three counts and rejects a statuses field.
 export const StartPracticeSessionInputSchema = z.object({
   mode: zPracticeMode,
   count: z.number().int().min(1).max(200),

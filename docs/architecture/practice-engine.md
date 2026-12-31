@@ -76,10 +76,10 @@ All use cases follow the pattern: constructor injection of port interfaces, sing
 
 | Use Case | Input | Output | Error Codes |
 |----------|-------|--------|-------------|
-| `GetNextQuestion` | `{ userId, sessionId, questionId?, fromIndex? }` or `{ userId, filters }` | `NextQuestion` (stem, choices without `isCorrect`, session info) or `null` | `NOT_FOUND`, `VALIDATION_ERROR` |
+| `GetNextQuestion` | `{ userId, sessionId, questionId?, fromIndex? }` or `{ userId, filters }` | `NextQuestion` (choices without `isCorrect`), `UnavailableSessionQuestion` or `null` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
 | `SubmitAnswer` | `{ userId, questionId, choiceId, sessionId?, timeSpentSeconds?, retryOfAttemptId?, retryOrigin?, retrySessionId? }` | `{ attemptId, isCorrect: boolean \| null, correctChoiceId: string \| null, explanationMd: string \| null, referenceMd: string \| null, choiceExplanations[] }` | `NOT_FOUND`, `CONFLICT`, `INTERNAL_ERROR`, `VALIDATION_ERROR`; active exam sessions are rejected |
 | `SaveExamDraftAnswer` | `{ userId, sessionId, questionId, selectedChoiceId, cumulativeMs }` | `PracticeSessionQuestionState` with the draft kept, which another tab may have saved | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT` |
-| `FinalizeExamAnswers` | `{ userId, sessionId }` | `PracticeSessionSummary` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
+| `FinalizeExamAnswers` | `{ userId, sessionId, finalDraftAnswer?, onlyIfExpired? }` | `PracticeSessionSummary` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
 
 Answer-key exposure in active exam contexts is governed by the [Exam Answer Secrecy Policy](../product/practice/exam-answer-secrecy.md).
 
@@ -90,11 +90,11 @@ Answer-key exposure in active exam contexts is governed by the [Exam Answer Secr
 | `StartPracticeSession` | `{ userId, mode, count, tagSlugs, difficulties, statuses? }` | `{ sessionId, requestedCount, actualCount }` | `NOT_FOUND` (no matching questions), `CONFLICT` (incomplete session exists) |
 | `CountAvailableQuestions` | `{ userId, tagSlugs, difficulties, statuses }` | `{ count }` | (propagates) |
 | `CountAvailableQuestionsByStatus` | `{ userId, tagSlugs, difficulties }` | `{ counts }`, one for each status | (propagates) |
-| `EndPracticeSession` | `{ userId, sessionId }` | `{ sessionId, endedAt, totals }` | `INTERNAL_ERROR` |
+| `EndPracticeSession` | `{ userId, sessionId }` | `PracticeSessionSummary` | `NOT_FOUND`, `CONFLICT`, `VALIDATION_ERROR` (active exam), `INTERNAL_ERROR` |
 | `GetIncompletePracticeSession` | `{ userId }` | Session summary or `null` | (propagates) |
 | `GetPracticeSessionReview` | `{ userId, sessionId }` | Per-question breakdown with states | `NOT_FOUND` |
 | `SetPracticeSessionQuestionMark` | `{ userId, sessionId, questionId, markedForReview }` | `{ questionId, markedForReview }` | `NOT_FOUND`, `CONFLICT` |
-| `GetSessionHistory` | `{ userId, limit, offset }` | Paginated completed sessions | (propagates) |
+| `GetSessionHistory` | `{ userId, limit, offset, mode? }` | Paginated completed sessions | (propagates) |
 
 #### Bookmarks & Review
 
@@ -139,7 +139,7 @@ Every practice-engine use case has a colocated test file. All tests use fakes fr
 
 | Repository | Port Interface | Methods | Key Patterns |
 |-----------|---------------|---------|-------------|
-| `DrizzleQuestionRepository` | `QuestionRepository` | 10 | Relational loading with `with:` clause; tag-filtered candidate query uses `INNER JOIN + GROUP BY`; a session's list reads outlines, without choices or explanations, in one statement, or up to four when a question was unpublished or revised since |
+| `DrizzleQuestionRepository` | `QuestionRepository` | 10 | Tag filtering uses `INNER JOIN` and `GROUP BY`. The session list returns outlines without choices or explanations. It needs one statement for current content and up to four for unpublished or revised questions. For a superseded revision it reads the correct choice labels and text from both revisions to compare keys. |
 | `DrizzleAttemptRepository` | `AttemptRepository` (composite) | 14 | `row_number()` window function selects latest attempt per question (attempted-question summaries); partial unique index `(practiceSessionId, questionId)` prevents duplicate session answers |
 | `DrizzlePracticeSessionRepository` | `PracticeSessionRepository` | 11 | Compare-and-swap with up to three attempts for `recordQuestionAnswer`, `saveDraftAnswer`, `finalizeDraftAnswer` and `setQuestionMarkedForReview`. An older save timestamp or lower cumulative time leaves the draft unchanged. A time-only save preserves the choice; Zod validation on `paramsJson` read/write |
 | `DrizzleBookmarkRepository` | `BookmarkRepository` | 6 | Idempotent add: `ON CONFLICT DO UPDATE` keeps the first `createdAt` and returns the row |
@@ -282,12 +282,13 @@ Interactive hooks typically wrap async calls in try/catch and check `ActionResul
 |-------|---------|---------|
 | Question load failure | `ErrorCard` + "Try again" + "Return to dashboard" | Retry or navigate |
 | Answer submit failure | Same `ErrorCard` | Same |
-| Exam draft save failure | Same `ErrorCard`, with the question and its choice below it | "Try again" saves again and reloads that question |
+| Exam draft save error while active | Same `ErrorCard`, with the question and its choice below it | "Try again" saves again and reloads that question |
+| Exam draft conflict or a different choice kept by the server | Notice on the current question | Try the navigation again |
 | Session start failure | `role="alert"` inline error | Retry |
 | Bookmark toggle failure | Notification message | Auto-clears |
 | Bookmark bootstrap failure | `ErrorCard` ("Bookmarks unavailable.") + retry action | Retry bookmarks |
 | Tag load failure | "Tags unavailable." static text | No action needed |
-| Session end failure | `ErrorCard` + idempotency key rotation | Retry |
+| Session end failure | Error with retry while active | Reuse the key if the outcome is unknown. Once the server confirms completion, retry only the results read. |
 | Navigator load failure | `ErrorCard` + "Retry navigator" | Retry |
 | Dashboard stats failure | The whole dashboard shows "Unable to load stats." and an `ErrorCard` | "Go to Practice" |
 | Dashboard session history failure | Stats still render; only the recent-sessions panel shows an `ErrorCard` | Navigate or reload |

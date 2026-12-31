@@ -289,7 +289,8 @@ export function usePracticeSessionPageModel(
 
   const isTimerActive =
     questionFlow.sessionMode === 'exam' &&
-    typeof questionFlow.sessionInfo?.deadlineAt === 'string' &&
+    questionFlow.sessionInfo?.sessionId === sessionId &&
+    typeof questionFlow.sessionInfo.deadlineAt === 'string' &&
     !reviewStage.summary &&
     !reviewStage.review &&
     !reviewStage.postExamSummary &&
@@ -303,7 +304,8 @@ export function usePracticeSessionPageModel(
   }, [sessionId]);
   const timerState = useExamTimer({
     deadlineAt,
-    remainingMs: cutoff ? 0 : (questionFlow.sessionInfo?.remainingMs ?? null),
+    remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
+    serverExpired: cutoff !== null,
     readTiming: readExamTiming,
     // React can batch zero and a corrected countdown into one render.
     // Only an accepted timing sample can release the draft frozen at zero.

@@ -2,7 +2,22 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
-import { useExamTimer } from './use-exam-timer';
+import { type UseExamTimerInput, useExamTimer } from './use-exam-timer';
+
+const expiredDeadline = '2026-05-22T12:00:01.000Z';
+
+function ExpiredTimer(
+  props: Pick<UseExamTimerInput, 'onExpire' | 'readTiming' | 'onTimeRemaining'>,
+) {
+  useExamTimer({
+    deadlineAt: expiredDeadline,
+    remainingMs: 1_000,
+    serverExpired: true,
+    isExamActive: true,
+    ...props,
+  });
+  return null;
+}
 
 function TimerProbe(props: {
   initialDeadlineAt: string | null;
@@ -263,6 +278,54 @@ describe('useExamTimer', () => {
     expect(onExpire).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(onExpire).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the draft frozen on focus while a submission is still pending', async () => {
+    vi.useFakeTimers();
+    const pending = createDeferred<boolean>();
+    const onExpire = vi.fn(() => pending.promise);
+    const onTimeRemaining = vi.fn();
+    const readTiming = vi.fn(async () => ({
+      deadlineAt: expiredDeadline,
+      remainingMs: 1_000,
+    }));
+    await render(
+      <ExpiredTimer
+        onExpire={onExpire}
+        readTiming={readTiming}
+        onTimeRemaining={onTimeRemaining}
+      />,
+    );
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onTimeRemaining).not.toHaveBeenCalled();
+    expect(readTiming).not.toHaveBeenCalled();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    pending.resolve(true);
+  });
+
+  it('rearms expiry on a positive focus sample during a retry pause and cancels the old retry', async () => {
+    vi.useFakeTimers();
+    const onExpire = vi.fn().mockResolvedValue(false);
+    const readTiming = vi.fn().mockResolvedValue(null);
+    await render(<ExpiredTimer onExpire={onExpire} readTiming={readTiming} />);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    readTiming.mockResolvedValueOnce({
+      deadlineAt: expiredDeadline,
+      remainingMs: 1_000,
+    });
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(900);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    // The old five-second timeout must not shorten the next retry pause.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(onExpire).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onExpire).toHaveBeenCalledTimes(3);
   });
 
   it('counts down from the server remaining time', async () => {
