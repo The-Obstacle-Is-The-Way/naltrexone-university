@@ -28,8 +28,8 @@ import { reportClientError } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import type {
-  GetNextQuestionOutput,
   NextQuestion,
+  SessionQuestionReply,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
@@ -37,9 +37,9 @@ export type UsePracticeSessionQuestionFlowInput = {
   sessionId: string;
   autoload?: boolean;
   isMounted: () => boolean;
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -147,7 +147,7 @@ export function usePracticeSessionQuestionFlow(
     () => ({
       sessionId: input.sessionId,
       isExamExpiring: input.isExamExpiring,
-      getNextQuestionFn: input.getNextQuestionFn,
+      getSessionQuestionFn: input.getSessionQuestionFn,
       nowMs: Date.now,
       setLoadState,
       setSelectedChoiceId: (choiceId: string | null) => {
@@ -168,7 +168,7 @@ export function usePracticeSessionQuestionFlow(
     [
       input.sessionId,
       input.isExamExpiring,
-      input.getNextQuestionFn,
+      input.getSessionQuestionFn,
       input.recoverSession,
       applySessionInfo,
       createRequestSequenceId,
@@ -201,8 +201,7 @@ export function usePracticeSessionQuestionFlow(
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionId changes must clear session-scoped draft refs.
   useEffect(() => {
     savedExamDraftMsRef.current.clear();
-    // The next session can show a summary without issuing a new question
-    // request. Invalidate this session's outstanding reads on departure.
+    // Invalidate this session's outstanding reads on departure.
     return () => {
       createRequestSequenceId();
     };

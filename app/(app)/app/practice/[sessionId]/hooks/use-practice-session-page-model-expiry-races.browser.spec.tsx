@@ -22,10 +22,10 @@ import {
   errorResult,
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   mockCompletedTutorSession,
   PracticeSessionPageModelViewProbe,
@@ -40,7 +40,7 @@ setupPracticeSessionPageModelBrowserSpec();
 function startExam(total: 1 | 2 = 2) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
-  getNextQuestionMock.mockResolvedValueOnce(timedQuestion(0, total));
+  getSessionQuestionMock.mockResolvedValueOnce(timedQuestion(0, total));
   mockBookmarksAndReview(
     createReviewResponse({
       mode: 'exam',
@@ -76,35 +76,40 @@ function timedQuestion(index: 0 | 1, total = 2) {
   );
 }
 
-async function finishQuestionsAtZero(read: 'summary' | 'review') {
+async function finishQuestionsAtZero(read: 'stage' | 'review') {
   startExam();
   getPracticeSessionReviewMock.mockResolvedValueOnce(
     errorResult('INTERNAL_ERROR', 'Navigator unavailable'),
   );
-  getNextQuestionMock.mockResolvedValueOnce(ok(null));
+
   const screen = await render(<PracticeSessionPageModelViewProbe />);
   await expect.element(screen.getByText('Navigator unavailable')).toBeVisible();
   await screen.getByRole('radio', { name: 'Option A' }).click();
 
-  const summary =
-    createDeferred<Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>>();
+  const stage =
+    createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
   const review =
     createDeferred<Awaited<ReturnType<typeof getPracticeSessionReviewMock>>>();
-  if (read === 'summary')
-    getPracticeSessionSummaryMock.mockReturnValueOnce(summary.promise);
-  else getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
+  if (read === 'stage')
+    getSessionQuestionMock.mockReturnValueOnce(stage.promise);
+  else {
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'exam' }),
+    );
+    getPracticeSessionReviewMock.mockReturnValueOnce(review.promise);
+  }
   await screen.getByRole('button', { name: 'Next', exact: true }).click();
-  expect(getNextQuestionMock).toHaveBeenLastCalledWith({
+  expect(getSessionQuestionMock).toHaveBeenLastCalledWith({
     sessionId: BROWSER_SESSION_ID,
     fromIndex: 0,
   });
-  expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+  expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
-    read === 'summary' ? 1 : 2,
+    read === 'stage' ? 1 : 2,
   );
   await vi.advanceTimersByTimeAsync(1_000);
   expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-  return { screen, summary, review };
+  return { screen, stage, review };
 }
 
 function twoQuestionSummary(answered: 1 | 2) {
@@ -229,7 +234,7 @@ describe('exam expiry during navigation', () => {
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(
         expectedSubmissions,
       );
-      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
       await expect
         .element(
           screen.getByText(
@@ -275,8 +280,8 @@ describe('exam expiry during navigation', () => {
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
-      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(3);
-      expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
       expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(
         action === 'draft save' || action === 'submission' ? 1 : 0,
       );
@@ -300,7 +305,7 @@ describe('exam expiry during navigation', () => {
       });
       const late = createDeferred<typeof ended>();
       const expiredQuestion =
-        createDeferred<Awaited<ReturnType<typeof getNextQuestionMock>>>();
+        createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
       const review =
         createDeferred<
           Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
@@ -313,9 +318,9 @@ describe('exam expiry during navigation', () => {
       if (action === 'save')
         saveExamDraftAnswerMock.mockReturnValueOnce(late.promise);
       if (action === 'question')
-        getNextQuestionMock.mockReturnValueOnce(late.promise);
+        getSessionQuestionMock.mockReturnValueOnce(late.promise);
       if (action === 'expired question')
-        getNextQuestionMock.mockReturnValueOnce(expiredQuestion.promise);
+        getSessionQuestionMock.mockReturnValueOnce(expiredQuestion.promise);
       if (action === 'mark')
         setPracticeSessionQuestionMarkMock.mockReturnValueOnce(late.promise);
       await screen
@@ -356,15 +361,15 @@ describe('exam expiry during navigation', () => {
           }),
         );
       } else if (action === 'expired question') {
-        expect(getNextQuestionMock).toHaveBeenLastCalledWith(
+        expect(getSessionQuestionMock).toHaveBeenLastCalledWith(
           expect.objectContaining({ questionId: BROWSER_QUESTION_2_ID }),
         );
-        expiredQuestion.resolve(ok(null));
+        expiredQuestion.resolve(ok({ stage: 'over', mode: 'exam' }));
       } else {
         late.resolve(ended);
       }
       await vi.advanceTimersByTimeAsync(50);
-      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
       expiry.resolve(errorResult('INTERNAL_ERROR', 'Late submission failed'));
       await vi.advanceTimersByTimeAsync(7_000);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
@@ -379,16 +384,14 @@ describe('exam expiry during navigation', () => {
 
   it('retries results if completion overtakes the first question before mode is known', async () => {
     startExam(1);
-    getNextQuestionMock.mockReset().mockResolvedValue(
+    getSessionQuestionMock.mockReset().mockResolvedValue(
       errorResult('CONFLICT', 'Practice session already ended', {
         reason: 'practice_session_already_ended',
       }),
     );
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockRejectedValueOnce(new Error('Results unavailable'));
+    getPracticeSessionSummaryMock.mockRejectedValueOnce(
+      new Error('Results unavailable'),
+    );
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await expect
       .element(screen.getByText('Practice session already ended'))
@@ -397,7 +400,7 @@ describe('exam expiry during navigation', () => {
       ok(createSummary({ sessionId: BROWSER_SESSION_ID })),
     );
     await screen.getByRole('button', { name: 'Try again' }).click();
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
     await expect
       .element(screen.getByRole('heading', { name: 'Session Summary' }))
       .toBeVisible();
@@ -407,17 +410,15 @@ describe('exam expiry during navigation', () => {
     'active review',
     'failed review',
     'rejected review',
-    'active summary',
+    'active stage',
   ] as const)(
     'keeps retrying expiry if a late %s follows the last unanswered question',
     async (outcome) => {
-      const read = outcome === 'active summary' ? 'summary' : 'review';
-      const { screen, summary, review } = await finishQuestionsAtZero(read);
+      const read = outcome === 'active stage' ? 'stage' : 'review';
+      const { screen, stage, review } = await finishQuestionsAtZero(read);
       switch (outcome) {
-        case 'active summary':
-          summary.resolve(
-            errorResult('CONFLICT', 'Practice session has not ended'),
-          );
+        case 'active stage':
+          stage.resolve(ok({ stage: 'all-answered', mode: 'exam' }));
           break;
         case 'rejected review':
           review.reject(new Error('Review failed'));
@@ -432,7 +433,7 @@ describe('exam expiry during navigation', () => {
       await vi.advanceTimersByTimeAsync(6_000);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
       expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
-        read === 'summary' ? 1 : 2,
+        read === 'stage' ? 1 : 2,
       );
       await expect
         .element(screen.getByRole('heading', { name: 'Review & Submit' }))
@@ -440,16 +441,14 @@ describe('exam expiry during navigation', () => {
     },
   );
 
-  it.each(['summary', 'review'] as const)(
+  it.each(['stage', 'review'] as const)(
     'accepts completion if a late %s follows the last unanswered question',
     async (read) => {
-      const { screen, summary, review } = await finishQuestionsAtZero(read);
+      const { screen, stage, review } = await finishQuestionsAtZero(read);
       const completed = twoQuestionSummary(2);
-      if (read === 'summary') summary.resolve(completed);
-      else {
-        getPracticeSessionSummaryMock.mockResolvedValueOnce(completed);
-        review.resolve(answeredReview(completed.data.endedAt));
-      }
+      getPracticeSessionSummaryMock.mockResolvedValueOnce(completed);
+      if (read === 'stage') stage.resolve(ok({ stage: 'over', mode: 'exam' }));
+      else review.resolve(answeredReview(completed.data.endedAt));
       await vi.advanceTimersByTimeAsync(6_000);
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
@@ -460,17 +459,16 @@ describe('exam expiry during navigation', () => {
 
   it('keeps retrying expiry when a failed Next is retried across zero', async () => {
     startExam();
-    getNextQuestionMock.mockRejectedValueOnce(new Error('Next unavailable'));
+    getSessionQuestionMock.mockRejectedValueOnce(new Error('Next unavailable'));
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
     await expect.element(screen.getByText('Next unavailable')).toBeVisible();
     expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
 
-    // Delay the retry whether the page reloads the summary or the question.
+    // Delay the retry across zero.
     const retry = createDeferred<never>();
-    getPracticeSessionSummaryMock.mockReturnValueOnce(retry.promise);
-    getNextQuestionMock.mockReturnValueOnce(retry.promise);
+    getSessionQuestionMock.mockReturnValueOnce(retry.promise);
     const expiry =
       createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
     finalizeExamAnswersMock.mockReturnValueOnce(expiry.promise);
@@ -486,21 +484,21 @@ describe('exam expiry during navigation', () => {
     await expect
       .element(screen.getByRole('heading', { name: 'Session Summary' }))
       .toBeVisible();
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(3);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(3);
   });
 
   it('keeps a late question locked at zero after a failed expiry and a failed timing check', async () => {
     startExam();
     const next =
-      createDeferred<Awaited<ReturnType<typeof getNextQuestionMock>>>();
-    getNextQuestionMock.mockReturnValueOnce(next.promise);
+      createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
+    getSessionQuestionMock.mockReturnValueOnce(next.promise);
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await vi.advanceTimersByTimeAsync(250);
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
     await vi.advanceTimersByTimeAsync(750);
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(2);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     const readsAtZero = getPracticeSessionTimingMock.mock.calls.length;
     next.resolve(timedQuestion(1));

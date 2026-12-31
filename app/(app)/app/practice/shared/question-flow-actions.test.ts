@@ -154,7 +154,7 @@ describe('question-flow-actions', () => {
       requestInput: {},
       getQuestionFn: async () => ({
         ok: true,
-        data: { questionId: fixtureQuestion1Id },
+        data: { stage: 'question', item: { questionId: fixtureQuestion1Id } },
       }),
       nowMs: () => 9999,
       setLoadState: (next) => {
@@ -187,41 +187,50 @@ describe('question-flow-actions', () => {
     expect(onLoaded).toHaveBeenCalledWith({ questionId: fixtureQuestion1Id });
   });
 
-  it('does not commit the generic empty state when null-question recovery handles the load', async () => {
-    const setLoadState = vi.fn();
-    const setQuestion = vi.fn();
-    const onLoaded = vi.fn();
-    const recoverSession = vi.fn(async () => true);
+  it.each([
+    ['all-answered', false],
+    ['over', false],
+    ['over', true],
+  ] as const)(
+    'does not commit an empty state when %s recovery handles the load (expiry pending: %s)',
+    async (stage, pending) => {
+      const setLoadState = vi.fn();
+      const setQuestion = vi.fn();
+      const onLoaded = vi.fn();
+      const recoverSession = vi.fn(async () => true);
 
-    await runLoadQuestionFlow({
-      ...createRequestSequencing(),
-      requestInput: {},
-      getQuestionFn: async () => ({
-        ok: true,
-        data: null,
-      }),
-      nowMs: () => 9999,
-      setLoadState,
-      setSelectedChoiceId: () => undefined,
-      setSubmitResult: () => undefined,
-      setSubmitRequestToken: () => undefined,
-      setQuestionLoadedAt: () => undefined,
-      setQuestion,
-      onLoaded,
-      recoverSession,
-    });
+      await runLoadQuestionFlow({
+        ...createRequestSequencing(),
+        requestInput: {},
+        getQuestionFn: async () => ({
+          ok: true,
+          data: { stage, mode: 'exam' },
+        }),
+        isExamExpiring: () => pending,
+        nowMs: () => 9999,
+        setLoadState,
+        setSelectedChoiceId: () => undefined,
+        setSubmitResult: () => undefined,
+        setSubmitRequestToken: () => undefined,
+        setQuestionLoadedAt: () => undefined,
+        setQuestion,
+        onLoaded,
+        recoverSession,
+      });
 
-    expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
-      reason: 'empty',
-      canCommit: expect.any(Function),
-    });
-    expect(setQuestion).not.toHaveBeenCalled();
-    expect(onLoaded).not.toHaveBeenCalled();
-    expect(setLoadState).toHaveBeenCalledOnce();
-    expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
-  });
+      expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
+        reason: stage,
+        mode: 'exam',
+        canCommit: expect.any(Function),
+      });
+      expect(setQuestion).not.toHaveBeenCalled();
+      expect(onLoaded).not.toHaveBeenCalled();
+      expect(setLoadState).toHaveBeenCalledOnce();
+      expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
+    },
+  );
 
-  it('commits the generic empty state when null-question recovery declines the load', async () => {
+  it('keeps the end card when a fully answered tutor session declines recovery', async () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'idle' };
     let question: unknown = { questionId: fixtureQuestionOldId };
     const onLoaded = vi.fn();
@@ -232,7 +241,7 @@ describe('question-flow-actions', () => {
       requestInput: {},
       getQuestionFn: async () => ({
         ok: true,
-        data: null,
+        data: { stage: 'all-answered', mode: 'tutor' },
       }),
       nowMs: () => 9999,
       setLoadState: (next) => {
@@ -250,7 +259,8 @@ describe('question-flow-actions', () => {
     });
 
     expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
-      reason: 'empty',
+      reason: 'all-answered',
+      mode: 'tutor',
       canCommit: expect.any(Function),
     });
     expect(loadState).toEqual({ status: 'ready' });
@@ -258,7 +268,7 @@ describe('question-flow-actions', () => {
     expect(onLoaded).toHaveBeenCalledWith(null);
   });
 
-  it('does not invoke null-question recovery when a real question loads', async () => {
+  it('does not invoke stage recovery when a real question loads', async () => {
     const recoverSession = vi.fn(async () => true);
 
     await runLoadQuestionFlow({
@@ -266,7 +276,7 @@ describe('question-flow-actions', () => {
       requestInput: {},
       getQuestionFn: async () => ({
         ok: true,
-        data: { questionId: fixtureQuestion1Id },
+        data: { stage: 'question', item: { questionId: fixtureQuestion1Id } },
       }),
       nowMs: () => 9999,
       setLoadState: () => undefined,
@@ -400,7 +410,7 @@ describe('question-flow-actions', () => {
   it('rejects a load with neither sequencing hook before starting the request', async () => {
     const getQuestionFn = vi.fn(async () => ({
       ok: true as const,
-      data: null,
+      data: { stage: 'empty' as const },
     }));
     await expect(
       // @ts-expect-error Intentionally omit the required sequencing pair.
@@ -426,7 +436,7 @@ describe('question-flow-actions', () => {
         requestInput: {},
         getQuestionFn: async () => ({
           ok: true,
-          data: { questionId: fixtureQuestion1Id },
+          data: { stage: 'question', item: { questionId: fixtureQuestion1Id } },
         }),
         nowMs: () => 9999,
         setLoadState: () => undefined,
@@ -461,7 +471,7 @@ describe('question-flow-actions', () => {
       requestInput: {},
       getQuestionFn: async () => ({
         ok: true,
-        data: { questionId: fixtureQuestionNewId },
+        data: { stage: 'question', item: { questionId: fixtureQuestionNewId } },
       }),
       nowMs: () => 9999,
       setLoadState: (next) => {
@@ -497,7 +507,10 @@ describe('question-flow-actions', () => {
   });
 
   it('does not commit results after unmount', async () => {
-    const deferred = createDeferred<ActionResult<unknown>>();
+    const deferred =
+      createDeferred<
+        ActionResult<{ stage: 'question'; item: { questionId: string } }>
+      >();
     let mounted = true;
     let loadState: AsyncLoadStateWithIdle = { status: 'idle' };
     let question: unknown = { questionId: fixtureQuestionOldId };
@@ -522,7 +535,10 @@ describe('question-flow-actions', () => {
     });
 
     mounted = false;
-    deferred.resolve({ ok: true, data: { questionId: fixtureQuestionNewId } });
+    deferred.resolve({
+      ok: true,
+      data: { stage: 'question', item: { questionId: fixtureQuestionNewId } },
+    });
     await promise;
 
     expect(loadState).toEqual({ status: 'loading' });

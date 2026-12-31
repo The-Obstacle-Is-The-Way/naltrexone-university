@@ -277,6 +277,7 @@ export function usePracticeSessionReviewStage(
     summaryReviewLoadState,
     review: reviewStage.review,
     setReview: reviewStage.setReview,
+    resetReview: reviewStage.resetReview,
     enterReview: reviewStage.enterReview,
     setReviewLoadState: reviewStage.setReviewLoadState,
     reviewLoadState: reviewStage.reviewLoadState,

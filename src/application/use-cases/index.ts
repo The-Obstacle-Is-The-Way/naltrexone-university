@@ -93,8 +93,10 @@ export {
   type GetNextQuestionInput,
   type GetNextQuestionOutput,
   GetNextQuestionUseCase,
+  type GetSessionQuestionInput,
   type NextQuestion,
   type PublicChoice,
+  type SessionQuestionReply,
 } from './get-next-question';
 export {
   type GetPracticeSessionReviewInput,

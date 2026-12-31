@@ -33,8 +33,8 @@ import type {
 } from '@/src/adapters/controllers/practice-controller';
 import { PracticeSessionConflictReasons } from '@/src/application/errors';
 import type {
-  GetNextQuestionOutput,
   NextQuestion,
+  SessionQuestionReply,
   UnavailableSessionQuestion,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
@@ -61,9 +61,9 @@ export async function loadNextQuestion(input: {
   sessionId: string;
   questionId?: string | undefined;
   fromIndex?: number | undefined;
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
@@ -93,7 +93,7 @@ export async function loadNextQuestion(input: {
         ? { fromIndex: input.fromIndex }
         : {}),
     },
-    getQuestionFn: input.getNextQuestionFn,
+    getQuestionFn: input.getSessionQuestionFn,
     nowMs: input.nowMs,
     setLoadState: input.setLoadState,
     setSelectedChoiceId: input.setSelectedChoiceId,
@@ -119,9 +119,6 @@ export async function loadNextQuestion(input: {
       if (!loaded?.session) return;
       input.setSessionInfo(loaded.session);
     },
-    // A specific item is returned even when unavailable. Only grading an
-    // expired exam can return null for an explicit question ID.
-    emptyReason: input.questionId === undefined ? 'empty' : 'ended',
     recoverSession: input.recoverSession,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
@@ -153,24 +150,33 @@ export type SessionQuestionReload = Omit<
 >;
 
 // ADR-021 §3: a not-found answer may mean the question became unavailable
-// while it was open. Ask for the item first; only if it comes back unavailable
-// does the page load it, so any other not-found answer keeps its error
-// untouched.
+// while it was open. Use that read for an unavailable item or a change of
+// stage. An answerable item leaves the original error in place.
 async function reloadUnavailableQuestion(
   reload: SessionQuestionReload,
   questionId: string,
+  canCommit: () => boolean,
 ): Promise<boolean> {
-  let probe: Awaited<ReturnType<SessionQuestionReload['getNextQuestionFn']>>;
+  let probe: Awaited<ReturnType<SessionQuestionReload['getSessionQuestionFn']>>;
   try {
-    probe = await reload.getNextQuestionFn({
+    probe = await reload.getSessionQuestionFn({
       sessionId: reload.sessionId,
       questionId,
     });
   } catch {
     return false;
   }
-  if (!probe.ok || !probe.data || !('unavailable' in probe.data)) return false;
-  await loadNextQuestion({ ...reload, questionId });
+  if (
+    !canCommit() ||
+    !probe.ok ||
+    (probe.data.stage === 'question' && !('unavailable' in probe.data.item))
+  )
+    return false;
+  await loadNextQuestion({
+    ...reload,
+    questionId,
+    getSessionQuestionFn: async () => probe,
+  });
   return true;
 }
 
@@ -244,7 +250,8 @@ export async function submitAnswerForQuestion(input: {
     },
     recoverSession: input.recoverSession,
     recoverQuestionNotFound: reload
-      ? () => reloadUnavailableQuestion(reload, fingerprintQuestionId)
+      ? (canCommit) =>
+          reloadUnavailableQuestion(reload, fingerprintQuestionId, canCommit)
       : undefined,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
@@ -431,7 +438,7 @@ export function createNavigatorEffect(input: {
       return;
     }
 
-    if (res.data.mode === 'exam' && res.data.endedAt) {
+    if (res.data.endedAt) {
       input.onReviewEnded(isMounted);
       return;
     }

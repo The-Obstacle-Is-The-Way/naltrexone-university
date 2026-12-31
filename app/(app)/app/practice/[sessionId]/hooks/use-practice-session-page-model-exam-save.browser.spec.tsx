@@ -25,8 +25,8 @@ import {
   errorResult,
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   mockCompletedTutorSession,
   mockExamReviewNavigationSession,
@@ -71,11 +71,11 @@ function examQuestionAt(position: number) {
 
 function openExamQuestion(
   index: number,
-  next?: ReturnType<typeof getNextQuestionMock>,
+  next?: ReturnType<typeof getSessionQuestionMock>,
 ) {
-  getNextQuestionMock
-    .mockResolvedValueOnce(examQuestionAt(index))
-    .mockReturnValueOnce(next ?? Promise.resolve(examQuestionAt(1)));
+  getSessionQuestionMock.mockResolvedValueOnce(examQuestionAt(index));
+  if (next) getSessionQuestionMock.mockReturnValueOnce(next);
+  else getSessionQuestionMock.mockResolvedValue(examQuestionAt(1));
   mockBookmarksAndReview(
     createReviewResponse({
       mode: 'exam',
@@ -95,11 +95,11 @@ describe('an exam save on the session page (browser)', () => {
     'ignores a late %s question read after opening another session',
     async (outcome) => {
       const pending =
-        createDeferred<Awaited<ReturnType<typeof getNextQuestionMock>>>();
+        createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
       openExamQuestion(0, pending.promise);
       const page = await renderExamPageModel();
       page.result.current.onNextQuestion();
-      await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(2);
+      await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
       const next = mockCompletedTutorSession();
       await page.rerender({ sessionId: next.sessionId });
       await expect
@@ -152,7 +152,10 @@ describe('an exam save on the session page (browser)', () => {
         );
       }
       await expect.poll(() => page.result.current.isPending).toBe(false);
-      expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+      expect(getSessionQuestionMock.mock.calls).toEqual([
+        [{ sessionId: BROWSER_SESSION_ID }],
+        [{ sessionId: next.sessionId }],
+      ]);
       expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
       expect(page.result.current.loadState.status).toBe('ready');
       expect(page.result.current.question).toBeNull();
@@ -216,8 +219,8 @@ describe('an exam save on the session page (browser)', () => {
           .element(screen.getByTestId('question-id'))
           .toMatchTextContent(BROWSER_QUESTION_2_ID);
         await expect.element(choiceB).toBeEnabled();
-        expect(getNextQuestionMock).toHaveBeenCalledTimes(2);
-        expect(getNextQuestionMock).toHaveBeenLastCalledWith({
+        expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
+        expect(getSessionQuestionMock).toHaveBeenLastCalledWith({
           sessionId: BROWSER_SESSION_ID,
           questionId: BROWSER_QUESTION_2_ID,
         });
@@ -225,13 +228,13 @@ describe('an exam save on the session page (browser)', () => {
         await expect
           .element(screen.getByRole('heading', { name: 'Review & Submit' }))
           .toBeVisible();
-        expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+        expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
       }
     },
   );
 
   it('requires confirmation to submit without a review after a failed read', async () => {
-    getNextQuestionMock.mockResolvedValue(
+    getSessionQuestionMock.mockResolvedValue(
       ok(
         createQuestionResponse({
           questionId: BROWSER_QUESTION_1_ID,
@@ -303,7 +306,7 @@ describe('an exam save on the session page (browser)', () => {
     mockExamReviewNavigationSession();
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
-    getNextQuestionMock.mockRejectedValueOnce(
+    getSessionQuestionMock.mockRejectedValueOnce(
       new Error('Question unavailable'),
     );
     await screen.getByRole('button', { name: /Open question 1/ }).click();
@@ -395,7 +398,7 @@ describe('an exam save on the session page (browser)', () => {
     // Question 1 was skipped, so it is the next unanswered one.
     let savedChoiceId: string | null = null;
     const secondTry = createDeferred<ActionResult<SaveExamDraftAnswerOutput>>();
-    getNextQuestionMock.mockImplementation(async (input) => {
+    getSessionQuestionMock.mockImplementation(async (input) => {
       const isFirstUnanswered = !(
         typeof input === 'object' &&
         input &&
@@ -418,9 +421,12 @@ describe('an exam save on the session page (browser)', () => {
           ? response
           : {
               ...response,
-              session: {
-                ...response.session,
-                draftSelectedChoiceId: savedChoiceId,
+              item: {
+                ...response.item,
+                session: {
+                  ...response.item.session,
+                  draftSelectedChoiceId: savedChoiceId,
+                },
               },
             },
       );

@@ -48,7 +48,7 @@ listPublishedCandidateIds(filters)
 - Shuffle happens **once at session creation** in `StartPracticeSessionUseCase`.
 - Seed is `createSeed(userId, now.getTime())` — unique per user per session start time.
 - The resulting `questionIds` array is the immutable session sequence.
-- During the session, `GetNextQuestionUseCase.executeForSession()` walks this persisted array.
+- During the session, `GetNextQuestionUseCase` walks this persisted array for `getSessionQuestion` and for older tabs calling `getNextQuestion`.
 - Tag filters, difficulty filters, and status filters are applied **before** shuffle (filter-then-shuffle-then-slice).
 
 **Files:** `src/application/use-cases/start-practice-session.ts`, `src/domain/services/shuffle.ts`

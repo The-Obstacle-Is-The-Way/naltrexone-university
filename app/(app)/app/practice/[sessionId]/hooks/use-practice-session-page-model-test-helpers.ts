@@ -37,6 +37,7 @@ export let PracticeSessionPageModelViewProbe: typeof import('./practice-session-
 
 export const {
   getPracticeSessionTimingMock,
+  getSessionQuestionMock,
   getNextQuestionMock,
   submitAnswerMock,
   getBookmarkQuestionIdsMock,
@@ -94,26 +95,35 @@ export function mockBookmarksAndReview(
   getPracticeSessionReviewMock.mockResolvedValue(ok(review));
 }
 
-export async function renderExamPageModel() {
+export async function renderSessionPageModel() {
   const { usePracticeSessionPageModel } = await import(
     './use-practice-session-page-model'
   );
-  const page = await renderHook(
+  return renderHook(
     (props?: { sessionId: string }) =>
       usePracticeSessionPageModel(props?.sessionId ?? BROWSER_SESSION_ID),
     { initialProps: { sessionId: BROWSER_SESSION_ID } },
   );
+}
+
+export async function renderExamPageModel() {
+  const page = await renderSessionPageModel();
   await expect
     .poll(() => page.result.current.question?.questionId)
     .toBe(BROWSER_QUESTION_1_ID);
   return page;
 }
 
-export function mockCompletedTutorSession() {
+export function mockCompletedTutorSession(
+  sessionId: string = crypto.randomUUID(),
+) {
   const next = createSummary({
-    sessionId: crypto.randomUUID(),
+    sessionId,
     mode: 'tutor',
   });
+  getSessionQuestionMock.mockResolvedValue(
+    ok({ stage: 'over', mode: 'tutor' }),
+  );
   getPracticeSessionSummaryMock.mockResolvedValue(ok(next));
   mockBookmarksAndReview(
     createReviewResponse({
@@ -140,9 +150,6 @@ export function mockCompletedTutorSession() {
 }
 
 export function mockExamReviewNavigationSession() {
-  getPracticeSessionSummaryMock.mockResolvedValue(
-    errorResult('CONFLICT', 'Practice session has not ended'),
-  );
   mockBookmarksAndReview(
     createReviewResponse({
       mode: 'exam',
@@ -168,7 +175,7 @@ export function mockExamReviewNavigationSession() {
       ],
     }),
   );
-  getNextQuestionMock.mockImplementation(async (input) => {
+  getSessionQuestionMock.mockImplementation(async (input) => {
     if (
       typeof input === 'object' &&
       input &&
@@ -212,7 +219,7 @@ export function mockExamReviewNavigationSession() {
       'fromIndex' in input &&
       typeof input.fromIndex === 'number'
     ) {
-      return ok(null);
+      return ok({ stage: 'all-answered' as const, mode: 'exam' as const });
     }
 
     return ok(
@@ -283,8 +290,8 @@ export function setupPracticeSessionPageModelBrowserSpec() {
     getPracticeSessionTimingMock.mockResolvedValue(
       errorResult('INTERNAL_ERROR', 'Timing unavailable'),
     );
-    getPracticeSessionSummaryMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Practice session has not ended'),
+    getPracticeSessionSummaryMock.mockRejectedValue(
+      new Error('Unexpected summary read'),
     );
     getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
     saveExamDraftAnswerMock.mockImplementation(async (input) =>

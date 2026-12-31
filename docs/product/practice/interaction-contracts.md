@@ -122,7 +122,7 @@ Question displayed
 
 ### Reopening a session
 
-A reload or resume opens the first unanswered question. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
+Opening, resuming or retrying a session starts with `getSessionQuestion`. It returns the first unanswered question, reports that every question is answered or confirms the session is over. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
 
 The review screen has no countdown. Time keeps running. If opening a question grades the expired exam, show the summary. If a question, review or navigator read reports that another tab has submitted, show the summary then too. If a completed session’s results fail to load, offer a retry without another submit action.
 

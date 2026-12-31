@@ -11,6 +11,7 @@ const practiceSessionPageModelBrowserMocks = {
   getPracticeSessionTimingMock: vi.mocked(
     practiceActions.getPracticeSessionTiming,
   ),
+  getSessionQuestionMock: vi.mocked(questionActions.getSessionQuestion),
   getNextQuestionMock: vi.mocked(questionActions.getNextQuestion),
   submitAnswerMock: vi.mocked(questionActions.submitAnswer),
   getBookmarkQuestionIdsMock: vi.mocked(bookmarkActions.getBookmarkQuestionIds),

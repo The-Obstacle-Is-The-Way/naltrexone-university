@@ -23,17 +23,25 @@ import {
   getNextQuestionMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
+  mockCompletedTutorSession,
+  mockExamReviewNavigationSession,
   PracticeSessionPageModelHookProbe,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
+  renderExamPageModel,
+  renderSessionPageModel,
   setupPracticeSessionPageModelBrowserSpec,
 } from './use-practice-session-page-model-test-helpers';
 
 setupPracticeSessionPageModelBrowserSpec();
 
 describe('usePracticeSessionPageModel (browser)', () => {
-  it('bootstraps an ended tutor session into summary without loading a question', async () => {
+  it('opens an ended tutor session into summary after the server confirms completion', async () => {
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'over', mode: 'tutor' }),
+    );
     getNextQuestionMock.mockImplementation(async () => {
       throw new Error('getNextQuestion should not be called');
     });
@@ -77,10 +85,15 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('summary-session-id'))
       .toMatchTextContent(BROWSER_SESSION_ID);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(0);
+    expect(getNextQuestionMock).not.toHaveBeenCalled();
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
   });
 
-  it('bootstraps an ended exam session into summary without loading a question', async () => {
+  it('opens an ended exam session into summary after the server confirms completion', async () => {
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
     getNextQuestionMock.mockImplementation(async () => {
       throw new Error('getNextQuestion should not be called');
     });
@@ -121,35 +134,17 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('summary-mode'))
       .toMatchTextContent('exam');
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(0);
+    expect(getNextQuestionMock).not.toHaveBeenCalled();
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
   });
 
-  it('loads active session questions only after summary bootstrap reports an active session', async () => {
-    const callOrder: string[] = [];
-    const deferredSummary = createDeferred<ActionResult<never>>();
-
-    getPracticeSessionSummaryMock.mockImplementation(() => {
-      callOrder.push('summary');
-      return deferredSummary.promise;
-    });
-    getNextQuestionMock.mockImplementation(async () => {
-      callOrder.push('question');
-      return ok(
-        createQuestionResponse({
-          questionId: BROWSER_QUESTION_1_ID,
-          session: {
-            mode: 'tutor',
-
-            deadlineAt: null,
-
-            remainingMs: null,
-
-            index: 0,
-            total: 2,
-            isMarkedForReview: false,
-          },
-        }),
-      );
+  it('opens an active session with one stage read and no summary refusal', async () => {
+    const stage =
+      createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
+    getSessionQuestionMock.mockReturnValue(stage.promise);
+    getPracticeSessionSummaryMock.mockImplementation(async () => {
+      throw new Error('Unexpected summary probe');
     });
     mockBookmarksAndReview(
       createReviewResponse({
@@ -159,32 +154,42 @@ describe('usePracticeSessionPageModel (browser)', () => {
         markedCount: 0,
       }),
     );
-
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
-
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+    expect(getNextQuestionMock).not.toHaveBeenCalled();
     await expect
-      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(1);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(0);
+      .poll(() => getSessionQuestionMock.mock.calls)
+      .toEqual([[{ sessionId: BROWSER_SESSION_ID }]]);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent(/^$/);
-
-    deferredSummary.resolve(
-      errorResult('CONFLICT', 'Practice session has not ended'),
+    stage.resolve(
+      ok(
+        createQuestionResponse({
+          questionId: BROWSER_QUESTION_1_ID,
+          session: {
+            mode: 'tutor',
+            deadlineAt: null,
+            remainingMs: null,
+            index: 0,
+            total: 2,
+            isMarkedForReview: false,
+          },
+        }),
+      ),
     );
-
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('question');
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(BROWSER_QUESTION_1_ID);
-    expect(callOrder).toEqual(['summary', 'question']);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
-  it('shows the server error without reloading when bootstrap reports an email-ownership conflict', async () => {
-    getPracticeSessionSummaryMock.mockResolvedValue(
+  it('shows the server error without reloading when the stage read reports an email-ownership conflict', async () => {
+    getSessionQuestionMock.mockResolvedValue(
       errorResult(
         'CONFLICT',
         UserConflictMessages.EmailOwnedByAnotherIdentity,
@@ -202,31 +207,29 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('error-message'))
       .toMatchTextContent(UserConflictMessages.EmailOwnedByAnotherIdentity);
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
-    expect(getNextQuestionMock).not.toHaveBeenCalled();
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
-  it('shows the summary when resuming an exam that expires during getNextQuestion', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockResolvedValueOnce(
-        ok({
-          sessionId: BROWSER_SESSION_ID,
-          endedAt: '2026-02-07T00:20:00.000Z',
-          mode: 'exam',
-          questionCount: 2,
-          totals: {
-            answered: 2,
-            scored: 2,
-            correct: 1,
-            accuracy: 0.5,
-            durationSeconds: 1200,
-          },
-        }),
-      );
-    getNextQuestionMock.mockResolvedValue(ok(null));
+  it('shows the summary when resuming an exam that expires during getSessionQuestion', async () => {
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(
+      ok({
+        sessionId: BROWSER_SESSION_ID,
+        endedAt: '2026-02-07T00:20:00.000Z',
+        mode: 'exam',
+        questionCount: 2,
+        totals: {
+          answered: 2,
+          scored: 2,
+          correct: 1,
+          accuracy: 0.5,
+          durationSeconds: 1200,
+        },
+      }),
+    );
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
     getPracticeSessionReviewMock.mockResolvedValue(
       ok(
         createReviewResponse({
@@ -243,10 +246,10 @@ describe('usePracticeSessionPageModel (browser)', () => {
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
 
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('summary');
@@ -267,19 +270,19 @@ describe('usePracticeSessionPageModel (browser)', () => {
         Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
       >();
 
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockImplementationOnce(() => recoverySummary.promise);
-    getNextQuestionMock.mockResolvedValue(ok(null));
+    getPracticeSessionSummaryMock.mockImplementationOnce(
+      () => recoverySummary.promise,
+    );
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
 
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('summary-session-id'))
       .toMatchTextContent(/^$/);
@@ -317,11 +320,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .not.toContain(BROWSER_SESSION_ID);
   });
 
-  it('does not re-read the summary when normal in-session navigation returns no question', async () => {
-    getPracticeSessionSummaryMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Practice session has not ended'),
-    );
-    getNextQuestionMock
+  it('does not read the summary when Next reports all tutor questions answered', async () => {
+    getSessionQuestionMock
       .mockResolvedValueOnce(
         ok(
           createQuestionResponse({
@@ -337,7 +337,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
           }),
         ),
       )
-      .mockResolvedValueOnce(ok(null));
+      .mockResolvedValueOnce(ok({ stage: 'all-answered', mode: 'tutor' }));
     mockBookmarksAndReview(
       createReviewResponse({
         mode: 'tutor',
@@ -364,31 +364,27 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(/^$/);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(2);
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
   it('recovers a summary when ending an active tutor session returns CONFLICT', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockResolvedValueOnce(
-        ok({
-          sessionId: BROWSER_SESSION_ID,
-          endedAt: '2026-02-07T00:20:00.000Z',
-          mode: 'tutor',
-          questionCount: 2,
-          totals: {
-            answered: 1,
-            scored: 2,
-            correct: 1,
-            accuracy: 0.5,
-            durationSeconds: 1200,
-          },
-        }),
-      );
-    getNextQuestionMock.mockResolvedValue(
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(
+      ok({
+        sessionId: BROWSER_SESSION_ID,
+        endedAt: '2026-02-07T00:20:00.000Z',
+        mode: 'tutor',
+        questionCount: 2,
+        totals: {
+          answered: 1,
+          scored: 2,
+          correct: 1,
+          accuracy: 0.5,
+          durationSeconds: 1200,
+        },
+      }),
+    );
+    getSessionQuestionMock.mockResolvedValue(
       ok(
         createQuestionResponse({
           questionId: BROWSER_QUESTION_1_ID,
@@ -442,15 +438,44 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent(/^$/);
   });
 
-  it('retries summary bootstrap before loading questions after a bootstrap error', async () => {
-    const deferredRetrySummary = createDeferred<ActionResult<never>>();
+  it('waits for a new stage on retry after an initial read failure', async () => {
+    const deferredStage =
+      createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
 
-    getPracticeSessionSummaryMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        errorResult('INTERNAL_ERROR', 'Summary bootstrap failed'),
+        errorResult('INTERNAL_ERROR', 'Initial read failed'),
       )
-      .mockImplementationOnce(() => deferredRetrySummary.promise);
-    getNextQuestionMock.mockResolvedValue(
+      .mockImplementationOnce(() => deferredStage.promise);
+    mockBookmarksAndReview(
+      createReviewResponse({
+        mode: 'tutor',
+        totalCount: 2,
+        answeredCount: 0,
+        markedCount: 0,
+      }),
+    );
+
+    const screen = await render(<PracticeSessionPageModelSummaryProbe />);
+
+    await expect
+      .element(screen.getByTestId('load-status'))
+      .toMatchTextContent('error');
+    await expect
+      .element(screen.getByTestId('error-message'))
+      .toMatchTextContent('Initial read failed');
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getNextQuestionMock).not.toHaveBeenCalled();
+
+    await screen.getByRole('button', { name: 'try-again' }).click();
+
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
+    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(0);
+    await expect
+      .element(screen.getByTestId('load-status'))
+      .toMatchTextContent('loading');
+
+    deferredStage.resolve(
       ok(
         createQuestionResponse({
           questionId: BROWSER_QUESTION_1_ID,
@@ -468,39 +493,6 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       ),
     );
-    mockBookmarksAndReview(
-      createReviewResponse({
-        mode: 'tutor',
-        totalCount: 2,
-        answeredCount: 0,
-        markedCount: 0,
-      }),
-    );
-
-    const screen = await render(<PracticeSessionPageModelSummaryProbe />);
-
-    await expect
-      .element(screen.getByTestId('load-status'))
-      .toMatchTextContent('error');
-    await expect
-      .element(screen.getByTestId('error-message'))
-      .toMatchTextContent('Summary bootstrap failed');
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
-    expect(getNextQuestionMock).not.toHaveBeenCalled();
-
-    await screen.getByRole('button', { name: 'try-again' }).click();
-
-    await expect
-      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(0);
-    await expect
-      .element(screen.getByTestId('load-status'))
-      .toMatchTextContent('loading');
-
-    deferredRetrySummary.resolve(
-      errorResult('CONFLICT', 'Practice session has not ended'),
-    );
 
     await expect
       .element(screen.getByTestId('load-status'))
@@ -508,37 +500,35 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(BROWSER_QUESTION_1_ID);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
-  it('sets error state and enables retry when bootstrap summary times out', async () => {
+  it('sets error state and enables retry when the initial stage read times out', async () => {
     vi.useFakeTimers();
     try {
-      const deferredSummary = createDeferred<ActionResult<never>>();
+      const deferredStage = createDeferred<ActionResult<never>>();
 
-      getPracticeSessionSummaryMock
-        .mockImplementationOnce(() => deferredSummary.promise)
+      getSessionQuestionMock
+        .mockImplementationOnce(() => deferredStage.promise)
         .mockResolvedValueOnce(
-          errorResult('CONFLICT', 'Practice session has not ended'),
+          ok(
+            createQuestionResponse({
+              questionId: BROWSER_QUESTION_1_ID,
+              session: {
+                mode: 'tutor',
+
+                deadlineAt: null,
+
+                remainingMs: null,
+
+                index: 0,
+                total: 2,
+                isMarkedForReview: false,
+              },
+            }),
+          ),
         );
-      getNextQuestionMock.mockResolvedValue(
-        ok(
-          createQuestionResponse({
-            questionId: BROWSER_QUESTION_1_ID,
-            session: {
-              mode: 'tutor',
-
-              deadlineAt: null,
-
-              remainingMs: null,
-
-              index: 0,
-              total: 2,
-              isMarkedForReview: false,
-            },
-          }),
-        ),
-      );
       mockBookmarksAndReview(
         createReviewResponse({
           mode: 'tutor',
@@ -553,7 +543,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
       await expect
         .element(screen.getByTestId('load-status'))
         .toMatchTextContent('loading');
-      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
       expect(getNextQuestionMock).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(STANDARD_READ_TIMEOUT_MS);
@@ -568,10 +558,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
 
       await screen.getByRole('button', { name: 'try-again' }).click();
 
-      await expect
-        .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-        .toBe(2);
-      await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+      await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
+      expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
       await expect
         .element(screen.getByTestId('load-status'))
         .toMatchTextContent('ready');
@@ -584,7 +572,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('transitions to error when question loading throws', async () => {
-    getNextQuestionMock.mockRejectedValue(new Error('Question load failed'));
+    getSessionQuestionMock.mockRejectedValue(new Error('Question load failed'));
     mockBookmarksAndReview(
       createReviewResponse({
         mode: 'exam',
@@ -605,5 +593,112 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('error-message'))
       .toMatchTextContent('Question load failed');
+  });
+
+  it('waits for the new session before showing a mode or keeping a navigator', async () => {
+    mockExamReviewNavigationSession();
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok(
+        createQuestionResponse({
+          questionId: BROWSER_QUESTION_1_ID,
+          session: {
+            mode: 'exam',
+            index: 0,
+            total: 3,
+            isMarkedForReview: false,
+          },
+        }),
+      ),
+    );
+    const page = await renderExamPageModel();
+    expect(page.result.current.sessionMode).toBe('exam');
+    const next = crypto.randomUUID();
+    const stage =
+      createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
+    getSessionQuestionMock.mockReturnValueOnce(stage.promise);
+    await page.rerender({ sessionId: next });
+    await expect
+      .poll(() => getSessionQuestionMock.mock.calls.at(-1))
+      .toEqual([{ sessionId: next }]);
+    expect(page.result.current.sessionMode).toBeNull();
+    expect(page.result.current.question).toBeNull();
+    stage.resolve(ok({ stage: 'all-answered', mode: 'tutor' }));
+    await expect.poll(() => page.result.current.sessionMode).toBe('tutor');
+    expect(page.result.current.sessionInfo).toBeNull();
+    expect(page.result.current.examTimer).toBeUndefined();
+    expect(page.result.current.navigator).toBeNull();
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+  });
+
+  it('retries a timed-out results read without asking for another question', async () => {
+    vi.useFakeTimers();
+    try {
+      const summary = mockCompletedTutorSession(BROWSER_SESSION_ID);
+      const delayed =
+        createDeferred<
+          Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
+        >();
+      getPracticeSessionSummaryMock.mockReturnValueOnce(delayed.promise);
+      const screen = await render(<PracticeSessionPageModelSummaryProbe />);
+      await expect
+        .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
+        .toBe(1);
+      await vi.advanceTimersByTimeAsync(STANDARD_READ_TIMEOUT_MS);
+      await expect
+        .element(screen.getByTestId('error-message'))
+        .toHaveTextContent('Request timed out. Please try again.');
+      await screen.getByRole('button', { name: 'try-again' }).click();
+      await expect
+        .element(screen.getByTestId('summary-session-id'))
+        .toHaveTextContent(summary.sessionId);
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+      delayed.resolve(errorResult('INTERNAL_ERROR', 'Late failure'));
+      await vi.advanceTimersByTimeAsync(0);
+      await expect
+        .element(screen.getByTestId('active-view'))
+        .toHaveTextContent('summary');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loads another session from review without carrying the review screen over', async () => {
+    mockExamReviewNavigationSession();
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'exam' }),
+    );
+    const page = await renderSessionPageModel();
+    await expect
+      .poll(() => page.result.current.review?.sessionId)
+      .toBe(BROWSER_SESSION_ID);
+    const next = crypto.randomUUID();
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'tutor' }),
+    );
+    await page.rerender({ sessionId: next });
+    await expect.poll(() => page.result.current.sessionMode).toBe('tutor');
+    expect(page.result.current.review).toBeNull();
+    expect(page.result.current.reviewLoadState?.status).toBe('idle');
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+  });
+
+  it('can retry a failed read after returning to a completed session', async () => {
+    const summary = mockCompletedTutorSession(BROWSER_SESSION_ID);
+    const page = await renderSessionPageModel();
+    await expect.poll(() => page.result.current.summary).toEqual(summary);
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'tutor' }),
+    );
+    await page.rerender({ sessionId: crypto.randomUUID() });
+    await expect.poll(() => page.result.current.summary).toBeNull();
+    await expect.poll(() => page.result.current.loadState.status).toBe('ready');
+    getSessionQuestionMock.mockRejectedValueOnce(new Error('Offline'));
+    await page.rerender({ sessionId: BROWSER_SESSION_ID });
+    await expect
+      .poll(() => page.result.current.loadState)
+      .toEqual({ status: 'error', message: 'Offline' });
+    page.result.current.onTryAgain();
+    await expect.poll(() => page.result.current.summary).toEqual(summary);
   });
 });

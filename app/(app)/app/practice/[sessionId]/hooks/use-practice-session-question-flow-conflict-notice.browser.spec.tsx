@@ -9,9 +9,9 @@ import {
   PracticeSessionConflictReasons,
 } from '@/src/application/errors';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
+import type { SessionQuestionReply } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
-import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 import { usePracticeSessionQuestionFlow } from './use-practice-session-question-flow';
 
 const fixtureSession1Id = crypto.randomUUID();
@@ -19,9 +19,9 @@ const fixtureQuestion1Id = crypto.randomUUID();
 const fixtureChoice1Id = crypto.randomUUID();
 
 function DraftSaveConflictNoticeProbe(input: {
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<NextQuestion | null>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -30,7 +30,7 @@ function DraftSaveConflictNoticeProbe(input: {
   return (
     <NotificationProvider>
       <DraftSaveConflictNoticeContent
-        getNextQuestionFn={input.getNextQuestionFn}
+        getSessionQuestionFn={input.getSessionQuestionFn}
         submitAnswerFn={input.submitAnswerFn}
         saveExamDraftAnswerFn={input.saveExamDraftAnswerFn}
       />
@@ -39,9 +39,9 @@ function DraftSaveConflictNoticeProbe(input: {
 }
 
 function DraftSaveConflictNoticeContent(input: {
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<NextQuestion | null>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -51,7 +51,7 @@ function DraftSaveConflictNoticeContent(input: {
   const flow = usePracticeSessionQuestionFlow({
     sessionId: fixtureSession1Id,
     isMounted: () => true,
-    getNextQuestionFn: input.getNextQuestionFn,
+    getSessionQuestionFn: input.getSessionQuestionFn,
     submitAnswerFn: input.submitAnswerFn,
     saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
   });
@@ -86,10 +86,10 @@ function DraftSaveConflictNoticeContent(input: {
 
 describe('usePracticeSessionQuestionFlow conflict notices', () => {
   it('announces a transient notice when draft save loses a state-write race', async () => {
-    const getNextQuestionFn = vi.fn<
-      (input: unknown) => Promise<ActionResult<NextQuestion | null>>
+    const getSessionQuestionFn = vi.fn<
+      (input: unknown) => Promise<ActionResult<SessionQuestionReply>>
     >(async () =>
-      ok(
+      sessionQuestionResult(
         createNextQuestion({
           questionId: fixtureQuestion1Id,
           choices: [
@@ -136,7 +136,7 @@ describe('usePracticeSessionQuestionFlow conflict notices', () => {
 
     const screen = await render(
       <DraftSaveConflictNoticeProbe
-        getNextQuestionFn={getNextQuestionFn}
+        getSessionQuestionFn={getSessionQuestionFn}
         submitAnswerFn={submitAnswerFn}
         saveExamDraftAnswerFn={saveExamDraftAnswerFn}
       />,

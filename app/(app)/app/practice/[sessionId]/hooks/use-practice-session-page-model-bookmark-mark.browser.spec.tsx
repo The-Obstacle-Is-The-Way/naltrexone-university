@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 import { createReviewResponse } from './practice-session-page-model.browser.fixtures';
 
 import {
@@ -10,7 +11,7 @@ import {
   BROWSER_QUESTION_2_ID,
   BROWSER_SESSION_ID,
   CHOICE_1,
-  getNextQuestionMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   PracticeSessionPageModelBookmarkPendingProbe,
   PracticeSessionPageModelBookmarkProbe,
@@ -24,8 +25,8 @@ setupPracticeSessionPageModelBrowserSpec();
 
 describe('usePracticeSessionPageModel (browser)', () => {
   it('emits bookmark feedback for repeated identical success messages', async () => {
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',
@@ -77,8 +78,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
   it('does not set transition pending state when toggling bookmarks', async () => {
     const deferred = createDeferred<ActionResult<{ bookmarked: boolean }>>();
 
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',
@@ -136,9 +137,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
         ActionResult<{ questionId: string; markedForReview: boolean }>
       >();
 
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -161,7 +162,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_2_ID,
           slug: 'question-2',
           stemMd: 'Question 2',
@@ -246,9 +247,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
         ActionResult<{ questionId: string; markedForReview: boolean }>
       >();
 
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -271,7 +272,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_2_ID,
           slug: 'question-2',
           stemMd: 'Question 2',

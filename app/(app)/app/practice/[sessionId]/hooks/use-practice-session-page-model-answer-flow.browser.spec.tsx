@@ -4,6 +4,7 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 
 import {
   createChoice,
@@ -20,7 +21,7 @@ import {
   CHOICE_1,
   CHOICE_2,
   CHOICE_3,
-  getNextQuestionMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   PracticeSessionPageModelHookProbe,
   PracticeSessionPageModelNavigationProbe,
@@ -33,7 +34,7 @@ setupPracticeSessionPageModelBrowserSpec();
 
 describe('usePracticeSessionPageModel (browser)', () => {
   it('saves the current exam draft before moving to the next question', async () => {
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
         ok(
           createQuestionResponse({
@@ -114,8 +115,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('loads the current question and allows selecting a choice', async () => {
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',
@@ -186,8 +187,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
   it('uses transition pending state for session answer submit without switching to loading status', async () => {
     const deferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
 
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',
@@ -252,9 +253,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('does not programmatically submit an active exam question before review', async () => {
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -277,7 +278,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_2_ID,
           slug: 'question-2',
           stemMd: 'Question 2',
@@ -331,16 +332,16 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'submit-answer' }).click();
 
     expect(submitAnswerMock).not.toHaveBeenCalled();
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(BROWSER_QUESTION_1_ID);
   });
 
   it('restores draft selections when navigating away and back before submit', async () => {
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -384,7 +385,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         ),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -435,7 +436,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent('true');
 
     await screen.getByRole('button', { name: 'next-question' }).click();
-    expect(getNextQuestionMock).toHaveBeenNthCalledWith(2, {
+    expect(getSessionQuestionMock).toHaveBeenNthCalledWith(2, {
       sessionId: BROWSER_SESSION_ID,
       fromIndex: 0,
     });
@@ -456,9 +457,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('restores submitResult when navigating away and back after submitting in tutor mode', async () => {
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -483,7 +484,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_2_ID,
           slug: 'question-2',
           stemMd: 'Question 2',
@@ -508,7 +509,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -643,8 +644,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('locks selection when loading a previously answered question', async () => {
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',

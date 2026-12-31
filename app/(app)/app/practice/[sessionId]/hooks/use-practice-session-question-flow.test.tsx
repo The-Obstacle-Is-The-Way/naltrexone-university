@@ -22,7 +22,7 @@ describe('usePracticeSessionQuestionFlow', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn: vi.fn(),
+        getSessionQuestionFn: vi.fn(),
         submitAnswerFn: vi.fn(),
         saveExamDraftAnswerFn: vi.fn(),
       }),
@@ -67,7 +67,7 @@ describe('usePracticeSessionQuestionFlow', () => {
         sessionId: fixtureSession1Id,
         autoload: false,
         isMounted: () => true,
-        getNextQuestionFn: vi.fn(),
+        getSessionQuestionFn: vi.fn(),
         submitAnswerFn,
         saveExamDraftAnswerFn: vi.fn(),
       }),

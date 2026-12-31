@@ -148,9 +148,9 @@ PracticeSessionPage (server)
 **Data flow for "Next":**
 1. User clicks "Next"
 2. `onNextQuestion()` → `loadNextQuestion()` (`app/(app)/app/practice/[sessionId]/practice-session-page-logic.ts`, which calls `runLoadQuestionFlow()` in `app/(app)/app/practice/shared/question-flow-actions.ts`)
-3. State cleared: `setSelectedChoiceId(null)`, `setSubmitResult(null)` (`app/(app)/app/practice/shared/question-flow-actions.ts:47-48`)
-4. Server action `getNextQuestion({ sessionId })` fetches next question
-5. On success: `setLoadState({ status: 'ready' })` triggers `syncQuestionStateFromDraftOrSession()`
+3. Clear the selection and previous submission.
+4. `getSessionQuestion` returns a question, `all-answered` or `over`. A fully answered tutor session offers **End session**. An ended session loads results.
+5. For a question, `setLoadState({ status: 'ready' })` triggers `syncQuestionStateFromDraftOrSession()`
 6. Sync restores `selectedChoiceId` and `isAnswered` from `session.latestSelectedChoiceId`
 7. In tutor sessions with prior answers, sync restores `submitResult` from `session.previousSubmission` (`app/(app)/app/practice/shared/use-question-flow-core.ts:156-177`)
 
@@ -383,7 +383,7 @@ The codebase has two navigators that look similar but serve different contexts:
 │    question-flow-actions.ts:                                        │
 │      setSelectedChoiceId(null)  ──► cleared before fetch            │
 │      setSubmitResult(null)      ──► cleared before fetch            │
-│    Server: getNextQuestion() → NextQuestion                         │
+│    Server: getSessionQuestion() → question, all-answered or over    │
 │      (includes session.previousSubmission in tutor when answered)    │
 │    use-question-flow-core.ts syncQuestionStateFromDraftOrSession():  │
 │      setSelectedChoiceId(latestSelectedChoiceId)  ──► restored      │

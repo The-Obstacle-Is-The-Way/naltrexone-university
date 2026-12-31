@@ -18,19 +18,18 @@ import {
 } from '@/app/(app)/app/practice/fire-and-forget';
 import { usePracticeQuestionBookmarks } from '@/app/(app)/app/practice/hooks/use-practice-question-bookmarks';
 import { usePracticeQuestionFeedback } from '@/app/(app)/app/practice/hooks/use-practice-question-feedback';
-import {
-  type ExamDraftAnswer,
-  getActionResultPracticeSessionConflictReason,
-  type SessionRecovery,
+import type {
+  ExamDraftAnswer,
+  SessionRecovery,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import {
   endPracticeSession,
   finalizeExamAnswers,
   getCompletedSessionQuestionsWithFeedback,
-  getNextQuestion,
   getPracticeSessionReview,
   getPracticeSessionSummary,
   getPracticeSessionTiming,
+  getSessionQuestion,
   saveExamDraftAnswer,
   setPracticeSessionQuestionMark,
   submitAnswer,
@@ -44,8 +43,6 @@ import { reportClientError } from '@/lib/report-client-error';
 import { useIsMounted } from '@/lib/use-is-mounted';
 import { withTimeout } from '@/lib/with-timeout';
 import type { GetPracticeSessionSummaryOutput } from '@/src/adapters/controllers/practice-controller';
-
-const BOOTSTRAP_SUMMARY_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 
 type SummaryRecovery = {
   sessionId: string;
@@ -75,7 +72,8 @@ export function usePracticeSessionPageModel(
     () => isPageMounted() && currentSessionIdRef.current === sessionId,
     [isPageMounted, sessionId],
   );
-  const bootstrapRequestIdRef = useRef(0);
+  // Leaving and reopening the same session also invalidates its old reads.
+  const sessionGenerationRef = useRef(0);
   const expiryAttemptRef = useRef<{
     sessionId: string;
     deadlineAt: string | null;
@@ -83,15 +81,15 @@ export function usePracticeSessionPageModel(
   } | null>(null);
   // A response from before zero cannot reopen editing or submit again.
   // Confirmed completion also takes precedence over a pending submission.
-  const completedExamId = useRef<string | null>(null);
+  const completedSessionId = useRef<string | null>(null);
   const canUpdateExam = useCallback(
-    () => isMounted() && completedExamId.current !== sessionId,
+    () => isMounted() && completedSessionId.current !== sessionId,
     [isMounted, sessionId],
   );
   const isExamExpiring = useCallback(
     () =>
       expiryAttemptRef.current?.sessionId === sessionId ||
-      completedExamId.current === sessionId,
+      completedSessionId.current === sessionId,
     [sessionId],
   );
   const [serverExpiry, setServerExpiry] = useState<{
@@ -137,7 +135,7 @@ export function usePracticeSessionPageModel(
     autoload: false,
     isMounted,
     isExamExpiring,
-    getNextQuestionFn: getNextQuestion,
+    getSessionQuestionFn: getSessionQuestion,
     submitAnswerFn: submitAnswer,
     saveExamDraftAnswerFn: saveExamDraftAnswer,
     onExamEnded,
@@ -324,7 +322,7 @@ export function usePracticeSessionPageModel(
       })
     : undefined;
 
-  const applyBootstrapSummary = useCallback(
+  const showSummary = useCallback(
     (summary: GetPracticeSessionSummaryOutput) => {
       reviewStage.setSummary(summary);
       questionFlow.setSessionMode(summary.mode);
@@ -352,7 +350,7 @@ export function usePracticeSessionPageModel(
     if (current?.sessionId === sessionId) return current.promise;
     const promise = withTimeout(
       getPracticeSessionSummary({ sessionId }),
-      BOOTSTRAP_SUMMARY_TIMEOUT_MS,
+      STANDARD_READ_TIMEOUT_MS,
     ).finally(() => {
       if (summaryRecoveryRef.current?.promise === promise) {
         summaryRecoveryRef.current = null;
@@ -363,64 +361,63 @@ export function usePracticeSessionPageModel(
   }, [sessionId]);
 
   const recoverSessionView = useCallback<SessionRecovery>(
-    async ({ reason, canCommit }) => {
+    async (destination) => {
       if (reviewStage.summary || reviewStage.postExamSummary) return true;
-      if (reason === 'empty' && questionFlow.sessionMode === 'tutor')
+      const { reason, canCommit } = destination;
+      if (reason === 'all-answered' && destination.mode === 'tutor') {
+        questionFlow.setSessionMode(destination.mode);
         return false;
+      }
 
-      const requestId = bootstrapRequestIdRef.current;
+      const generation = sessionGenerationRef.current;
       const stillCurrent = () =>
-        bootstrapRequestIdRef.current === requestId &&
+        sessionGenerationRef.current === generation &&
         isMounted() &&
         canCommit();
 
-      // After the final answer, expiry can overtake either read. Only a
-      // completed session may interrupt the timer's retry at that point.
+      // Expiry can overtake the review read. Only confirmed completion
+      // may interrupt the timer's retry at that point.
       const canApply = (ended: boolean) =>
-        stillCurrent() && (ended || reason !== 'empty' || !isExamExpiring());
+        stillCurrent() &&
+        (ended || reason !== 'all-answered' || !isExamExpiring());
 
-      // Keep the original conflict for a tutor or a session of unknown mode.
-      // A completed review or a known ended exam can only retry results.
+      // Preserve the original AlreadyEnded message on a failed tutor read.
+      // Wait for that read to finish before locking out newer navigation.
       const keepConflict =
         reason === 'ended' && questionFlow.sessionMode !== 'exam';
-      if (reason !== 'empty' && !keepConflict) {
-        completedExamId.current = sessionId;
-        reviewStage.setReview(null);
-        reviewStage.setReviewLoadState({ status: 'idle' });
+      const readFailed = (message: string) => {
+        if (keepConflict) {
+          completedSessionId.current = sessionId;
+          return false;
+        }
+        showReadError(message);
+        return true;
+      };
+      if (reason !== 'all-answered' && !keepConflict) {
+        completedSessionId.current = sessionId;
+        reviewStage.resetReview();
         questionFlow.resetQuestionState();
         questionFlow.setSessionMode(null);
         questionFlow.setLoadState({ status: 'loading' });
       }
 
       try {
-        const result = await readRecoverySummary();
-        if (!canApply(result.ok)) return true;
-        if (result.ok) {
-          applyBootstrapSummary(result.data);
-          return true;
+        if (reason !== 'all-answered') {
+          const result = await readRecoverySummary();
+          if (!stillCurrent()) return true;
+          if (result.ok) {
+            showSummary(result.data);
+            return true;
+          }
+          return readFailed(getActionResultErrorMessage(result));
         }
-        if (keepConflict) return false;
 
-        // Only the summary API's reasonless conflict means "still active".
-        // An explicit End session can finish a tutor session. Reopening one
-        // must only read its mode, including after a failed read and retry.
-        if (
-          reason !== 'empty' ||
-          result.error.code !== 'CONFLICT' ||
-          result.error.details?.reason !== undefined
-        ) {
-          showReadError(getActionResultErrorMessage(result));
-          return true;
-        }
         const review = await withTimeout(
           getPracticeSessionReview({ sessionId }),
           STANDARD_READ_TIMEOUT_MS,
         );
         if (!canApply(review.ok && Boolean(review.data.endedAt))) return true;
-        if (!review.ok) {
-          showReadError(getActionResultErrorMessage(review));
-          return true;
-        }
+        if (!review.ok) return readFailed(getActionResultErrorMessage(review));
         questionFlow.setLoadState({ status: 'ready' });
         return reviewStage.enterReview(review.data, stillCurrent);
       } catch (error) {
@@ -429,13 +426,11 @@ export function usePracticeSessionPageModel(
           component: 'UsePracticeSessionPageModel',
           action: 'recoverSessionView',
         });
-        if (keepConflict) return false;
-        showReadError(getThrownErrorMessage(error));
-        return true;
+        return readFailed(getThrownErrorMessage(error));
       }
     },
     [
-      applyBootstrapSummary,
+      showSummary,
       isExamExpiring,
       isMounted,
       questionFlow.sessionMode,
@@ -444,8 +439,7 @@ export function usePracticeSessionPageModel(
       readRecoverySummary,
       questionFlow.resetQuestionState,
       reviewStage.enterReview,
-      reviewStage.setReview,
-      reviewStage.setReviewLoadState,
+      reviewStage.resetReview,
       reviewStage.postExamSummary,
       reviewStage.summary,
       sessionId,
@@ -462,69 +456,27 @@ export function usePracticeSessionPageModel(
     };
   }, [recoverSessionView]);
 
-  const bootstrapSessionSummary = useCallback(() => {
-    const requestId = bootstrapRequestIdRef.current + 1;
-    bootstrapRequestIdRef.current = requestId;
+  useEffect(() => {
+    completedSessionId.current = null;
     reviewStage.setSummary(null);
-    questionFlow.setLoadState({ status: 'loading' });
-
-    void withTimeout(
-      getPracticeSessionSummary({ sessionId }),
-      BOOTSTRAP_SUMMARY_TIMEOUT_MS,
-    )
-      .then((result) => {
-        if (requestId !== bootstrapRequestIdRef.current || !isMounted()) return;
-
-        if (result.ok) {
-          applyBootstrapSummary(result.data);
-          return;
-        }
-
-        const practiceSessionConflictReason =
-          getActionResultPracticeSessionConflictReason(result);
-        const isLegacyReasonlessConflict =
-          result.error.code === 'CONFLICT' &&
-          result.error.details?.reason === undefined;
-        if (
-          practiceSessionConflictReason !== undefined ||
-          isLegacyReasonlessConflict
-        ) {
-          questionFlow.onTryAgain();
-          return;
-        }
-
-        showReadError(getActionResultErrorMessage(result));
-      })
-      .catch((error: unknown) => {
-        if (requestId !== bootstrapRequestIdRef.current || !isMounted()) return;
-        reportClientError(error, {
-          component: 'UsePracticeSessionPageModel',
-          action: 'bootstrapSessionSummary',
-        });
-        showReadError(getThrownErrorMessage(error));
-      });
+    reviewStage.resetReview();
+    questionFlow.resetQuestionState();
+    questionFlow.setSessionMode(null);
+    questionFlow.onTryAgain();
+    return () => {
+      sessionGenerationRef.current += 1;
+    };
   }, [
-    sessionId,
-    isMounted,
-    applyBootstrapSummary,
     questionFlow.onTryAgain,
-    questionFlow.setLoadState,
-    showReadError,
+    questionFlow.resetQuestionState,
+    questionFlow.setSessionMode,
+    reviewStage.resetReview,
     reviewStage.setSummary,
   ]);
 
-  useEffect(() => {
-    bootstrapSessionSummary();
-    return () => {
-      bootstrapRequestIdRef.current += 1;
-    };
-  }, [bootstrapSessionSummary]);
-
   const onTryAgain = useCallback(() => {
-    // A failed Next can leave the exam clock running. Retry the question
-    // directly so a failed bootstrap cannot clear a pending expiry retry.
-    if (!questionFlow.question && !isTimerActive) {
-      bootstrapSessionSummary();
+    if (completedSessionId.current === sessionId) {
+      onReviewEnded(isMounted);
       return;
     }
 
@@ -537,8 +489,9 @@ export function usePracticeSessionPageModel(
 
     questionFlow.onTryAgain();
   }, [
-    bootstrapSessionSummary,
-    isTimerActive,
+    sessionId,
+    onReviewEnded,
+    isMounted,
     questionFlow.onNavigateQuestion,
     questionFlow.onTryAgain,
     questionFlow.question,

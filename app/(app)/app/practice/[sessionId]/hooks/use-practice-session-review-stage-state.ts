@@ -36,6 +36,7 @@ export type UsePracticeSessionReviewStageStateInput = {
 
 export type UsePracticeSessionReviewStageStateOutput = {
   review: GetPracticeSessionReviewOutput | null;
+  resetReview: () => void;
   enterReview: (
     data: GetPracticeSessionReviewOutput,
     canCommit: () => boolean,
@@ -170,13 +171,17 @@ export function usePracticeSessionReviewStageState(
     [input.loadSpecificQuestion],
   );
 
-  const onFinalizeReview = useCallback((): Promise<boolean> => {
+  const resetReview = useCallback(() => {
     setReview(null);
     setReviewLoadState({ status: 'idle' });
     setIsInReviewStage(false);
     setIsReviewQuestionActive(false);
+  }, []);
+
+  const onFinalizeReview = useCallback((): Promise<boolean> => {
+    resetReview();
     return input.finalizeSession();
-  }, [input.finalizeSession]);
+  }, [input.finalizeSession, resetReview]);
 
   const onEndSession = useCallback(() => {
     if (
@@ -196,6 +201,7 @@ export function usePracticeSessionReviewStageState(
 
   return {
     review,
+    resetReview,
     enterReview,
     setReview,
     reviewLoadState,
