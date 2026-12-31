@@ -446,6 +446,10 @@ describe('an exam save on the session page (browser)', () => {
         totalCount: 2,
         answeredCount: 0,
         markedCount: 0,
+        rows: [
+          createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 }),
+          createReviewRow({ questionId: BROWSER_QUESTION_2_ID, order: 2 }),
+        ],
       }),
     );
 

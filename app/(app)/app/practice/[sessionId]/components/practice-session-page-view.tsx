@@ -335,7 +335,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       }
       canNavigatePrevious={previousQuestionId !== null}
       hasPreviousQuestion={(props.sessionInfo?.index ?? 0) > 0}
-      hasNextQuestion={nextQuestionId !== null}
+      hasNextQuestion={navigator ? nextQuestionId !== null : undefined}
     />
   );
 }

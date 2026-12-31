@@ -125,7 +125,6 @@ function hasBooleanCorrectness(
 type TutorActionBarProps = Pick<
   PracticeViewProps,
   | 'bookmarkStatus'
-  | 'hasNextQuestion'
   | 'hasPreviousQuestion'
   | 'canNavigatePrevious'
   | 'isBookmarked'
@@ -140,6 +139,7 @@ type TutorActionBarProps = Pick<
   | 'submitResult'
 > & {
   canSubmitSelectedChoice: boolean;
+  hasNextQuestion: boolean;
 };
 
 function TutorActionBar(props: TutorActionBarProps) {
@@ -147,14 +147,13 @@ function TutorActionBar(props: TutorActionBarProps) {
     props.isPending || props.loadState.status === 'loading';
   const isPreviousDisabled =
     isActionBarDisabled || props.canNavigatePrevious === false;
-  const isLastQuestion = props.hasNextQuestion === false;
   const hasPreviousAction = !!(
     props.onPreviousQuestion && props.hasPreviousQuestion
   );
-  const hasNextAction = !isLastQuestion && props.submitResult !== null;
+  const hasNextAction = props.hasNextQuestion && props.submitResult !== null;
   const hasSubmitAction = !!(props.canSubmitSelectedChoice && props.onSubmit);
   const hasEndSessionAction = !!(
-    isLastQuestion &&
+    !props.hasNextQuestion &&
     props.submitResult !== null &&
     props.onEndSession
   );
@@ -266,7 +265,7 @@ type ExamActionBarProps = Pick<
   | 'onNextQuestion'
   | 'onPreviousQuestion'
 > & {
-  isLastSessionQuestion: boolean;
+  hasNextQuestion: boolean;
 };
 
 function ExamActionBar(props: ExamActionBarProps) {
@@ -275,14 +274,7 @@ function ExamActionBar(props: ExamActionBarProps) {
   const isPreviousDisabled =
     isNavigationDisabled || props.canNavigatePrevious === false;
   const nextActionDescriptionId = useId();
-  const nextActionDescription =
-    props.isLastSessionQuestion && props.onEndSession
-      ? 'Opens review and submit.'
-      : null;
-  const onMiddleAction =
-    props.isLastSessionQuestion && props.onEndSession
-      ? props.onEndSession
-      : props.onNextQuestion;
+  const onReview = props.hasNextQuestion ? undefined : props.onEndSession;
   const navigationGroup = (
     <div
       className="flex flex-wrap items-center gap-3"
@@ -300,9 +292,9 @@ function ExamActionBar(props: ExamActionBarProps) {
         </Button>
       ) : null}
 
-      {nextActionDescription ? (
+      {onReview ? (
         <span id={nextActionDescriptionId} className="sr-only">
-          {nextActionDescription}
+          Opens review and submit.
         </span>
       ) : null}
 
@@ -310,14 +302,10 @@ function ExamActionBar(props: ExamActionBarProps) {
         type="button"
         className="rounded-full"
         disabled={isNavigationDisabled}
-        onClick={onMiddleAction}
-        aria-describedby={
-          nextActionDescription ? nextActionDescriptionId : undefined
-        }
+        onClick={onReview ?? props.onNextQuestion}
+        aria-describedby={onReview ? nextActionDescriptionId : undefined}
       >
-        {props.isLastSessionQuestion && props.onEndSession
-          ? 'Review & Submit'
-          : 'Next'}
+        {onReview ? 'Review & Submit' : 'Next'}
       </Button>
     </div>
   );
@@ -328,7 +316,6 @@ function ExamActionBar(props: ExamActionBarProps) {
 type UnavailableActionBarProps = Pick<
   PracticeViewProps,
   | 'canNavigatePrevious'
-  | 'hasNextQuestion'
   | 'hasPreviousQuestion'
   | 'isPending'
   | 'loadState'
@@ -337,6 +324,7 @@ type UnavailableActionBarProps = Pick<
   | 'onPreviousQuestion'
 > & {
   endLabel: string;
+  hasNextQuestion: boolean;
 };
 
 // Pattern Registry F-11: an unavailable item can't be answered, so it offers
@@ -344,7 +332,7 @@ type UnavailableActionBarProps = Pick<
 function UnavailableActionBar(props: UnavailableActionBarProps) {
   const isNavigationDisabled =
     props.isPending || props.loadState.status === 'loading';
-  const continues = props.hasNextQuestion !== false || !props.onEndSession;
+  const continues = props.hasNextQuestion || !props.onEndSession;
 
   return (
     <div
@@ -389,11 +377,11 @@ export function PracticeView(props: PracticeViewProps) {
     href: ROUTES.APP_DASHBOARD,
     label: 'Back to Dashboard',
   };
-  const isLastSessionQuestion =
-    sessionInfo !== null &&
-    typeof sessionInfo.index === 'number' &&
-    typeof sessionInfo.total === 'number' &&
-    sessionInfo.index >= sessionInfo.total - 1;
+  // Until the navigator says which questions are still available, the
+  // question's place in the session says whether another follows.
+  const hasNextQuestion =
+    props.hasNextQuestion ??
+    (sessionInfo === null || sessionInfo.index < sessionInfo.total - 1);
   const unavailable =
     props.question === null && props.loadState.status === 'ready'
       ? (props.unavailable ?? null)
@@ -459,7 +447,7 @@ export function PracticeView(props: PracticeViewProps) {
         <ExamActionBar
           canNavigatePrevious={props.canNavigatePrevious}
           hasPreviousQuestion={props.hasPreviousQuestion}
-          isLastSessionQuestion={isLastSessionQuestion}
+          hasNextQuestion={hasNextQuestion}
           isPending={props.isPending}
           loadState={props.loadState}
           onEndSession={props.onEndSession}
@@ -470,7 +458,7 @@ export function PracticeView(props: PracticeViewProps) {
         <TutorActionBar
           bookmarkStatus={props.bookmarkStatus}
           canNavigatePrevious={props.canNavigatePrevious}
-          hasNextQuestion={props.hasNextQuestion}
+          hasNextQuestion={hasNextQuestion}
           hasPreviousQuestion={props.hasPreviousQuestion}
           isBookmarked={props.isBookmarked}
           isPending={props.isPending}
@@ -494,7 +482,7 @@ export function PracticeView(props: PracticeViewProps) {
       <UnavailableActionBar
         canNavigatePrevious={props.canNavigatePrevious}
         endLabel={isExamMode ? 'Review & Submit' : endSessionLabel}
-        hasNextQuestion={props.hasNextQuestion}
+        hasNextQuestion={hasNextQuestion}
         hasPreviousQuestion={props.hasPreviousQuestion}
         isPending={props.isPending}
         loadState={props.loadState}

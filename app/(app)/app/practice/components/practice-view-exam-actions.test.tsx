@@ -213,26 +213,22 @@ describe('PracticeView exam actions', () => {
     expect(description?.textContent).toBe('Opens review and submit.');
   });
 
-  it('keeps Next as the non-final exam CTA even when hasNextQuestion is false', () => {
-    const html = renderExamView({
-      index: 0,
-      total: 2,
-      props: { hasNextQuestion: false },
-    });
-    const doc = parse(html);
-    const actionBar = doc.querySelector('[data-testid="bottom-action-bar"]');
-    const primaryGroup = doc.querySelector(
-      '[data-testid="exam-action-primary-group"]',
-    );
+  it.each([
+    [false, 0, ['Review & Submit']],
+    [undefined, 0, ['Next']],
+    [undefined, 1, ['Previous', 'Review & Submit']],
+  ])(
+    'with a later question available: %s, at index %i of 2, offers %j',
+    (hasNextQuestion, index, labels) => {
+      const doc = parse(
+        renderExamView({ index, total: 2, props: { hasNextQuestion } }),
+      );
 
-    expect(getButtonLabels(primaryGroup)).toEqual(['Next']);
-    expect(getButtonLabels(actionBar)).toEqual(['Next']);
-    expect(actionBar?.textContent).not.toContain('Mark for review');
-    expect(
-      doc.querySelector('[data-testid="exam-action-cta-group"]'),
-    ).toBeNull();
-    expect(html).not.toContain('Review answers');
-  });
+      expect(
+        getButtonLabels(doc.querySelector('[data-testid="bottom-action-bar"]')),
+      ).toEqual(labels);
+    },
+  );
 
   it('does not render Submit in exam mode', () => {
     const html = renderExamView({ index: 1, total: 2 });
