@@ -57,8 +57,8 @@ Use that first read on opening and the same contract on subsequent loads. Decide
 - [x] Step 1, use cases and actions. Cover each stage in both modes, an explicit target, an unavailable item, expiry, a competing finalizer, genuine failures and the old clients' exact replies.
 - [x] Step 1, browser. One stage read on opening, with no expected refusal. Cover all three replies on retry and from Review & Submit, stale replies, failed results, ended review and navigator reads, and no default mode.
 - [x] Step 2. Pin the reason in the use case, both repository paths in `practice-session-writes.integration.test.ts` and the fake. Guard against reasonless routing. Check concurrent changes, early expiry, unknown conflicts and retrying failed results after a refusal.
-- [ ] In a real browser, answer and finish both modes, let an exam expire and finish from another tab.
-- [ ] When closing, carry step 3 and retirement of the older session contract into Waiting.
+- [x] Local Chromium. Answered and finished both modes, ended each from a second tab and returned to results. Let the clock run out on a question and on Review & Submit. An exam opened on the previous release kept both choices and submitted once after a local deployment swap without a reload.
+- [x] Put step 3 and retirement of the older session contract in Waiting.
 - [ ] Check both modes on the dev preview, including expiry and another tab ending a session. Record the PR, promotion and verification.
 
 ## Related

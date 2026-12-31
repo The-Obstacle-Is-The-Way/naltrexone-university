@@ -38,6 +38,8 @@ Each trigger names its source ID. A split record may still be Active. Find close
 
 |ID|What waits|Priority|Revive when|
 |----|------------|----------|-------------|
+|DEBT-557|Replace page flags with a reducer. Test every event at every stage. Keep request guards and browser checks.|P3|The next PR after this fix changes practice session page behavior.|
+|DEBT-557|Retire the session input of `getNextQuestion`. Keep Quick Practice.|P3|A later release shows in a deployment test that old pages cannot reach the session branch.|
 |DEBT-539|Remove `scripts/seed-production.ts` and `pnpm db:seed:prod` (DEBT-532), their callers and obsolete tests and instructions. Retain the managed seed and shared `scripts/seed-environment-targets.ts` guards. Test the remaining entry points.|P3|The [pre-sale checklist](../business/README.md#before-the-first-live-sale) records the production bootstrap date and release. Open a code PR then. Recheck DEBT-483 separately.|
 |DEBT-483|Once a database has an active release, the managed seed refuses it rather than staging a release.|P3|A release is bootstrapped on any database the managed seed serves.|
 |DEBT-483|Build ADR-021 phase 5’s read-only release-zero inventory export. This is separate from the production bootstrap.|P3|The [owner confirms](../business/README.md#dated-and-recurring-checks) that the content repository’s SPEC-005 and SPEC-007 implement `stored-fields-json-v1`.|
