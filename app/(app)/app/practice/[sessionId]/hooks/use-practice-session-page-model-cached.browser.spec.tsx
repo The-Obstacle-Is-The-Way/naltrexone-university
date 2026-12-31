@@ -27,6 +27,7 @@ import {
   mockBookmarksAndReview,
   PracticeSessionPageModelViewProbe,
   saveExamDraftAnswerMock,
+  setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
 } from './use-practice-session-page-model-test-helpers';
 
@@ -138,6 +139,23 @@ describe('returning to a cached session', () => {
       .toHaveTextContent('question');
   });
 
+  it('is already loading when the page reappears, not out of questions', async () => {
+    startExam();
+    const screen = await render(sessionPage('visible'));
+    await expect
+      .element(screen.getByRole('radio', { name: 'Option A' }))
+      .toBeVisible();
+
+    // What the hidden page holds is the first thing a returning learner sees.
+    await screen.rerender(sessionPage('hidden'));
+    await expect
+      .element(screen.getByText('Loading question…'))
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByText('No more questions found.'))
+      .not.toBeInTheDocument();
+  });
+
   it('waits for the new stage before reloading the navigator on return', async () => {
     const item = startExam();
     const screen = await render(sessionPage('visible'));
@@ -233,6 +251,36 @@ describe('returning to a cached session', () => {
     expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
     await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
   });
+
+  it.each(['succeeds', 'fails'])(
+    'can mark the question again after a mark left behind %s',
+    async (outcome) => {
+      startExam();
+      const mark =
+        createDeferred<
+          Awaited<ReturnType<typeof setPracticeSessionQuestionMarkMock>>
+        >();
+      setPracticeSessionQuestionMarkMock.mockReturnValueOnce(mark.promise);
+      const screen = await render(sessionPage('visible'));
+      const button = screen.getByRole('button', { name: 'Mark for review' });
+      await button.click();
+      await expect.element(button).toBeDisabled();
+
+      await screen.rerender(sessionPage('hidden'));
+      if (outcome === 'fails') mark.reject(new Error('Mark failed offline'));
+      else
+        mark.resolve(
+          ok({ questionId: BROWSER_QUESTION_1_ID, markedForReview: true }),
+        );
+      await mark.promise.catch(() => undefined);
+      // Let the page finish with the reply before it is shown again.
+      await new Promise((resolve) => setTimeout(resolve));
+
+      await screen.rerender(sessionPage('visible'));
+      await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
+      await expect.element(button).toBeEnabled();
+    },
+  );
 
   it('keeps a failed draft save from an earlier visit off the reopened question', async () => {
     startExam();

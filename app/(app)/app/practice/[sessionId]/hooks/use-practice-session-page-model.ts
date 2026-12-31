@@ -469,10 +469,13 @@ export function usePracticeSessionPageModel(
       reviewStage.resetReview();
       questionFlow.resetQuestionState();
       questionFlow.setSessionMode(null);
+      // Without a question, ready would read as "No more questions found."
+      questionFlow.setLoadState({ status: 'loading' });
     };
   }, [
     questionFlow.onTryAgain,
     questionFlow.resetQuestionState,
+    questionFlow.setLoadState,
     questionFlow.setSessionMode,
     reviewStage.resetReview,
     reviewStage.setSummary,

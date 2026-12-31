@@ -146,9 +146,12 @@ export function usePracticeSessionMarkForReview(
           message: getThrownErrorMessage(error),
         });
       }
+      return;
+    } finally {
+      // Next keeps this state while the page is hidden, so the button would
+      // stay disabled on return if leaving skipped this.
       isMarkingRef.current = false;
       setIsMarkingForReview(false);
-      return;
     }
     if (!input.isMounted()) return;
 
@@ -165,16 +168,12 @@ export function usePracticeSessionMarkForReview(
         reason === PracticeSessionConflictReasons.AlreadyEnded &&
         input.onExamEnded
       ) {
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         input.onExamEnded();
         return;
       }
       // BUG-347: the server's deadline passed before the countdown reached
       // zero. Flush the on-screen answer, as a refused draft save does.
       if (reason === PracticeSessionConflictReasons.ExamTimeExpired) {
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         await input.recoverServerExpiredExam();
         return;
       }
@@ -183,8 +182,6 @@ export function usePracticeSessionMarkForReview(
           message: STATE_CHANGED_CONCURRENTLY_NOTICE,
           tone: 'info',
         });
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         return;
       }
 
@@ -200,8 +197,6 @@ export function usePracticeSessionMarkForReview(
           message: getActionResultErrorMessage(res),
         });
       }
-      isMarkingRef.current = false;
-      setIsMarkingForReview(false);
       return;
     }
 
@@ -229,8 +224,6 @@ export function usePracticeSessionMarkForReview(
     });
 
     markRequestTokenRef.current = null;
-    isMarkingRef.current = false;
-    setIsMarkingForReview(false);
   }, [
     input.isMounted,
     input.question,
