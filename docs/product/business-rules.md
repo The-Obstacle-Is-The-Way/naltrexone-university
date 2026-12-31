@@ -89,7 +89,7 @@ The server owns expiry. The browser counts down from server remaining time, usin
 
 The fake and Postgres run the same ordered saves and reload checks in `tests/shared/exam-draft-overlap-contract.ts`. The Postgres integration suite also holds one write open while a second connection tries to update the same draft.
 
-### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected. Try again retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
+### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected while the exam is active. After a competing edit notice, retry navigation (R40). For a save error with Try again, that button retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
 
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `remembers the exam when both a review question and the next review read fail`

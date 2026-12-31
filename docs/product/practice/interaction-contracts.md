@@ -148,7 +148,7 @@ The server grades the drafts together after confirmed submission or expiry (BS-0
 
 #### Draft-save triggers
 
-Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. **Try again** retries the save and reloads that question (R41).
+Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. A concurrent edit or a different choice kept by the server shows a notice. Try the navigation again (R40). For a save error with **Try again**, that button retries the save and reloads the question (R41).
 
 At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
 
@@ -165,9 +165,9 @@ Drafts live in each question's `practice_session_question_states` row, in fields
 
 #### Finalization
 
-Entering review saves the last question. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If submission fails, it shows the error and allows another attempt. If a save, mark or submission reports that the exam has already ended, the page closes the question and review controls. **Try again** then reloads results without submitting again. A lost response leaves the original submission key available for that retry.
+Opening review from a question saves its draft. **Submit exam** always asks for confirmation. If the review fails to load, the learner can retry the read or confirm submission after a warning that unanswered scored questions count as incorrect. During submission, the review locks its question buttons and submit control. If submission fails, it shows the error and allows another attempt. After a lost response, a retry on the same page reuses the submission key. If a save, mark or submission reports that the exam has already ended, the page closes the question and review controls. **Try again** then reloads results without submitting again.
 
-`src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read rolls the transaction back. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
+`src/application/use-cases/finalize-exam-answers.ts` grades the stored drafts, records omissions for unanswered items, ends the session and computes the summary in one transaction. A failed summary read inside the transaction rolls it back. A later failure to display results leaves the committed exam intact. Feedback and scores become visible after completion. The server applies the scoring exclusions in ADR-022.
 
 #### Per-question time accumulation
 
@@ -190,9 +190,8 @@ This handles revisits naturally: visit Q1 for 30s → jump to Q3 → come back t
 
 ### Locking
 
-- **No per-question locking during the exam.** Answers are freely changeable.
-- **Exam-level locking on `Submit exam`.** All answers become permanent. Feedback is revealed.
-- This matches the intended paper-exam mental model and common digital-assessment behavior.
+- **Temporary.** You can revisit a question and change your answer. Choices lock during a save and at zero. You can edit again after a save finishes with time left or the server corrects an early zero.
+- **Final.** Once the server grades the exam after submission or expiry, answers are final and feedback is available.
 
 ### Implementation note
 
