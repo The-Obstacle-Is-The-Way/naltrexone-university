@@ -4,7 +4,8 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 **Now** — 2026-12-30.
 - **Next.** DEBT-540’s first mutation wave.
-- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release and get the owner’s decision on DEBT-557 on 2027-01-12. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
+- **Practice.** After #1927 and BUG-399, build steps 1 and 2 of DEBT-557 together. Fix older-question retries (BUG-400) and mixed review revisions (BUG-401) separately.
+- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. BUG-391’s 100 CI runs and DEBT-414 F21’s first tagged report are due 2027-01-12. DEBT-511’s count is due 2027-02-12. Pin BUG-402’s test clock by 2027-05-31.
 - **Launch review.** Review the $200 Vercel pause before the first live sale (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, Clerk’s reply to the 2026-10-05 report and any Neon warning or spend alert.
@@ -16,6 +17,9 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
+|[BUG-400](./bug-400-retry-submits-an-old-choice.md)|Practice Again submits a choice from an older revision|P2|Open — offer a retry on the current revision|
+|[BUG-401](./bug-401-review-mixes-question-revisions.md)|Review can pair an older question with a newer explanation|P2|Open — bind both review reads to the same answer|
+|[BUG-402](./bug-402-subscription-sync-test-expires.md)|The subscription sync test expires on June 1, 2027|P3|Open — give the fake a fixed clock before the fixture expires; due 2027-05-31|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12|
@@ -24,7 +28,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
-|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P3|Blocked — await #1927 and BUG-399’s fix, then the owner’s decision on steps 1 and 2; follow-up due 2027-01-12|
+|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P2|Blocked — build steps 1 and 2 together after #1927 and BUG-399 reach dev|
 
 ## Waiting
 
