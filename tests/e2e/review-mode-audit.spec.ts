@@ -9,6 +9,7 @@ import {
   expectVerdictPillVisible,
   selectChoiceByLabel,
   submitQuestionForOutcome,
+  waitForQuestionLoadingToFinish,
 } from './helpers/question';
 import { runE2EUserStateReset } from './helpers/reset-e2e-user-state';
 import { startSession } from './helpers/session';
@@ -101,9 +102,7 @@ test.describe('review mode audit', () => {
     await expect(page).toHaveURL(/from=dashboard/);
     await expect(page).toHaveURL(/mode=review/);
     await expect(page.getByRole('heading', { name: 'Question' })).toBeVisible();
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
 
     await expectFeedbackVisible(page);
     await expect(
@@ -152,9 +151,7 @@ test.describe('review mode audit', () => {
 
     await expect(page).toHaveURL(/from=history/);
     await expect(page).toHaveURL(/mode=review/);
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
     await expectFeedbackVisible(page);
     await expectChoiceChecked(page, correctLabel);
 
@@ -181,9 +178,7 @@ test.describe('review mode audit', () => {
 
     await expect(page).toHaveURL(/from=history/);
     await expect(page).toHaveURL(/mode=review/);
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
     await expectFeedbackVisible(page);
     await expectChoiceChecked(page, incorrectLabel);
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
@@ -229,9 +224,7 @@ test.describe('review mode audit', () => {
     await expect(page).toHaveURL(/\/app\/questions\//, { timeout: 15_000 });
     await expect(page).toHaveURL(/mode=review/);
     await expect(page).toHaveURL(/from=summary/);
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
     await expectFeedbackVisible(page);
     const reviewChoice = page
       .locator('label')
@@ -294,9 +287,7 @@ test.describe('review mode audit', () => {
     await submitQuestionForOutcome(page, CORRECT_SLUG, 'Correct');
 
     await page.goto(`/app/questions/${CORRECT_SLUG}?from=history&mode=review`);
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
     await expectFeedbackVisible(page);
     const standaloneHistoryRetryButton = page.getByRole('button', {
       name: /^(Practice Again|Try Again)$/,
@@ -358,9 +349,7 @@ test.describe('review mode audit', () => {
       await expect(page).toHaveURL(/\/app\/questions\//, { timeout: 15_000 });
       await expect(page).toHaveURL(/from=bookmarks/);
       await expect(page).toHaveURL(/mode=review/);
-      await expect(page.getByText(/Loading question/i)).toBeHidden({
-        timeout: 15_000,
-      });
+      await waitForQuestionLoadingToFinish(page);
       await expect(
         page.getByText('Reviewing a bookmarked question.', { exact: true }),
       ).toBeVisible();
@@ -374,9 +363,7 @@ test.describe('review mode audit', () => {
 
     await page.goto(`/app/questions/${CORRECT_SLUG}`);
     await expect(page.getByRole('heading', { name: 'Question' })).toBeVisible();
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
 
     await selectChoiceByLabel(page, 'A');
     await page.getByRole('button', { name: 'Submit' }).click();
