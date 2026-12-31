@@ -24,6 +24,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
+|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P3|Open — build step 1 once #1927 and BUG-399’s fix merge, if the owner agrees; due 2027-01-12|
 
 ## Waiting
 
