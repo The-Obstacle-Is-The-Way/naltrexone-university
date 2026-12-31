@@ -128,6 +128,7 @@ describe('DrizzlePracticeSessionRepository question-state writes', () => {
     ).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'Practice session already ended',
+      details: { reason: 'practice_session_already_ended' },
     });
   });
 
@@ -142,6 +143,7 @@ describe('DrizzlePracticeSessionRepository question-state writes', () => {
     ).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'Practice session already ended',
+      details: { reason: 'practice_session_already_ended' },
     });
   });
 
@@ -435,6 +437,7 @@ describe('DrizzlePracticeSessionRepository optimistic version retries', () => {
     ).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'Practice session already ended',
+      details: { reason: 'practice_session_already_ended' },
     });
     expect(updateAttempts).toBe(3);
   });

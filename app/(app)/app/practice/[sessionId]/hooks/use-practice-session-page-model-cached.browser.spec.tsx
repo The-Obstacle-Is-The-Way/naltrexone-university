@@ -388,6 +388,15 @@ describe('returning to a cached session', () => {
 
   it.each(['before', 'during', 'after'])(
     'submits the choice first on return when the learner leaves %s the submission at zero',
+    {
+      meta: {
+        ruleProof: {
+          file: 'app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-cached.browser.spec.tsx',
+          title:
+            'submits the choice first on return when the learner leaves %s the submission at zero',
+        },
+      },
+    },
     async (left) => {
       vi.useFakeTimers();
       startExam(1_000);

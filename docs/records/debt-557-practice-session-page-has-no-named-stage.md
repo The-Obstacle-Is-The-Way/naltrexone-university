@@ -59,6 +59,7 @@ Use that first read on opening and the same contract on subsequent loads. Decide
 - [x] Step 2. Pin the reason in the use case, both repository paths in `practice-session-writes.integration.test.ts` and the fake. Guard against reasonless routing. Check concurrent changes, early expiry, unknown conflicts and retrying failed results after a refusal.
 - [x] Local Chromium. Answered and finished both modes, ended each from a second tab and returned to results. Let the clock run out on a question and on Review & Submit. An exam opened on the previous release kept both choices and submitted once after a local deployment swap without a reload.
 - [x] Put step 3 and retirement of the older session contract in Waiting.
+- [x] Review of the built change. Leaving the page and returning could show an empty session instead of loading, drop a choice made just before zero, cover the question with an earlier error or lose **Review & Submit**. Fixed and tested, with two older bugs. A mark in flight on leaving kept **Mark for review** disabled. An exam whose last question was withdrawn could offer no way to submit.
 - [ ] Check both modes on the dev preview, including expiry and another tab ending a session. Record the PR, promotion and verification.
 
 ## Related
