@@ -203,7 +203,7 @@ The rule is not "avoid dev-tooling majors." The rule is "isolate them so their f
 
 ## Packages That Move Together
 
-- **TypeScript 7 and 6.** Advance `typescript` and `@typescript/typescript6` together. Keep the Stryker `packageExtensions` TypeScript range in `pnpm-workspace.yaml` on TypeScript 6; Dependabot does not update it. TypeScript 7.1.2 exports a compiler API outside `unstable/`, so one package can go once `typescript` is on 7.1.2 or later, Stryker core is on 10.2.0 or later and every compiler-API consumer is ported (DEBT-460).
+- **TypeScript 7 and 6.** Advance `typescript` and `@typescript/typescript6` together. `typescript` 7.1.2 exports a compiler API outside `unstable/`, and Stryker core needs no TypeScript since 10.2.0, so `@typescript/typescript6` can go once every module here that uses the classic compiler API is ported (DEBT-460).
 - **Clerk.** Move `proxy.ts` off `createRouteMatcher` before any `@clerk/nextjs` major.
 
 ## Schema-Validation Majors

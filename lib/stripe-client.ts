@@ -39,7 +39,7 @@ export function createStripeClient(
      * - Verifying webhooks + checkout flows in a staging environment
      *
      * Reference: https://stripe.com/docs/upgrades#api-versions
-     * Last reviewed: 2026-12-08
+     * Last reviewed: 2026-12-29
      */
     apiVersion: STRIPE_API_VERSION,
     typescript: true,

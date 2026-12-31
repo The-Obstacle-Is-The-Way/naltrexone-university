@@ -34,18 +34,4 @@ describe('TypeScript compiler topology', () => {
     expect(ts.version).toMatch(/^6\./);
     expect(typeof ts.createSourceFile).toBe('function');
   });
-
-  // Stryker's sandbox preprocessor runs `import('typescript')` and calls the
-  // classic API, but declares no dependency, so pnpm packageExtensions gives
-  // it TypeScript 6. Without that, it would load TypeScript 7 and fail with
-  // `ts.parseConfigFileTextToJson is not a function`.
-  it('gives Stryker the TypeScript 6 compiler API', () => {
-    const strykerRequire = createRequire(
-      require.resolve('@stryker-mutator/core'),
-    );
-    const ts = strykerRequire('typescript');
-
-    expect(ts.version).toMatch(/^6\./);
-    expect(typeof ts.parseConfigFileTextToJson).toBe('function');
-  });
 });
