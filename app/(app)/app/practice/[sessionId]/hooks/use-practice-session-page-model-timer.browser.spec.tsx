@@ -104,7 +104,7 @@ function finalizedExam(answered: number) {
   return ok({
     sessionId: BROWSER_SESSION_ID,
     endedAt: '2026-05-22T12:01:12.000Z',
-    mode: 'exam',
+    mode: 'exam' as const,
     questionCount: 1,
     totals: {
       answered,
