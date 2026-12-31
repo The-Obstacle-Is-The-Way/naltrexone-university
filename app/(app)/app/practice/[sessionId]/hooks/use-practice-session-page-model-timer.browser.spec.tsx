@@ -20,6 +20,7 @@ import {
   errorResult,
   finalizeExamAnswersMock,
   getNextQuestionMock,
+  getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   mockBookmarksAndReview,
@@ -72,6 +73,14 @@ function mockActiveTimedExam(deadlineAt: string) {
   );
 }
 
+function mockExpiredDraftSave() {
+  saveExamDraftAnswerMock.mockResolvedValue(
+    errorResult('CONFLICT', 'Exam time has expired', {
+      reason: 'exam_time_expired',
+    }),
+  );
+}
+
 function hasSelectedFinalDraft(input: unknown): boolean {
   const finalDraftAnswer =
     typeof input === 'object' && input !== null && 'finalDraftAnswer' in input
@@ -91,42 +100,30 @@ function hasSelectedFinalDraft(input: unknown): boolean {
   );
 }
 
+function finalizedExam(answered: number) {
+  return ok({
+    sessionId: BROWSER_SESSION_ID,
+    endedAt: '2026-05-22T12:01:12.000Z',
+    mode: 'exam',
+    questionCount: 1,
+    totals: {
+      answered,
+      scored: 1,
+      correct: 0,
+      accuracy: 0,
+      durationSeconds: 72,
+    },
+  });
+}
+
 function mockFinalizeSummary(input: { answered?: number } = {}) {
-  const answered = input.answered ?? 0;
-  finalizeExamAnswersMock.mockResolvedValue(
-    ok({
-      sessionId: BROWSER_SESSION_ID,
-      endedAt: '2026-05-22T12:01:12.000Z',
-      mode: 'exam',
-      questionCount: 1,
-      totals: {
-        answered,
-        scored: 1,
-        correct: 0,
-        accuracy: 0,
-        durationSeconds: 72,
-      },
-    }),
-  );
+  finalizeExamAnswersMock.mockResolvedValue(finalizedExam(input.answered ?? 0));
 }
 
 function mockFinalizeSummaryFromFinalFlush() {
-  finalizeExamAnswersMock.mockImplementation(async (input: unknown) => {
-    const answered = hasSelectedFinalDraft(input) ? 1 : 0;
-    return ok({
-      sessionId: BROWSER_SESSION_ID,
-      endedAt: '2026-05-22T12:01:12.000Z',
-      mode: 'exam',
-      questionCount: 1,
-      totals: {
-        answered,
-        scored: 1,
-        correct: 0,
-        accuracy: 0,
-        durationSeconds: 72,
-      },
-    });
-  });
+  finalizeExamAnswersMock.mockImplementation(async (input: unknown) =>
+    finalizedExam(hasSelectedFinalDraft(input) ? 1 : 0),
+  );
 }
 
 describe('usePracticeSessionPageModel timer expiry', () => {
@@ -228,11 +225,6 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     mockActiveTimedExam('2026-05-22T12:00:01.000Z');
     mockFinalizeSummary();
-    saveExamDraftAnswerMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Exam time has expired', {
-        reason: 'exam_time_expired',
-      }),
-    );
 
     const screen = await render(<PracticeSessionPageModelReviewProbe />);
 
@@ -250,6 +242,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     await expect
       .element(screen.getByTestId('summary-answered-count'))
       .toMatchTextContent('0');
+    expect(saveExamDraftAnswerMock).not.toHaveBeenCalled();
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -597,11 +590,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     mockActiveTimedExam('2026-05-22T12:00:01.000Z');
     mockFinalizeSummary();
-    saveExamDraftAnswerMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Exam time has expired', {
-        reason: 'exam_time_expired',
-      }),
-    );
+    mockExpiredDraftSave();
 
     const screen = await render(<PracticeSessionPageModelReviewProbe />);
 
@@ -618,6 +607,9 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    expect(
+      hasSelectedFinalDraft(finalizeExamAnswersMock.mock.calls[0]?.[0]),
+    ).toBe(true);
   });
 
   it('manual Review & Submit trusts a server-expired draft save when the browser clock is behind', async () => {
@@ -625,11 +617,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     mockActiveTimedExam('2026-05-22T12:00:30.000Z');
     mockFinalizeSummaryFromFinalFlush();
-    saveExamDraftAnswerMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Exam time has expired', {
-        reason: 'exam_time_expired',
-      }),
-    );
+    mockExpiredDraftSave();
 
     const screen = await render(<PracticeSessionPageModelReviewProbe />);
 
@@ -689,16 +677,58 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the corrected countdown when a refused draft save forced zero and the next timing read fails', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+    const deadlineAt = '2026-05-22T12:01:12.000Z';
+    mockActiveTimedExam(deadlineAt);
+    mockExpiredDraftSave();
+    mockFinalizeSummary({ answered: 1 });
+    finalizeExamAnswersMock.mockImplementationOnce(async () => {
+      getPracticeSessionReviewMock.mockClear();
+      getPracticeSessionTimingMock
+        .mockClear()
+        .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 2_000 }))
+        .mockResolvedValue(errorResult('INTERNAL_ERROR', 'Timing unavailable'));
+      return errorResult('CONFLICT', 'Exam time has not expired', {
+        reason: 'exam_not_expired',
+      });
+    });
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    const timer = screen.getByRole('timer');
+    const second = screen.getByRole('radio', { name: 'Option B' });
+    await expect.element(second).toBeEnabled();
+    // The correction alone must not queue more actions ahead of submission.
+    expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
+    expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(2);
+    // A retrying text assertion could pass as the wrong countdown ticks down.
+    expect(timer.element().textContent).toContain('0:02');
+    await second.click();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect.element(timer).toMatchTextContent('0:01');
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+    expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toMatchObject({
+      finalDraftAnswer: { selectedChoiceId: BROWSER_CHOICE_2_ID },
+    });
+  });
+
   it('next-question trusts a server-expired draft save when the browser clock is behind', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     mockActiveTimedExam('2026-05-22T12:00:30.000Z');
     mockFinalizeSummaryFromFinalFlush();
-    saveExamDraftAnswerMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Exam time has expired', {
-        reason: 'exam_time_expired',
-      }),
-    );
+    mockExpiredDraftSave();
 
     const screen = await render(<PracticeSessionPageModelNavigationProbe />);
 
@@ -733,11 +763,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     mockActiveTimedExam('2026-05-22T12:00:30.000Z');
     mockFinalizeSummaryFromFinalFlush();
-    saveExamDraftAnswerMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Exam time has expired', {
-        reason: 'exam_time_expired',
-      }),
-    );
+    mockExpiredDraftSave();
 
     const screen = await render(<PracticeSessionPageModelNavigationProbe />);
 

@@ -27,7 +27,9 @@ import {
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   mockBookmarksAndReview,
+  mockCompletedTutorSession,
   PracticeSessionPageModelViewProbe,
+  renderExamPageModel,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
@@ -77,6 +79,25 @@ function timedQuestion(index: 0 | 1, total = 2) {
 describe('exam expiry during navigation', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('stops the old countdown while another session is loading', async () => {
+    startExam(1);
+    const page = await renderExamPageModel();
+    const next = mockCompletedTutorSession();
+    const pending =
+      createDeferred<
+        Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
+      >();
+    getPracticeSessionSummaryMock.mockReturnValueOnce(pending.promise);
+    await page.rerender({ sessionId: next.sessionId });
+    expect(getPracticeSessionSummaryMock).toHaveBeenLastCalledWith({
+      sessionId: next.sessionId,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    pending.resolve(ok(next));
+    await expect.poll(() => page.result.current.summary).toEqual(next);
   });
 
   it.each(['draft save', 'mark', 'submission', 'expiry'] as const)(
