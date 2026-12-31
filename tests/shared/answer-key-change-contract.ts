@@ -13,7 +13,10 @@ export type RevisionChange =
 export type AnswerKeyChangeHarness = {
   /** A question with two revisions, the second current, changed as asked. */
   seed(change: RevisionChange): Promise<{
-    repository: Pick<QuestionRepository, 'findByIdsForSession'>;
+    repository: Pick<
+      QuestionRepository,
+      'findByIdsForSession' | 'findOutlinesForSession'
+    >;
     questionId: string;
     currentRevisionId: string;
     earlierRevisionId: string;
@@ -72,5 +75,25 @@ export function runAnswerKeyChangeContract(
 
       expect(question?.answerKeyChanged).toBe(expected);
     });
+
+    // A session's question list reads outlines (BUG-398).
+    it.each(scenarios)(
+      '$name, read as an outline',
+      async ({ change, read, expected }) => {
+        const seeded = await (await createHarness()).seed(change);
+
+        const [outline] = await seeded.repository.findOutlinesForSession([
+          {
+            questionId: seeded.questionId,
+            questionRevisionId:
+              read === 'current'
+                ? seeded.currentRevisionId
+                : seeded.earlierRevisionId,
+          },
+        ]);
+
+        expect(outline?.answerKeyChanged).toBe(expected);
+      },
+    );
   });
 }

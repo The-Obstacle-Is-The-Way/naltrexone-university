@@ -1,6 +1,7 @@
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import {
   FakeAuthGateway,
+  FakeCountAvailableQuestionsByStatusUseCase,
   FakeCountAvailableQuestionsUseCase,
   FakeDiscardPracticeSessionUseCase,
   FakeEndPracticeSessionUseCase,
@@ -20,6 +21,7 @@ import {
   FakeSubscriptionRepository,
 } from '@/src/application/test-helpers/fakes';
 import type {
+  CountAvailableQuestionsByStatusOutput,
   DiscardPracticeSessionOutput,
   EndPracticeSessionOutput,
   FinalizeExamAnswersOutput,
@@ -39,6 +41,7 @@ import type { PracticeControllerDeps } from '../practice-controller';
 
 export type PracticeControllerTestDeps = PracticeControllerDeps & {
   countAvailableQuestionsUseCase: FakeCountAvailableQuestionsUseCase;
+  countAvailableQuestionsByStatusUseCase: FakeCountAvailableQuestionsByStatusUseCase;
   getIncompletePracticeSessionUseCase: FakeGetIncompletePracticeSessionUseCase;
   getCompletedSessionQuestionsWithFeedbackUseCase: FakeGetCompletedSessionQuestionsWithFeedbackUseCase;
   startPracticeSessionUseCase: FakeStartPracticeSessionUseCase;
@@ -63,6 +66,7 @@ export function createDeps(overrides?: {
   startThrows?: unknown;
   countOutput?: { count: number };
   countThrows?: unknown;
+  countByStatusOutput?: CountAvailableQuestionsByStatusOutput;
   discardOutput?: DiscardPracticeSessionOutput;
   discardThrows?: unknown;
   endOutput?: EndPracticeSessionOutput;
@@ -138,6 +142,13 @@ export function createDeps(overrides?: {
     overrides?.countOutput ?? { count: 0 },
     overrides?.countThrows,
   );
+
+  const countAvailableQuestionsByStatusUseCase =
+    new FakeCountAvailableQuestionsByStatusUseCase(
+      overrides?.countByStatusOutput ?? {
+        counts: { unanswered: 0, incorrect: 0, bookmarked: 0 },
+      },
+    );
 
   const discardPracticeSessionUseCase = new FakeDiscardPracticeSessionUseCase(
     overrides?.discardOutput ?? { discarded: true },
@@ -274,6 +285,7 @@ export function createDeps(overrides?: {
     getCompletedSessionQuestionsWithFeedbackUseCase,
     startPracticeSessionUseCase,
     countAvailableQuestionsUseCase,
+    countAvailableQuestionsByStatusUseCase,
     discardPracticeSessionUseCase,
     endPracticeSessionUseCase,
     finalizeExamAnswersUseCase,

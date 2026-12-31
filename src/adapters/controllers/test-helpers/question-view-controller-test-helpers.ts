@@ -27,14 +27,7 @@ export function createQuestionViewControllerDeps(overrides?: {
   sessions?: PracticeSession[];
   logger?: FakeLogger;
   questionRepository?: QuestionRepository;
-  getPreviousAttemptUseCase?: {
-    execute: (input: {
-      userId: string;
-      questionId: string;
-      attemptId?: string;
-      sessionId?: string;
-    }) => Promise<unknown>;
-  };
+  getPreviousAttemptUseCase?: Pick<GetPreviousAttemptUseCase, 'execute'>;
 }) {
   const user =
     overrides?.user === undefined
@@ -62,6 +55,7 @@ export function createQuestionViewControllerDeps(overrides?: {
 
   const checkEntitlementUseCase = new CheckEntitlementUseCase(
     subscriptionRepository,
+    () => new Date('2026-02-01T00:00:00Z'),
   );
 
   const questionRepository =

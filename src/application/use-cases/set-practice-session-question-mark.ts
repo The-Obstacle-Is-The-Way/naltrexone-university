@@ -46,6 +46,10 @@ export class SetPracticeSessionQuestionMarkUseCase {
       throw new ApplicationError(
         'CONFLICT',
         'Cannot modify a completed session',
+        undefined,
+        {
+          details: { reason: PracticeSessionConflictReasons.AlreadyEnded },
+        },
       );
     }
 

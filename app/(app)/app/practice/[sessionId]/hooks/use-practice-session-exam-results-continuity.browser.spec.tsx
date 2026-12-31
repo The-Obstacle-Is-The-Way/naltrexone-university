@@ -16,7 +16,7 @@ import {
   createSummary,
 } from './use-practice-session-exam-results-continuity.fixtures';
 
-const fixtureSession1Id = crypto.randomUUID();
+const fixtureSession1Id = createSummary().sessionId;
 const fixtureQ1Id = crypto.randomUUID();
 const fixtureQ2Id = crypto.randomUUID();
 const fixtureQ3Id = crypto.randomUUID();

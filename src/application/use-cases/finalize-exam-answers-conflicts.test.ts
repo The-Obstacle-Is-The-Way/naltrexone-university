@@ -52,9 +52,11 @@ describe('FinalizeExamAnswersUseCase', () => {
         userId: 'user-1',
         sessionId: 'session-1',
       }),
-    ).rejects.toEqual(
-      new ApplicationError('CONFLICT', 'Cannot finalize a completed session'),
-    );
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: PracticeSessionConflictMessages.AlreadyEnded,
+      details: { reason: PracticeSessionConflictReasons.AlreadyEnded },
+    });
   });
 
   it('maps a double-finalize already-answered loser to AlreadyEnded after a fresh re-read', async () => {

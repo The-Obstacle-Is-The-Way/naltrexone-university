@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549 and R39 with DEBT-552.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, and R42 with BUG-399.
 
 ## Practice sessions
 
@@ -37,6 +37,12 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `src/application/use-cases/start-practice-session.test.ts`: `throws CONFLICT when an incomplete session exists`
 - `tests/integration/session-attempt-repository.integration.test.ts`: `maps the real duplicate-incomplete-session constraint to the resume-or-abandon conflict`
 - `src/application/use-cases/discard-practice-session.test.ts`: `frees the incomplete-session slot so the user can start over`
+
+### R42. Reopening a fully answered, active exam opens Review & Submit. Reopening a fully answered tutor session leaves it open. If opening a question grades an expired exam, the learner sees the results.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `reopens a fully answered exam on Review & Submit without ending it`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `keeps a fully answered tutor session active even when its read has to be retried`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `shows the summary if opening a question from review graded the expired exam`
 
 ### R4. Tutor mode shows the answer and explanation at once; an active exam reveals no correctness until it ends.
 
@@ -62,14 +68,44 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
 
-The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. A timer request before server expiry preserves the draft and retries; manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
+The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `refuses timer finalization before expiry even without a final draft`
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `keeps early exam finalization endedAt at now`
 - `src/adapters/controllers/practice-controller-finalize-idempotency-conflicts.test.ts`: `retries an early expiry with the same key and grades its final draft at the server deadline`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the choice at zero through a failed finalization and retry`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `shows an unexpected failure at zero and retries the captured choice`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx`: `keeps a late question locked at zero after a failed expiry and a failed timing check`
+- `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.browser.spec.tsx`: `rechecks a refused expiry without waiting for a pre-expiry read or applying its result`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the draft frozen when a positive sample requested before zero arrives during submission`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `allows changes again when the server corrects a premature expiry`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `resynchronizes a premature expiry without losing the selection after a failed save`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `requires committed finalization before summary or completed feedback`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `lists the unfinished exam and its draft review without grading it`
+
+### R40. When an exam is open in two tabs or on two devices, each sends only choices made there. A save or final submission with no local choice preserves the stored choice. If the server keeps a different draft, the app tells the learner and keeps their new choice selected for retry. The first successful submission ends the exam for both. At expiry, only the submitting tab can include its unsaved choice, subject to R7.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `keeps the newer choice when a tab with more time that still shows the older one moves on`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner came back to here over a newer one from the other tab`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `announces a new choice that was not kept, stays on the question and saves it on the next try`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `grades the newer choice when time runs out in a tab that still shows the older one`
+- `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `grades the choice saved in another tab when the final flush carries none`
+- `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `applies the flushed selection even when its cumulativeMs is below a persisted draft`
+- `src/application/use-cases/save-exam-draft-answer.test.ts`: `rejects ended sessions`
+
+The fake and Postgres run the same ordered saves and reload checks in `tests/shared/exam-draft-overlap-contract.ts`. The Postgres integration suite also holds one write open while a second connection tries to update the same draft.
+
+### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected while the exam is active. After a competing edit notice, retry navigation (R40). For a save error with Try again, that button retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
+
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `retries the live choice after leaving a failed read through Review & Submit`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `remembers the exam when both a review question and the next review read fail`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `shows a failed exam submission on review and locks the questions while retrying`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `takes no other choice while $button saves an exam choice`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `saves the choice and stays on its question when Try again follows a failed exam save`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `saves the choice the learner went back to after a stored change lost its reply`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow-unsaved-choice.browser.spec.tsx`: `grades the choice the learner went back to when time runs out after a lost reply`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx`: `retries only results after %s reports that another tab submitted`
 
 ### R8. Only an unfinished exam can be discarded. A tutor session, whose answers are graded attempts, can only be ended, so its attempts are never deleted. Discarding a session that is already gone is a silent success.
 
@@ -112,6 +148,7 @@ The server owns expiry. The browser counts down from server remaining time, usin
 - `src/domain/value-objects/question-availability.test.ts`: `derives a %s question with withdrawn=%s and underReview=%s as %s`
 - `tests/shared/question-availability-contract.ts`: `$name, read through either revision`
 - `tests/shared/question-availability-contract.ts`: `$name, read by id`
+- `tests/shared/question-availability-contract.ts`: `$name, read as an outline`
 
 A hold blocks its exact revision from activation. A published replacement remains available without lifting the old hold. Once unpublished, any unresolved hold keeps the question Under review and unscored. A direct lift of the last hold leaves an omitted question Retired; it does not republish it.
 

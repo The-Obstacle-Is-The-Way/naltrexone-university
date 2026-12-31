@@ -1,32 +1,18 @@
 'use client';
 
 import { ChevronRightIcon } from 'lucide-react';
-import { Fragment, useRef } from 'react';
-import {
-  fireAndForget,
-  logUnhandledAsyncError,
-} from '@/app/(app)/app/practice/fire-and-forget';
+import { Fragment } from 'react';
 import { ReviewCorrectnessBadge } from '@/app/(app)/app/shared/components/review-correctness-badge';
 import {
   getReviewStatusLabel,
   getReviewVariant,
   isResultNotScored,
 } from '@/app/(app)/app/shared/components/review-navigator-utils';
+import { ErrorCard } from '@/components/error-card';
 import {
   questionAvailabilityHeading,
   questionAvailabilityLabel,
 } from '@/components/question/question-availability-notice';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -36,6 +22,8 @@ import type {
   GetPracticeSessionReviewOutput,
 } from '@/src/application/use-cases';
 import { countsIfEndedNow } from '@/src/domain/services';
+
+import { SubmitExamButton } from './submit-exam-button';
 
 type NavigatorReview =
   | GetPracticeSessionReviewOutput
@@ -50,12 +38,14 @@ export function QuestionNavigator({
   review,
   currentQuestionId,
   controlledPanelId,
+  disabled = false,
   mode = 'exam',
   onNavigateQuestion,
 }: {
   review: NavigatorReview;
   currentQuestionId: string | null;
   controlledPanelId: string;
+  disabled?: boolean;
   mode?: 'exam' | 'review' | undefined;
   onNavigateQuestion: (questionId: string) => void;
 }) {
@@ -115,7 +105,7 @@ export function QuestionNavigator({
                   'relative rounded-full',
                   mode === 'review' && isCurrent && 'ring-[3px] ring-ring/50',
                 )}
-                disabled={!row.isAvailable}
+                disabled={disabled || !row.isAvailable}
                 onClick={() => onNavigateQuestion(row.questionId)}
                 aria-label={`Question ${row.order}: ${statusParts.join(', ')}`}
                 aria-current={isCurrent ? 'step' : undefined}
@@ -146,16 +136,17 @@ export function QuestionNavigator({
 export function ExamReviewView({
   review,
   isPending,
+  submissionError,
   onOpenQuestion,
   onFinalizeReview,
 }: {
   review: GetPracticeSessionReviewOutput;
   isPending: boolean;
+  submissionError?: string | null;
   onOpenQuestion: (questionId: string) => void;
   onFinalizeReview: () => Promise<boolean | undefined>;
 }) {
   const unansweredCount = review.totalCount - review.answeredCount;
-  const isFinalizingRef = useRef(false);
 
   return (
     <div className="space-y-6">
@@ -257,6 +248,7 @@ export function ExamReviewView({
                   type="button"
                   variant="secondary"
                   className={examReviewRowButtonClasses}
+                  disabled={isPending}
                   onClick={() => onOpenQuestion(row.questionId)}
                 >
                   <span className="sr-only">Open question </span>
@@ -272,58 +264,13 @@ export function ExamReviewView({
         })}
       </ul>
 
+      {submissionError ? <ErrorCard>{submissionError}</ErrorCard> : null}
       <div className="flex flex-col gap-3 sm:flex-row">
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button type="button" className="rounded-full" disabled={isPending}>
-              {isPending ? 'Submitting…' : 'Submit exam'}
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Submit exam?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will end the session and save your results.
-                {/* ADR-022 Decision 5: only the items that will be scored. */}
-                {review.scoredUnansweredCount > 0 ? (
-                  <span className="mt-2 block text-destructive">
-                    You have {review.scoredUnansweredCount} unanswered{' '}
-                    {review.scoredUnansweredCount === 1
-                      ? 'question'
-                      : 'questions'}{' '}
-                    that will be scored as incorrect.
-                  </span>
-                ) : null}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button">
-                Keep reviewing
-              </AlertDialogCancel>
-              <AlertDialogAction
-                type="button"
-                variant="destructive"
-                disabled={isPending}
-                onClick={() => {
-                  if (isPending) return;
-                  if (isFinalizingRef.current) return;
-                  isFinalizingRef.current = true;
-
-                  fireAndForget(
-                    Promise.resolve()
-                      .then(() => onFinalizeReview())
-                      .finally(() => {
-                        isFinalizingRef.current = false;
-                      }),
-                    logUnhandledAsyncError,
-                  );
-                }}
-              >
-                Confirm submit
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <SubmitExamButton
+          isPending={isPending}
+          scoredUnansweredCount={review.scoredUnansweredCount}
+          onFinalizeReview={onFinalizeReview}
+        />
       </div>
     </div>
   );

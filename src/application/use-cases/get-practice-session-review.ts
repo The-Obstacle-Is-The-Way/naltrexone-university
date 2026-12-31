@@ -5,7 +5,7 @@ import type {
   QuestionRepository,
 } from '@/src/application/ports/repositories';
 import { enrichWithQuestion } from '@/src/application/shared/enrich-with-question';
-import { fetchSessionOwnedQuestionsById } from '@/src/application/shared/fetch-session-owned-questions-by-id';
+import { fetchSessionQuestionOutlinesById } from '@/src/application/shared/fetch-session-question-outlines-by-id';
 import {
   createPracticeSessionStateMap,
   getEffectiveSelectedChoiceId,
@@ -73,6 +73,8 @@ export type PracticeSessionReviewRow =
 
 export type GetPracticeSessionReviewOutput = {
   sessionId: string;
+  /** Present only when the session was over at the time of this read. */
+  endedAt?: string;
   mode: 'tutor' | 'exam';
   totalCount: number;
   answeredCount: number;
@@ -132,7 +134,7 @@ export class GetPracticeSessionReviewUseCase {
     // withdrawn one shows only where the learner answered it and the session
     // is over (ADR-021 §3). An omitted item is not an answer (ADR-022
     // Decision 2).
-    const questionById = await fetchSessionOwnedQuestionsById(
+    const questionById = await fetchSessionQuestionOutlinesById(
       this.questions,
       session.questionStates,
     );
@@ -212,6 +214,7 @@ export class GetPracticeSessionReviewUseCase {
 
     return {
       sessionId: session.id,
+      ...(session.endedAt ? { endedAt: session.endedAt.toISOString() } : {}),
       mode: session.mode,
       totalCount: session.questionIds.length,
       answeredCount,

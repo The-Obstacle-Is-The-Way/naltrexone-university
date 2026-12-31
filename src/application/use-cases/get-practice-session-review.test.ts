@@ -131,6 +131,7 @@ describe('GetPracticeSessionReviewUseCase', () => {
       {
         sessionId,
         mode: 'exam',
+        endedAt: '2026-02-06T00:10:00.000Z',
         totalCount: 2,
         answeredCount: 1,
         markedCount: 1,
@@ -233,38 +234,38 @@ describe('GetPracticeSessionReviewUseCase', () => {
       new FakeLogger(),
     );
 
-    await expect(useCase.execute({ userId, sessionId })).resolves.toMatchObject(
-      {
-        sessionId,
-        mode: 'exam',
-        totalCount: 3,
-        answeredCount: 2,
-        markedCount: 1,
-        rows: [
-          {
-            questionId: 'q1',
-            isAnswered: true,
-            isCorrect: null,
-            isOmitted: false,
-            markedForReview: false,
-          },
-          {
-            questionId: 'q2',
-            isAnswered: true,
-            isCorrect: null,
-            isOmitted: false,
-            markedForReview: true,
-          },
-          {
-            questionId: 'q3',
-            isAnswered: false,
-            isCorrect: null,
-            isOmitted: false,
-            markedForReview: false,
-          },
-        ],
-      },
-    );
+    const review = await useCase.execute({ userId, sessionId });
+    expect(review).not.toHaveProperty('endedAt');
+    expect(review).toMatchObject({
+      sessionId,
+      mode: 'exam',
+      totalCount: 3,
+      answeredCount: 2,
+      markedCount: 1,
+      rows: [
+        {
+          questionId: 'q1',
+          isAnswered: true,
+          isCorrect: null,
+          isOmitted: false,
+          markedForReview: false,
+        },
+        {
+          questionId: 'q2',
+          isAnswered: true,
+          isCorrect: null,
+          isOmitted: false,
+          markedForReview: true,
+        },
+        {
+          questionId: 'q3',
+          isAnswered: false,
+          isCorrect: null,
+          isOmitted: false,
+          markedForReview: false,
+        },
+      ],
+    });
   });
 
   it('marks ended exam terminal-null question states as omitted incorrect rows', async () => {
@@ -584,8 +585,10 @@ describe('GetPracticeSessionReviewUseCase', () => {
     await expect(useCase.execute({ userId, sessionId })).rejects.toMatchObject({
       code: 'INTERNAL_ERROR',
     });
-    // The review reads the questions the session's items bind (ADR-021).
-    expect(questions.findByIdsForSessionCalls).toEqual([['q1']]);
+    // The review reads the questions the session's items bind (ADR-021), as
+    // outlines: it shows no choice or explanation (BUG-398).
+    expect(questions.findOutlinesForSessionCalls).toEqual([['q1']]);
+    expect(questions.findByIdsForSessionCalls).toEqual([]);
     expect(logger.warnCalls).toEqual([]);
   });
 

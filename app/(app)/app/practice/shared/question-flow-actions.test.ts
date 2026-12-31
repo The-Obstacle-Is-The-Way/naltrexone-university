@@ -191,7 +191,7 @@ describe('question-flow-actions', () => {
     const setLoadState = vi.fn();
     const setQuestion = vi.fn();
     const onLoaded = vi.fn();
-    const recoverNullQuestion = vi.fn(async () => true);
+    const recoverSession = vi.fn(async () => true);
 
     await runLoadQuestionFlow({
       ...createRequestSequencing(),
@@ -208,10 +208,13 @@ describe('question-flow-actions', () => {
       setQuestionLoadedAt: () => undefined,
       setQuestion,
       onLoaded,
-      recoverNullQuestion,
+      recoverSession,
     });
 
-    expect(recoverNullQuestion).toHaveBeenCalledOnce();
+    expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
+      reason: 'empty',
+      canCommit: expect.any(Function),
+    });
     expect(setQuestion).not.toHaveBeenCalled();
     expect(onLoaded).not.toHaveBeenCalled();
     expect(setLoadState).toHaveBeenCalledOnce();
@@ -222,7 +225,7 @@ describe('question-flow-actions', () => {
     let loadState: AsyncLoadStateWithIdle = { status: 'idle' };
     let question: unknown = { questionId: fixtureQuestionOldId };
     const onLoaded = vi.fn();
-    const recoverNullQuestion = vi.fn(async () => false);
+    const recoverSession = vi.fn(async () => false);
 
     await runLoadQuestionFlow({
       ...createRequestSequencing(),
@@ -243,17 +246,20 @@ describe('question-flow-actions', () => {
         question = next;
       },
       onLoaded,
-      recoverNullQuestion,
+      recoverSession,
     });
 
-    expect(recoverNullQuestion).toHaveBeenCalledOnce();
+    expect(recoverSession).toHaveBeenCalledExactlyOnceWith({
+      reason: 'empty',
+      canCommit: expect.any(Function),
+    });
     expect(loadState).toEqual({ status: 'ready' });
     expect(question).toBeNull();
     expect(onLoaded).toHaveBeenCalledWith(null);
   });
 
   it('does not invoke null-question recovery when a real question loads', async () => {
-    const recoverNullQuestion = vi.fn(async () => true);
+    const recoverSession = vi.fn(async () => true);
 
     await runLoadQuestionFlow({
       ...createRequestSequencing(),
@@ -269,10 +275,10 @@ describe('question-flow-actions', () => {
       setSubmitRequestToken: () => undefined,
       setQuestionLoadedAt: () => undefined,
       setQuestion: () => undefined,
-      recoverNullQuestion,
+      recoverSession,
     });
 
-    expect(recoverNullQuestion).not.toHaveBeenCalled();
+    expect(recoverSession).not.toHaveBeenCalled();
   });
 
   it('uses the standard read timeout tier when loading questions', async () => {

@@ -304,15 +304,13 @@ which would copy the scope's user past `scrubEvent`.
   way the alerts' workflow does. One success resolves the issue. The next outage
   reopens the same issue and emails again. On 2026-12-23 Gmail put the second
   test's email in the same conversation as the first.
-  - First steps: load the site. If Vercel says that it is paused, open the
-    team's usage and billing: the project's $200 budget pauses production, and
-    [the environment guide](./environments.md#vercel-skew-protection-analytics-and-budgets)
-    says how to resume it. If not, check the latest production deployment,
-    then the domain in Vercel.
-  - A pass does not prove the database, sign-in, Checkout or a webhook: Vercel
-    can answer the home page from its cache. The monitor stays off
-    `/api/health` until Neon Launch, because that route queries the database on
-    every check. DEBT-548's row in the records index has the steps for moving it.
+  - Load the site first. If Vercel has paused it, check usage and billing
+    and follow the [resume procedure](./environments.md#vercel-skew-protection-analytics-and-budgets).
+    Otherwise check the latest production deployment and the domain in Vercel.
+  - Vercel can serve the home page from cache. A pass leaves the database,
+    sign-in, Checkout and webhooks untested. A regular database check could
+    keep compute awake. DEBT-556 tracks the owner's decision and the steps
+    for changing the monitor.
   - A check that meets a server error can also record one, with a user agent
     that contains `SentryUptimeBot`. That is at most 288 errors a day, against
     the plan's 5,000 a month.

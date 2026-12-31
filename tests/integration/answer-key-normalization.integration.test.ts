@@ -64,6 +64,34 @@ const cases = [
 ];
 
 describe('canonical answer keys on the production read paths', () => {
+  it('counts a change of correct label even when the text stays the same', async () => {
+    const question = await createQuestion(db, cleanup, {
+      slug: `it-label-change-${randomUUID()}`,
+      status: 'published',
+      difficulty: 'easy',
+    });
+    // Move the original correct text from B to A without changing the text.
+    const revision = revisionFields('Choice B');
+    await appendQuestionRevision(db, question.id, {
+      ...revision,
+      choices: revision.choices.map((choice) => ({
+        ...choice,
+        label: choice.isCorrect ? 'A' : 'B',
+        sortOrder: choice.isCorrect ? 1 : 2,
+      })),
+    });
+    const repository = new DrizzleQuestionRepository(db);
+    const binding = [
+      { questionId: question.id, questionRevisionId: question.revisionId },
+    ];
+    for (const rows of [
+      await repository.findByIdsForSession(binding),
+      await repository.findOutlinesForSession(binding),
+    ]) {
+      expect(rows).toMatchObject([{ id: question.id, answerKeyChanged: true }]);
+    }
+  });
+
   it.each(cases)(
     '$name agrees between question reads and aggregate scores',
     {
@@ -119,17 +147,19 @@ describe('canonical answer keys on the production read paths', () => {
           .where(eq(choices.questionRevisionId, graded.revisionId)),
       });
       const before = await historicalRows();
-      const [read] = await new DrizzleQuestionRepository(
-        db,
-      ).findByIdsForSession([
+      const repository = new DrizzleQuestionRepository(db);
+      const binding = [
         { questionId: question.id, questionRevisionId: graded.revisionId },
-      ]);
+      ];
+      const [read] = await repository.findByIdsForSession(binding);
+      const [outline] = await repository.findOutlinesForSession(binding);
       const score = await new DrizzleAttemptRepository(db).scoreByUserId(
         user.id,
         null,
       );
 
       expect(read?.answerKeyChanged).toBe(corrected);
+      expect(outline?.answerKeyChanged).toBe(corrected);
       expect(score).toEqual({
         scored: corrected ? 0 : 1,
         correct: corrected ? 0 : 1,

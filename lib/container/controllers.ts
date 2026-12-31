@@ -123,6 +123,8 @@ export function createControllerFactories(input: {
         useCases.createSetPracticeSessionQuestionMarkUseCase(),
       countAvailableQuestionsUseCase:
         useCases.createCountAvailableQuestionsUseCase(),
+      countAvailableQuestionsByStatusUseCase:
+        useCases.createCountAvailableQuestionsByStatusUseCase(),
       startPracticeSessionUseCase: useCases.createStartPracticeSessionUseCase(),
       discardPracticeSessionUseCase:
         useCases.createDiscardPracticeSessionUseCase(),

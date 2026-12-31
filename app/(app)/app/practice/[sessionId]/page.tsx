@@ -34,7 +34,7 @@ export default async function PracticeSessionPage({
   ]);
   return (
     <PracticeSessionPageClient
-      sessionId={sessionId}
+      sessionId={sessionId.toLowerCase()}
       toast={normalizeSearchParam(resolvedSearchParams?.toast)}
       requestedCount={normalizeSearchParam(
         resolvedSearchParams?.requestedCount,

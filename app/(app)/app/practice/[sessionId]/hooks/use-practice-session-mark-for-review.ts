@@ -77,6 +77,7 @@ type UsePracticeSessionMarkForReviewInput = {
   setReview: Dispatch<SetStateAction<GetPracticeSessionReviewOutput | null>>;
   isMounted: () => boolean;
   setPracticeSessionQuestionMarkFn: SetPracticeSessionQuestionMarkFn;
+  onExamEnded?: () => void;
   recoverServerExpiredExam: () => Promise<void>;
 };
 
@@ -160,6 +161,15 @@ export function usePracticeSessionMarkForReview(
         },
       );
       const reason = getActionResultPracticeSessionConflictReason(res);
+      if (
+        reason === PracticeSessionConflictReasons.AlreadyEnded &&
+        input.onExamEnded
+      ) {
+        isMarkingRef.current = false;
+        setIsMarkingForReview(false);
+        input.onExamEnded();
+        return;
+      }
       // BUG-347: the server's deadline passed before the countdown reached
       // zero. Flush the on-screen answer, as a refused draft save does.
       if (reason === PracticeSessionConflictReasons.ExamTimeExpired) {
@@ -231,6 +241,7 @@ export function usePracticeSessionMarkForReview(
     input.setReview,
     input.applySessionInfo,
     input.setPracticeSessionQuestionMarkFn,
+    input.onExamEnded,
     input.recoverServerExpiredExam,
     notify,
   ]);

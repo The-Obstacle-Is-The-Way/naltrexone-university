@@ -40,8 +40,8 @@ export type RequestSequencingHooks = {
   isLatestRequest: (requestId: number) => boolean;
 };
 
-export type NullQuestionRecovery = () => Promise<boolean>;
-export type EndedSessionConflictRecovery = (input: {
+export type SessionRecovery = (input: {
+  reason: 'empty' | 'ended' | 'review-ended';
   canCommit: () => boolean;
 }) => Promise<boolean>;
 
@@ -79,17 +79,18 @@ type EndedSessionConflictRecoveryResult =
 
 async function tryRecoverEndedSessionConflict(input: {
   result: ActionResult<unknown>;
-  recoverEndedSessionConflict: EndedSessionConflictRecovery | undefined;
+  recoverSession: SessionRecovery | undefined;
   canCommit: () => boolean;
 }): Promise<EndedSessionConflictRecoveryResult> {
   if (
-    !input.recoverEndedSessionConflict ||
+    !input.recoverSession ||
     !isPracticeSessionAlreadyEndedActionConflict(input.result)
   ) {
     return 'not-handled';
   }
 
-  const handled = await input.recoverEndedSessionConflict({
+  const handled = await input.recoverSession({
+    reason: 'ended',
     canCommit: input.canCommit,
   });
   if (!input.canCommit()) return 'stale-request';
@@ -107,6 +108,7 @@ export function buildTimeSpentSeconds(
 
 export async function runLoadQuestionFlow<TQuestion>(input: {
   requestInput: unknown;
+  emptyReason?: 'empty' | 'ended';
   getQuestionFn: (input: unknown) => Promise<ActionResult<TQuestion | null>>;
   nowMs: () => number;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
@@ -119,10 +121,10 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   setQuestionLoadedAt: (loadedAtMs: number | null) => void;
   setQuestion: (question: TQuestion | null) => void;
   onLoaded?: ((question: TQuestion | null) => void) | undefined;
-  recoverNullQuestion?: NullQuestionRecovery | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
+  isExamExpiring?: (() => boolean) | undefined;
   isMounted?: (() => boolean) | undefined;
 }): Promise<void> {
   assertRequestSequencingHooks(input);
@@ -146,7 +148,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
       LOAD_QUESTION_TIMEOUT_MS,
     );
   } catch (error) {
-    if (!canCommit()) return;
+    if (!canCommit() || input.isExamExpiring?.()) return;
 
     input.setLoadState({
       status: 'error',
@@ -160,12 +162,15 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     input.onLoaded?.(null);
     return;
   }
-  if (!canCommit()) return;
+  // An expired request for a specific question can itself grade the exam.
+  const endedOnRead =
+    input.emptyReason === 'ended' && res.ok && res.data === null;
+  if (!canCommit() || (!endedOnRead && blockedByExpiry(input, res))) return;
 
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({
       result: res,
-      recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+      recoverSession: input.recoverSession,
       canCommit,
     });
     if (recovery === 'stale-request' || recovery === 'handled') return;
@@ -183,8 +188,11 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     return;
   }
 
-  if (res.data === null && input.recoverNullQuestion) {
-    const handled = await input.recoverNullQuestion();
+  if (res.data === null && input.recoverSession) {
+    const handled = await input.recoverSession({
+      reason: input.emptyReason ?? 'empty',
+      canCommit,
+    });
     if (!canCommit()) return;
     if (handled) return;
   }
@@ -207,14 +215,25 @@ export function createTransitionedLoadAction(input: {
   };
 }
 
+// At zero ignore ordinary responses, but another tab can have finished
+// the exam before the queued expiry even reaches the server.
+function blockedByExpiry(
+  input: { isExamExpiring?: (() => boolean) | undefined },
+  result: ActionResult<unknown>,
+): boolean {
+  return Boolean(
+    input.isExamExpiring?.() &&
+      !isPracticeSessionAlreadyEndedActionConflict(result),
+  );
+}
+
 export function isExamExpiryDraftSaveConflict(
   result: ExamDraftSaveResult,
 ): boolean {
   return (
     !result.ok &&
     result.code === 'CONFLICT' &&
-    (result.reason === PracticeSessionConflictReasons.AlreadyEnded ||
-      result.reason === PracticeSessionConflictReasons.ExamTimeExpired)
+    result.reason === PracticeSessionConflictReasons.ExamTimeExpired
   );
 }
 
@@ -258,30 +277,34 @@ export async function maybeSaveDraftBeforeNavigation<
 >(input: {
   sessionId: string;
   question: TQuestion | null;
-  selectedChoiceId: string | null;
+  /**
+   * The choice the learner made here that is not saved yet. Null saves only the
+   * time, so a newer choice from another tab or device stays.
+   */
+  unsavedChoiceId: string | null;
   currentCumulativeMs: number;
-  lastSavedDraftSelectedChoiceId: string | null;
   lastSavedDraftCumulativeMs: number;
   saveExamDraftAnswerFn: (
     input: unknown,
   ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  isExamExpiring?: (() => boolean) | undefined;
+  isMounted?: () => boolean;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   onSaved?: (draft: {
     questionId: string;
     selectedChoiceId: string | null;
     cumulativeMs: number;
   }) => void;
+  onExamEnded?: (() => void) | undefined;
   onStateChangedConcurrently?: () => void;
 }): Promise<ExamDraftSaveResult> {
   if (!input.question) return { ok: true };
   if (input.question.session?.mode !== 'exam') return { ok: true };
 
-  const hasDraftChanged =
-    input.selectedChoiceId !== input.lastSavedDraftSelectedChoiceId;
   const hasCumulativeTimeAdvanced =
     input.currentCumulativeMs > input.lastSavedDraftCumulativeMs;
 
-  if (!hasDraftChanged && !hasCumulativeTimeAdvanced) {
+  if (input.unsavedChoiceId === null && !hasCumulativeTimeAdvanced) {
     return { ok: true };
   }
 
@@ -291,12 +314,14 @@ export async function maybeSaveDraftBeforeNavigation<
       input.saveExamDraftAnswerFn({
         sessionId: input.sessionId,
         questionId: input.question.questionId,
-        selectedChoiceId: input.selectedChoiceId,
+        selectedChoiceId: input.unsavedChoiceId,
         cumulativeMs: input.currentCumulativeMs,
       }),
       SAVE_DRAFT_TIMEOUT_MS,
     );
   } catch (error) {
+    if (input.isMounted?.() === false || input.isExamExpiring?.())
+      return { ok: false, code: null };
     input.setLoadState({
       status: 'error',
       message: getThrownErrorMessage(error),
@@ -304,9 +329,19 @@ export async function maybeSaveDraftBeforeNavigation<
     return { ok: false, code: null };
   }
 
+  // A late save must not navigate or start finalization in a different session.
+  if (input.isMounted?.() === false || blockedByExpiry(input, res))
+    return { ok: false, code: null };
   if (!res.ok) {
     const reason = getActionResultConflictReason(res);
-    if (reason === PracticeSessionConflictReasons.StateChangedConcurrently) {
+    if (
+      reason === PracticeSessionConflictReasons.AlreadyEnded &&
+      input.onExamEnded
+    ) {
+      input.onExamEnded();
+    } else if (
+      reason === PracticeSessionConflictReasons.StateChangedConcurrently
+    ) {
       input.onStateChangedConcurrently?.();
     } else {
       input.setLoadState({
@@ -326,6 +361,21 @@ export async function maybeSaveDraftBeforeNavigation<
     selectedChoiceId: res.data.draftSelectedChoiceId,
     cumulativeMs: res.data.draftCumulativeMs,
   });
+
+  // Another tab or device saved this question after more time, so the server
+  // kept its draft. Say so instead of moving on as if this choice were saved.
+  if (
+    input.unsavedChoiceId !== null &&
+    res.data.draftSelectedChoiceId !== input.unsavedChoiceId
+  ) {
+    input.onStateChangedConcurrently?.();
+    return {
+      ok: false,
+      code: 'CONFLICT',
+      reason: PracticeSessionConflictReasons.StateChangedConcurrently,
+    };
+  }
+
   return { ok: true };
 }
 
@@ -350,7 +400,7 @@ export async function runSubmitAnswerFlow<
     questionId?: string | null,
   ) => void;
   onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
-  recoverEndedSessionConflict?: EndedSessionConflictRecovery | undefined;
+  recoverSession?: SessionRecovery | undefined;
   /**
    * Reloads the item after a not-found answer, resolving true when that
    * explains the failure, e.g. the question was withdrawn (ADR-021 §3).
@@ -409,7 +459,7 @@ export async function runSubmitAnswerFlow<
     );
     const recovery = await tryRecoverEndedSessionConflict({
       result: res,
-      recoverEndedSessionConflict: input.recoverEndedSessionConflict,
+      recoverSession: input.recoverSession,
       canCommit,
     });
     if (recovery === 'stale-request' || recovery === 'handled') return;

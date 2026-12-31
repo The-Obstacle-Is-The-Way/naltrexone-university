@@ -501,9 +501,22 @@ describe('BUG-195: Question candidate status filters exclude active-exam attempt
         userId: user.id,
       }),
     ).resolves.toBe(1);
+    // Quick Practice's badges (BUG-398): a wrong answer moving a badge would
+    // tell the learner how an exam in progress is going.
+    const badgeFilters = {
+      tagSlugs: [tag.slug],
+      difficulties: [],
+      userId: user.id,
+    };
+    await expect(
+      questionRepo.countPublishedCandidateIdsByStatus(badgeFilters),
+    ).resolves.toEqual({ unanswered: 2, incorrect: 1, bookmarked: 0 });
 
     await sessionRepo.end(examSession.id, user.id);
 
+    await expect(
+      questionRepo.countPublishedCandidateIdsByStatus(badgeFilters),
+    ).resolves.toEqual({ unanswered: 1, incorrect: 2, bookmarked: 0 });
     const endedUnanswered = await questionRepo.listPublishedCandidateIds({
       tagSlugs: [tag.slug],
       difficulties: [],
@@ -615,5 +628,8 @@ describe('BUG-195: Question candidate status filters exclude active-exam attempt
         statuses: ['incorrect'],
       }),
     ).resolves.toBe(1);
+    await expect(
+      questionRepo.countPublishedCandidateIdsByStatus(filters),
+    ).resolves.toEqual({ unanswered: 1, incorrect: 1, bookmarked: 0 });
   });
 });

@@ -17,6 +17,9 @@ export const startPracticeSession = redirectOnUnsubscribed((input) =>
 export const countAvailableQuestions = redirectOnUnsubscribed((input) =>
   practiceActions.countAvailableQuestions(input),
 );
+export const countAvailableQuestionsByStatus = redirectOnUnsubscribed((input) =>
+  practiceActions.countAvailableQuestionsByStatus(input),
+);
 export const getIncompletePracticeSession = redirectOnUnsubscribed((input) =>
   practiceActions.getIncompletePracticeSession(input),
 );
