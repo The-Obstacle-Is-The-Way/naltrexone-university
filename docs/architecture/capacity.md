@@ -33,7 +33,7 @@ Ask for two weeks' notice of an expected group or shared network (DEBT-525).
 
 1. Agree on the group's timing, expected mix of sign-ins, purchases, practice and simultaneous submissions. Keep forecasts and measurements private. Suggest advance sign-in for classes.
 2. [Test the current build locally](#how-it-was-measured) for the expected group. Check the primary's utilization and waits, available spending room, email quota, alert delivery and who can respond. Get owner approval before any spend or configuration change. An increase in compute only helps a database bottleneck.
-3. Allow separate acknowledgments for a trial and for adding a card. Group subscriptions by renewal date. Compare the [daily job's](../../src/adapters/jobs/send-due-renewal-notices.ts) selection and dispatch limits with the runs left before the notice deadline. Count both early messages per annual renewal and leave room for monthly notices, backlog, retries and a missed run (DEBT-414 F19a). Escalate a shortfall before committing to the group.
+3. Group subscriptions by renewal date. Count two early messages per annual renewal. Once DEBT-414 F19a ships, also count the later notice in its own window. Where windows overlap, add up the work due on each run. Include monthly reminders, separate acknowledgments for a trial and for adding a card, backlog and retries. Check the [daily job's](../../src/adapters/jobs/send-due-renewal-notices.ts) selection and dispatch limits against each deadline, allowing for a missed run. Escalate a shortfall before committing to the group.
 4. During the event watch timings, timeouts, provider refusals and backlog together. Afterwards verify that writes, deliveries and queues recovered. Record conclusions privately.
 
 ## Is It Fast Enough Now?
