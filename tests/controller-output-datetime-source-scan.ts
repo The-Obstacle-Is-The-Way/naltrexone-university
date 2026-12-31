@@ -102,6 +102,11 @@ export const EXPECTED_SCHEMALESS_ACTIONS: readonly PassThroughAction[] = [
     datetimeFields: ['session.deadlineAt'],
   },
   {
+    filePath: 'src/adapters/controllers/question-controller.ts',
+    action: 'getSessionQuestion',
+    datetimeFields: ['item.session.deadlineAt'],
+  },
+  {
     filePath: 'src/adapters/controllers/question-view-controller.ts',
     action: 'getPreviousAttempt',
     datetimeFields: ['answeredAt'],
@@ -165,6 +170,24 @@ export const PASS_THROUGH_TYPE_SCANS: readonly PassThroughTypeScan[] = [
     typeName: 'NextQuestion',
     prefix: '',
     action: 'getNextQuestion',
+  },
+  {
+    filePath: 'src/application/use-cases/get-next-question.ts',
+    typeName: 'UnavailableSessionQuestion',
+    prefix: '',
+    action: 'getNextQuestion',
+  },
+  {
+    filePath: 'src/application/use-cases/get-next-question.ts',
+    typeName: 'NextQuestion',
+    prefix: 'item',
+    action: 'getSessionQuestion',
+  },
+  {
+    filePath: 'src/application/use-cases/get-next-question.ts',
+    typeName: 'UnavailableSessionQuestion',
+    prefix: 'item',
+    action: 'getSessionQuestion',
   },
   {
     filePath: 'src/application/use-cases/get-previous-attempt.ts',

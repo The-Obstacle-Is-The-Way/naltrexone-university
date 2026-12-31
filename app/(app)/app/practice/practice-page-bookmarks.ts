@@ -59,6 +59,9 @@ export function createBookmarksEffect(input: {
 
   void (async () => {
     input.setBookmarkStatus('loading');
+    // At zero the exam timer's submission goes first, as for the navigator.
+    await Promise.resolve();
+    if (!mounted) return;
     let res: ActionResult<{ questionIds: string[] }>;
     try {
       res = await withTimeout(

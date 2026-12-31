@@ -944,6 +944,7 @@ Neutral: <Card role="status" data-tone="neutral" className="gap-0 p-4 text-sm">
 - The action bar offers navigation only:
   - `Previous` when an earlier question is available, and `Next` when a later one is.
   - Otherwise, the session's end action: `Review & Submit` in an exam, `End session` in tutor mode.
+  - Without the navigator, `Next` and the end action, because `Next` can lead back to this item.
   - The learner can always move on; the page never leaves them at the unavailable item with no way forward.
   - Exam `Mark for review` is hidden for the item.
 - A question that becomes unavailable while the learner has it open behaves the same way. When their answer fails because the question is gone, the item is fetched again and, if it comes back unavailable, shows this notice instead of an error.

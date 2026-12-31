@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequestSequencing } from '@/app/(app)/app/practice/shared/request-sequencing-test-helpers';
+import { sessionQuestionResult } from './session-question-test-helpers';
 
 const fixtureAttempt1Id = crypto.randomUUID();
 const fixtureChoice1Id = crypto.randomUUID();
@@ -24,7 +25,7 @@ import {
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { err, ok } from '@/src/adapters/controllers/action-result';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
+import type { SessionQuestionReply } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
@@ -33,6 +34,15 @@ function createFixtureNextQuestion(
 ) {
   return createNextQuestion({
     questionId: fixtureQuestion1Id,
+    session: {
+      sessionId: fixtureSession1Id,
+      mode: 'tutor',
+      index: 0,
+      total: 1,
+      deadlineAt: null,
+      remainingMs: null,
+      isMarkedForReview: false,
+    },
     choices: [
       {
         id: fixtureChoice1Id,
@@ -53,15 +63,15 @@ describe('practice-session-page-logic', () => {
 
   describe('loadNextQuestion', () => {
     it('ignores stale responses when a newer request finishes first', async () => {
-      const first = createDeferred<ActionResult<NextQuestion | null>>();
-      const second = createDeferred<ActionResult<NextQuestion | null>>();
+      const first = createDeferred<ActionResult<SessionQuestionReply>>();
+      const second = createDeferred<ActionResult<SessionQuestionReply>>();
       let latestRequestId = 0;
       const responseQueue = [first.promise, second.promise];
 
-      const getNextQuestionFn = vi.fn(async () => {
+      const getSessionQuestionFn = vi.fn(async () => {
         const nextResponse = responseQueue.shift();
         if (!nextResponse) {
-          throw new Error('Unexpected call to getNextQuestionFn');
+          throw new Error('Unexpected call to getSessionQuestionFn');
         }
         return nextResponse;
       });
@@ -79,7 +89,7 @@ describe('practice-session-page-logic', () => {
 
       const loadFirst = loadNextQuestion({
         sessionId: fixtureSession1Id,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         nowMs: () => 1234,
         setLoadState,
         setSelectedChoiceId: vi.fn(),
@@ -95,7 +105,7 @@ describe('practice-session-page-logic', () => {
 
       const loadSecond = loadNextQuestion({
         sessionId: fixtureSession1Id,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         nowMs: () => 5678,
         setLoadState,
         setSelectedChoiceId: vi.fn(),
@@ -110,7 +120,7 @@ describe('practice-session-page-logic', () => {
       });
 
       second.resolve(
-        ok(
+        sessionQuestionResult(
           createFixtureNextQuestion({
             questionId: fixtureQuestion2Id,
             slug: 'q-2',
@@ -131,7 +141,7 @@ describe('practice-session-page-logic', () => {
       await loadSecond;
 
       first.resolve(
-        ok(
+        sessionQuestionResult(
           createFixtureNextQuestion({
             session: {
               sessionId: fixtureSession1Id,
@@ -171,8 +181,8 @@ describe('practice-session-page-logic', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () =>
-          ok(
+        getSessionQuestionFn: async () =>
+          sessionQuestionResult(
             createFixtureNextQuestion({
               session: {
                 sessionId: fixtureSession1Id,
@@ -210,15 +220,15 @@ describe('practice-session-page-logic', () => {
     });
 
     it('forwards questionId when loading a specific session question', async () => {
-      const getNextQuestionFn = vi.fn(async () =>
-        ok(createFixtureNextQuestion()),
+      const getSessionQuestionFn = vi.fn(async () =>
+        sessionQuestionResult(createFixtureNextQuestion()),
       );
 
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
         questionId: fixtureQuestion9Id,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         nowMs: () => 1234,
         setLoadState: vi.fn(),
         setSelectedChoiceId: vi.fn(),
@@ -230,22 +240,22 @@ describe('practice-session-page-logic', () => {
         setUnavailableItem: vi.fn(),
       });
 
-      expect(getNextQuestionFn).toHaveBeenCalledWith({
+      expect(getSessionQuestionFn).toHaveBeenCalledWith({
         sessionId: fixtureSession1Id,
         questionId: fixtureQuestion9Id,
       });
     });
 
     it('forwards fromIndex when advancing sequentially', async () => {
-      const getNextQuestionFn = vi.fn(async () =>
-        ok(createFixtureNextQuestion()),
+      const getSessionQuestionFn = vi.fn(async () =>
+        sessionQuestionResult(createFixtureNextQuestion()),
       );
 
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
         fromIndex: 4,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         nowMs: () => 1234,
         setLoadState: vi.fn(),
         setSelectedChoiceId: vi.fn(),
@@ -257,7 +267,7 @@ describe('practice-session-page-logic', () => {
         setUnavailableItem: vi.fn(),
       });
 
-      expect(getNextQuestionFn).toHaveBeenCalledWith({
+      expect(getSessionQuestionFn).toHaveBeenCalledWith({
         sessionId: fixtureSession1Id,
         fromIndex: 4,
       });
@@ -272,7 +282,8 @@ describe('practice-session-page-logic', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () => ok(null),
+        getSessionQuestionFn: async () =>
+          ok({ stage: 'all-answered' as const, mode: 'tutor' as const }),
         nowMs: () => 1234,
         setLoadState: vi.fn(),
         setSelectedChoiceId: vi.fn(),
@@ -298,7 +309,7 @@ describe('practice-session-page-logic', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () => err('INTERNAL_ERROR', 'Boom'),
+        getSessionQuestionFn: async () => err('INTERNAL_ERROR', 'Boom'),
         nowMs: () => 0,
         setLoadState,
         setSelectedChoiceId: vi.fn(),
@@ -327,7 +338,7 @@ describe('practice-session-page-logic', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () => {
+        getSessionQuestionFn: async () => {
           throw new Error('Boom');
         },
         nowMs: () => 0,
@@ -351,7 +362,7 @@ describe('practice-session-page-logic', () => {
     });
 
     it('returns no state updates when unmounted during loadNextQuestion', async () => {
-      const deferred = createDeferred<ActionResult<NextQuestion | null>>();
+      const deferred = createDeferred<ActionResult<SessionQuestionReply>>();
       let mounted = true;
 
       const setLoadState = vi.fn();
@@ -363,7 +374,7 @@ describe('practice-session-page-logic', () => {
       const promise = loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () => deferred.promise,
+        getSessionQuestionFn: async () => deferred.promise,
         nowMs: () => 1234,
         setLoadState,
         setSelectedChoiceId: vi.fn(),
@@ -377,7 +388,7 @@ describe('practice-session-page-logic', () => {
       });
 
       mounted = false;
-      deferred.resolve(ok(createFixtureNextQuestion()));
+      deferred.resolve(sessionQuestionResult(createFixtureNextQuestion()));
       await promise;
 
       expect(setQuestion).not.toHaveBeenCalled();
@@ -397,7 +408,8 @@ describe('practice-session-page-logic', () => {
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
         startTransition,
-        getNextQuestionFn: async () => ok(createFixtureNextQuestion()),
+        getSessionQuestionFn: async () =>
+          sessionQuestionResult(createFixtureNextQuestion()),
         nowMs: () => 0,
         setLoadState,
         setSelectedChoiceId: vi.fn(),

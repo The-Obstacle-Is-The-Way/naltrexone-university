@@ -27,4 +27,13 @@ describe('server action signatures', () => {
   it('every export takes at most its input, and no function declares its own action', () => {
     expect(scanServerActionFiles().flatMap(({ issues }) => issues)).toEqual([]);
   });
+
+  it('keeps the original question action callable alongside the new session action for pages open during deployment', () => {
+    const module = findServerActionModules().find(
+      ({ file }) => file === 'src/adapters/controllers/question-actions.ts',
+    );
+    expect(module?.exportedActions).toEqual(
+      expect.arrayContaining(['getNextQuestion', 'getSessionQuestion']),
+    );
+  });
 });

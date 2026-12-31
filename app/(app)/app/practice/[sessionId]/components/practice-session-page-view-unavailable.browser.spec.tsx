@@ -1,10 +1,14 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
 import {
   createReviewResponse,
   createReviewRow,
 } from '../hooks/practice-session-page-model.browser.fixtures';
-import { PracticeSessionPageView } from './practice-session-page-view';
+import {
+  PracticeSessionPageView,
+  type PracticeSessionPageViewProps,
+} from './practice-session-page-view';
 import { noop } from './practice-session-page-view-test-helpers';
 
 const fixtureSessionId = crypto.randomUUID();
@@ -28,6 +32,7 @@ function renderUnavailableItem(input: {
     onNextQuestion: () => void;
     onNavigateQuestion: (questionId: string) => void;
   };
+  overrides?: Partial<PracticeSessionPageViewProps>;
 }) {
   const ids = [fixtureQ1Id, fixtureQ2Id, fixtureQ3Id];
   return render(
@@ -77,6 +82,7 @@ function renderUnavailableItem(input: {
       onToggleMarkForReview={noop}
       onSelectChoice={noop}
       {...input.handlers}
+      {...input.overrides}
     />,
   );
 }
@@ -167,5 +173,49 @@ test.each([
       .click();
     expect(on.onEndSession).toHaveBeenCalledTimes(1);
     expect(on.onNextQuestion).not.toHaveBeenCalled();
+  },
+);
+
+test('ends an exam from the last question still available', async () => {
+  const on = handlers();
+  const screen = await renderUnavailableItem({
+    mode: 'exam',
+    unavailableQuestionId: fixtureQ3Id,
+    index: 1,
+    availableAfter: true,
+    handlers: on,
+    overrides: {
+      question: createNextQuestion({ questionId: fixtureQ2Id }),
+      unavailableItem: null,
+    },
+  });
+
+  await screen.getByRole('button', { name: 'Review & Submit' }).click();
+  expect(on.onEndSession).toHaveBeenCalledTimes(1);
+});
+
+// Without the navigator, Next can return to this same item. That is every
+// time when the learner has answered all the others.
+test.each([
+  ['exam', 'Review & Submit'],
+  ['tutor', 'End session'],
+] as const)(
+  'offers both Next and the end of the session from an unavailable item in %s mode without the navigator',
+  async (mode, label) => {
+    const on = handlers();
+    const screen = await renderUnavailableItem({
+      mode,
+      unavailableQuestionId: fixtureQ1Id,
+      index: 0,
+      availableAfter: true,
+      handlers: on,
+      overrides: { navigator: null },
+    });
+    const bar = screen.getByTestId('bottom-action-bar');
+
+    await bar.getByRole('button', { name: 'Next' }).click();
+    expect(on.onNextQuestion).toHaveBeenCalledTimes(1);
+    await bar.getByRole('button', { name: label }).click();
+    expect(on.onEndSession).toHaveBeenCalledTimes(1);
   },
 );

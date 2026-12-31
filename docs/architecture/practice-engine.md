@@ -76,7 +76,7 @@ All use cases follow the pattern: constructor injection of port interfaces, sing
 
 | Use Case | Input | Output | Error Codes |
 |----------|-------|--------|-------------|
-| `GetNextQuestion` | `{ userId, sessionId, questionId?, fromIndex? }` or `{ userId, filters }` | `NextQuestion` (choices without `isCorrect`), `UnavailableSessionQuestion` or `null` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
+| `GetNextQuestion` | `{ userId, sessionId, questionId?, fromIndex? }` or `{ userId, filters }` | `getSessionQuestion` requests the stage with the session input. It receives `question` with an available or unavailable item, `all-answered` or `over`. Quick Practice and older session pages receive an item or `null` through `getNextQuestion`. | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
 | `SubmitAnswer` | `{ userId, questionId, choiceId, sessionId?, timeSpentSeconds?, retryOfAttemptId?, retryOrigin?, retrySessionId? }` | `{ attemptId, isCorrect: boolean \| null, correctChoiceId: string \| null, explanationMd: string \| null, referenceMd: string \| null, choiceExplanations[] }` | `NOT_FOUND`, `CONFLICT`, `INTERNAL_ERROR`, `VALIDATION_ERROR`; active exam sessions are rejected |
 | `SaveExamDraftAnswer` | `{ userId, sessionId, questionId, selectedChoiceId, cumulativeMs }` | `PracticeSessionQuestionState` with the draft kept, which another tab may have saved | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT` |
 | `FinalizeExamAnswers` | `{ userId, sessionId, finalDraftAnswer?, onlyIfExpired? }` | `PracticeSessionSummary` | `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `INTERNAL_ERROR` |
@@ -155,7 +155,7 @@ Every practice-related server action:
 
 | Controller | Actions | Rate Limited | Idempotent |
 |-----------|---------|-------------|-----------|
-| `question-controller` | `getNextQuestion`, `submitAnswer` | submitAnswer: yes | submitAnswer: yes |
+| `question-controller` | `getSessionQuestion`, `getNextQuestion`, `submitAnswer` | submitAnswer: yes | submitAnswer: yes |
 | `question-view-controller` | `getQuestionBySlug`, `getPreviousAttempt` | no | no |
 | `practice-controller` | `startPracticeSession`, `countAvailableQuestions`, `countAvailableQuestionsByStatus`, `getIncompletePracticeSession`, `endPracticeSession`, `discardPracticeSession`, `finalizeExamAnswers`, `saveExamDraftAnswer`, `getPracticeSessionReview`, `getPracticeSessionSummary`, `getPracticeSessionTiming`, `getCompletedSessionQuestionsWithFeedback`, `getSessionHistory`, `setPracticeSessionQuestionMark` | start/end/discard/finalize/mark and exam draft saves: yes | start/end/discard/finalize/mark: yes |
 | `bookmark-controller` | `setBookmark`, `getBookmarks`, `getBookmarkQuestionIds`, `getBookmarkStatus` | setBookmark: yes | setBookmark: yes |

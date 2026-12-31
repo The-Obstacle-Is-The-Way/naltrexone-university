@@ -27,9 +27,10 @@ import {
   endPracticeSessionMock,
   errorResult,
   finalizeExamAnswersMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
+  getSessionQuestionMock,
+  mockCompletedTutorSession,
   mockExamReviewNavigationSession,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
@@ -45,7 +46,7 @@ async function answerLastOutstandingQuestionWithoutNavigator() {
   getPracticeSessionReviewMock.mockResolvedValueOnce(
     errorResult('INTERNAL_ERROR', 'Navigator unavailable'),
   );
-  getNextQuestionMock.mockResolvedValueOnce(
+  getSessionQuestionMock.mockResolvedValueOnce(
     ok(
       createQuestionResponse({
         questionId: BROWSER_QUESTION_1_ID,
@@ -94,10 +95,13 @@ function completedExam() {
 describe('usePracticeSessionPageModel (browser)', () => {
   it('reopens a fully answered exam on Review & Submit without ending it', async () => {
     mockExamReviewNavigationSession();
-    getNextQuestionMock.mockResolvedValueOnce(ok(null));
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'exam' }),
+    );
 
     const screen = await render(<PracticeSessionPageModelViewProbe />);
 
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
@@ -120,7 +124,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
     mockExamReviewNavigationSession();
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
-    getNextQuestionMock.mockResolvedValueOnce(ok(null));
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
     getPracticeSessionSummaryMock.mockResolvedValue(
       ok(createSummary({ sessionId: BROWSER_SESSION_ID })),
     );
@@ -133,7 +139,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByRole('button', { name: 'Submit exam' }))
       .not.toBeInTheDocument();
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
   });
@@ -153,7 +159,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByRole('button', { name: 'Review & Submit' }))
       .not.toBeInTheDocument();
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
     expect(saveExamDraftAnswerMock).not.toHaveBeenCalled();
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
@@ -165,7 +171,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
-    expect(getNextQuestionMock).toHaveBeenLastCalledWith({
+    expect(getSessionQuestionMock).toHaveBeenLastCalledWith({
       sessionId: BROWSER_SESSION_ID,
       fromIndex: 0,
     });
@@ -178,7 +184,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
       mockExamReviewNavigationSession();
       const { summary, endedReview } = completedExam();
       if (path === 'resume') {
-        getNextQuestionMock.mockResolvedValueOnce(ok(null));
+        getSessionQuestionMock.mockResolvedValueOnce(
+          ok({ stage: 'all-answered', mode: 'exam' }),
+        );
         getPracticeSessionReviewMock.mockImplementationOnce(async () => {
           getPracticeSessionSummaryMock.mockResolvedValue(ok(summary));
           getPracticeSessionReviewMock.mockResolvedValue(endedReview);
@@ -228,9 +236,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
         await expect
           .element(screen.getByRole('button', { name: /Open question 1/ }))
           .toBeVisible();
-        getNextQuestionMock.mockResolvedValueOnce(
+        getSessionQuestionMock.mockResolvedValueOnce(
           path === 'a question opened after expiry'
-            ? ok(null)
+            ? ok({ stage: 'over', mode: 'exam' })
             : errorResult(
                 'CONFLICT',
                 PracticeSessionConflictMessages.AlreadyEnded,
@@ -263,10 +271,11 @@ describe('usePracticeSessionPageModel (browser)', () => {
         )
         .not.toBeInTheDocument();
       await screen.getByRole('button', { name: 'Try again' }).click();
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
-      expect(getNextQuestionMock).toHaveBeenCalledTimes(
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(
         path === 'review' ? 1 : 2,
       );
       expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
@@ -276,100 +285,116 @@ describe('usePracticeSessionPageModel (browser)', () => {
 
   it('still recovers a fully answered exam when retrying the first question', async () => {
     mockExamReviewNavigationSession();
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockRejectedValueOnce(new Error('Question unavailable'))
-      .mockResolvedValueOnce(ok(null));
+      .mockResolvedValueOnce(ok({ stage: 'all-answered', mode: 'exam' }));
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(2);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
   });
 
   it('keeps a fully answered tutor session active even when its read has to be retried', async () => {
-    getNextQuestionMock.mockResolvedValue(ok(null));
-    getPracticeSessionReviewMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        errorResult('INTERNAL_ERROR', 'Review unavailable'),
+        errorResult('INTERNAL_ERROR', 'Session unavailable'),
       )
-      .mockResolvedValue(
-        ok(
-          createReviewResponse({
-            mode: 'tutor',
-            totalCount: 1,
-            answeredCount: 1,
-            markedCount: 0,
-            rows: [
-              createReviewRow({
-                questionId: BROWSER_QUESTION_1_ID,
-                order: 1,
-                isAnswered: true,
-              }),
-            ],
-          }),
-        ),
-      );
+      .mockResolvedValue(ok({ stage: 'all-answered', mode: 'tutor' }));
 
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await expect
       .element(screen.getByRole('alert'))
-      .toMatchTextContent('Review unavailable');
+      .toMatchTextContent('Session unavailable');
     await expect
       .element(screen.getByRole('button', { name: 'End session' }))
       .not.toBeInTheDocument();
     await screen.getByRole('button', { name: 'Try again' }).click();
-
     await expect
       .element(screen.getByText('No more questions found.'))
       .toBeVisible();
     await expect
       .element(screen.getByRole('heading', { name: 'Tutor Session' }))
       .toBeVisible();
-    expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(2);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+    expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
   });
 
-  it('lets the learner retry a failed summary re-read without guessing the session mode', async () => {
+  it('lets the learner retry a failed exam review read without guessing the session mode', async () => {
     mockExamReviewNavigationSession();
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockRejectedValueOnce(new Error('Summary recovery failed'));
-    getNextQuestionMock.mockResolvedValue(ok(null));
+    getPracticeSessionReviewMock.mockRejectedValueOnce(
+      new Error('Review recovery failed'),
+    );
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'all-answered', mode: 'exam' }),
+    );
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await expect
       .element(screen.getByRole('alert'))
-      .toMatchTextContent('Summary recovery failed');
+      .toMatchTextContent('Review recovery failed');
     await expect
       .element(screen.getByText('Tutor Session'))
       .not.toBeInTheDocument();
-    expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(4);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
   });
 
-  it('stops before reading review if the summary re-read returns an email conflict', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockResolvedValueOnce(
-        errorResult(
-          'CONFLICT',
-          UserConflictMessages.EmailOwnedByAnotherIdentity,
-          {
-            reason: ApplicationConflictReasons.UserEmailOwnedByAnotherIdentity,
-          },
-        ),
+  it.each(['tutor', 'exam'] as const)(
+    'retries only results after an ended %s session fails its first summary read',
+    async (mode) => {
+      const { summary, endedReview } = completedExam();
+      getSessionQuestionMock.mockResolvedValue(ok({ stage: 'over', mode }));
+      getPracticeSessionSummaryMock
+        .mockRejectedValueOnce(new Error('Summary recovery failed'))
+        .mockResolvedValue(ok({ ...summary, mode }));
+      getPracticeSessionReviewMock.mockResolvedValue(
+        ok({ ...endedReview.data, mode }),
       );
-    getNextQuestionMock.mockResolvedValue(ok(null));
+      const screen = await render(<PracticeSessionPageModelViewProbe />);
+      await expect
+        .element(screen.getByRole('alert'))
+        .toMatchTextContent('Summary recovery failed');
+      await expect
+        .element(
+          screen.getByRole('button', {
+            name: /^(Submit exam|End session|Review & Submit)$/,
+          }),
+        )
+        .not.toBeInTheDocument();
+      expect(getPracticeSessionReviewMock).not.toHaveBeenCalled();
+      await screen.getByRole('button', { name: 'Try again' }).click();
+      await expect
+        .element(screen.getByTestId('active-view'))
+        .toHaveTextContent('summary');
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('stops before reading review if the results read returns an email conflict', async () => {
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(
+      errorResult(
+        'CONFLICT',
+        UserConflictMessages.EmailOwnedByAnotherIdentity,
+        {
+          reason: ApplicationConflictReasons.UserEmailOwnedByAnotherIdentity,
+        },
+      ),
+    );
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'over', mode: 'exam' }),
+    );
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
     await expect
       .element(screen.getByTestId('error-message'))
@@ -381,7 +406,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
     'ignores a late review %s after a newer question is ready',
     async (outcome) => {
       mockExamReviewNavigationSession();
-      getNextQuestionMock.mockResolvedValueOnce(ok(null));
+      getSessionQuestionMock.mockResolvedValueOnce(
+        ok({ stage: 'all-answered', mode: 'exam' }),
+      );
       const review =
         createDeferred<
           Awaited<ReturnType<typeof getPracticeSessionReviewMock>>
@@ -432,11 +459,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
   );
 
   it('does not label an unknown session as tutor during the initial read', async () => {
-    const summary =
-      createDeferred<
-        Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
-      >();
-    getPracticeSessionSummaryMock.mockReturnValueOnce(summary.promise);
+    const stage =
+      createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
+    getSessionQuestionMock.mockReturnValueOnce(stage.promise);
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await expect.element(screen.getByText('Loading question…')).toBeVisible();
     await expect
@@ -446,18 +471,18 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .element(screen.getByRole('button', { name: 'End session' }))
       .not.toBeInTheDocument();
     await screen.unmount();
-    summary.resolve(ok(createSummary({ sessionId: BROWSER_SESSION_ID })));
+    stage.resolve(ok({ stage: 'over', mode: 'exam' }));
   });
 
   it('retries the live choice after leaving a failed read through Review & Submit', async () => {
     // The other questions have answers. With no navigator, Next asks for
     // the first unanswered item and finds none after saving question 1.
     const screen = await answerLastOutstandingQuestionWithoutNavigator();
-    getPracticeSessionSummaryMock.mockRejectedValueOnce(
-      new Error('Summary unavailable'),
+    getPracticeSessionReviewMock.mockRejectedValueOnce(
+      new Error('Review unavailable'),
     );
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect.element(screen.getByText('Summary unavailable')).toBeVisible();
+    await expect.element(screen.getByText('Review unavailable')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
     await screen.getByRole('button', { name: /Open question 1/ }).click();
@@ -480,6 +505,125 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toHaveTextContent(BROWSER_QUESTION_1_ID);
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['tutor', 'exam'] as const)(
+    'loads %s results on retry if the session ended after a failed opening read',
+    async (mode) => {
+      const { summary, endedReview } = completedExam();
+      getSessionQuestionMock
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockResolvedValueOnce(ok({ stage: 'over', mode }));
+      getPracticeSessionSummaryMock.mockResolvedValue(ok({ ...summary, mode }));
+      getPracticeSessionReviewMock.mockResolvedValue(
+        ok({ ...endedReview.data, mode }),
+      );
+      const screen = await render(<PracticeSessionPageModelViewProbe />);
+      await expect
+        .element(screen.getByRole('alert'))
+        .toMatchTextContent('Offline');
+      expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+      await screen.getByRole('button', { name: 'Try again' }).click();
+      await expect
+        .element(screen.getByRole('heading', { name: 'Session Summary' }))
+        .toBeVisible();
+      expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
+      expect(getPracticeSessionSummaryMock).toHaveBeenCalledExactlyOnceWith({
+        sessionId: BROWSER_SESSION_ID,
+      });
+      expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+      expect(endPracticeSessionMock).not.toHaveBeenCalled();
+    },
+  );
+
+  // Current explicit targets return an item or completion. Even if that
+  // changes, the page follows the stage instead of guessing from the request.
+  it('returns to review on an all-answered reply when opening a review question', async () => {
+    mockExamReviewNavigationSession();
+    getSessionQuestionMock.mockResolvedValue(
+      ok({ stage: 'all-answered', mode: 'exam' }),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('button', { name: /Open question 1/ }).click();
+    await expect
+      .poll(() => getPracticeSessionReviewMock.mock.calls.length)
+      .toBe(2);
+    expect(getSessionQuestionMock).toHaveBeenLastCalledWith({
+      sessionId: BROWSER_SESSION_ID,
+      questionId: BROWSER_QUESTION_1_ID,
+    });
+    await expect
+      .element(screen.getByRole('heading', { name: 'Review & Submit' }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Submit exam' }))
+      .toBeEnabled();
+    expect(getPracticeSessionSummaryMock).not.toHaveBeenCalled();
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
+
+  it('shows results when a tutor navigator read reports a committed end', async () => {
+    const { summary, endedReview } = completedExam();
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok(
+        createQuestionResponse({
+          questionId: BROWSER_QUESTION_1_ID,
+          session: {
+            mode: 'tutor',
+            index: 0,
+            total: 3,
+            isMarkedForReview: false,
+          },
+        }),
+      ),
+    );
+    getPracticeSessionReviewMock.mockResolvedValue(
+      ok({ ...endedReview.data, mode: 'tutor' }),
+    );
+    getPracticeSessionSummaryMock.mockResolvedValue(
+      ok({ ...summary, mode: 'tutor' }),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await expect
+      .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
+      .toBe(1);
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'End session' }))
+      .not.toBeInTheDocument();
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(endPracticeSessionMock).not.toHaveBeenCalled();
+  });
+
+  it('retries only results if another tab ended the tutor session before End session', async () => {
+    mockCompletedTutorSession(BROWSER_SESSION_ID);
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'all-answered', mode: 'tutor' }),
+    );
+    endPracticeSessionMock.mockResolvedValueOnce(
+      errorResult('CONFLICT', PracticeSessionConflictMessages.AlreadyEnded, {
+        reason: PracticeSessionConflictReasons.AlreadyEnded,
+      }),
+    );
+    getPracticeSessionSummaryMock.mockRejectedValueOnce(
+      new Error('Results unavailable'),
+    );
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    const end = screen.getByRole('button', { name: 'End session' });
+    await end.last().click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('Results unavailable');
+    await expect.element(end).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    expect(endPracticeSessionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
     expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
   });
 });

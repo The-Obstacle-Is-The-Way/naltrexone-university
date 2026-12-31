@@ -2,6 +2,7 @@ import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import {
   type ExamDraftAnswer,
   getActionResultPracticeSessionConflictReason,
+  isUnrecognizedPracticeSessionConflict,
   runLoadQuestionFlow,
   runSubmitAnswerFlow,
   type SessionRecovery,
@@ -33,8 +34,8 @@ import type {
 } from '@/src/adapters/controllers/practice-controller';
 import { PracticeSessionConflictReasons } from '@/src/application/errors';
 import type {
-  GetNextQuestionOutput,
   NextQuestion,
+  SessionQuestionReply,
   UnavailableSessionQuestion,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
@@ -61,9 +62,9 @@ export async function loadNextQuestion(input: {
   sessionId: string;
   questionId?: string | undefined;
   fromIndex?: number | undefined;
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
@@ -93,7 +94,7 @@ export async function loadNextQuestion(input: {
         ? { fromIndex: input.fromIndex }
         : {}),
     },
-    getQuestionFn: input.getNextQuestionFn,
+    getQuestionFn: input.getSessionQuestionFn,
     nowMs: input.nowMs,
     setLoadState: input.setLoadState,
     setSelectedChoiceId: input.setSelectedChoiceId,
@@ -119,9 +120,6 @@ export async function loadNextQuestion(input: {
       if (!loaded?.session) return;
       input.setSessionInfo(loaded.session);
     },
-    // A specific item is returned even when unavailable. Only grading an
-    // expired exam can return null for an explicit question ID.
-    emptyReason: input.questionId === undefined ? 'empty' : 'ended',
     recoverSession: input.recoverSession,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
@@ -153,24 +151,33 @@ export type SessionQuestionReload = Omit<
 >;
 
 // ADR-021 §3: a not-found answer may mean the question became unavailable
-// while it was open. Ask for the item first; only if it comes back unavailable
-// does the page load it, so any other not-found answer keeps its error
-// untouched.
+// while it was open. Use that read for an unavailable item or a change of
+// stage. An answerable item leaves the original error in place.
 async function reloadUnavailableQuestion(
   reload: SessionQuestionReload,
   questionId: string,
+  canCommit: () => boolean,
 ): Promise<boolean> {
-  let probe: Awaited<ReturnType<SessionQuestionReload['getNextQuestionFn']>>;
+  let probe: Awaited<ReturnType<SessionQuestionReload['getSessionQuestionFn']>>;
   try {
-    probe = await reload.getNextQuestionFn({
+    probe = await reload.getSessionQuestionFn({
       sessionId: reload.sessionId,
       questionId,
     });
   } catch {
     return false;
   }
-  if (!probe.ok || !probe.data || !('unavailable' in probe.data)) return false;
-  await loadNextQuestion({ ...reload, questionId });
+  if (
+    !canCommit() ||
+    !probe.ok ||
+    (probe.data.stage === 'question' && !('unavailable' in probe.data.item))
+  )
+    return false;
+  await loadNextQuestion({
+    ...reload,
+    questionId,
+    getSessionQuestionFn: async () => probe,
+  });
   return true;
 }
 
@@ -244,7 +251,8 @@ export async function submitAnswerForQuestion(input: {
     },
     recoverSession: input.recoverSession,
     recoverQuestionNotFound: reload
-      ? () => reloadUnavailableQuestion(reload, fingerprintQuestionId)
+      ? (canCommit) =>
+          reloadUnavailableQuestion(reload, fingerprintQuestionId, canCommit)
       : undefined,
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
@@ -252,24 +260,30 @@ export async function submitAnswerForQuestion(input: {
   });
 }
 
-export async function endSession(input: {
+export type EndSessionEffects = {
+  onExamEnded?: (() => void) | undefined;
+  onResultsUnavailable?: (() => void) | undefined;
+  setLoadState: (state: LoadState) => void;
+  setSummary: (summary: PracticeSessionFinalizationOutput | null) => void;
+  resetQuestionState: () => void;
+  rotateIdempotencyKey?: (() => void) | undefined;
+};
+
+type EndSessionInput = EndSessionEffects & {
   sessionId: string;
   endSessionIdempotencyKey: string;
   finalDraftAnswer?: ExamDraftAnswer | undefined;
   onlyIfExpired?: boolean | undefined;
-  onExamEnded?: (() => void) | undefined;
   finalizeSessionFn: (
     input: EndPracticeSessionActionInput,
   ) => Promise<ActionResult<PracticeSessionFinalizationOutput>>;
   getPracticeSessionSummaryFn: (
     input: SessionIdInput,
   ) => Promise<ActionResult<GetPracticeSessionSummaryOutput>>;
-  setLoadState: (state: LoadState) => void;
-  setSummary: (summary: PracticeSessionFinalizationOutput | null) => void;
-  resetQuestionState: () => void;
-  rotateIdempotencyKey?: (() => void) | undefined;
   isMounted?: (() => boolean) | undefined;
-}): Promise<boolean> {
+};
+
+export async function endSession(input: EndSessionInput): Promise<boolean> {
   const isMounted = input.isMounted ?? (() => true);
 
   input.setLoadState({ status: 'loading' });
@@ -307,26 +321,19 @@ export async function endSession(input: {
       getActionResultPracticeSessionConflictReason(res);
     if (
       practiceSessionConflictReason ===
-        PracticeSessionConflictReasons.AlreadyEnded &&
-      input.onExamEnded
-    ) {
-      // The server has confirmed completion. Only the results read can fail now.
-      input.onExamEnded();
-      return true;
-    }
-    if (
-      practiceSessionConflictReason ===
       PracticeSessionConflictReasons.ExamNotExpired
     ) {
       input.setLoadState({ status: 'ready' });
       return false;
     }
-    const isLegacyReasonlessConflict =
-      res.error.code === 'CONFLICT' && res.error.details?.reason === undefined;
-    const shouldAttemptSessionRecovery =
-      practiceSessionConflictReason !== undefined || isLegacyReasonlessConflict;
-
-    if (shouldAttemptSessionRecovery) {
+    if (
+      practiceSessionConflictReason ===
+      PracticeSessionConflictReasons.AlreadyEnded
+    ) {
+      if (input.onExamEnded) {
+        input.onExamEnded();
+        return true;
+      }
       try {
         const summaryRes = await withTimeout(
           input.getPracticeSessionSummaryFn({
@@ -351,17 +358,12 @@ export async function endSession(input: {
         });
         recoveryErrorMessage = getThrownErrorMessage(error);
       }
+      input.onResultsUnavailable?.();
     }
 
-    if (res.error.code === 'CONFLICT' && !shouldAttemptSessionRecovery) {
-      input.setLoadState({
-        status: 'error',
-        message: getActionResultErrorMessage(res),
-      });
-      return false;
+    if (!isUnrecognizedPracticeSessionConflict(res)) {
+      input.rotateIdempotencyKey?.();
     }
-
-    input.rotateIdempotencyKey?.();
     input.setLoadState({
       status: 'error',
       message: recoveryErrorMessage ?? getActionResultErrorMessage(res),
@@ -390,7 +392,11 @@ export function createNavigatorEffect(input: {
 }): () => void {
   const isMounted = input.isMounted ?? (() => true);
 
-  if (input.summary || input.isInReviewStage || !input.sessionInfo) {
+  if (
+    input.summary ||
+    input.isInReviewStage ||
+    input.sessionInfo?.sessionId !== input.sessionId
+  ) {
     input.setNavigator(null);
     input.setNavigatorLoadState({ status: 'idle' });
     return () => {};
@@ -400,6 +406,10 @@ export function createNavigatorEffect(input: {
   input.setNavigatorLoadState({ status: 'loading' });
 
   void (async () => {
+    // Next sends requests one at a time. Wait until every effect of this render
+    // has run: on a return at zero, the exam timer's effect submits the exam.
+    await Promise.resolve();
+    if (!mounted) return;
     let res: Awaited<ReturnType<typeof input.getPracticeSessionReviewFn>>;
     try {
       res = await withTimeout(
@@ -431,7 +441,7 @@ export function createNavigatorEffect(input: {
       return;
     }
 
-    if (res.data.mode === 'exam' && res.data.endedAt) {
+    if (res.data.endedAt) {
       input.onReviewEnded(isMounted);
       return;
     }
@@ -456,7 +466,7 @@ export function createSummaryReviewEffect(input: {
 }): () => void {
   const isMounted = input.isMounted ?? (() => true);
 
-  if (!input.summary) {
+  if (input.summary?.sessionId !== input.sessionId) {
     input.setSummaryReview(null);
     input.setSummaryReviewLoadState({ status: 'idle' });
     return () => {};
