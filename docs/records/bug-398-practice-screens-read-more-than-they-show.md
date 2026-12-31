@@ -1,6 +1,6 @@
 # BUG-398: Practice Screens Read Far More Than They Show
 
-**Status:** Verifying — after promotion, verify practice traffic and check runtime logs and Sentry; due 2027-01-12
+**Status:** Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-29
 
@@ -48,7 +48,8 @@ Option 1, chosen by the filing session on 2026-12-29. Keep the existing rules fo
 
 - [x] Deliberately reintroducing the extra reads, refresh or count errors failed the corresponding tests. The shared contracts check behavior against fakes and Postgres.
 - [x] One statement returns the same counts as the individual queries for the tested filter combinations on Postgres (`tests/integration/question-status-counts.integration.test.ts`).
-- [ ] After promotion, record the deployment, observation window and whether production received relevant session and Quick Practice requests. Check [runtime logs](../architecture/observability.md) by path and message, including `Unhandled error in controller`, and check server and browser Sentry. Investigate new errors. If traffic or logs are missing, keep this open and set the next check. Never exercise a live learner account for this check.
+- [x] Checked production after #1927 shipped in #1930 on 2026-12-31 from 06:29:32 to 06:38:29 UTC. Request logs showed no session or Quick Practice requests. There were no runtime entries to assess and no errors in server or browser Sentry.
+- [ ] By 2027-01-12, check again for real requests to both paths. Record the deployment and window. Check [runtime logs](../architecture/observability.md) by path and message, including `Unhandled error in controller`, and check server and browser Sentry. Investigate new errors. If traffic or logs are missing, keep this open and set the next check. Never exercise a live learner account for this check.
 
 ## Related
 

@@ -1,6 +1,6 @@
 # BUG-399: A Fully Answered Exam Reopens as an Empty Tutor Session
 
-**Status:** Verifying — check reload, resume, a second tab and submission on the dev preview, then verify promotion; due 2027-01-12
+**Status:** Resolved — fixed in #1929, verified on the dev preview and promoted in #1930
 **Priority:** P2
 **Date:** 2026-12-29
 
@@ -63,8 +63,8 @@ Keep the server’s rule for finding the next unanswered item. Returning the las
 - [x] Opening a question after expiry or another tab’s submission offered **Review & Submit** again when results failed to load. A navigator retry could also leave the question editable. The browser cases failed before the fix. The finalizer now reports the same typed conflict as a question read if it finds the session already ended. Its retry test verifies that only the first answer was graded.
 - [x] Browser tests caught races in the branch. A question read that graded the exam could arrive after the clock hit zero. The page now accepts that result. A late review of a still-active exam or a failed read can no longer stop the timer’s retry.
 - [x] In the first fix, retrying a failed **Next** could stop automatic submission if the connection failed again at zero. The browser test saw only one attempt. Retrying the question directly while the clock is running let the next submission show the summary.
-- [ ] On the dev preview, reload, resume and open a second tab, then submit. Check the results after expiry from review too.
-- [ ] Verify the promoted build and production health.
+- [x] On 2026-12-31 after #1929, reload and resume on the dev preview both reopened the fully answered exam in review. A second tab and a separate browser saw the saved choices. One tab submitted while the other waited for review. All three showed the same results. Opening a question after expiry from review also showed results.
+- [x] Promotion #1930 passed the build, migration and deployment checks. The live domain served the tested tree and the production health check passed.
 
 ## Related
 

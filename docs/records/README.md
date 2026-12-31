@@ -2,7 +2,7 @@
 
 Open bugs and debt that a change to this repository can fix. Each has one file, `bug-NNN-slug.md` or `debt-NNN-slug.md`. Closing deletes the file and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-30.
+**Now** — 2026-12-31.
 - **Next.** DEBT-540’s first mutation wave.
 - **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. Follow up on DEBT-556 on 2027-01-04. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report, BUG-398’s production check and BUG-399’s release check are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
 - **Launch review.** Review the Vercel project pause before the first live sale (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
@@ -16,7 +16,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
-|[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — after promotion, verify practice traffic and check runtime logs and Sentry; due 2027-01-12|
+|[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12|
 |[BUG-399](./bug-399-answered-exam-reopens-as-an-empty-tutor-session.md)|A fully answered exam reopens as an empty tutor session|P2|Verifying — check reload, resume, a second tab and submission on the dev preview, then verify promotion; due 2027-01-12|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
