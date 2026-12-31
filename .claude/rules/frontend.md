@@ -151,3 +151,11 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 
 - Every error state MUST have an escape hatch (navigation away, not just "Try again")
 - Loading states must be shown for all async operations
+
+## Leaving a page and coming back
+
+Next.js hides a page the learner leaves instead of closing it, and shows the same one if they return soon ([its guide](https://nextjs.org/docs/app/guides/preserving-ui-state)). Effects stop, then run again on return. State and refs survive, and a reply can arrive while the page is hidden.
+
+- Clear a busy flag when its request ends, even while the page is hidden, unless the page reads that state again on return. Use `isMounted()` only to skip a navigation, a toast or an error report. [The React team explains why](https://github.com/reactwg/react-18/discussions/82).
+- Decide what survives. Keep what the learner was composing, such as an unsaved answer. Clear what is out of date, such as an old error, in an effect's cleanup.
+- Test every control that saves or sends something: use it, hide the page before the reply arrives, return and use it again. Add a row to `app/(app)/app/leaving-a-page.browser.spec.tsx`. The practice session page has its own cases in `use-practice-session-page-model-cached.browser.spec.tsx`.
