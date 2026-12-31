@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import {
+  type ActionResult,
+  err,
+} from '@/src/adapters/controllers/action-result';
 import type {
   RateQuestionOutput,
   SubmitQuestionReportOutput,
@@ -266,6 +269,41 @@ describe('question-feedback-actions', () => {
     expect(statuses).toEqual(['saving']);
   });
 
+  it.each([
+    { reply: 'a saved rating', result: ok({ rating: 'helpful' as const }) },
+    { reply: 'a refusal', result: err('NOT_FOUND', 'Question not found') },
+  ])(
+    'settles its key when $reply arrives after the learner leaves',
+    async ({ result }) => {
+      const setRatingToken = vi.fn();
+      const ratings: Array<QuestionFeedbackRating | null> = [];
+      const question = { questionId, attemptId: null, practiceSessionId: null };
+      const fingerprint = ratingRequestFingerprint({
+        question,
+        rating: 'helpful',
+      });
+
+      await rateQuestionForQuestion({
+        question,
+        currentRating: null,
+        nextRating: 'helpful',
+        ratingRequestToken: { key: firstIdempotencyKey, fingerprint },
+        createIdempotencyKey: () => secondIdempotencyKey,
+        setRatingRequestToken: setRatingToken,
+        rateQuestionFn: vi.fn(async () => result),
+        setRating: (rating) => ratings.push(rating),
+        setFeedbackStatus: vi.fn(),
+        isMounted: () => false,
+      });
+
+      expect(setRatingToken).toHaveBeenCalledWith({
+        key: secondIdempotencyKey,
+        fingerprint,
+      });
+      expect(ratings).toEqual(['helpful']);
+    },
+  );
+
   it('submits report context and rotates its request token only after success', async () => {
     const setReportToken = vi.fn();
     const question = { questionId, attemptId, practiceSessionId };
@@ -303,6 +341,32 @@ describe('question-feedback-actions', () => {
       key: secondIdempotencyKey,
       fingerprint,
     });
+  });
+
+  it('keeps its key when the report is stored after the learner leaves', async () => {
+    const setReportToken = vi.fn();
+    const question = { questionId, attemptId, practiceSessionId };
+    const fingerprint = reportRequestFingerprint({
+      question,
+      category: 'other',
+      comment: null,
+    });
+
+    const didSubmit = await submitReportForQuestion({
+      question,
+      category: 'other',
+      comment: null,
+      reportRequestToken: { key: firstIdempotencyKey, fingerprint },
+      createIdempotencyKey: () => secondIdempotencyKey,
+      setReportRequestToken: setReportToken,
+      submitQuestionReportFn: vi.fn(async () =>
+        ok({ feedbackId: crypto.randomUUID() }),
+      ),
+      isMounted: () => false,
+    });
+
+    expect(didSubmit).toBe(false);
+    expect(setReportToken).not.toHaveBeenCalled();
   });
 
   it('initializes a report request token before the first submit', async () => {

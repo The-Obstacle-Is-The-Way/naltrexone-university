@@ -193,19 +193,16 @@ describe('bookmark-toggle', () => {
       expect(setBookmarkedQuestionIds).not.toHaveBeenCalled();
     });
 
-    it('does not apply post-request state updates after unmount', async () => {
+    it('settles its key but shows nothing when the reply arrives after the learner leaves', async () => {
       const setBookmarkStatus = vi.fn();
       const setBookmarkedQuestionIds = vi.fn();
       const onBookmarkToggled = vi.fn();
-      const createIdempotencyKey = vi
-        .fn<() => string>()
-        .mockReturnValueOnce('idem_1');
       const setBookmarkRequestToken = vi.fn();
 
       await setBookmarkForQuestion({
-        question: createFixtureNextQuestion({ questionId: fixtureQuestion1Id }),
+        question: createFixtureNextQuestion(),
         desiredBookmarked: true,
-        createIdempotencyKey,
+        createIdempotencyKey: () => 'idem_1',
         setBookmarkRequestToken,
         setBookmarkFn: vi.fn(async () => ok({ bookmarked: true })),
         setBookmarkStatus,
@@ -214,19 +211,42 @@ describe('bookmark-toggle', () => {
         isMounted: () => false,
       });
 
-      expect(setBookmarkStatus).toHaveBeenCalledTimes(1);
-      expect(setBookmarkStatus).toHaveBeenCalledWith('loading');
+      expect(setBookmarkRequestToken).toHaveBeenLastCalledWith(null);
+      expect(setBookmarkStatus.mock.calls).toEqual([['loading']]);
       expect(setBookmarkedQuestionIds).not.toHaveBeenCalled();
       expect(onBookmarkToggled).not.toHaveBeenCalled();
-      expect(setBookmarkRequestToken).toHaveBeenCalledTimes(1);
-      expect(setBookmarkRequestToken).toHaveBeenCalledWith({
-        key: 'idem_1',
-        fingerprint: bookmarkRequestFingerprint({
-          questionId: fixtureQuestion1Id,
-          desiredBookmarked: true,
-        }),
+    });
+
+    it('rotates its key but shows nothing when a refusal arrives after the learner leaves', async () => {
+      const setBookmarkStatus = vi.fn();
+      const onBookmarkError = vi.fn();
+      const setBookmarkRequestToken = vi.fn();
+      const fingerprint = bookmarkRequestFingerprint({
+        questionId: fixtureQuestion1Id,
+        desiredBookmarked: true,
       });
-      expect(createIdempotencyKey).toHaveBeenCalledTimes(1);
+
+      await setBookmarkForQuestion({
+        question: createFixtureNextQuestion(),
+        desiredBookmarked: true,
+        bookmarkRequestToken: { key: 'idem_1', fingerprint },
+        createIdempotencyKey: () => 'idem_2',
+        setBookmarkRequestToken,
+        setBookmarkFn: vi.fn(async () =>
+          err('NOT_FOUND', 'Question not found'),
+        ),
+        setBookmarkStatus,
+        setBookmarkedQuestionIds: vi.fn(),
+        onBookmarkError,
+        isMounted: () => false,
+      });
+
+      expect(setBookmarkRequestToken).toHaveBeenLastCalledWith({
+        key: 'idem_2',
+        fingerprint,
+      });
+      expect(setBookmarkStatus.mock.calls).toEqual([['loading']]);
+      expect(onBookmarkError).not.toHaveBeenCalled();
     });
 
     it('uses the mutation timeout tier for bookmark writes', async () => {

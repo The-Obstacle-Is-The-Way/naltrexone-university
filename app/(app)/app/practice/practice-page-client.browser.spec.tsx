@@ -94,13 +94,52 @@ function startKeys(): unknown[] {
   );
 }
 
-test.each(['is refused', 'gets no reply'])(
-  'can start again after leaving a start that %s',
-  async (outcome) => {
-    const start =
-      createDeferred<
-        Awaited<ReturnType<typeof practiceActions.startPracticeSession>>
-      >();
+type StartResult = Awaited<
+  ReturnType<typeof practiceActions.startPracticeSession>
+>;
+
+function refused(code: 'NOT_FOUND' | 'RATE_LIMITED'): StartResult {
+  return { ok: false, error: { code, message: 'Start refused.' } };
+}
+
+const starts: {
+  ending: string;
+  reply: () => Promise<StartResult>;
+  next: 'a new' | 'the same';
+}[] = [
+  {
+    ending: 'opened a session',
+    reply: async () =>
+      ok({
+        sessionId: crypto.randomUUID(),
+        requestedCount: 20,
+        actualCount: 20,
+      }),
+    next: 'a new',
+  },
+  {
+    ending: 'found no questions',
+    reply: async () => refused('NOT_FOUND'),
+    next: 'a new',
+  },
+  {
+    ending: 'was refused for now',
+    reply: async () => refused('RATE_LIMITED'),
+    next: 'the same',
+  },
+  {
+    ending: 'got no reply',
+    reply: async () => {
+      throw new Error('Offline');
+    },
+    next: 'the same',
+  },
+];
+
+test.each(starts)(
+  'sends $next request after leaving a start that $ending',
+  async ({ reply, next }) => {
+    const start = createDeferred<StartResult>();
     startPracticeSession.mockReturnValueOnce(start.promise);
     const screen = await render(practicePage('visible'));
     const button = screen.getByRole('button', { name: 'Start session' });
@@ -110,59 +149,18 @@ test.each(['is refused', 'gets no reply'])(
       .toBeDisabled();
 
     await screen.rerender(practicePage('hidden'));
-    if (outcome === 'is refused')
-      start.resolve({
-        ok: false,
-        error: { code: 'RATE_LIMITED', message: 'Too many starts.' },
-      });
-    else start.reject(new Error('Offline'));
-    await start.promise.catch(() => undefined);
+    await reply().then(start.resolve, start.reject);
     // Let the page finish with the reply before it is shown again.
     await new Promise((resolve) => setTimeout(resolve));
-
     await screen.rerender(practicePage('visible'));
+
     await expect.element(button).toBeEnabled();
+    startPracticeSession.mockResolvedValueOnce(refused('RATE_LIMITED'));
+    await button.click();
+    await expect.poll(() => startPracticeSession.mock.calls.length).toBe(2);
+    const [first, second] = startKeys();
+    expect(first).toBeTypeOf('string');
+    if (next === 'the same') expect(second).toBe(first);
+    else expect(second).not.toBe(first);
   },
 );
-
-test('starts a new session after abandoning one whose start finished while the page was hidden', async () => {
-  const sessionId = crypto.randomUUID();
-  const start =
-    createDeferred<
-      Awaited<ReturnType<typeof practiceActions.startPracticeSession>>
-    >();
-  startPracticeSession.mockReturnValueOnce(start.promise);
-  const screen = await render(practicePage('visible'));
-  const button = screen.getByRole('button', { name: 'Start session' });
-  await button.click();
-  await screen.rerender(practicePage('hidden'));
-  vi.mocked(practiceActions.getIncompletePracticeSession).mockResolvedValue(
-    ok({
-      sessionId,
-      mode: 'exam',
-      answeredCount: 0,
-      totalCount: 20,
-      startedAt: '2026-12-31T00:00:00.000Z',
-    }),
-  );
-  start.resolve(ok({ sessionId, requestedCount: 20, actualCount: 20 }));
-  await start.promise;
-  await new Promise((resolve) => setTimeout(resolve));
-
-  await screen.rerender(practicePage('visible'));
-  vi.mocked(practiceActions.discardPracticeSession).mockResolvedValue(
-    ok({ sessionId, discarded: true }),
-  );
-  await screen.getByRole('button', { name: 'Abandon session' }).click();
-  await screen.getByRole('button', { name: 'Abandon anyway' }).click();
-
-  await expect.element(button).toBeEnabled();
-  startPracticeSession.mockResolvedValue({
-    ok: false,
-    error: { code: 'RATE_LIMITED', message: 'Too many starts.' },
-  });
-  await button.click();
-  await expect.poll(() => startPracticeSession.mock.calls.length).toBe(2);
-  const [first, second] = startKeys();
-  expect(second).not.toBe(first);
-});

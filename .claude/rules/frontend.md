@@ -154,8 +154,9 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 
 ## Leaving a page and coming back
 
-Next.js hides a page the learner leaves instead of closing it, and shows the same one if they return soon ([its guide](https://nextjs.org/docs/app/guides/preserving-ui-state)). Effects stop, then run again on return. State and refs survive, and a reply can arrive while the page is hidden.
+Next.js hides a page the learner leaves instead of closing it, and shows the same one if they return soon ([its guide](https://nextjs.org/docs/app/guides/preserving-ui-state)). Effects stop, then run again on return. State and refs survive, and a reply can arrive while the page is hidden or after the learner is back.
 
-- Clear a busy flag when its request ends, even while the page is hidden, unless the page reads that state again on return. Use `isMounted()` only to skip a navigation, a toast or an error report. [The React team explains why](https://github.com/reactwg/react-18/discussions/82).
+- Clear a busy flag when its request ends, even while the page is hidden ([the React team explains why](https://github.com/reactwg/react-18/discussions/82)). Don't clear it because the page hides, unless the page reads that state again on return: the request is still running, and the learner could send it twice.
+- Use `isMounted()` only to skip a navigation, a toast or an error report. Retire or rotate the request's idempotency key before that check, or the next save repeats the old reply.
 - Decide what survives. Keep what the learner was composing, such as an unsaved answer. Clear what is out of date, such as an old error, in an effect's cleanup.
-- Test every control that saves or sends something: use it, hide the page before the reply arrives, return and use it again. Add a row to `app/(app)/app/leaving-a-page.browser.spec.tsx`. The practice session page has its own cases in `use-practice-session-page-model-cached.browser.spec.tsx`.
+- Test every control that saves or sends something: use it, leave, return and use it again, with the reply arriving before and after the return. Add a row to `app/(app)/app/leaving-a-page.browser.spec.tsx`. The practice session page has its own cases in `use-practice-session-page-model-cached.browser.spec.tsx`.

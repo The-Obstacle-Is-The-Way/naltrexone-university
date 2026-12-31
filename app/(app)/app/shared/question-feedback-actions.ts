@@ -157,7 +157,6 @@ export async function rateQuestionForQuestion(input: {
           // Reporter failures must not block the primary error path.
         }
       }
-      if (!isMounted()) return;
       rotateGeneratedIdempotencyKeyAfterDeterminateError(
         IdempotentActionNames.QuestionRating,
         result.error,
@@ -168,17 +167,20 @@ export async function rateQuestionForQuestion(input: {
             : undefined,
         },
       );
+      if (!isMounted()) return;
       input.setRating(input.currentRating);
       input.setFeedbackStatus('error');
       return;
     }
 
-    if (!isMounted()) return;
-
-    input.setRating(result.data.rating);
+    // This request is finished, even if the learner has left the page. A kept
+    // key would replay this reply instead of saving the same rating again.
     if (setToken && input.createIdempotencyKey) {
       mintRequestKey(input.createIdempotencyKey, fingerprint, setToken);
     }
+    if (!isMounted()) return;
+
+    input.setRating(result.data.rating);
     input.setFeedbackStatus('saved');
     return;
   }
@@ -279,6 +281,8 @@ export async function submitReportForQuestion(input: {
       return false;
     }
 
+    // A learner who left never saw the thanks, so sending the same report again
+    // is a retry. Its key is kept, and the report is stored once.
     if (!isMounted()) return false;
 
     if (setToken && input.createIdempotencyKey) {

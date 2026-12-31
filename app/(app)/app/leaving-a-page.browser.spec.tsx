@@ -1,6 +1,7 @@
 import { Activity, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, type RenderResult, render } from 'vitest-browser-react';
+import { NotificationProvider } from '@/components/ui/notification-provider';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
@@ -34,10 +35,12 @@ const getNextQuestion = vi.mocked(questionActions.getNextQuestion);
 const submitAnswer = vi.mocked(questionActions.submitAnswer);
 const setBookmark = vi.mocked(bookmarkActions.setBookmark);
 const rateQuestion = vi.mocked(feedbackActions.rateQuestion);
+const submitQuestionReport = vi.mocked(feedbackActions.submitQuestionReport);
 const startPracticeSession = vi.mocked(practiceActions.startPracticeSession);
 const discardPracticeSession = vi.mocked(
   practiceActions.discardPracticeSession,
 );
+const endPracticeSession = vi.mocked(practiceActions.endPracticeSession);
 
 const questionId = crypto.randomUUID();
 const choiceId = crypto.randomUUID();
@@ -106,10 +109,40 @@ afterEach(async () => {
   vi.resetAllMocks();
 });
 
-type Refusal = Promise<ActionResult<never>>;
+function refusal(): ActionResult<never> {
+  return {
+    ok: false,
+    error: { code: 'RATE_LIMITED', message: 'Too many requests.' },
+  };
+}
+
+function unfinishedSession(mode: 'exam' | 'tutor') {
+  vi.mocked(practiceActions.getIncompletePracticeSession).mockResolvedValue(
+    ok({
+      sessionId: crypto.randomUUID(),
+      mode,
+      answeredCount: 0,
+      totalCount: 20,
+      startedAt: '2026-12-31T00:00:00.000Z',
+    }),
+  );
+}
 
 async function choose(screen: RenderResult) {
   await screen.getByText('Choice Alpha').click();
+}
+
+async function openAbandon(screen: RenderResult) {
+  await screen.getByRole('button', { name: 'Abandon session' }).click();
+}
+
+async function openFeedback(screen: RenderResult) {
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await pickProblem(screen);
+}
+
+async function pickProblem(screen: RenderResult) {
+  await screen.getByRole('radio', { name: 'Other' }).click();
 }
 
 const quick = <QuickPracticeClient />;
@@ -119,111 +152,164 @@ const reviewed = (
 );
 const practice = <PracticePageClient />;
 
+type When = 'before' | 'after';
+type Steps = (screen: RenderResult, when?: When) => Promise<void>;
+
 // One row for each control on these pages that saves or sends something: the
 // steps that lead to it, and the request it sends. Add a row with a new control.
 const controls: {
+  name: string;
   where: string;
   page: ReactNode;
   setup?: () => void;
-  steps?: (screen: RenderResult) => Promise<void>;
-  button: string;
-  hold: (reply: Refusal) => unknown;
+  steps?: Steps;
+  /** The steps after coming back, when they differ. */
+  stepsAgain?: Steps;
+  find?: (screen: RenderResult) => ReturnType<RenderResult['getByRole']>;
+  request: {
+    mock: { calls: readonly unknown[] };
+    mockReturnValueOnce: (reply: Promise<ActionResult<never>>) => unknown;
+  };
 }[] = [
   {
+    name: 'an answer',
+    where: 'quick practice',
+    page: quick,
+    find: (screen) => screen.getByRole('radio', { name: /Choice Alpha/ }),
+    request: submitAnswer,
+  },
+  {
+    name: 'Next',
     where: 'quick practice',
     page: quick,
     steps: choose,
-    button: 'Next',
-    hold: (reply) => getNextQuestion.mockReturnValueOnce(reply),
+    request: getNextQuestion,
   },
   {
+    name: 'Bookmark',
     where: 'quick practice',
     page: quick,
     steps: choose,
-    button: 'Bookmark',
-    hold: (reply) => setBookmark.mockReturnValueOnce(reply),
+    stepsAgain: async (screen, when) => {
+      await choose(screen);
+      // A refusal the learner sees turns the button off until they retry.
+      if (when === 'after')
+        await screen.getByRole('button', { name: 'Retry bookmarks' }).click();
+    },
+    request: setBookmark,
   },
   {
+    name: 'Mark as helpful',
     where: 'quick practice',
     page: quick,
     steps: choose,
-    button: 'Mark as helpful',
-    hold: (reply) => rateQuestion.mockReturnValueOnce(reply),
+    request: rateQuestion,
   },
   {
+    name: 'Submit feedback',
+    where: 'quick practice',
+    page: quick,
+    steps: async (screen) => {
+      // Coming back asks for a question again, which closes the form.
+      await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+      await choose(screen);
+      await openFeedback(screen);
+    },
+    request: submitQuestionReport,
+  },
+  {
+    name: 'Submit',
     where: 'a question',
     page: standalone,
     steps: choose,
-    button: 'Submit',
-    hold: (reply) => submitAnswer.mockReturnValueOnce(reply),
+    request: submitAnswer,
   },
   {
+    name: 'Bookmark',
     where: 'a reviewed question',
     page: reviewed,
-    button: 'Bookmark',
-    hold: (reply) => setBookmark.mockReturnValueOnce(reply),
+    request: setBookmark,
   },
   {
+    name: 'Mark as helpful',
     where: 'a reviewed question',
     page: reviewed,
-    button: 'Mark as helpful',
-    hold: (reply) => rateQuestion.mockReturnValueOnce(reply),
+    request: rateQuestion,
   },
   {
-    where: 'the practice page',
-    page: practice,
-    button: 'Start session',
-    hold: (reply) => startPracticeSession.mockReturnValueOnce(reply),
+    name: 'Submit feedback',
+    where: 'a reviewed question',
+    page: reviewed,
+    steps: openFeedback,
+    // The form comes back open and blank.
+    stepsAgain: pickProblem,
+    request: submitQuestionReport,
   },
   {
+    name: 'Start session',
     where: 'the practice page',
     page: practice,
-    setup: () => {
-      vi.mocked(practiceActions.getIncompletePracticeSession).mockResolvedValue(
-        ok({
-          sessionId: crypto.randomUUID(),
-          mode: 'exam',
-          answeredCount: 0,
-          totalCount: 20,
-          startedAt: '2026-12-31T00:00:00.000Z',
-        }),
-      );
-    },
-    steps: async (screen) => {
-      await screen.getByRole('button', { name: 'Abandon session' }).click();
-    },
-    button: 'Abandon anyway',
-    hold: (reply) => discardPracticeSession.mockReturnValueOnce(reply),
+    request: startPracticeSession,
+  },
+  {
+    name: 'Abandon anyway',
+    where: 'an unfinished exam',
+    page: practice,
+    setup: () => unfinishedSession('exam'),
+    steps: openAbandon,
+    request: discardPracticeSession,
+  },
+  {
+    name: 'Abandon anyway',
+    where: 'an unfinished tutor session',
+    page: practice,
+    setup: () => unfinishedSession('tutor'),
+    steps: openAbandon,
+    request: endPracticeSession,
   },
 ];
 
+const cases = controls.flatMap((control) =>
+  (['before', 'after'] satisfies When[]).map((when) => ({ ...control, when })),
+);
+
 // Next keeps the last few pages a learner leaves inside a hidden Activity.
 function shown(page: ReactNode, mode: 'visible' | 'hidden') {
-  return <Activity mode={mode}>{page}</Activity>;
+  return (
+    <NotificationProvider>
+      <Activity mode={mode}>{page}</Activity>
+    </NotificationProvider>
+  );
 }
 
-test.each(controls)(
-  '$button on $where works again when its reply arrives after the learner leaves',
-  async ({ page, setup, steps, button, hold }) => {
+test.each(cases)(
+  '$name on $where works again when its reply arrives $when the learner returns',
+  async ({ name, page, setup, steps, stepsAgain, find, request, when }) => {
     setup?.();
     const reply = createDeferred<ActionResult<never>>();
+    const settle = async () => {
+      reply.resolve(refusal());
+      // Let the page finish with the reply.
+      await new Promise((resolve) => setTimeout(resolve));
+    };
     const screen = await render(shown(page, 'visible'));
     await steps?.(screen);
-    const control = screen.getByRole('button', { name: button, exact: true });
+    const control =
+      find?.(screen) ?? screen.getByRole('button', { name, exact: true });
     await expect.element(control).toBeEnabled();
-    hold(reply.promise);
+    request.mockReturnValueOnce(reply.promise);
     await control.click();
 
     await screen.rerender(shown(page, 'hidden'));
-    reply.resolve({
-      ok: false,
-      error: { code: 'RATE_LIMITED', message: 'Too many requests.' },
-    });
-    // Let the page finish with the reply before it is shown again.
-    await new Promise((resolve) => setTimeout(resolve));
+    if (when === 'before') await settle();
     await screen.rerender(shown(page, 'visible'));
+    if (when === 'after') await settle();
 
-    await steps?.(screen);
+    await (stepsAgain ?? steps)?.(screen, when);
     await expect.element(control).toBeEnabled();
+    request.mockReturnValueOnce(Promise.resolve(refusal()));
+    const sent = request.mock.calls.length;
+    await control.click();
+    await expect.poll(() => request.mock.calls.length).toBe(sent + 1);
   },
 );
