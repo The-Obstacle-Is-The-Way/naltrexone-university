@@ -384,6 +384,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-395 · A Resubmitted Practice Answer Shows the Old Result · Resolved · 2026-12-23 · docs/records/bug-395-resubmitted-answer-shows-the-old-result.md · #1893 · 6296070d6afe48bd8009c790d84d39d03a73f9f9
 - BUG-396 · Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced · Resolved · 2026-12-28 · docs/records/bug-396-removing-a-bookmark-drops-focus.md · #1919 · 6372e54cd95c050295227fe521fb5b74fe98a719
 - BUG-397 · CI's PgBouncer Image Lacks 1.26.2's Security Fixes · Resolved · 2026-12-25 · docs/records/bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md · #1909 · db73bb8468db7ef97e6708aee5f727eec03c7b7d
+- BUG-399 · A Fully Answered Exam Reopens as an Empty Tutor Session · Resolved · 2026-12-31 · docs/records/bug-399-answered-exam-reopens-as-an-empty-tutor-session.md · #1931 · 9b2fbf93b1643f94c1f06ea9f0119e106b994566
 
 ## Debt
 
