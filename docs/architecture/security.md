@@ -41,7 +41,7 @@ Reporting API or Sentry ingestion (BUG-379).
 
 ## Edge Rules
 
-Vercel enforces these rules before the app runs. On 2026-12-30 the linked project's active rules matched the table. Verify the published configuration with `vercel firewall status` and `vercel firewall rules list --expand` in the correct team. Keep thresholds and traffic private. Check [traffic and alerts weekly](../business/README.md#dated-and-recurring-checks) and before changing a rule.
+Vercel enforces these rules before the app runs. Verify the published configuration with `vercel firewall status` and `vercel firewall rules list --expand` in the correct team. Keep thresholds and traffic private. Check [traffic and alerts weekly](../business/README.md#dated-and-recurring-checks) and before changing a rule.
 
 | Rule | Scope | What to watch |
 |---|---|---|
@@ -49,4 +49,4 @@ Vercel enforces these rules before the app runs. On 2026-12-30 the linked projec
 | Health check | Health path prefix | A refusal at the edge does not establish a database failure. The uptime monitor currently checks the home page. |
 | Provider webhooks | Stripe and other provider webhook path prefixes in one rule | Check each provider's delivery history against local processing. A refusal can delay access, cancellations or email status. Confirm recovery before replaying events. |
 
-The two new rules use [fixed windows](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) by source IP. Keep them as a first filter. They do not guarantee a maximum arrival rate across providers or a timely retry. Check legitimate shared traffic before adjusting them with the owner's approval.
+The health and provider webhook rules use [fixed windows](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) by source IP. Keep them as a first filter. They do not guarantee a maximum arrival rate across providers or a timely retry. Check legitimate shared traffic before adjusting them with the owner's approval.
