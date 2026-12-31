@@ -519,14 +519,16 @@ export function usePracticeSessionPageModel(
   }, [bootstrapSessionSummary]);
 
   const onTryAgain = useCallback(() => {
-    if (!questionFlow.question) {
+    // A failed Next can leave the exam clock running. Retry the question
+    // directly so a failed bootstrap cannot clear a pending expiry retry.
+    if (!questionFlow.question && !isTimerActive) {
       bootstrapSessionSummary();
       return;
     }
 
     // A failed load leaves no question on screen. An exam question that is
     // still there may hold an unsaved choice, which loading would drop.
-    if (questionFlow.question.session?.mode === 'exam') {
+    if (questionFlow.question?.session?.mode === 'exam') {
       questionFlow.onNavigateQuestion(questionFlow.question.questionId);
       return;
     }
@@ -534,6 +536,7 @@ export function usePracticeSessionPageModel(
     questionFlow.onTryAgain();
   }, [
     bootstrapSessionSummary,
+    isTimerActive,
     questionFlow.onNavigateQuestion,
     questionFlow.onTryAgain,
     questionFlow.question,

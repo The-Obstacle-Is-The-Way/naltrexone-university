@@ -61,7 +61,8 @@ Keep the server’s rule for finding the next unanswered item. Returning the las
 - [x] Browser tests failed first for a fully answered exam, an expired jump from review and a failed read while reopening a fully answered tutor session. All passed with the fix. See R42 and `use-practice-session-page-model-reentry.browser.spec.tsx`.
 - [x] The same suite covers a competing submission, a results retry after the server reports an ended exam, a stale response, a retry after a failed save and the absence of an automatic end action on reload.
 - [x] Opening a question after expiry or another tab’s submission offered **Review & Submit** again when results failed to load. A navigator retry could also leave the question editable. The browser cases failed before the fix. The finalizer now reports the same typed conflict as a question read if it finds the session already ended. Its retry test verifies that only the first answer was graded.
-- [x] Browser tests caught two races in the branch. A question read that graded the exam could arrive after the clock hit zero. The page now accepts that result. A late review of a still-active exam or a failed read can no longer stop the timer’s retry.
+- [x] Browser tests caught races in the branch. A question read that graded the exam could arrive after the clock hit zero. The page now accepts that result. A late review of a still-active exam or a failed read can no longer stop the timer’s retry.
+- [x] In the first fix, retrying a failed **Next** could stop automatic submission if the connection failed again at zero. The browser test saw only one attempt. Retrying the question directly while the clock is running let the next submission show the summary.
 - [ ] On the dev preview, reload, resume and open a second tab, then submit. Check the results after expiry from review too.
 - [ ] Verify the promoted build and production health.
 

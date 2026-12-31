@@ -105,6 +105,23 @@ async function finishQuestionsAtZero(read: 'summary' | 'review') {
   return { screen, summary, review };
 }
 
+function twoQuestionSummary(answered: 1 | 2) {
+  return ok(
+    createSummary({
+      sessionId: BROWSER_SESSION_ID,
+      questionCount: 2,
+      endedAt: '2026-05-22T12:00:01.000Z',
+      totals: {
+        answered,
+        scored: 2,
+        correct: 1,
+        accuracy: 0.5,
+        durationSeconds: 144,
+      },
+    }),
+  );
+}
+
 function answeredReview(endedAt: string | null) {
   return ok({
     ...createReviewResponse({
@@ -406,20 +423,7 @@ describe('exam expiry during navigation', () => {
     'accepts completion if a late %s follows the last unanswered question',
     async (read) => {
       const { screen, summary, review } = await finishQuestionsAtZero(read);
-      const completed = ok(
-        createSummary({
-          sessionId: BROWSER_SESSION_ID,
-          questionCount: 2,
-          endedAt: '2026-05-22T12:00:01.000Z',
-          totals: {
-            answered: 2,
-            scored: 2,
-            correct: 1,
-            accuracy: 0.5,
-            durationSeconds: 144,
-          },
-        }),
-      );
+      const completed = twoQuestionSummary(2);
       if (read === 'summary') summary.resolve(completed);
       else {
         getPracticeSessionSummaryMock.mockResolvedValueOnce(completed);
@@ -432,6 +436,38 @@ describe('exam expiry during navigation', () => {
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('keeps retrying expiry when a failed Next is retried across zero', async () => {
+    startExam();
+    getNextQuestionMock.mockRejectedValueOnce(new Error('Next unavailable'));
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await screen.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect.element(screen.getByText('Next unavailable')).toBeVisible();
+    expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
+
+    // Delay the retry whether the page reloads the summary or the question.
+    const retry = createDeferred<never>();
+    getPracticeSessionSummaryMock.mockReturnValueOnce(retry.promise);
+    getNextQuestionMock.mockReturnValueOnce(retry.promise);
+    const expiry =
+      createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+    finalizeExamAnswersMock.mockReturnValueOnce(expiry.promise);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    retry.reject(new Error('Offline'));
+    await vi.advanceTimersByTimeAsync(0);
+    expiry.resolve(errorResult('INTERNAL_ERROR', 'Finalize failed'));
+    finalizeExamAnswersMock.mockResolvedValueOnce(twoQuestionSummary(1));
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
+    expect(getNextQuestionMock).toHaveBeenCalledTimes(3);
+  });
 
   it('keeps a late question locked at zero after a failed expiry and a failed timing check', async () => {
     startExam();
