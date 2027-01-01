@@ -22,7 +22,7 @@ Architecture Decision Records document significant architectural decisions along
 | [ADR-006](./adr-006-error-handling-strategy.md) | Error Handling Strategy | Accepted (amended 2026-10-19 and 2027-01-01) | 2026-01-31 |
 | [ADR-007](./adr-007-dependency-injection.md) | Dependency Injection | Accepted | 2026-01-31 |
 | [ADR-008](./adr-008-logging-observability.md) | Logging & Observability | Accepted (amended 2026-12-10) | 2026-01-31 |
-| [ADR-009](./adr-009-security-hardening.md) | Security Hardening | Accepted | 2026-01-31 |
+| [ADR-009](./adr-009-security-hardening.md) | Security Hardening | Accepted (amended 2027-01-01) | 2026-01-31 |
 | [ADR-010](./adr-010-caching-strategy.md) | Caching Strategy | Accepted | 2026-01-31 |
 | [ADR-011](./adr-011-api-design-principles.md) | API Design Principles | Accepted (amended 2027-01-01) | 2026-01-31 |
 | [ADR-012](./adr-012-directory-structure.md) | Directory Structure | Accepted (amended 2026-10-06, 2026-10-12) | 2026-01-31 |

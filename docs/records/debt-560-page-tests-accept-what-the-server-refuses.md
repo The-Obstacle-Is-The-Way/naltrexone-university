@@ -51,7 +51,7 @@ Options 1, 2 and 3, with a few end-to-end tests.
 3. Done here: two end-to-end tests that Next really does what `PageShell` imitates (`tests/e2e/exam-timing.spec.ts`). It sends one request at a time, and after a link it no longer waits for the one on its way.
 4. Done in a later pull request:
    - **The types of option 3.** `createAction` takes each request's type from its own input check. A missing field or a value of the wrong type no longer compiles. A wrong name for an optional field still can, where a request is typed by hand, spread, or returned from a callback.
-   - **The forms for paying and for managing billing.** `app/payment-forms.browser.spec.tsx` carries each to the real code, as far as the payment provider. It gives each form its action itself. That each card on Pricing has the right one, `app/pricing/page.browser.spec.tsx` shows.
+   - **The forms for paying and for managing billing.** `app/payment-forms.browser.spec.tsx` carries each to the real code, as far as the payment provider. It gives each form its action itself, so it does not show that a page gives its form the right one.
 5. DEBT-559's alert reports what the tests still miss.
 
 ## Verification

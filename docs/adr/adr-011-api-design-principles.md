@@ -1,6 +1,6 @@
 # ADR-011: API Design Principles
 
-**Status:** Accepted, as amended 2027-01-01 (a request that must not wait for others; see [Amendment](#amendment--2027-01-01))
+**Status:** Accepted, as amended 2027-01-01 (a request that must not wait for others, see [Amendment](#amendment--2027-01-01); and a request's type, see [Amendment](#amendment--2027-01-01-a-requests-type))
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture), ADR-006 (Error Handling)
@@ -385,3 +385,9 @@ Next.js sends a page's server actions one at a time, so a slow one holds back th
 The browser names the release its page came from in `x-deployment-id`, as Next.js does, so [Skew Protection](../architecture/environments.md#vercel-skew-protection-analytics-and-budgets) covers the request.
 
 Next.js leaves a server action out of the build once no page code imports it. Moving an action's last use to a route therefore breaks a page opened before that release, unless Skew Protection still covers it.
+
+## Amendment — 2027-01-01: a request's type
+
+A server action no longer takes `unknown`, as the example above shows it. It takes the type of its own input check (DEBT-560). `createAction` reads that type from the schema, and `RequestOf<typeof action>` names it. So a page that leaves a field out, or sends a value of another type, does not compile.
+
+The type helps only our own pages. A browser can send anything, so the controller still checks the input at run time, as above.
