@@ -36,13 +36,13 @@ function Clock(props: {
 }
 
 /** The server answers each read, except where a test queues something else. */
-async function openExam(...first: Array<() => Promise<Answer>>) {
+async function openPage(
+  remainingMs: number | null,
+  ...first: Array<() => Promise<Answer>>
+) {
   const readTiming = vi.fn(async (): Promise<Answer> => timeLeft());
   for (const read of first) readTiming.mockImplementationOnce(read);
-  const shown: { remainingMs: number | null; mode: 'visible' | 'hidden' } = {
-    remainingMs: 30 * MINUTE_MS,
-    mode: 'visible',
-  };
+  const shown = { remainingMs, mode: 'visible' as 'visible' | 'hidden' };
   // Next keeps a page the learner leaves, inside an Activity.
   const page = () => (
     <Activity mode={shown.mode}>
@@ -62,6 +62,11 @@ async function openExam(...first: Array<() => Promise<Answer>>) {
         .toHaveTextContent(seconds);
     },
   };
+}
+
+/** The page with its first question, which has 30 minutes left. */
+function openExam(...first: Array<() => Promise<Answer>>) {
+  return openPage(30 * MINUTE_MS, ...first);
 }
 
 async function noNetwork(): Promise<Answer> {
@@ -141,8 +146,7 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
   ])(
     'asks until answered when $question was loading during the sleep',
     async ({ showing }) => {
-      const exam = await openExam();
-      await exam.show({ remainingMs: showing });
+      const exam = await openPage(showing);
 
       sleep(20 * MINUTE_MS);
       exam.readTiming.mockImplementation(noNetwork);

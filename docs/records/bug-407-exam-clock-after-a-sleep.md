@@ -32,9 +32,9 @@ A learner could plan with time they did not have and run out with questions unan
 
 ## Resolution (decided)
 
-Option 1. After a sleep the page asks every 5 seconds until the server says the time. It notices any sleep since the page opened, even one while a question was loading or the learner was on another page. It ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
+Option 1. After a sleep the page asks every 5 seconds until the server says the time. It notices any sleep of more than two seconds since the page opened, even one while a question was loading or the learner was on another page. It ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
 
-While a read hangs, the page does not repeat it. Next sends a page's server actions one at a time, so a pile of reads would hold back the learner's next save. A return to the page or a new question still asks at once, as before.
+These repeats wait while an earlier read hangs. Next sends a page's server actions one at a time, so a pile of reads would hold back the learner's next save. A return to the page, a new question and a refused submission at zero still ask at once, as before.
 
 **What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back.
 
