@@ -28,7 +28,7 @@ Return the reviewed attempt ID with the question and use it for the second read,
 
 ## Resolution
 
-The question's read now says which attempt it shows: `review.attemptId`, or `null` when the learner has none (`get-question-for-view.ts`). When the address names no attempt or session, the page asks for that attempt's result instead of searching for the latest again. With no attempt it asks for nothing, so an answer given meanwhile in another tab waits for the next load. Reviews that name an attempt or a session already read one answer, and keep their rules (`use-question-page-previous-attempt.ts`).
+The question's read now says which attempt it shows: `review.attemptId`, or `null` when the learner has none (`get-question-for-view.ts`). When the address names no attempt or session, the page asks for that attempt's result instead of searching for the latest again. With no attempt it asks for nothing, so an answer given meanwhile in another tab waits for the next load. Reviews that name an attempt or a session already read one answer, and keep their rules (`use-question-page-previous-attempt.ts`). A page still open after a rollback can hear from an older release, which names no attempt. It then asks for the latest, as before.
 
 After the learner returns from the current version to its review, the page briefly still holds the question it loaded outside the review. It now waits for the review's own question, where it used to send a read whose reply it then dropped.
 

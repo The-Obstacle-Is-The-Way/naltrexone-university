@@ -9,6 +9,7 @@ import * as reportClientError from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
+import type { GetPreviousAttemptOutput } from '@/src/application/use-cases/get-previous-attempt';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
@@ -39,6 +40,20 @@ const defaultQuestion: GetQuestionBySlugOutput = {
     { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
     { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
   ],
+};
+
+const savedAnswer: GetPreviousAttemptOutput = {
+  kind: 'attempt',
+  sessionMode: null,
+  attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+  selectedChoiceId: QUESTION_PAGE_CHOICE_2_ID,
+  isOmitted: false,
+  isCorrect: true,
+  correctChoiceId: QUESTION_PAGE_CHOICE_2_ID,
+  explanationMd: 'Because.',
+  referenceMd: null,
+  choiceExplanations: [],
+  answeredAt: '2026-02-01T00:00:00.000Z',
 };
 
 function Probe({
@@ -127,21 +142,7 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
   });
 
   it('loads previous attempt and pre-populates state in review mode', async () => {
-    getPreviousAttempt.mockResolvedValue(
-      ok({
-        kind: 'attempt',
-        sessionMode: null,
-        attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
-        selectedChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        isOmitted: false,
-        isCorrect: true,
-        correctChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        explanationMd: 'Because.',
-        referenceMd: null,
-        choiceExplanations: [],
-        answeredAt: '2026-02-01T00:00:00.000Z',
-      }),
-    );
+    getPreviousAttempt.mockResolvedValue(ok(savedAnswer));
 
     const screen = await render(<Probe mode="review" />);
 
@@ -189,6 +190,23 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
     expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
       questionId: QUESTION_PAGE_QUESTION_1_ID,
       sessionId,
+    });
+  });
+
+  // A page can outlive a rollback to a release that does not name the attempt.
+  it('asks for the latest answer when the server names no attempt', async () => {
+    getPreviousAttempt.mockResolvedValue(ok(savedAnswer));
+    const { review: _review, ...olderReply } = defaultQuestion;
+
+    const screen = await render(
+      <Probe mode="review" question={olderReply as GetQuestionBySlugOutput} />,
+    );
+
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toMatchTextContent('attempt');
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
+      questionId: QUESTION_PAGE_QUESTION_1_ID,
     });
   });
 

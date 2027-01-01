@@ -77,7 +77,7 @@ export function useQuestionPagePreviousAttempt(
       clearPreviousAttemptLoadingIfActive();
       return;
     }
-    if (question && !question.review) {
+    if (question?.review === null) {
       // Loaded before the page entered this review, whose own question is on
       // its way.
       setIsLoadingPreviousAttempt(true);
@@ -86,10 +86,11 @@ export function useQuestionPagePreviousAttempt(
     }
     // When the address names no session or attempt, the question's own read
     // chose the attempt, so name that one. The latest may be newer by now,
-    // given in another tab on another revision (BUG-401).
-    const attemptId =
-      input.attemptId ?? question?.review?.attemptId ?? undefined;
-    if (!question || !(attemptId || input.sessionId)) {
+    // given in another tab on another revision (BUG-401). Null means the
+    // learner has none. A server rolled back to an older release says nothing,
+    // so ask it for the latest.
+    const attemptId = input.attemptId ?? question?.review?.attemptId;
+    if (!question || (attemptId === null && !input.sessionId)) {
       clearPreviousAttemptLoadingIfActive();
       if (isMounted()) {
         setIsLoadingPreviousAttempt(false);
@@ -106,7 +107,7 @@ export function useQuestionPagePreviousAttempt(
     startTransitionRef.current(() => {
       void loadPreviousAttempt({
         questionId: question.questionId,
-        attemptId,
+        attemptId: attemptId ?? undefined,
         sessionId: input.sessionId,
         getPreviousAttemptFn: getPreviousAttempt,
         setSelectedChoiceId: input.setSelectedChoiceId,
