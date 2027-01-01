@@ -30,6 +30,7 @@ import {
 import { reportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type {
   EndPracticeSessionOutput,
   FinalizeExamAnswersOutput,
@@ -222,7 +223,7 @@ export async function submitAnswerForQuestion(input: {
       selectedChoiceId,
       idempotencyKey,
       timeSpentSeconds,
-    }) => ({
+    }): RequestOf<typeof submitAnswer> => ({
       questionId: question.questionId,
       choiceId: selectedChoiceId,
       sessionId: input.sessionId,

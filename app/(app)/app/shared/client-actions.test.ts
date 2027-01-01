@@ -7,9 +7,10 @@ import type * as clientActions from './client-actions';
 type Requests = typeof clientActions & typeof billing & typeof review;
 type Fields<Name extends keyof Requests> = RequestOf<Requests[Name]>;
 
-// Each request takes its type from the server's own input check, so a page or
-// form that sends something else does not compile: `pnpm typecheck` names the
-// line. These mistakes all compiled before, and a learner would have met them.
+// Each request takes its type from the server's own input check. A page or form
+// that leaves a field out, or sends a value of another type, does not compile:
+// `pnpm typecheck` names the line. These mistakes all compiled before, and a
+// learner would have met them.
 describe('what a page or form sends', () => {
   const questionId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
@@ -65,12 +66,14 @@ describe('what a page or form sends', () => {
   });
 
   // A check that hides its type, such as one that starts with `z.preprocess`,
-  // would let a page send anything again.
+  // would let a page send anything again. It can hide a field or all of them.
   it('has a known type in every field', () => {
     type Untyped = {
-      [Name in keyof Requests]: unknown extends Fields<Name>[keyof Fields<Name>]
+      [Name in keyof Requests]: unknown extends Fields<Name>
         ? Name
-        : never;
+        : unknown extends Fields<Name>[keyof Fields<Name>]
+          ? Name
+          : never;
     }[keyof Requests];
 
     expectTypeOf<Untyped>().toBeNever();

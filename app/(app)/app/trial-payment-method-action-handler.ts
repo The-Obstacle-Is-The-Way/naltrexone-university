@@ -9,17 +9,13 @@ import {
 import { ROUTES, toSignUpRedirectRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createTrialPaymentMethodSetupSession } from '@/src/adapters/controllers/billing-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
-import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
-type CreateSessionFn = (input: {
-  idempotencyKey?: string;
-  expectedPlan: SubscriptionPlan;
-  expectedDisclosureVersion: string;
-  expectedTrialEndsAt: Date;
-  renewalOptIn: true;
-}) => Promise<ActionResult<{ url: string }>>;
+type CreateSessionFn = (
+  input: RequestOf<typeof createTrialPaymentMethodSetupSession>,
+) => Promise<ActionResult<{ url: string }>>;
 
 export type TrialPaymentMethodActionDeps = {
   createSessionFn: CreateSessionFn;

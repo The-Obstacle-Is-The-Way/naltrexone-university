@@ -27,6 +27,7 @@ import { reportClientError } from '@/lib/report-client-error';
 import type { QuestionMode, QuestionOrigin } from '@/lib/routes';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
 import {
   IdempotentActionNames,
@@ -251,15 +252,7 @@ export async function submitSelectedAnswer(input: {
   );
 
   let res: ActionResult<SubmitAnswerOutput>;
-  const submitInput: {
-    questionId: string;
-    choiceId: string;
-    idempotencyKey?: string;
-    timeSpentSeconds: number;
-    retryOfAttemptId?: string;
-    retryOrigin?: AttemptRetryOrigin;
-    retrySessionId?: string;
-  } = {
+  const submitInput: RequestOf<typeof submitAnswer> = {
     questionId: input.question.questionId,
     choiceId: input.selectedChoiceId,
     timeSpentSeconds,
