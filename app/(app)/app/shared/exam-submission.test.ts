@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSummary } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-exam-results-continuity.fixtures';
 import { err, ok } from '@/src/adapters/controllers/action-result';
 import { submitExpiredExam } from './exam-submission';
 
@@ -11,12 +12,16 @@ function answerWith(response: Response) {
 }
 
 describe('submitExpiredExam', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_DEPLOYMENT_ID', undefined);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
-  it.each([ok({ answered: 1 }), err('CONFLICT', 'Exam has time left')])(
+  it.each([ok(createSummary()), err('CONFLICT', 'Exam has time left')])(
     'posts the submission to its own route and returns the result: %o',
     async (result) => {
       const fetchStub = answerWith(Response.json(result));
@@ -36,7 +41,7 @@ describe('submitExpiredExam', () => {
 
   it('asks for the release the page came from', async () => {
     vi.stubEnv('NEXT_DEPLOYMENT_ID', 'dpl_page');
-    const fetchStub = answerWith(Response.json(ok(null)));
+    const fetchStub = answerWith(Response.json(ok(createSummary())));
 
     await submitExpiredExam(submission);
 

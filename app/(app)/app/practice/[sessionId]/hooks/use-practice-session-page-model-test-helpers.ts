@@ -47,7 +47,7 @@ export const {
   getPracticeSessionSummaryMock,
   endPracticeSessionMock,
   finalizeExamAnswersMock,
-  submitExpiredExamMock,
+  examSubmissionRouteMock,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
 } = getPracticeSessionPageModelBrowserMocks();
@@ -336,7 +336,7 @@ export function setupPracticeSessionPageModelBrowserSpec() {
     );
     getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
     // The route for an expired exam calls the same controller.
-    submitExpiredExamMock.mockImplementation((input) =>
+    examSubmissionRouteMock.mockImplementation((input) =>
       finalizeExamAnswersMock(input),
     );
     saveExamDraftAnswerMock.mockImplementation(async (input) =>

@@ -13,6 +13,7 @@ import {
   BROWSER_QUESTION_2_ID,
   BROWSER_SESSION_ID,
   errorResult,
+  examSubmissionRouteMock,
   finalizeExamAnswersMock,
   getCompletedSessionQuestionsWithFeedbackMock,
   getPracticeSessionSummaryMock,
@@ -22,7 +23,6 @@ import {
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
-  submitExpiredExamMock,
 } from './use-practice-session-page-model-test-helpers';
 
 setupPracticeSessionPageModelBrowserSpec();
@@ -67,7 +67,7 @@ async function runOutDuring(action: 'save' | 'question' | 'mark') {
     })
     .click();
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(submitExpiredExamMock).toHaveBeenCalledTimes(1);
+  expect(examSubmissionRouteMock).toHaveBeenCalledTimes(1);
 
   const results = screen.getByRole('heading', { name: 'Session Summary' });
   return { screen, submission, results, save, question, mark };

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createSummary } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-exam-results-continuity.fixtures';
 import { err, ok } from '@/src/adapters/controllers/action-result';
 import { createExamSubmissionHandler } from './handler';
 
@@ -17,7 +18,7 @@ function post(
 }
 
 describe('POST /api/practice/exam-submission', () => {
-  it.each([ok({ answered: 1 }), err('CONFLICT', 'Exam has time left')])(
+  it.each([ok(createSummary()), err('CONFLICT', 'Exam has time left')])(
     'hands the submission to the controller and returns its result as it is: %o',
     async (result) => {
       const finalizeExamAnswers = vi.fn(async () => result);
@@ -33,7 +34,9 @@ describe('POST /api/practice/exam-submission', () => {
   );
 
   it('accepts the site by the name a proxy in front of it was asked for', async () => {
-    const response = await createExamSubmissionHandler(async () => ok(null))(
+    const response = await createExamSubmissionHandler(async () =>
+      ok(createSummary()),
+    )(
       post('{}', {
         origin: SITE,
         host: 'internal.example.net',
