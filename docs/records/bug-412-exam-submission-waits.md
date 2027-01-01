@@ -41,7 +41,7 @@ Option 1, for the submission at zero. The page sends it to `POST /api/practice/e
 
 - **Same release.** The request names the release its page came from, as Next's own requests do, so Skew Protection covers it.
 - **Same site.** Next checks that a server action comes from this site. A route does not get that check, so the handler makes it.
-- **A retry does not wait either.** It used to follow a clock read, which Next's queue can also hold back. It now comes 5 seconds after a failed submission, whether or not the clock has answered.
+- **A retry does not wait either.** It used to follow a clock read, which Next's queue can also hold back. It now comes about 5 seconds after a failed submission at the latest, whether or not the clock has answered.
 - **A new order of replies.** The server can now refuse an earlier save because the exam is over, before or after the submission's own answer arrives. The page shows the first results it gets and leaves them alone.
 - **Results at once.** Something else can end the exam first, such as another tab. The submission at zero then gets the results instead of a refusal. The page would otherwise ask for them in Next's queue.
 

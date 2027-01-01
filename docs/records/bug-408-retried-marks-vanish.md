@@ -19,7 +19,7 @@ Found on 2027-01-01 while checking BUG-401's fix in a production build of the qu
 
 Next.js gives each question its own page, because the slug is part of the path. `app/(app)/app/questions/[slug]/hooks/use-question-page-session-navigation.ts` kept the marks in a ref of that page, so question 2's page started without them. Going back shows question 1's page as it was left.
 
-The tests changed the question inside one page, which the app never does, so they passed. `docs/product/practice/retries.md` says the mark "persists while navigating within the same review visit".
+The tests changed the question inside one page, which the app never does, so they passed. `docs/product/practice/retries.md` said the mark "persists while navigating within the same review visit".
 
 The same run logged the page's reads. Next.js sends them one at a time, and the learner's saved answer came last: question, session, bookmark, rating, answer.
 
