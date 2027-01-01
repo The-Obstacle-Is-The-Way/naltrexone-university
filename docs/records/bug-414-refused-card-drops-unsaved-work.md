@@ -33,7 +33,7 @@ What was not saved on the last pages is lost. The learner can see it: the questi
 
 ## Resolution (decided)
 
-Option 1. The dialog closes, Billing says that no card was added, and the banner becomes current. Someone who closed the dialog before the answer came stays where they are, and a short message tells them. An answer to an earlier press leaves a later one alone.
+Option 1. The dialog closes, Billing says that no card was added, and the banner becomes current. Someone who closed the dialog before the answer came stays where they are, and a short message tells them. If they have opened it again by then, nothing tells them: a message would lie blurred behind the dialog, and the dialog has the current terms. An answer to an earlier press leaves a later one alone.
 
 A page opened before the release cannot read the new answer. Its form does not say whom the terms were shown to, so the server knows such a page and still redirects it. BUG-411's last step ends that.
 

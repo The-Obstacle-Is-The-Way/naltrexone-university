@@ -194,6 +194,8 @@ which would copy the scope's user past `scrubEvent`.
   own five. The log line `page_request_refused` names every refusal, also one
   that sent no email. Two are left out, since our pages cannot send them: an
   exam submission that is not JSON, and a form action called without form data.
+  Until BUG-411 closes, so is a payment form that lacks only whom it was shown
+  to, since an older page sends that.
 - **Loss.** A send the SDK cannot finish is logged as
   `operational_alert_send_failed`; its cooldowns stay taken, so check Sentry's
   status and the DSN. `operational_alert_unavailable` means the proxy, or a
