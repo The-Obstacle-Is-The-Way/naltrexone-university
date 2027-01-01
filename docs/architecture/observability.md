@@ -154,8 +154,8 @@ visitor's own auth state, cached per request.
 
 ## Operational alerts
 
-Use cases, jobs and the proxy raise a condition a person must act on through
-the `OperationalAlerts` port, beside the log line they already write. The adapter
+The server raises a condition a person must act on through the
+`OperationalAlerts` port, beside the log line it already writes. The adapter
 sends a Sentry event that carries the kind, a count, the cooldown window and
 whether the shared cooldown held. `scrubEvent` keeps an alert event to those
 fields, so it carries no request, user, breadcrumb, ID or address, whatever the
@@ -192,8 +192,8 @@ which would copy the scope's user past `scrubEvent`.
   `createTrialPaymentMethodSetupSession`) stay outside it, so that others
   cannot hide them. While the Postgres limiter fails, each server counts its
   own five. The log line `page_request_refused` names every refusal, also one
-  that sent no email. Only an exam submission that is not JSON is left out,
-  since the exam page cannot send one.
+  that sent no email. Two are left out, since our pages cannot send them: an
+  exam submission that is not JSON, and a form action called without form data.
 - **Loss.** A send the SDK cannot finish is logged as
   `operational_alert_send_failed`; its cooldowns stay taken, so check Sentry's
   status and the DSN. `operational_alert_unavailable` means the proxy, or a
