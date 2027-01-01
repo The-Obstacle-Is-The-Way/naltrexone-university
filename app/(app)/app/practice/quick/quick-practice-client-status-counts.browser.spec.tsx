@@ -18,10 +18,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => useSearchParamsMock(),
 }));
 
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-
 const countAvailableQuestionsByStatus = vi.mocked(
   practiceActions.countAvailableQuestionsByStatus,
 );

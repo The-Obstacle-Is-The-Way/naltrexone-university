@@ -5,10 +5,6 @@ import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import type { FinalizeExamAnswersOutput } from '@/src/adapters/controllers/practice-controller';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-
 // An exam that runs out of time is submitted by a plain request, not a server
 // action. Only the network is replaced, so the app's own request runs.
 const examSubmissionRouteMock =

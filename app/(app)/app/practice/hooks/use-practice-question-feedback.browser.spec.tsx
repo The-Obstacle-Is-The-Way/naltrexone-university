@@ -6,9 +6,6 @@ import * as questionFeedbackActions from '@/src/adapters/controllers/question-fe
 import { ok } from '@/tests/test-helpers/ok';
 import { usePracticeQuestionFeedback } from './use-practice-question-feedback';
 
-vi.mock('@/src/adapters/controllers/question-feedback-actions', {
-  spy: true,
-});
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getQuestionRating = vi.mocked(questionFeedbackActions.getQuestionRating);

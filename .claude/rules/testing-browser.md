@@ -40,16 +40,33 @@ test('hook updates state correctly', async () => {
 - No `// @vitest-environment jsdom` directive needed
 - Config: `vitest.browser.config.mts`
 
-## Controller mocking in Browser Mode
+## The server behind a page
 
-Server-action controllers are Node-only and can't execute in Chromium. Use `vi.mock()` with `{ spy: true }`:
+A server action cannot run in a browser. `vitest.browser.setup.ts` therefore replaces the action modules that the signed-in pages call (`vi.mock(path, { spy: true })`), and each test says what answers them.
 
-```typescript
-vi.mock('@/src/adapters/controllers/practice-controller', { spy: true });
-vi.mocked(practiceController.getSessionHistory).mockResolvedValue(ok({...}));
+**What a page sends, and what it does with the answer: use the in-memory server.** It runs the real controllers and use cases, wired as in production, over the maintained fakes. So it refuses what the server refuses.
+
+```tsx
+const server = createInMemoryServer({ user, questions: [question] });
+connectPageTo(server);
+const screen = await render(<QuestionPageClient slug={question.slug} />, {
+  wrapper: PageShell,
+});
+// Use the page as a learner does, then check what is stored.
+await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 ```
 
-`{ spy: true }` preserves unstubbed real exports; factory mocks replace all exports. This is a targeted exception for non-injectable module boundaries.
+- Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
+- `PageShell` stands in for Next's router. Requests are answered one at a time, and never in the same turn of the browser. That is when a page shows that it waits, and when its requests can hold each other up.
+- `server.hold('getBookmarkQuestionIds')` keeps one reply back until you call the function it returns.
+
+**A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
+
+After every test, `tests/shared/refused-page-requests.ts` passes each request that the page sent to the server's own input check, and fails the test if the server would refuse one. It does not see what a use case refuses, such as feedback that names a session its answer is not part of.
+
+## Time
+
+While a click or `expect.element` waits, Vitest moves a faked clock along. Give a countdown that a click must beat at least 5 seconds, or the test fails on a busy computer.
 
 ## Stability tips
 

@@ -14,9 +14,6 @@ import { usePracticeQuestionFlow } from './use-practice-question-flow';
 const fixtureAttempt1Id = crypto.randomUUID();
 const fixtureChoice1Id = crypto.randomUUID();
 
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-
 const getBookmarkQuestionIds = vi.mocked(
   bookmarkActions.getBookmarkQuestionIds,
 );

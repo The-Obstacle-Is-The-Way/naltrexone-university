@@ -17,6 +17,7 @@ Coverage reports are observational in this repo: do not add or chase numeric cov
 | Synchronous hook capture | `renderHook` (our helper) | `*.test.tsx` | `pnpm test` | No |
 | Hooks with async state (`useEffect`, `useState` transitions) | `vitest-browser-react` | `*.browser.spec.tsx` | `pnpm test:browser` | No |
 | Interactive UI (clicks, forms) | `vitest-browser-react` | `*.browser.spec.tsx` | `pnpm test:browser` | No |
+| What a page sends to the server, and what it does with the answer | `vitest-browser-react` with the in-memory server (`.claude/rules/testing-browser.md`) | `*.browser.spec.tsx` | `pnpm test:browser` | No |
 | Full user journeys (auth, payments) | Playwright | `*.spec.ts` | `pnpm test:e2e` | No |
 
 ### The Three Harnesses

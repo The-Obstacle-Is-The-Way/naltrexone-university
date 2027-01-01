@@ -31,12 +31,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => noSearchParams,
 }));
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-feedback-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
 
 const getNextQuestion = vi.mocked(questionActions.getNextQuestion);
 const submitAnswer = vi.mocked(questionActions.submitAnswer);
