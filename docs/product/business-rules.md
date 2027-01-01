@@ -265,6 +265,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 
 - `src/domain/services/trial-offer.test.ts`: `leaves seven full days after the last moment a checkout may stay open`
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `passes the displayed trial end to the gateway for a first-time user`
+- `app/payment-forms.browser.spec.tsx`: `starts the %s trial that Pricing showed`
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `accepts a displayed trial offer until its last moment and not after`
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `creates a page at the last moment that leaves seven full days, and none after it`
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`

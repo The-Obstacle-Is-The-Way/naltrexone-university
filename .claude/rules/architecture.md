@@ -32,6 +32,7 @@ app/, lib/, db/    -> Outermost layer. Next.js framework code.
 
 ## What a page sends
 
+- A request's type comes from its input check: `createAction` takes it from the schema, and `RequestOf<typeof action>` names it. So a page that sends something else does not compile. Don't type a request `unknown`, and don't begin a check with `z.preprocess`, which hides its type. In a test that sends something wrong on purpose, say what with `@ts-expect-error`.
 - A `VALIDATION_ERROR` without a `details.reason` means that our page sent something wrong, and the owner gets an alert if the visitor is signed in. If a correct page can meet the refusal, give the error a reason.
 - Asking a page for more, or for something else? Pages already open still send the old shape: see [input compatibility](../../docs/guides/release/promote-to-production.md#input-compatibility).
 

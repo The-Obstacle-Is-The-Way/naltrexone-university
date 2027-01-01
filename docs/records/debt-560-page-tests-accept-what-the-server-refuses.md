@@ -1,6 +1,6 @@
 # DEBT-560: Page Tests Accept What the Server Refuses
 
-**Status:** In Progress — give each page request the type its server function expects, and test the paying forms; due 2027-01-15
+**Status:** Verifying — promotion remains; due 2027-01-15
 **Priority:** P2
 **Date:** 2027-01-01
 
@@ -26,7 +26,7 @@ The answer: they are sound below the page and in the real app, with one hole bet
 
 2. **Planted mistakes.** A second agent put 22 mistakes between page and server into the code of #1937, one at a time: a field renamed, a rule added or a reason lost on one side only. The compiler, the unit tests and the page tests noticed 6. By reading, an end-to-end test would have noticed 10 more, and nothing the other 6. Nothing noticed BUG-415 either, which was live. Tests that failed only because they repeat the changed line do not count.
 3. **Paths that no page test walked.** Pages reach the server in 33 ways: 25 actions, 7 forms and the submission of an exam at zero. Page tests carried 6 of them as far as the real code, and only end-to-end tests 24. Nothing carried three: marking an exam question, abandoning a session, and managing billing from Pricing.
-4. **The compiler does not help with requests.** Each of the 25 actions takes `unknown`, so the page may pass it anything. A form posts `FormData`, which has no types either. Replies are typed from the server to the page, and a renamed field there does not compile.
+4. **The compiler did not help with requests.** Each of the 25 actions took `unknown`, so the page could pass it anything. A form posts `FormData`, which has no types either. Only replies had types: a field renamed there did not compile.
 
 ## Impact
 
@@ -49,7 +49,9 @@ Options 1, 2 and 3, with a few end-to-end tests.
 1. Done here: `tests/shared/refused-page-requests.ts` runs after every browser test, and fails it if the server would refuse a request that went through the action modules.
 2. Done here: `createInMemoryServer` and `PageShell`, in `app/(app)/app/shared/`. A request that the server refuses fails the test, unless the test expects it. `app/(app)/app/learner-paths.browser.spec.tsx` carries each of the 25 actions, and the submission of an exam at zero, to the real controller. It fails when a new one has no path. It shows that the server takes the request, not that the page understands the reply. The form on Bookmarks has its own test. `.claude/rules/testing-browser.md` says when a test should use this server, and what it never does.
 3. Done here: two end-to-end tests that Next really does what `PageShell` imitates (`tests/e2e/exam-timing.spec.ts`). It sends one request at a time, and after a link it no longer waits for the one on its way.
-4. Next, by 2027-01-15, in a pull request of its own: the types of option 3, and tests that carry the forms for paying and for managing billing to the real code.
+4. Done in a later pull request:
+   - **The types of option 3.** `createAction` takes each request's type from its own input check. A missing field or a value of the wrong type no longer compiles. A wrong name for an optional field still can, where a request is typed by hand, spread, or returned from a callback.
+   - **The forms for paying and for managing billing.** `app/payment-forms.browser.spec.tsx` carries each to the real code, as far as the payment provider. It gives each form its action itself. That each card on Pricing has the right one, `app/pricing/page.browser.spec.tsx` shows.
 5. DEBT-559's alert reports what the tests still miss.
 
 ## Verification
@@ -60,7 +62,8 @@ Options 1, 2 and 3, with a few end-to-end tests.
 - [x] The 22 mistakes, planted again: 18 are noticed before an end-to-end run. Seven others, planted to check that the tests do not only fit the first 22: all seven, where three were before.
 - [x] A second reviewer planted 11 more, and nothing noticed three. Two of those now fail a test: a reply that Next would not send, and a route that answers a refusal with an error status. The third still passes: the counts of two statuses (Unanswered, Incorrect) swapped on the server, because the fakes ignore that filter.
 - [x] A refusal fails the test also when its reply is held back, or comes after the test's last step.
-- [ ] Step 4. The last four are noticed too: an order that History offers and the server no longer takes, and three in paying.
+- [x] Step 4: the last four are noticed too. An order that History offers and the server no longer takes does not compile. The payment forms' tests notice the three in paying.
+- [ ] The promotion that ships step 4.
 
 ## Related
 
