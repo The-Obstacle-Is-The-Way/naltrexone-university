@@ -278,6 +278,15 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
     },
   ])(
     'sends the last answer without asking for the time first when $moment finds no time left',
+    {
+      meta: {
+        ruleProof: {
+          file: 'app/(app)/app/practice/[sessionId]/hooks/use-exam-timer-sleep.browser.spec.tsx',
+          title:
+            'sends the last answer without asking for the time first when $moment finds no time left',
+        },
+      },
+    },
     async ({ wake }) => {
       vi.setSystemTime(Date.parse(DEADLINE_AT) - 1_500);
       const exam = await openPage(1_500);
