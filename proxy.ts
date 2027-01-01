@@ -8,10 +8,8 @@ import {
   type ClerkBackendCallCount,
   type ClerkBackendCallLimit,
   countClerkBackendCalls,
-  loadContainerOperationalAlerts,
   loadContainerRateLimiter,
   raiseLimiterFailureAlert,
-  raiseOperationalAlert,
   triggersClerkBackendCall,
   withoutRefreshCookies,
 } from '@/lib/clerk-backend-call-limit';
@@ -26,6 +24,10 @@ import {
   clerkFrontendApiOrigin,
   contentSecurityPolicyHeaders,
 } from '@/lib/content-security-policy';
+import {
+  loadContainerOperationalAlerts,
+  raiseOperationalAlert,
+} from '@/lib/operational-alerts';
 import {
   CRON_ROUTE_PATHS,
   PUBLIC_RESOURCE_PATHS,

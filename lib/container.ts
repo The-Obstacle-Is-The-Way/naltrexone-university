@@ -21,6 +21,7 @@ import { createUseCaseFactories } from './container/use-cases';
 import { db } from './db';
 import { env } from './env';
 import { logger } from './logger';
+import { getSessionClerkUserId } from './session-clerk-user-id';
 import { getStripe } from './stripe';
 import { createStripeClient } from './stripe-client';
 
@@ -64,15 +65,6 @@ export function createContainer(overrides: ContainerOverrides = {}) {
   const stripePriceIds = {
     monthly: primitives.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY,
     annual: primitives.env.NEXT_PUBLIC_STRIPE_PRICE_ID_ANNUAL,
-  };
-
-  // DEBT-503 item 1: the Clerk user ID of the session the middleware verified.
-  // auth() reads it from the request, with no Backend API call; Clerk's
-  // Backend API is reached only through getClerkUserById.
-  const getSessionClerkUserId = async () => {
-    if (process.env.NEXT_PUBLIC_SKIP_CLERK === 'true') return null;
-    const { auth } = await import('@clerk/nextjs/server');
-    return (await auth()).userId ?? null;
   };
 
   // DEBT-503 item 3: Clerk answering 429 alerts the owner. The alerts come

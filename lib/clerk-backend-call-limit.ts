@@ -5,6 +5,7 @@ import {
   verify,
 } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { raiseOperationalAlert } from '@/lib/operational-alerts';
 import { getClientIp } from '@/lib/request-ip';
 import { clerkBackendCallKeys } from '@/src/adapters/shared/clerk-backend-call-keys';
 import {
@@ -15,10 +16,7 @@ import {
 } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { RateLimiter } from '@/src/application/ports/gateways';
-import type {
-  OperationalAlertKind,
-  OperationalAlerts,
-} from '@/src/application/ports/operational-alerts';
+import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
 
 // BUG-323: the request shapes for which Clerk's SDK calls Clerk's Backend API
 // before answering: a handshake value, or a GET whose session has expired and
@@ -584,35 +582,12 @@ export async function countClerkBackendCalls(
   }
 }
 
-// DEBT-505: an alert the proxy raises after its response. It never rejects.
-export async function raiseOperationalAlert(
-  loadAlerts: () => Promise<OperationalAlerts>,
-  kind: OperationalAlertKind,
-): Promise<void> {
-  try {
-    const alerts = await loadAlerts();
-    await alerts.raise({ kind, count: 1 });
-  } catch (error) {
-    console.error({
-      event: 'operational_alert_unavailable',
-      error: projectSafeErrorDiagnostics(error),
-    });
-  }
-}
-
 // DEBT-505: the limiter failing is BUG-323's alert; the log line alone
 // reaches nobody.
 export function raiseLimiterFailureAlert(
   loadAlerts: () => Promise<OperationalAlerts>,
 ): Promise<void> {
   return raiseOperationalAlert(loadAlerts, 'clerk_backend_call_limiter_failed');
-}
-
-// The production alerts: the container's, which share one in-process
-// cooldown per server process.
-export async function loadContainerOperationalAlerts(): Promise<OperationalAlerts> {
-  const { createContainer } = await import('@/lib/container');
-  return createContainer().createOperationalAlerts();
 }
 
 // The production limiter: the container's database-backed rate limiter.
