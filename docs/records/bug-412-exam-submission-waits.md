@@ -51,7 +51,7 @@ Option 1. The page sends the submission to `POST /api/practice/exam-submission`,
 
 ## Verification
 
-- [ ] `tests/e2e/exam-timing.spec.ts` holds a clock read forever before zero. The last choice still counts.
+- [x] `tests/e2e/exam-timing.spec.ts` holds a clock read forever before zero. Without the fix the exam never submits. With it the last choice counts.
 - [x] `use-practice-session-page-model-late-answers.browser.spec.tsx`: a save, a question or a mark refused after the submission leaves the results alone.
 - [x] `exam-submission.test.ts` and `app/api/practice/exam-submission/route.test.ts`: the request, its failures, and a request from another site.
 - [x] The case under Evidence again, in a production build with the fix: the submission reaches the server 0.8 seconds after zero, and the last choice counts.
