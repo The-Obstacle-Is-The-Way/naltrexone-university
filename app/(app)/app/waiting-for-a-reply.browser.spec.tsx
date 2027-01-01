@@ -1,12 +1,9 @@
 import { Activity, type ReactElement, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
 import type { Question } from '@/src/domain/entities';
 import {
   createAttempt,
-  createChoice,
   createPracticeSession,
-  createQuestion,
   createUser,
 } from '@/src/domain/test-helpers';
 import { answeredOutcome } from '@/src/domain/value-objects';
@@ -17,10 +14,8 @@ import {
   connectPageTo,
   createInMemoryServer,
 } from './shared/in-memory-server-test-helpers';
-import {
-  navigateAsNextDoes,
-  PageShell,
-} from './shared/page-shell-test-helpers';
+import { openPage, questionWithStem } from './shared/learner-page-test-helpers';
+import { navigateAsNextDoes } from './shared/page-shell-test-helpers';
 import {
   STANDARD_MUTATION_TIMEOUT_MS,
   STANDARD_READ_TIMEOUT_MS,
@@ -32,25 +27,6 @@ vi.mock('next/navigation', () => ({
 }));
 
 const user = createUser({ id: crypto.randomUUID() });
-
-function questionWithStem(stemMd: string) {
-  const id = crypto.randomUUID();
-  return createQuestion({
-    id,
-    slug: id,
-    stemMd,
-    explanationMd: `Why: ${stemMd}`,
-    choices: ['Naltrexone', 'Methadone'].map((textMd, index) =>
-      createChoice({
-        id: crypto.randomUUID(),
-        questionId: id,
-        textMd,
-        isCorrect: index === 0,
-        sortOrder: index + 1,
-      }),
-    ),
-  });
-}
 
 const question = questionWithStem('First stem');
 const questions = [question, questionWithStem('Second stem')];
@@ -100,11 +76,11 @@ function PageThatCanBeLeft({ children }: { children: ReactNode }) {
 }
 
 async function open(page: ReactElement) {
-  const screen = await render(page, { wrapper: PageShell });
+  const { screen, button, rightChoice: choice } = await openPage(page);
   return {
     screen,
-    button: (name: string) => screen.getByRole('button', { name, exact: true }),
-    choice: screen.getByRole('radio', { name: 'Naltrexone' }),
+    button,
+    choice,
     loading: screen.getByText('Loading question…'),
   };
 }

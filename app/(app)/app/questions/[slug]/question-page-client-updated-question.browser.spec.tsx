@@ -141,10 +141,13 @@ describe('a question updated after the learner answered it', () => {
     connectToServer({ questions: [older] });
     const screen = await open(<QuestionPageClient slug={SLUG} />);
     await screen.getByText('Older distractor').click();
-    connectToServer({ questions });
+    const server = connectToServer({ questions });
 
     await screen.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect.element(screen.getByText('Choice not found')).toBeVisible();
+    expect(server.takeRefusals()).toEqual([
+      { request: 'submitAnswer', code: 'NOT_FOUND' },
+    ]);
     await screen
       .getByRole('button', { name: 'Try again', exact: true })
       .click();

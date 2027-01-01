@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import { createControllerFactories } from '@/lib/container/controllers';
 import type {
   GatewayFactories,
@@ -39,6 +39,7 @@ import type {
   User,
 } from '@/src/domain/entities';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import * as examSubmission from './exam-submission';
 import { sendAsNextDoes } from './page-shell-test-helpers';
 
 const PAID_UNTIL = new Date('2099-01-01T00:00:00.000Z');
@@ -52,6 +53,8 @@ type InMemoryServerSeed = {
   now?: () => Date;
 };
 
+const overTheWire = (value: unknown) => JSON.parse(JSON.stringify(value));
+
 function notNeededByThePages(): never {
   throw new Error('The in-memory server serves the signed-in pages only');
 }
@@ -61,6 +64,8 @@ function notNeededByThePages(): never {
  * cases, wired by the container that production uses, over the maintained
  * fakes. It refuses what the server refuses. A reply that a test makes up does
  * not, and hid three buttons that failed (BUG-403, BUG-406 and BUG-415).
+ *
+ * A refusal fails the test, unless the test takes it with `takeRefusals`.
  */
 export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   const now = seed.now ?? (() => new Date());
@@ -133,6 +138,11 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   });
 
   const heldReplies = new Map<string, Promise<void>>();
+  const answered = new Set<string>();
+  const refusals: Refusal[] = [];
+  onTestFinished(() => {
+    expect(refusals, 'The server refused what this page sent').toEqual([]);
+  });
   return {
     user,
     logger,
@@ -142,9 +152,23 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     bookmarks,
     feedback,
     controllers,
-    heldReplies,
-    /** Answers this action only once the returned function has been called. */
-    hold(name: ActionName): () => void {
+    /** The requests that the server has done as asked. */
+    answered: answered as ReadonlySet<string>,
+    /** Answers this request with what the controller says. */
+    async answer(
+      request: string,
+      controller: () => Promise<ActionResult<unknown>>,
+    ): Promise<ActionResult<unknown>> {
+      await heldReplies.get(request);
+      const reply = await controller();
+      if (reply.ok) answered.add(request);
+      else refusals.push({ request, code: reply.error.code });
+      return reply;
+    },
+    /** What the server has refused since the last call. */
+    takeRefusals: () => refusals.splice(0),
+    /** Answers this request only once the returned function has been called. */
+    hold(name: RequestName): () => void {
       const held = Promise.withResolvers<void>();
       heldReplies.set(name, held.promise);
       return held.resolve;
@@ -152,9 +176,11 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   };
 }
 
+type Refusal = { request: string; code: string };
 type InMemoryServer = ReturnType<typeof createInMemoryServer>;
 type PageAction = (input: unknown) => Promise<ActionResult<unknown>>;
-type ActionName =
+type RequestName =
+  | keyof typeof examSubmission
   | keyof typeof bookmarkActions
   | keyof typeof practiceActions
   | keyof typeof questionActions
@@ -168,7 +194,7 @@ type ActionName =
  * after this call.
  */
 export function connectPageTo(server: InMemoryServer) {
-  const { controllers, heldReplies } = server;
+  const { controllers } = server;
 
   /** Each action of a module runs the controller's function of its name. */
   function connect<
@@ -187,14 +213,9 @@ export function connectPageTo(server: InMemoryServer) {
     for (const name in actions) {
       const action: PageAction = actions[name];
       vi.mocked(action).mockImplementation((input) =>
-        sendAsNextDoes(async () => {
-          await heldReplies.get(name);
-          const reply: ActionResult<unknown> = await controller[name](
-            input,
-            createDeps(),
-          );
-          return reply;
-        }),
+        sendAsNextDoes(() =>
+          server.answer(name, () => controller[name](input, createDeps())),
+        ),
       );
     }
   }
@@ -225,4 +246,18 @@ export function connectPageTo(server: InMemoryServer) {
     controllers.createQuestionViewControllerDeps,
   );
   connect(tagActions, tagController, controllers.createTagControllerDeps);
+
+  // The one request that is not a server action. Next does not queue it, and
+  // it travels as JSON.
+  vi.mocked(examSubmission.submitExpiredExam).mockImplementation(
+    async (input) =>
+      overTheWire(
+        await server.answer('submitExpiredExam', () =>
+          practiceController.finalizeExamAnswers(
+            overTheWire(input),
+            controllers.createPracticeControllerDeps(),
+          ),
+        ),
+      ),
+  );
 }

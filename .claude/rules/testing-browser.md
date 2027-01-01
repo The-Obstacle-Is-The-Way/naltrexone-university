@@ -59,6 +59,8 @@ await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 - Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
 - `PageShell` stands in for Next's router. Requests are answered one at a time, and never in the same turn of the browser. That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`: Next does not wait for a request then.
 - `server.hold('getBookmarkQuestionIds')` keeps one reply back until you call the function it returns.
+- A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`.
+- `app/(app)/app/learner-paths.browser.spec.tsx` carries every request that a page can send to this server. A new request needs a path there.
 
 **A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
 
