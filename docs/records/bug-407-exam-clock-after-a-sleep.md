@@ -1,6 +1,6 @@
 # BUG-407: The Exam Clock Can Show Too Much Time After a Sleep
 
-**Status:** Verifying — simulate a sleep on the dev preview, then verify promotion; due 2027-01-12
+**Status:** Verifying — fixed; the promotion remains; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-31
 
@@ -28,7 +28,7 @@ A learner could plan with time they did not have and run out with questions unan
 
 1. Compare the browser's two clocks. The wall clock runs on during a sleep, so when it has moved ahead, ask the server until it answers.
 2. Count down with the wall clock. Changing the computer's time would then change the time left, which BUG-347 fixed.
-3. Ask the server at regular intervals. That adds reads to every exam, and BUG-398 is cutting them.
+3. Ask the server at regular intervals. That adds reads to every exam, and BUG-398 has just cut them.
 
 ## Resolution (decided)
 
@@ -40,7 +40,8 @@ Option 1. After a sleep the page asks every 5 seconds until the server answers, 
 
 - [x] `use-exam-timer-sleep.browser.spec.tsx`: six of its nine tests failed on the old clock. Removing any part of the fix fails at least one test.
 - [x] 2,000 random exam runs of leaving, returning, slow or lost requests, sleep and time running out. The old clock ended wrong in three of them, the new one in none.
-- [ ] On the dev preview, hold `performance.now()` and the network back in an open exam, and check that the clock corrects itself. Then verify promotion.
+- [x] `tests/e2e/exam-timing.spec.ts` does it in the real app: it blocks the clock reads, holds `performance.now()` back and unblocks the reads. On the old clock it fails.
+- [ ] Verify promotion, with the exam steps of [Practice Core Flows](../guides/qa/practice-core-flows.md).
 
 ## Related
 
