@@ -53,7 +53,7 @@ Option 1. `useForegroundRequests` counts the requests the learner is waiting for
 - [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…".
 - [x] `app/(app)/app/leaving-a-page.browser.spec.tsx`: a learner who returns before the reply to an answer finds the page working. Before the fix it stayed hidden.
 - [x] `use-foreground-requests.browser.spec.tsx`: busy until the last of the page's own requests has ended, also after a failure, and not during a background one.
-- [ ] `tests/e2e/exam-timing.spec.ts`, in the real app: the choices work while the clock read waits, and the next request waits for it. A link works while a save waits.
+- [x] `tests/e2e/exam-timing.spec.ts`, in the real app: the choices work while the clock read waits, and the next request waits for it. A link works while a save waits. Both tests fail on the code before the fix.
 - [ ] Repeat the measurement above on the dev preview, then verify promotion.
 
 ## Related

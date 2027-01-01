@@ -20,11 +20,13 @@ Paths that begin with `components/` or `hooks/` are under `app/(app)/app/practic
 - **Refs decide what a late reply may still change, what a return opens, and whether zero sends a second submission.** `hooks/use-practice-session-page-model.ts` has `currentSessionIdRef`, `sessionGenerationRef`, `completedSessionId`, `resultsSessionId`, `expiryAttemptRef` and `keptRef`. The review hooks add `pendingSubmission`, `pendingReview` and `latestPostExamReviewRequestIdRef`.
 - **State decides the rest.** The page model has `serverExpiry`, which also holds the choice from a refused save. The question flow has `sessionMode` and `loadState`. The review hooks have `summary`, `review`, `reviewLoadState`, `isInReviewStage`, `isReviewQuestionActive`, `pendingExamSummary` and `examResultsSubstage`.
 - **Two stages look the same.** BUG-405's fix gave `completedSessionId` a second meaning: the exam is gone. Such a page holds the same values as one whose results failed to load, apart from the message. So both offer **Try again**, which cannot help an exam that is gone.
+- **The same fact is held twice.** The question holds its mark, and so does the list for **Review & Submit**. Suppose the reply to **Mark for review** is lost after the learner has left the page, and the question has an unsaved choice. On return the page keeps the question and reads the list again. The button then offers **Mark for review**, though the server and the list have the mark.
+- **A late reply changes a page that has moved on.** Suppose the learner leaves an exam while a save of time alone is on its way, and comes back. The page loads its question again. If the save fails meanwhile, **Save failed** stands where "Loading question…" should be, until the question arrives.
 - **Combinations get missed.** The review of BUG-405's fix found that leaving at the wrong moment brought the exam back as a review. The review of DEBT-557's fix found several of this kind on leaving and returning.
 
 ## Impact
 
-No open bug is known to come from this, apart from that **Try again**. The cost is in each change to the page: someone has to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
+Three small open faults are known to come from this: that **Try again**, the lost mark, and the early **Save failed**. Pressing **Mark for review** again puts the button right, and the question replaces the message. The cost is in each change to the page: someone has to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
 
 ## Options
 
