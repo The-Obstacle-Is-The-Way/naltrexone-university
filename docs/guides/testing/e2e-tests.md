@@ -178,7 +178,7 @@ Current repo posture:
 | `tests/e2e/session-review-navigation.spec.ts` | Session review with prev/next navigation (SPEC-027/028) |
 | `tests/e2e/review-mode-audit.spec.ts` | Review mode read-only audit |
 | `tests/e2e/history.spec.ts` | History page flows |
-| `tests/e2e/content-change-notices.spec.ts` | Bound-revision update and withdrawal notices |
+| `tests/e2e/content-change-notices.spec.ts` | Bound-revision update and withdrawal notices; a new answer on the current version |
 | `tests/e2e/entitlement-loss.spec.ts` | Expired/revoked entitlement behavior |
 | `tests/e2e/legal-pages.spec.ts` | Public legal pages served signed out: status, path, heading and a required clause |
 | `tests/e2e/mobile-layout.spec.ts` | Narrow-viewport horizontal overflow |

@@ -89,7 +89,7 @@ behavioral payoff.
 | Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx:186-235` | Submit exam (with AlertDialog confirmation) |
 | Post-Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/post-exam-review-view.tsx` | Previous, Next / Finish review, Bookmark |
 | Session Summary | `app/(app)/app/practice/[sessionId]/components/session-summary-view.tsx` | Review Answers (exam only, when reviewable questions exist), New Session, View in History |
-| Question page (all review origins) | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Previous/Next (session review only), Submit (pre-answer), conditional Try Again / Practice Again (non-exam review only), Bookmark (review mode after bookmark hydration), Back link |
+| Question page (all review origins) | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Previous/Next (session review only), Submit (pre-answer), conditional Try Again / Practice Again (non-exam review of the current version only), Bookmark (review mode after bookmark hydration), Back link |
 
 ### 3.5 Back Links
 
@@ -228,6 +228,7 @@ QuestionPage (server)
                  - Exam-session hydrated review question: reattempt suppressed
                  - `session_unanswered` reveal: [Try Again] (then [Submit] after reset)
                  - `hydration_error`: explicit fallback card [Retry load] / [Answer as new]
+                 - Version since replaced: no retry or [Submit]; the update notice and the fallback card link to the current version
                  - Hydrated review question: [Bookmark] after bookmark lookup resolves
                  - Back link matches origin (`Back to Summary` or `Back to History`); §3.5 says where it sits
 ```
@@ -235,7 +236,7 @@ QuestionPage (server)
 **State management:**
 - `useQuestionPageModel` loads question via `getQuestionBySlug()`
 - The question's load and the submit keep separate statuses, which the page shows as one. The reviewed answer loads only when the question does, so a submit never brings it back
-- When `mode=review`, calls `loadPreviousAttempt()` and classifies one of four hydration outcomes:
+- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`), and classifies one of four hydration outcomes:
   - `attempt`
   - `session_unanswered`
   - `no_prior_attempt`
@@ -397,8 +398,8 @@ The codebase has two navigators that look similar but serve different contexts:
 │                                                                     │
 │  hooks/use-question-page-model.ts                              │
 │    On mount (mode=review):                                          │
-│      1. getQuestionBySlug() → question data                         │
-│      2. loadPreviousAttempt() → one of 4 outcomes:                  │
+│      1. getQuestionBySlug() → question data, reviewed attempt ID    │
+│      2. loadPreviousAttempt(that attempt) → one of 4 outcomes:      │
 │         ├─ attempt              ──► selectedChoiceId + submitResult │
 │         ├─ session_unanswered   ──► reveal + Try Again path         │
 │         ├─ no_prior_attempt     ──► fresh submit path               │

@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, and R42 with BUG-399.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request,, R42 with BUG-399, and R43 with BUG-400 and BUG-401.
 
 ## Practice sessions
 
@@ -178,6 +178,12 @@ A hold blocks its exact revision from activation. A published replacement remain
 - `tests/integration/question-repository-key-corrections.integration.test.ts`: `includes a latest answer whose key was corrected since, but not one whose stem was reworded`
 - `tests/integration/seed-revision-append.integration.test.ts`: `keeps a graded attempt on its revision and grade after a key correction`
 - `components/question/question-update-notice.test.tsx`: `says the attempt is not scored and links to the corrected question`
+
+### R43. A review shows one version of a question throughout: the one the learner answered, with that answer and that version's explanation. A new answer is given only to the current version, which the review of a replaced one links to.
+
+- `src/application/use-cases/get-question-for-view.test.ts`: `shows the revision the learner answered for a question still published`
+- `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `explains the version it shows when the learner answers the newer one between its two reads`
+- `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `takes a new answer on the current version only`
 
 ### R26. A release built from unchanged content keeps the question's current revision, even when the same content was stored in an earlier revision.
 

@@ -974,6 +974,7 @@ A superseded answer key is the case that matters. Without the notice, a review w
 - **Action:** an L-5 Banner Inline Link, "Practice the current version", to the question's standalone page (`toQuestionRoute(slug)`), which shows the current revision.
   - Classes: L-5's `underline font-medium transition-colors hover:text-foreground`, plus the canonical `rounded-sm ring-focus`.
 - The answer, the correct choice and the explanation show as the learner saw them.
+- **No new answer here.** Practice Again, Try Again and Submit are hidden, because the server grades a new answer on the current version (BUG-400). When the saved answer fails to load, its error card carries the same link, as a default `rounded-full` Button, in place of Answer as new.
 - Bookmark, report and rating stay available. They belong to the question, which is still published.
 
 **Active session** (a question updated after the session began): the session keeps the revision its item was bound to, so it can show a superseded key in tutor feedback. The same S-1 Status notice goes first in the question region, above the stem, from the moment the item loads, in tutor and exam mode alike:

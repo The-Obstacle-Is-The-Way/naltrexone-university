@@ -12,7 +12,10 @@ import {
   type QuestionReportDialogProps,
 } from '@/components/question/question-report-dialog';
 import { QuestionSurfaceBody } from '@/components/question/question-surface-body';
-import { QuestionUpdateNotice } from '@/components/question/question-update-notice';
+import {
+  currentVersionLinkLabel,
+  QuestionUpdateNotice,
+} from '@/components/question/question-update-notice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -216,15 +219,17 @@ export function QuestionView(props: QuestionViewProps) {
   const isWithdrawn = unavailability !== null;
   // Pattern Registry F-12: updated since the learner saw it; F-11 takes
   // precedence.
-  const isSuperseded =
-    isReviewMode && !isWithdrawn && props.question?.superseded === true;
+  const isSuperseded = !isWithdrawn && props.question?.superseded === true;
+  // The server grades a new answer on the current version, whose choices have
+  // their own IDs. A replaced version links there instead (BUG-400).
+  const canAnswer = !isWithdrawn && !isSuperseded;
   const isSessionReviewUnansweredReveal = sessionUnansweredReveal !== null;
   const isReviewHydrationError =
     isReviewMode && reviewHydrationState === 'hydration_error';
   const shouldShowReattempt =
     (props.submitResult !== null || isSessionReviewUnansweredReveal) &&
     reviewSessionMode !== 'exam' &&
-    !isWithdrawn;
+    canAnswer;
   const onAnswerAsNew = props.onAnswerAsNew ?? (() => undefined);
   const correctChoiceId =
     sessionUnansweredReveal?.correctChoiceId ??
@@ -389,13 +394,22 @@ export function QuestionView(props: QuestionViewProps) {
             >
               Retry load
             </Button>
-            <Button
-              type="button"
-              className="rounded-full"
-              onClick={onAnswerAsNew}
-            >
-              Answer as new
-            </Button>
+            {canAnswer ? (
+              <Button
+                type="button"
+                className="rounded-full"
+                onClick={onAnswerAsNew}
+              >
+                Answer as new
+              </Button>
+            ) : null}
+            {isSuperseded && props.question ? (
+              <Button asChild className="rounded-full">
+                <Link href={toQuestionRoute(props.question.slug)}>
+                  {currentVersionLinkLabel(props.question.answerKeyChanged)}
+                </Link>
+              </Button>
+            ) : null}
           </div>
         </Card>
       ) : null}
@@ -478,7 +492,7 @@ export function QuestionView(props: QuestionViewProps) {
 
           {!props.submitResult &&
           !isSessionReviewUnansweredReveal &&
-          !isWithdrawn ? (
+          canAnswer ? (
             <Button
               type="button"
               className="rounded-full"

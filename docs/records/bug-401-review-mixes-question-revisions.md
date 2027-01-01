@@ -1,6 +1,6 @@
 # BUG-401: Review Can Pair an Older Question With a Newer Explanation
 
-**Status:** Open — bind both review reads to the same answer
+**Status:** Verifying — fixed; the promotion and the live check remain; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -26,15 +26,17 @@ A learner can study the wrong feedback. Reloading after the other tab finishes g
 
 Return the reviewed attempt ID with the question and use it for the second read, or load both parts together.
 
-## Resolution (decided)
+## Resolution
 
-Bind both parts to one answer. Preserve an explicit absence of a reviewable answer and the existing rules for session reviews.
+The question's read now says which attempt it shows: `review.attemptId`, or `null` when the learner has none (`get-question-for-view.ts`). When the address names no attempt or session, the page asks for that attempt's result instead of searching for the latest again. With no attempt it asks for nothing, so an answer given meanwhile in another tab waits for the next load. Reviews that name an attempt or a session already read one answer, and keep their rules (`use-question-page-previous-attempt.ts`).
+
+After the learner returns from the current version to its review, the page briefly still holds the question it loaded outside the review. It now waits for the review's own question, where it used to send a read whose reply it then dropped.
 
 ## Verification
 
-- [ ] Reproduce the two-tab ordering first. Show a single revision's stem, choices, selection, feedback and update notice in History and Bookmarks.
-- [ ] Check a pinned attempt, a session item, no prior answer, an omission, a corrected key and an active exam.
-- [ ] Link the PR that binds the two standalone review reads, separate from the DEBT-557 audit. Record its promotion and browser check.
+- [x] `question-page-client-updated-question.browser.spec.tsx` reproduces the two-tab order over the real controllers and use cases, and failed first. The page now shows one version's stem, choices, selection and explanation, from History and from Bookmarks.
+- [x] `get-question-for-view.test.ts` checks the attempt named for the latest answer, a named attempt, a session item, an omitted or unanswered item, no answer, another learner's attempt and an exam in progress. A corrected key changes only the notice, whose tests pass unchanged.
+- [ ] Record the promotion and the live check.
 
 ## Related
 

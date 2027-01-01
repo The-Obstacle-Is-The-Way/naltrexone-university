@@ -120,6 +120,8 @@ Implemented behavior on `/app/questions/[slug]?mode=review&sessionId=...`:
 6. Session snapshot remains immutable (score and original per-question correctness unchanged).
 7. User continues prev/next/grid within review flow.
 
+A review of a version since replaced has no step 2. The server grades a new answer on the current version, whose choices have their own IDs, so `Practice Again`, `Try Again` and `Submit` are hidden and the update notice links to the current version (BUG-400). An answer given there is a fresh standalone attempt without provenance. This holds for every review on the question page.
+
 If the submit fails, the new answer stays on the page. Sending it again shows the new result, never the reviewed answer (BUG-395). `Try again` on the error card clears the answer on the page and loads the question and its saved answer afresh. For a review with neither ID that is the latest attempt, so an answer that was stored despite a timeout shows there.
 
 ### Retry indicator source (important)
@@ -142,7 +144,9 @@ Question-page review state distinguishes:
 - `no_prior_attempt`
 - `hydration_error`
 
-`hydration_error` shows explicit UI with `Retry load` and `Answer as new`; there is no silent degrade-to-submit. Once the entitlement check passes, the server logs each hydration's outcome as `review_hydration_outcome` (`src/adapters/controllers/question-view-controller.ts`); an unauthenticated or unsubscribed request throws before it and logs none.
+`hydration_error` shows explicit UI with `Retry load` and `Answer as new`; there is no silent degrade-to-submit. A version since replaced gets a link to the current version in place of `Answer as new`, and a question no longer available gets `Retry load` alone.
+
+The question's own read says which attempt it shows (`review.attemptId`), and hydration reads that attempt, so both describe one version (BUG-401). When the address names no session or attempt and the learner has no answer to show, the page makes no hydration request. Once the entitlement check passes, the server logs each hydration's outcome as `review_hydration_outcome` (`src/adapters/controllers/question-view-controller.ts`); an unauthenticated or unsubscribed request throws before it and logs none.
 
 ### 7.2 Mixed `attemptId + sessionId`
 

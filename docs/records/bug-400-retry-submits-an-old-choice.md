@@ -1,6 +1,6 @@
 # BUG-400: Practice Again Submits a Choice From an Older Revision
 
-**Status:** Open — offer a retry on the current revision
+**Status:** Verifying — fixed; the promotion and the live check remain; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -20,21 +20,26 @@ In `app/(app)/app/questions/[slug]/`, `question-page-client.tsx:219-227,496-506`
 
 ## Impact
 
-The learner can follow **Practice the current version** in the update notice instead.
+Every answer fails, whichever choice the learner picks. Sending it again cannot help, since the page keeps the old choices. The learner can follow **Practice the current version** in the update notice instead.
+
+**Answer as new**, offered when a review's saved answer fails to load, led to the same refusal.
 
 ## Options
 
 Remove the redundant retry on older versions, or load the current version before offering choices.
 
-## Resolution (decided)
+## Resolution
 
-Use the existing current-version link on superseded reviews. Keep the original review intact and keep retries on current questions.
+The question page offers no retry and no **Submit** on a version since replaced. The update notice's link is the way to answer the current one. When the saved answer fails to load, the error card carries that link in place of **Answer as new**; a withdrawn question, which takes no answers, gets only **Retry load**. The original review stays as it was, and so do retries on a current question, withdrawn questions and exam reviews (`question-page-client.tsx`).
+
+An answer given through the link is a fresh one, with no record that it follows the old attempt. That matches what it is: an answer to a different version.
 
 ## Verification
 
-- [ ] Reproduce the rejected choice first. Check both **Practice Again** and **Try Again** on superseded answers and the retry offered after a failed review load.
-- [ ] Follow the link and submit a current choice. Check current-version retries, provenance, withdrawn questions and exam review.
-- [ ] Link the standalone retry fix PR, separate from the DEBT-557 audit. Record its promotion and browser check.
+- [x] The tests failed first. `question-page-client-replaced-version.test.tsx` covers a correct answer, an incorrect one, an item left unanswered, a review with no answer and a saved answer that failed to load. Removing each condition from the fix makes one of them fail.
+- [x] `question-page-client-updated-question.browser.spec.tsx` runs the page over the real controllers and use cases: it follows the link and the server grades the choice. The existing tests of current-version retries, provenance, withdrawn questions and exam reviews pass unchanged.
+- [ ] `tests/e2e/content-change-notices.spec.ts` does the same on the real stack.
+- [ ] Record the promotion and the live check.
 
 ## Related
 
