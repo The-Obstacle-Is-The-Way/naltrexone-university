@@ -15,6 +15,7 @@ test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 const EXAM_SECONDS = 72;
 const CLOCK_SKEW_MS = 20_000;
 const TIMING_ACTION = 'getPracticeSessionTiming';
+const DRAFT_SAVE_ACTION = 'saveExamDraftAnswer';
 // Quiet time before the return: CI's bursts of reported action aborts on a
 // new session ended within 600 ms (BUG-337); their causes remain unproven.
 const QUIET_MS = 1_000;
@@ -45,6 +46,8 @@ function followServerActions(page: Page) {
     request.headers()['next-action'] !== undefined;
   const isTimingRequest = (request: Request) =>
     isServerAction(request) && nameOf(request) === TIMING_ACTION;
+  const isDraftSave = (request: Request) =>
+    isServerAction(request) && nameOf(request) === DRAFT_SAVE_ACTION;
   // This tracks the page's server actions in flight, when the last
   // session-page action settled, and how many timing reads settled. Server
   // actions post to the page that calls them. Only the session page's own
@@ -101,6 +104,7 @@ function followServerActions(page: Page) {
     nameOf,
     isServerAction,
     isTimingRequest,
+    isDraftSave,
     isRedirect,
     rootOf,
     inFlight,
@@ -305,10 +309,26 @@ test('the exam clock corrects itself after a sleep, once the network is back', a
   await expect.poll(shown, { timeout: 15_000 }).toBeLessThan(before);
 });
 
+/** Holds back the page's requests that match, until the returned function runs. */
+async function holdRequests(
+  page: Page,
+  isHeld: (request: Request) => boolean,
+): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/app/practice/**', async (route) => {
+    if (isHeld(route.request())) await released;
+    await route.fallback();
+  });
+  return release;
+}
+
 // BUG-417. The browser tests cover the cases, with PageShell in the place of
-// Next's router. This checks that the real app leaves the choices on, and that
-// Next still does what PageShell copies: it sends a server action only after
-// the one before it has been answered.
+// Next's router. The two tests below check in the real app what those cases
+// rest on: Next sends a server action only after the one before it has been
+// answered, and a link does not wait for one.
 test('a slow clock read holds up the next request of an exam, not its choices', async ({
   page,
 }) => {
@@ -320,23 +340,9 @@ test('a slow clock read holds up the next request of an exam, not its choices', 
   const actions = followServerActions(page);
   const order: string[] = [];
   page.on('request', (request) => {
-    if (
-      actions.isServerAction(request) &&
-      actions.nameOf(request) === 'saveExamDraftAnswer'
-    )
-      order.push('the answer is sent');
+    if (actions.isDraftSave(request)) order.push('the answer is sent');
   });
-  let answerClockRead = () => {};
-  const clockReadAnswered = new Promise<void>((resolve) => {
-    answerClockRead = () => {
-      order.push('the clock read is answered');
-      resolve();
-    };
-  });
-  await page.route('**/app/practice/**', async (route) => {
-    if (actions.isTimingRequest(route.request())) await clockReadAnswered;
-    await route.fallback();
-  });
+  const answerClockRead = await holdRequests(page, actions.isTimingRequest);
   const clockRead = page.waitForRequest(actions.isTimingRequest);
   await startSession(page, 'exam', 5);
   await clockRead;
@@ -353,8 +359,29 @@ test('a slow clock read holds up the next request of an exam, not its choices', 
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
   );
+  order.push('the clock read is answered');
   answerClockRead();
 
   await expect(page.getByText(/^Question 2 of 5/)).toBeVisible();
   expect(order).toEqual(['the clock read is answered', 'the answer is sent']);
+});
+
+test('a slow save does not keep the learner in an exam', async ({ page }) => {
+  // A signed-in flow with a seeded subscription (the guide's 120_000 tier).
+  test.setTimeout(120_000);
+  await runE2EUserStateReset();
+  await signInWithClerkPassword(page);
+  await ensureSubscribed(page);
+  const actions = followServerActions(page);
+  const answerSave = await holdRequests(page, actions.isDraftSave);
+  await startSession(page, 'exam', 5);
+  await selectChoiceByLabel(page, 'A');
+  const save = page.waitForRequest(actions.isDraftSave);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await save;
+
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  answerSave();
 });

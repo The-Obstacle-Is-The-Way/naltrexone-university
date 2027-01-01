@@ -26,6 +26,7 @@ Measured on the dev preview on 2027-01-01, during the release check of #1936. Th
 - React also holds back what a page sets inside a transition. Quick Practice never said "Loading question…": the space stayed empty, and after **Next** the old answer stayed with its buttons off.
 - After the page had given up on a request, **Try again** and **Submit** stayed off until the server answered that request.
 - On the question page, **Practice Again** waited for the rating.
+- A link did nothing while an answer, a save or a question was on its way, for up to 15 seconds. A learner who came back to the page meanwhile found it blank.
 
 The code is older than #1932. The page tests could not show it, because their replies came at once and outside Next's queue (DEBT-560).
 
@@ -49,9 +50,10 @@ Option 1. `useForegroundRequests` counts the requests the learner is waiting for
 
 ## Verification
 
-- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: eight of its nine tests failed before the fix. The ninth checks that sending an answer does not say "Loading question…".
+- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…".
+- [x] `app/(app)/app/leaving-a-page.browser.spec.tsx`: a learner who returns before the reply to an answer finds the page working. Before the fix it stayed hidden.
 - [x] `use-foreground-requests.browser.spec.tsx`: busy until the last of the page's own requests has ended, also after a failure, and not during a background one.
-- [ ] `tests/e2e/exam-timing.spec.ts`: in the real app, the choices work while the clock read waits, and the next request waits for it.
+- [ ] `tests/e2e/exam-timing.spec.ts`, in the real app: the choices work while the clock read waits, and the next request waits for it. A link works while a save waits.
 - [ ] Repeat the measurement above on the dev preview, then verify promotion.
 
 ## Related

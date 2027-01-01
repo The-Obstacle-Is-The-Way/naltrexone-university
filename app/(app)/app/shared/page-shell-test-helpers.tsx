@@ -10,6 +10,7 @@ import { NotificationProvider } from '@/components/ui/notification-provider';
 type Router = {
   lastReply: Promise<void>;
   waitFor: (reply: Promise<void>) => void;
+  navigate: (showNextPage: () => void) => void;
 };
 
 let router: Router | null = null;
@@ -29,6 +30,11 @@ function NextRouter({ children }: { children: ReactNode }) {
     router = {
       lastReply: Promise.resolve(),
       waitFor: (next) => startTransition(() => setReply(next)),
+      navigate: (showNextPage) =>
+        startTransition(() => {
+          setReply(null);
+          showNextPage();
+        }),
     };
     return () => {
       router = null;
@@ -65,4 +71,13 @@ export function sendAsNextDoes<TReply>(
   );
   router.waitFor(router.lastReply);
   return reply;
+}
+
+/**
+ * Leaves the page under test as a link does. Next stops waiting for the server
+ * actions that it has sent, and shows the next page in a transition.
+ */
+export function navigateAsNextDoes(showNextPage: () => void): void {
+  if (!router) throw new Error('Render the page under test in PageShell');
+  router.navigate(showNextPage);
 }

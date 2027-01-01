@@ -1,3 +1,4 @@
+import { Activity, type ReactElement, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { Question } from '@/src/domain/entities';
@@ -16,7 +17,10 @@ import {
   connectPageTo,
   createInMemoryServer,
 } from './shared/in-memory-server-test-helpers';
-import { PageShell } from './shared/page-shell-test-helpers';
+import {
+  navigateAsNextDoes,
+  PageShell,
+} from './shared/page-shell-test-helpers';
 import {
   STANDARD_MUTATION_TIMEOUT_MS,
   STANDARD_READ_TIMEOUT_MS,
@@ -78,7 +82,24 @@ function createServer(seed: Parameters<typeof createInMemoryServer>[0]) {
   return server;
 }
 
-async function open(page: React.ReactElement) {
+/** Next keeps a page that the learner leaves, in a hidden Activity. */
+function PageThatCanBeLeft({ children }: { children: ReactNode }) {
+  const [hasLeft, setHasLeft] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => navigateAsNextDoes(() => setHasLeft(true))}
+      >
+        Dashboard link
+      </button>
+      {hasLeft ? <p>The dashboard</p> : null}
+      <Activity mode={hasLeft ? 'hidden' : 'visible'}>{children}</Activity>
+    </>
+  );
+}
+
+async function open(page: ReactElement) {
   const screen = await render(page, { wrapper: PageShell });
   return {
     screen,
@@ -190,6 +211,23 @@ describe('a page that sends an answer', () => {
     await expect.element(screen.getByText('First stem')).toBeVisible();
     await expect.element(choice).toBeChecked();
     await expect.element(loading).not.toBeInTheDocument();
+  });
+
+  it('lets the learner leave before the reply', async () => {
+    createServer({ questions }).hold('submitAnswer');
+    const { screen, button, choice } = await open(
+      <PageThatCanBeLeft>
+        <QuestionPageClient slug={question.slug} />
+      </PageThatCanBeLeft>,
+    );
+    await choice.click();
+    await button('Submit').click();
+    await expect.element(button('Submit')).toBeDisabled();
+
+    await button('Dashboard link').click();
+
+    await expect.element(screen.getByText('The dashboard')).toBeVisible();
+    await expect.element(screen.getByText('First stem')).not.toBeVisible();
   });
 });
 
