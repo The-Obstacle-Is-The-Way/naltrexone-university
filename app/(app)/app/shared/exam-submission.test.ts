@@ -64,6 +64,11 @@ describe('submitExpiredExam', () => {
       cause: new Error('Status 500'),
     },
     {
+      failure: 'the learner is signed out, and gets a 404, as on Vercel',
+      fetchStub: async () => new Response('<html></html>', { status: 404 }),
+      cause: new Error('Status 404'),
+    },
+    {
       failure: 'the learner is signed out, and gets the sign-in page',
       fetchStub: async () => new Response('<html></html>'),
       cause: expect.any(SyntaxError),

@@ -35,8 +35,8 @@ Next.js keeps one page per question, whatever the rest of its address. So a revi
 ## Verification
 
 - [x] `question-page-client-updated-question.browser.spec.tsx` reproduces the two-tab order over the real controllers and use cases, and failed first. The page now shows one version's stem, choices, selection and explanation, from History and from Bookmarks.
-- [x] `get-question-for-view.test.ts` checks the attempt named for the latest answer, a named attempt, a session item, an omitted or unanswered item, no answer, another learner's attempt and an exam in progress. A corrected key changes only the notice, whose tests pass unchanged.
-- [x] The same file opens a question from Bookmarks after a session's review of it, while other reads wait, and failed first. A production build of the page shows only the newer version, and shows it sooner than the live code.
+- [x] `get-question-for-view.test.ts` checks the attempt named for the latest answer, a named attempt, a session item, an omitted or unanswered item, no answer, another learner's attempt and an exam in progress. A corrected key does not change which attempt is named, and the tests of its notice pass unchanged.
+- [x] `question-page-client-updated-question.browser.spec.tsx` also opens a question from Bookmarks after a session's review of it, while other reads wait. That test failed first. A production build of the page shows only the newer version, and shows it sooner than the live code.
 - [ ] Record the promotion and the live check.
 
 ## Related

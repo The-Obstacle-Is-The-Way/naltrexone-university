@@ -53,7 +53,7 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 
 - **Cancel**, Escape and a click outside the form still drop the text, unless the report is being sent (BUG-410).
 - Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`app/(app)/app/practice/client-navigation.ts`). A resumed session keeps the text.
-- History and Bookmarks open the same review of a question, so text started from one is there from the other. A session's review of it has its own form, and opening one drops what was written in the other.
+- History and Bookmarks open the same review of a question, so text started from one is there from the other. A session's review of it has its own form, and so has each answer opened from the Dashboard. Opening one drops what was written in another, because a report is about one answer.
 - Next.js keeps only the last two pages a learner left. Visiting a third drops the text.
 - Quick Practice asks a new question on return, and its old one rarely comes back.
 
@@ -61,7 +61,7 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 
 - [x] Page tests type half a report, leave and return on a reviewed question, in a tutor session and in an exam's review. A fourth sends one and returns before the reply. All four failed first.
 - [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first. One-off runs also found the text again in a resumed tutor session and in an exam's review.
-- [x] The form's own tests now run with the real state behind it. Removing any part of the fix fails at least one test.
+- [x] The form's own tests of writing and sending now run with the real state behind it. Removing any part of the fix fails at least one test.
 - [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first. A one-off run of the real app signed a second learner in from the same tab, with and without the key.
 - [ ] Verify promotion. Its check on the dev preview: write half a report, go Back and Forward, and send it.
 

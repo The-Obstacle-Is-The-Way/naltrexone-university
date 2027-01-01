@@ -270,8 +270,8 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
 
     /** True when a server sample for this deadline moved the countdown. */
     function resync(): Promise<boolean> {
-      // At zero send the draft first. A timing action queued ahead of it can
-      // consume the grace period, and a refusal already triggers a fresh read.
+      // At zero send the last choice first: the server takes it for only 15
+      // seconds more, and a refusal already triggers a fresh read.
       if (countdown.expiresAt <= performance.now()) update();
       // Focus must not release the frozen draft during submission.
       if (firedDeadlineRef.current === deadlineAt && !retryPending)

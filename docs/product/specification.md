@@ -311,7 +311,7 @@ These routes have no section of their own; their handlers are the contract.
 
 * `GET`/`POST /api/cron/reconcile-stripe-subscriptions` and `GET`/`POST /api/cron/send-renewal-notices`: the two Vercel crons in `vercel.json`. Each requires `CRON_SECRET` as a bearer token and returns 401 while it is unset (§10).
 * `POST /api/webhooks/resend`: Resend's delivery and bounce reports for the emails the app sends, verified by signature (`app/api/webhooks/resend/`).
-* `POST /api/practice/exam-submission`: the exam page's submission when the time runs out. It takes the input of `finalizeExamAnswers` (§4.5.18), calls that controller and returns its `ActionResult` with status 200. Clerk's middleware sends a signed-out request to sign-in, so the page gets no JSON and says that the exam could not be submitted. The handler answers 403 to a request from another site and 400 to a body that is not JSON. It is not a server action, because Next.js sends a page's server actions one at a time and a slow one could hold the submission back (BUG-412, ADR-011). The learner's own **Submit exam** calls the server action.
+* `POST /api/practice/exam-submission`: the exam page's submission when the time runs out. It takes the input of `finalizeExamAnswers` (§4.5.18), calls that controller and returns its `ActionResult` with status 200. Clerk's middleware answers a signed-out request before the handler, with a 404 on Vercel and a redirect to sign-in from `pnpm start`. Either way the page says that the exam could not be submitted. The handler answers 403 to a request from another site and 400 to a body that is not JSON. It is not a server action, because Next.js sends a page's server actions one at a time and a slow one could hold the submission back (BUG-412, ADR-011). The learner's own **Submit exam** calls the server action.
 
 ---
 
@@ -1492,7 +1492,7 @@ export type GetQuestionBySlugOutput = {
 1. Enforce entitlement (subscribed user).
 2. Without `review`, load question by slug from published questions only. With `review`, resolve the learner's own item (the attempt, the item of the session, or their latest visible attempt) and load the revision it is bound to, whatever the question's status (ADR-021 §3); an attempt in an exam still in progress, or an unanswered item of a session still active, is no item, and with no item the published question is loaded instead. A question no longer published is returned only to a learner who answered it (ADR-022 Decision 2).
 3. Return public question payload for the question detail page (`/app/questions/[slug]`), excluding correctness flags, with choices in the learner's shuffled order and display labels (`buildShuffledChoiceViews`), plus `availability`, `superseded` and `answerKeyChanged` (set only in a review).
-4. In a review, name in `review.attemptId` the attempt whose revision is returned, or `null` when the learner has none to show. The page reads that attempt's result by this ID, so an answer given since, to another revision, cannot supply the explanation (BUG-401).
+4. In a review, name in `review.attemptId` the attempt whose revision is returned, or `null` when the learner has none to show. When its address names no session or attempt, the page reads that attempt's result by this ID, so an answer given since, to another revision, cannot supply the explanation (BUG-401).
 
 ---
 
@@ -1568,7 +1568,7 @@ export type GetPreviousAttemptOutput =
 3. Resolve the prior result source in this order:
    * `attemptId` provided: load that exact attempt via `AttemptSingleQuestionReader.findByIdAndUserId`.
    * Else `sessionId` provided: load the attempt for that session/question pair via `AttemptSingleQuestionReader.findBySessionIdAndQuestionId`.
-   * Else: load the user's most recent visible attempt for the question via `AttemptSingleQuestionReader.findLatestByUserAndQuestion`, which applies active-exam visibility before choosing a row, so active-exam attempts do not hide older visible attempts in this implicit path. The question page does not use it: with no ID in its address it names `review.attemptId` from `getQuestionBySlug`, and asks for nothing when that is `null` (BUG-401).
+   * Else: load the user's most recent visible attempt for the question via `AttemptSingleQuestionReader.findLatestByUserAndQuestion`, which applies active-exam visibility before choosing a row, so active-exam attempts do not hide older visible attempts in this implicit path. The question page uses it only when an older release answers its question read, as after a rollback. Otherwise, with no ID in its address, it names `review.attemptId` from `getQuestionBySlug`, and asks for nothing when that is `null` (BUG-401).
 4. If no attempt is found and `sessionId` is absent (or `attemptId` was used), return `null`.
 5. If no attempt is found and `sessionId` is present:
    * Load the session via `PracticeSessionRepository.findByIdAndUserId`.

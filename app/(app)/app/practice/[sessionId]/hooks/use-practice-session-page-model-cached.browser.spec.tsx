@@ -552,8 +552,7 @@ describe('returning to a cached session', () => {
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
-      // Next sends requests one at a time, and the server accepts the choice
-      // for a few seconds only.
+      // The server accepts the choice for a few seconds only.
       expect(finalizeExamAnswersMock).toHaveBeenCalledBefore(
         getBookmarkQuestionIdsMock,
       );

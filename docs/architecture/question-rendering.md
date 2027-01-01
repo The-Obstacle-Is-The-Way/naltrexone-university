@@ -56,7 +56,7 @@ These three components are the **core question UI**, shared across all contexts:
 Feedback is conditionally derived by the parent before being passed into `QuestionSurfaceBody`:
 - **Tutor active:** `feedbackResult = !isExamMode && hasBooleanCorrectness(props.submitResult) ? props.submitResult : null` (`app/(app)/app/practice/components/practice-view.tsx:285-288`)
 - **Exam active:** Hidden (feedback deferred until review)
-- **Review modes:** `{submitResult ? <Feedback ... /> : null}` (`app/(app)/app/questions/[slug]/question-page-client.tsx:209`)
+- **Review modes:** `{submitResult ? <Feedback ... /> : null}` (`app/(app)/app/questions/[slug]/question-page-client.tsx`)
 
 ### 3.2 Navigator Components (Context-Specific)
 
@@ -71,7 +71,7 @@ Feedback is conditionally derived by the parent before being passed into `Questi
 
 | Implementation | File | Location |
 |----------------|------|----------|
-| Inline Previous/Next links | `app/(app)/app/questions/[slug]/question-page-client.tsx:217-249` | Bottom action bar (`data-testid="bottom-action-bar"`) |
+| Inline Previous/Next links | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Bottom action bar (`data-testid="bottom-action-bar"`) |
 
 Sequential navigation renders as inline `<Link>` elements in the question page bottom action bar. It only appears when `sessionNavigation` is non-null (requires `sessionId` in URL).
 
@@ -93,7 +93,7 @@ behavioral payoff.
 
 ### 3.5 Back Links
 
-Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-client.tsx:49-96`:
+Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-client.tsx`:
 
 | Origin (`from=`) | `sessionId` present? | Back Label | Back Href |
 |-------------------|---------------------|------------|-----------|
@@ -108,7 +108,7 @@ Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-clie
 
 **Where the link sits.** Every origin but History shows it beside the page heading, and again in the bottom bar once the page has an answer or session navigation. History shows it in one place, the bottom bar. A review hides that bar until its saved answer has loaded. When an error leaves the bar hidden, History's link moves beside the heading, so the page keeps its exit, and it stays there through **Retry load** until the question is back. While a review first loads, History shows none. An error after **Practice Again** or **Answer as new** leaves the bar, and the link, in place (BUG-393).
 
-`historyHref` is validated by `parseHistoryHref()` (`app/(app)/app/questions/[slug]/question-page-client.tsx:35-47`) to prevent open-redirect attacks — only `/app/history?tab=sessions|questions` URLs are allowed.
+`historyHref` is validated by `parseHistoryHref()` (`app/(app)/app/questions/[slug]/question-page-client.tsx`) to prevent open-redirect attacks — only `/app/history?tab=sessions|questions` URLs are allowed.
 
 ---
 
@@ -236,7 +236,7 @@ QuestionPage (server)
 **State management:**
 - `useQuestionPageModel` loads question via `getQuestionBySlug()`
 - The question's load and the submit keep separate statuses, which the page shows as one. The reviewed answer loads only when the question does, so a submit never brings it back
-- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`). With none of them the learner has no answer to show, and the page asks for nothing. It classifies one of four hydration outcomes:
+- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`). With none of them the learner has no answer to show, and the page asks for nothing. An older release, as after a rollback, names no attempt, and the page then asks for the latest. It classifies one of four hydration outcomes:
   - `attempt`
   - `session_unanswered`
   - `no_prior_attempt`
@@ -259,7 +259,7 @@ Route:     /app/questions/[slug]?from=history&mode=review&historyHref={encoded}
 
 **Key differences from Context D:**
 - `sessionNavigation` is `null` (no sessionId → no sibling questions)
-- `ReviewQuestionNavigator` NOT rendered (`app/(app)/app/questions/[slug]/question-page-client.tsx:155` — `if (props.sessionNavigation)`)
+- `ReviewQuestionNavigator` NOT rendered (`app/(app)/app/questions/[slug]/question-page-client.tsx` — `if (props.sessionNavigation)`)
 - No sequential navigation (no `sessionId` → no sibling questions)
 - Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]. A version since replaced offers neither, and links to the current version
 - Review-mode bookmark action appears once bookmark hydration resolves

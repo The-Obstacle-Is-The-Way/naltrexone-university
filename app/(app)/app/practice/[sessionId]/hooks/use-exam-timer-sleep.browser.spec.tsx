@@ -258,9 +258,8 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
     await exam.expectSecondsLeft(599);
   });
 
-  // The server takes the last answer for 15 seconds more, and Next sends a
-  // page's server actions one at a time. A clock read sent first could hold
-  // that answer back too long.
+  // The server takes the last answer for only 15 seconds more, so the page does
+  // not wait for a clock read before it sends that answer.
   it.each([
     {
       moment: 'the next tick',

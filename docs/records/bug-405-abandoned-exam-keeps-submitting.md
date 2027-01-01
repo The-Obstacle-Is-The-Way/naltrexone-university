@@ -36,7 +36,7 @@ Option 1. The page uses the lock it already has for a session that is over, so n
 
 **What stays**
 
-- **Review & Submit** has no clock. An abandoned exam left there neither closes by itself nor repeats anything.
+- An open **Review & Submit** has no clock. An abandoned exam left there neither closes by itself nor repeats anything.
 - The server gives the same answer when another account has signed in. The page then drops a choice that was not saved yet. The exam is safe. Once its owner has signed back in, they can resume it from the Practice page, or leave this page and return. **Try again** on it only says that the session has not ended.
 - A signed-out tab also retries, because signing in again lets the submission through. From the code, Clerk refreshes a tab that sees a sign-out, and the app sends it to sign-in. That was not tested.
 
@@ -48,4 +48,4 @@ Option 1. The page uses the lock it already has for a session that is over, so n
 
 ## Related
 
-BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages and left a reducer for the next change to this page's behavior. This fix was that change. The owner's delegate deferred the reducer again on 2026-12-31, because rewriting the page's state in the same change would have made a small fix hard to review. It now waits for a change that adds a stage, or a ref or flag that decides what the page shows. This fix adds neither.
+BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages and left a reducer for the next change to this page's behavior. This fix was that change. The owner's delegate deferred the reducer again on 2026-12-31, because rewriting the page's state in the same change would have made a small fix hard to review. It was to wait for a change that adds a stage, or a ref or flag that decides what the page shows. This fix adds neither, but BUG-412's adds such a ref. So the reducer gets a record of its own when BUG-412 closes.
