@@ -2,23 +2,14 @@ import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
-import { ok } from '@/tests/test-helpers/ok';
 import {
-  createQuestionResponse,
-  createReviewResponse,
-  createReviewRow,
-} from './practice-session-page-model.browser.fixtures';
-import {
-  BROWSER_QUESTION_1_ID,
-  CHOICE_1,
-  CHOICE_2,
   errorResult,
   finalizeExamAnswersMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   getSessionQuestionMock,
-  mockBookmarksAndReview,
+  mockActiveTimedExam,
   mockCompletedTutorSession,
   PracticeSessionPageModelViewProbe,
   renderExamPageModel,
@@ -31,38 +22,6 @@ const MISSING_SESSION = 'Practice session not found';
 
 setupPracticeSessionPageModelBrowserSpec();
 
-function mockExam() {
-  const remainingMs = () => Math.max(0, Date.parse(DEADLINE_AT) - Date.now());
-  getPracticeSessionTimingMock.mockImplementation(async () =>
-    ok({ deadlineAt: DEADLINE_AT, remainingMs: remainingMs() }),
-  );
-  getSessionQuestionMock.mockResolvedValue(
-    ok(
-      createQuestionResponse({
-        questionId: BROWSER_QUESTION_1_ID,
-        choices: [CHOICE_1, CHOICE_2],
-        session: {
-          mode: 'exam',
-          deadlineAt: DEADLINE_AT,
-          remainingMs: remainingMs(),
-          index: 0,
-          total: 1,
-          isMarkedForReview: false,
-        },
-      }),
-    ),
-  );
-  mockBookmarksAndReview(
-    createReviewResponse({
-      mode: 'exam',
-      totalCount: 1,
-      answeredCount: 0,
-      markedCount: 0,
-      rows: [createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 })],
-    }),
-  );
-}
-
 // Next keeps a page the learner leaves mounted inside a hidden Activity.
 function sessionPage(mode: 'visible' | 'hidden') {
   return (
@@ -73,7 +32,7 @@ function sessionPage(mode: 'visible' | 'hidden') {
 }
 
 async function renderExam() {
-  mockExam();
+  mockActiveTimedExam(DEADLINE_AT);
   const screen = await render(sessionPage('visible'));
   await expect.element(screen.getByRole('timer')).toBeVisible();
   return screen;
@@ -217,7 +176,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
   );
 
   it('leaves the next session alone when the answer comes late', async () => {
-    mockExam();
+    mockActiveTimedExam(DEADLINE_AT);
     const page = await renderExamPageModel();
     const late =
       createDeferred<
