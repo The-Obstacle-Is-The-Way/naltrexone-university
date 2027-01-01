@@ -66,17 +66,12 @@ describe('reportRefusedRequest', () => {
   });
 
   it('never fails its caller when the log is broken too', async () => {
-    const { deps } = setup();
-    const broken = () => {
+    const { deps, logger } = setup();
+    logger.warn = logger.error = () => {
       throw new Error('log stream closed');
     };
 
-    await expect(
-      reportRefusedRequest(refused, {
-        ...deps,
-        logger: { warn: broken, error: broken },
-      }),
-    ).resolves.toBeUndefined();
+    await expect(reportRefusedRequest(refused, deps)).resolves.toBeUndefined();
   });
 
   it.each([

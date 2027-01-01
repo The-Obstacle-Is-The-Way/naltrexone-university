@@ -151,6 +151,7 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 
 - Every error state MUST have an escape hatch (navigation away, not just "Try again")
 - Loading states must be shown for all async operations
+- A form's action, or a route, that checks its own fields refuses before any controller does. Report such a refusal with `reportRefusedRequest` (`lib/report-refused-request.ts`), as `app/pricing/subscribe-to-plan.ts` does, or nobody hears that the page is broken.
 
 ## Waiting for the server
 

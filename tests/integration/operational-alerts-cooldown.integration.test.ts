@@ -99,7 +99,7 @@ describe('operational alert cooldown on Postgres', () => {
       'submitAnswer',
       'getNextQuestion',
       'startPracticeSession',
-      'createCheckoutSession',
+      'endPracticeSession',
     ] as const;
     cleanup.rateLimitKeys.push(
       `${keyPrefix}page_request_refused`,

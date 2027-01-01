@@ -10,7 +10,7 @@
 
 When one of our pages sends something the server does not accept, the server refuses it and counts that as the visitor's mistake. Nobody is told. But learners type very little, and the forms check it first. So a refusal nearly always means that the page itself is wrong, and that its button fails for everyone who uses it that way. Two such buttons were live for over six months (BUG-403, BUG-406). The owner asked on 2027-01-01 for an alert.
 
-Two independent challenges on 2027-01-01 changed the plan. The first led to one alert per request instead of two for all. The second found that some forms refuse before any reply exists, that two requests would have shared one email, and a smaller place for the code.
+Two independent challenges on 2027-01-01 changed the plan. The first led to one alert per request instead of two for all. The second found that some forms refuse before any reply exists, that two requests would have shared one email, and a smaller place for the code. A review of the built code then found that five refusals could hide a broken payment button.
 
 ## Evidence
 
@@ -27,8 +27,8 @@ Two independent challenges on 2027-01-01 changed the plan. The first led to one 
 3. **The code.** `handleError` logs only unexpected codes (`src/adapters/controllers/action-result.ts`). `src/application/errors/error-diagnostic-policy.ts` lists `VALIDATION_ERROR` as an expected outcome, for both the log and the browser.
 4. **Three forms refuse before they ask.** Subscribe, adding a card and removing a bookmark check their fields first and send the visitor back with an error. No reply exists that an alert could look at. Subscribe also reads a trial that came without its end or signature as an offer that has changed.
 5. **Two refusals are ordinary.** The offer on Pricing, or the terms for adding a card, changed after the page showed them. The first carries a reason (`SubscriptionOfferChanged`). The second does not.
-6. **An address is the one thing a learner can get wrong.** `/app/practice/<not an ID>`, and a question's address with a broken `attemptId` or `sessionId` or a slug over 255 characters, are sent on unchecked. The learner reads "Invalid input" beside a **Try again** that cannot work.
-7. **A correct page is almost never refused.** The second challenge read all 25 requests that the pages send. After BUG-415's fix and step 1's check of addresses, two cases are left. Both are rare: a comment over 2,000 characters that a browser extension put into the report form, and a hand-made address that names another of the learner's own sessions.
+6. **An address is the one thing a learner can get wrong.** `/app/practice/<not an ID>`, and a question's address with a broken `attemptId` or `sessionId` or a slug over 255 characters, were sent on unchecked. So was a place in History's list (`offset`) above 10,000. The learner read "Invalid input" beside a **Try again** that could not work.
+7. **A correct page is almost never refused.** The second challenge read all 25 requests that the pages send. After BUG-415's fix and step 1's check of addresses, a few rare cases are left: a comment over 2,000 characters that a browser extension put into the report form, a browser tool that removes `Origin` from an exam's submission at zero, a hand-made address that names another of the learner's own sessions, and a tab from before the last release.
 
 ## Impact
 
@@ -49,29 +49,30 @@ Option 1, in two steps. Each is a pull request of its own.
 
 **Step 1, by 2027-01-05: refusals.**
 
-1. **One place.** `createAction` must be given the request's name. For the four lists that the server draws from an address (History's two, Bookmarks and the Dashboard's numbers) it is given none, and they stay out. A new request without either does not compile.
+1. **One place.** `createAction` must be given the request's name. A new request without one does not compile.
 2. **What counts** is a `VALIDATION_ERROR` without a reason. So a refusal that a correct page can meet needs a reason: the changed card terms get one.
 3. **The forms' own checks** report the same way, and so does the exam route when a request seems to come from another site. A trial that came without its end or signature is reported too.
-4. **The alert's kind holds the request's name:** `page_request_refused.setBookmark`. So each request has its own six-hour cooldown and its own email, and a refused bookmark cannot hide a refused payment.
-5. **At most five of these emails go out in six hours,** whatever the number of requests. Otherwise one account could send over a hundred a day, and use up most of the month's Sentry events.
+4. **The alert's kind holds the request's name:** `page_request_refused.setBookmark`. So each request has its own six-hour cooldown and its own email.
+5. **At most five of these emails go out in six hours,** whatever the number of requests. Otherwise one account could send over a hundred a day, and use up most of the month's Sentry events. The three requests about paying do not count toward the five, so that others cannot hide them. If the database that holds the count is slow or down, each server counts its own five.
 6. **Every refusal writes one warning to the log:** the request, our own message and the names of the refused fields. Never what was sent.
-7. **Only for a signed-in visitor,** read from the request by Clerk's `auth()`. Anyone can send a malformed request to a public page.
-8. **It is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after` or the alert fails, the reply stays as it was.
-9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored.
+7. **The alert goes out only for a signed-in visitor,** read from the request by Clerk's `auth()`. Anyone can send a malformed request to a public page.
+8. **The alert is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after`, the log or the alert fails, the reply stays as it was.
+9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored, and History's place stops at the last one the server takes.
 
-**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error: today the learner reads "Invalid input" for it, though their request may have been carried out. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
+**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and it sets off step 1's alert. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
 
 **Limits.**
 
-- Anyone with an account can set off or silence an alert by sending a made-up request. [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken button. Rule 5 bounds it.
+- Anyone with an account can set off or silence an alert by sending a made-up request. [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken page. Rule 5 bounds the number of emails, not how long an alert can be held back. The log has every refusal.
 - Pages already open call the new code at once when a release replaces one that is more than 12 hours old (Skew Protection counts from a release's creation). If the new code asks for more than those pages send, it refuses them. So a stricter check must handle what older pages send for at least a day ([input compatibility](../guides/release/promote-to-production.md#input-compatibility)).
-- A request that reaches no code of ours, such as one Next itself refuses, is not seen. Neither is a page that asks for something that is not there (`NOT_FOUND`): a learner can meet that on a page that works.
+- A request that reaches no code of ours, such as one Next itself refuses, is not seen. Neither is a page that asks for something that is not there (`NOT_FOUND`), or that conflicts with what is stored (`CONFLICT`, such as marking a question outside an exam): a learner can meet most of those on a page that works. An exam submission that is not JSON cannot come from the exam page, and is not reported.
 
 ## Verification
 
-- [ ] Step 1. Tests that fail first: an alert for a refusal by the input check and by a use case; none for a refusal with a reason, for a visitor who is not signed in or for any other reply; one each for two different requests, proven through the real Sentry library; and no sixth within six hours.
-- [ ] Step 1. Tests that fail first: each form's own check, and the exam route's, reports under the right name.
-- [ ] Step 1. A test sends each of the 32 requests something wrong, and expects its own name, or none for the four lists. Another lets the sign-in check, `after` and the alert fail, and expects the same reply.
+- [x] Step 1. Tests that failed first: an alert for a refusal by the input check and by a use case; none for a refusal with a reason, for a visitor who is not signed in or for any other reply; and one each for two different requests, through the real Sentry library.
+- [x] Step 1. No sixth email within six hours, also when the database does not answer. A refused payment still gets its own after the five. What was held back can go out in the next six hours.
+- [x] Step 1. Each form's own check, and the exam route's, reports under the right name, with the report that it has in production. Turning any of them off fails a test.
+- [x] Step 1. Each of the 32 requests, sent something wrong, reports its own name. When the sign-in check, `after` or the log fails, the report ends quietly, so the learner still gets the reply.
 - [ ] Step 1. In a full E2E run, the server log shows `page_request_refused` only for the three tests that send a bad ID on purpose, all from removing a bookmark.
 - [ ] Step 1. On the dev preview, signed in, two different requests with a made-up ID write two warnings and raise two alerts, and a repeat raises none. After promotion, one on production, and the owner has the email.
 - [ ] Step 2. Tests that fail first: none for the first failure of a request, one for the second, and one without a name when the counter cannot be read. The same for changed terms.

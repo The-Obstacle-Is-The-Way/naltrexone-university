@@ -73,9 +73,11 @@ For practice sessions, a page loaded from DEBT-557 (#1932) or later reads questi
 
 ### Input compatibility
 
-A page can call a newer release than its own. Skew Protection covers it only until its release is 12 hours old, counted from that release's creation, so usually a tab left open calls the new release as soon as it is live. If that release asks for something the older page does not send, the learner reads "Invalid input", and the owner gets an [alert](../../architecture/observability.md#operational-alerts) about a broken button.
+A page can call a newer release than its own. Vercel's Skew Protection sends its requests to the release it came from, but only until that release is 12 hours old, counted from its creation. So a tab left open usually calls the new release as soon as it is live. If that release asks for something the older page does not send, the learner reads "Invalid input". If they are signed in, the owner gets an [alert](../../architecture/observability.md#operational-alerts) about a broken page.
 
-So when a change makes a request ask for more, or for something else, keep handling what the previous release's pages send for at least a day after it goes live. Either accept it, or answer as if the page were out of date: show the current one and ask again. A test sends the old shape.
+So when a change makes a request ask for more, or for something else, keep handling what the previous release's pages send for at least a day after it goes live. Either accept it, or answer as if the page were out of date: show the current one and ask again. Write a test that sends the old shape.
+
+### The steps of a release
 
 ```text
 1. Promotion PR (dev → main): CI (GitHub Actions)

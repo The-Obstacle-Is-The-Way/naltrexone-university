@@ -32,7 +32,7 @@ app/, lib/, db/    -> Outermost layer. Next.js framework code.
 
 ## What a page sends
 
-- The owner is alerted when a request refuses what a page sent with `VALIDATION_ERROR`: it means that the page is broken. If a correct page can meet the refusal, give the error a `details.reason`.
+- A `VALIDATION_ERROR` without a `details.reason` means that our page sent something wrong, and the owner gets an alert if the visitor is signed in. If a correct page can meet the refusal, give the error a reason.
 - Asking a page for more, or for something else? Pages already open still send the old shape: see [input compatibility](../../docs/guides/release/promote-to-production.md#input-compatibility).
 
 ## SDK method extraction

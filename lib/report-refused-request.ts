@@ -56,8 +56,8 @@ const defaultDeps: ReportDeps = {
 
 /**
  * DEBT-559: the server refused what one of our pages or forms sent. Learners
- * type very little, and the page checks it first. So the page is at fault, and
- * its button fails for everyone who uses it that way.
+ * type very little, and the page checks it first. So the page is at fault, for
+ * everyone who uses it that way.
  *
  * The log has every refusal. An alert goes to the owner only for a signed-in
  * visitor, since anyone can send a made-up request to a public page. Nothing

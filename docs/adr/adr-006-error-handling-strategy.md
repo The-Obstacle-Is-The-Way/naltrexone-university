@@ -1,6 +1,6 @@
 # ADR-006: Error Handling Strategy
 
-**Status:** Accepted (amended 2026-10-19)
+**Status:** Accepted (amended 2026-10-19 and 2027-01-01)
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-002 (Domain Model)
@@ -350,3 +350,9 @@ An application error can represent an operational failure. `INTERNAL_ERROR`, `ST
 One policy classifies each outcome as operational or expected, which decides whether the controller boundary logs it at error level, and decides browser reportability. A result consumer logs only an outcome the boundary left unlogged. Browser reporting continues to exclude `VALIDATION_ERROR`, `UNAUTHENTICATED`, `UNSUBSCRIBED` and `RATE_LIMITED`; other outcomes remain reportable. This policy does not decide durable replay. Replay remains action-, reason- and rollback-aware.
 
 Every application log boundary, including browser console calls, projects error diagnostics. Raw messages, stacks, SQL parameters and provider response bodies are excluded, regardless of the log field's name. Projection follows preserved causes within a bounded depth. It retains validated class names, application codes, SQLSTATEs and constraint names, plus the reviewed vendor metadata in ADR-018. Public responses and Sentry reporting keep their separate policies.
+
+## Amendment — 2027-01-01: Refused page requests
+
+Our own pages build almost every request that reaches a controller, from choices that they offer. So a `VALIDATION_ERROR` without a `details.reason` means that the page is wrong, not its visitor (DEBT-559). The controller boundary now writes one warning for it, `page_request_refused`: the request's name, our public message and the names of the refused fields, never what was sent. A form or route that checks its own fields writes the same warning. If the visitor is signed in, the owner gets an operational alert.
+
+For this one outcome, two rules of 2026-10-19 no longer hold: that routine validation produces no diagnostic, and that public messages and field errors stay out of logs. A refusal that a correct page can meet carries a reason, and the boundary still leaves it unlogged. Subscribe and Add a card still write a line of their own after the warning.
