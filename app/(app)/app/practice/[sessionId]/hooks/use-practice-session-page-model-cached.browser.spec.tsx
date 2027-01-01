@@ -380,7 +380,7 @@ describe('returning to a cached session', () => {
       .toBeEnabled();
   });
 
-  it('keeps the choice, not the error, when a save from an earlier visit fails', async () => {
+  it('keeps the choice, and says so, when a save from an earlier visit fails after the return', async () => {
     const screen = await openExam();
     const save =
       createDeferred<Awaited<ReturnType<typeof saveExamDraftAnswerMock>>>();
@@ -391,14 +391,16 @@ describe('returning to a cached session', () => {
     await expect.poll(() => saveExamDraftAnswerMock.mock.calls.length).toBe(1);
     await screen.rerender(sessionPage('hidden'));
     await screen.rerender(sessionPage('visible'));
+
     save.reject(new Error('Previous save failed'));
+
+    await expect
+      .element(screen.getByText('Previous save failed'))
+      .toBeVisible();
+    await expect.element(choice).toBeChecked();
     await expect
       .element(screen.getByRole('button', { name: 'Review & Submit' }))
       .toBeEnabled();
-    await expect.element(choice).toBeChecked();
-    await expect
-      .element(screen.getByText('Previous save failed'))
-      .not.toBeInTheDocument();
     await expect
       .element(screen.getByTestId('active-view'))
       .toHaveTextContent('question');
@@ -524,14 +526,15 @@ describe('returning to a cached session', () => {
     },
     async (left) => {
       vi.useFakeTimers();
-      startExam({ remainingMs: 1_000 });
+      // A faked clock runs on while a click waits, so leave time for the click.
+      startExam({ remainingMs: 5_000 });
       const screen = await render(sessionPage('visible'));
       await screen.getByRole('radio', { name: 'Option A' }).click();
       const submission =
         createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
       if (left !== 'before') {
         finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
-        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       }
       if (left === 'after') {
@@ -543,7 +546,7 @@ describe('returning to a cached session', () => {
       await screen.rerender(sessionPage('hidden'));
       const results = completedExam();
       if (left === 'during') submission.resolve(results);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(6_000);
       finalizeExamAnswersMock.mockClear();
       getBookmarkQuestionIdsMock.mockClear();
       getPracticeSessionReviewMock.mockClear();

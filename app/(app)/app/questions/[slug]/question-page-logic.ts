@@ -18,7 +18,6 @@ import {
   STANDARD_MUTATION_TIMEOUT_MS,
   STANDARD_READ_TIMEOUT_MS,
 } from '@/app/(app)/app/shared/timeout-tiers';
-import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import { reportClientError } from '@/lib/report-client-error';
 import type { QuestionMode, QuestionOrigin } from '@/lib/routes';
 import { withTimeout } from '@/lib/with-timeout';
@@ -198,33 +197,6 @@ export async function loadQuestion(input: {
   input.setLoadState({ status: 'ready' });
 }
 
-export function createLoadQuestionAction(input: {
-  slug: string;
-  review?: QuestionReviewContext | undefined;
-  startTransition: (fn: () => void) => void;
-  getQuestionBySlugFn: (
-    input: unknown,
-  ) => Promise<ActionResult<GetQuestionBySlugOutput>>;
-  nowMs: () => number;
-  setLoadState: (state: LoadState) => void;
-  setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: QuestionPageAnswer | null) => void;
-  setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  setQuestionLoadedAt: (loadedAtMs: number | null) => void;
-  setQuestion: (question: GetQuestionBySlugOutput | null) => void;
-  setSessionUnansweredReveal?:
-    | ((reveal: SessionUnansweredReveal | null) => void)
-    | undefined;
-  isMounted?: (() => boolean) | undefined;
-  isStale?: (() => boolean) | undefined;
-}): () => void {
-  return () => {
-    input.startTransition(() => {
-      void loadQuestion(input);
-    });
-  };
-}
-
 export async function submitSelectedAnswer(input: {
   question: GetQuestionBySlugOutput | null;
   selectedChoiceId: string | null;
@@ -249,7 +221,8 @@ export async function submitSelectedAnswer(input: {
   const isMounted = input.isMounted ?? (() => true);
   const isStale = input.isStale ?? (() => false);
 
-  input.setLoadState({ status: 'loading' });
+  // The last error's Try again would reload the question under this submit.
+  input.setLoadState({ status: 'ready' });
 
   const timeSpentSeconds =
     input.questionLoadedAtMs === null
@@ -348,34 +321,6 @@ export async function submitSelectedAnswer(input: {
   });
   input.onSuccess?.(res.data);
   input.setLoadState({ status: 'ready' });
-}
-
-export function createSubmitSelectedAnswerAction(input: {
-  startTransition: (fn: () => void) => void;
-  question: GetQuestionBySlugOutput | null;
-  selectedChoiceId: string | null;
-  mode?: QuestionMode | null | undefined;
-  sessionId?: string | undefined;
-  questionLoadedAtMs: number | null;
-  submitRequestToken: SubmitAnswerRequestToken | null;
-  createIdempotencyKey: () => string;
-  setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  retryProvenance?: RetryProvenance | null | undefined;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
-  nowMs: () => number;
-  setLoadState: (state: LoadState) => void;
-  setSubmitResult: (result: QuestionPageAnswer | null) => void;
-  onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
-  onUnhandledError?: ((error: unknown) => void) | undefined;
-  isMounted?: (() => boolean) | undefined;
-  isStale?: (() => boolean) | undefined;
-}): () => Promise<void> {
-  return () =>
-    runTransitionedAsyncAction({
-      startTransition: input.startTransition,
-      run: () => submitSelectedAnswer(input),
-      onUnhandledError: input.onUnhandledError,
-    });
 }
 
 export function reattemptQuestion(input: {

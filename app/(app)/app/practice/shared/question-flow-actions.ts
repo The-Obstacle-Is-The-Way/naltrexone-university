@@ -226,17 +226,6 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   input.setLoadState({ status: 'ready' });
 }
 
-export function createTransitionedLoadAction(input: {
-  startTransition: (fn: () => void) => void;
-  run: () => Promise<void>;
-}): () => void {
-  return () => {
-    input.startTransition(() => {
-      void input.run();
-    });
-  };
-}
-
 // At zero ignore ordinary responses, but another tab can have finished
 // the exam before the queued expiry even reaches the server.
 function blockedByExpiry(

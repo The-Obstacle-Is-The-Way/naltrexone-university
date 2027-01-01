@@ -152,6 +152,14 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 - Every error state MUST have an escape hatch (navigation away, not just "Try again")
 - Loading states must be shown for all async operations
 
+## Waiting for the server
+
+Next sends a page's server actions one at a time, and keeps a React transition open until the last one is answered. Meanwhile React reports every `useTransition` on the page as pending, and holds back what was set in one.
+
+- Don't ask `useTransition` whether a page is busy, and don't set a page's state in a transition. Run the requests the learner is waiting for with `useForegroundRequests` (`app/(app)/app/shared/hooks/`), and turn buttons off on its `isPending`.
+- A background read, such as bookmarks, a rating or the exam's clock, turns nothing off.
+- Put the read the learner waits for first. A later one waits for every one before it.
+
 ## Leaving a page and coming back
 
 Next.js hides a page the learner leaves instead of closing it, and shows the same one if they return soon ([its guide](https://nextjs.org/docs/app/guides/preserving-ui-state)). Effects stop, then run again on return. State and refs survive, and a reply can arrive while the page is hidden or after the learner is back.

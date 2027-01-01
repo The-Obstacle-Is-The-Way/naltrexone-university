@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   buildTimeSpentSeconds,
-  createTransitionedLoadAction,
   type RequestSequencingHooks,
   runLoadQuestionFlow,
   type runSubmitAnswerFlow,
@@ -32,29 +31,6 @@ describe('question-flow-actions', () => {
 
   it('converts elapsed milliseconds to whole seconds', () => {
     expect(buildTimeSpentSeconds(1_000, 3_499)).toBe(2);
-  });
-
-  it('runs load action within startTransition', () => {
-    let transitioned = false;
-    let executed = false;
-
-    const run = () => {
-      executed = true;
-      return Promise.resolve();
-    };
-
-    const load = createTransitionedLoadAction({
-      run,
-      startTransition: (fn) => {
-        transitioned = true;
-        fn();
-      },
-    });
-
-    load();
-
-    expect(transitioned).toBe(true);
-    expect(executed).toBe(true);
   });
 
   it('clears selection and submit state when question load returns non-ok after an async state mutation', async () => {

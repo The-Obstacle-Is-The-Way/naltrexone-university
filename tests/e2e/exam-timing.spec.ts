@@ -304,3 +304,56 @@ test('the exam clock corrects itself after a sleep, once the network is back', a
   // The next try, up to 5 seconds later, succeeds.
   await expect.poll(shown, { timeout: 15_000 }).toBeLessThan(before);
 });
+
+// BUG-417. The browser tests cover the cases, with PageShell in the place of
+// Next's router. This checks that the real app leaves the choices on, and that
+// Next still does what PageShell copies: it sends a server action only after
+// the one before it has been answered.
+test('a slow clock read holds up the next request of an exam, not its choices', async ({
+  page,
+}) => {
+  // A signed-in flow with a seeded subscription (the guide's 120_000 tier).
+  test.setTimeout(120_000);
+  await runE2EUserStateReset();
+  await signInWithClerkPassword(page);
+  await ensureSubscribed(page);
+  const actions = followServerActions(page);
+  const order: string[] = [];
+  page.on('request', (request) => {
+    if (
+      actions.isServerAction(request) &&
+      actions.nameOf(request) === 'saveExamDraftAnswer'
+    )
+      order.push('the answer is sent');
+  });
+  let answerClockRead = () => {};
+  const clockReadAnswered = new Promise<void>((resolve) => {
+    answerClockRead = () => {
+      order.push('the clock read is answered');
+      resolve();
+    };
+  });
+  await page.route('**/app/practice/**', async (route) => {
+    if (actions.isTimingRequest(route.request())) await clockReadAnswered;
+    await route.fallback();
+  });
+  const clockRead = page.waitForRequest(actions.isTimingRequest);
+  await startSession(page, 'exam', 5);
+  await clockRead;
+
+  await selectChoiceByLabel(page, 'A');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await expect(next).toBeDisabled();
+  // A request that did not wait would have left by the next frame.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  answerClockRead();
+
+  await expect(page.getByText(/^Question 2 of 5/)).toBeVisible();
+  expect(order).toEqual(['the clock read is answered', 'the answer is sent']);
+});

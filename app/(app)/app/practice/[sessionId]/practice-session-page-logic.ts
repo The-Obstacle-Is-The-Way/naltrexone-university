@@ -128,16 +128,6 @@ export async function loadNextQuestion(input: {
   });
 }
 
-export function createLoadNextQuestionAction(
-  input: SessionQuestionReload & { startTransition: (fn: () => void) => void },
-): () => void {
-  return () => {
-    input.startTransition(() => {
-      void loadNextQuestion(input);
-    });
-  };
-}
-
 /** An active session's item whose question became unavailable (F-11). */
 export type UnavailableSessionItem = Pick<
   UnavailableSessionQuestion,

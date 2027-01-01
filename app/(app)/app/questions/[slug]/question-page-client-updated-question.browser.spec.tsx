@@ -1,10 +1,11 @@
-import { startTransition } from 'react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import {
   connectPageTo,
   createInMemoryServer,
 } from '@/app/(app)/app/shared/in-memory-server-test-helpers';
+import { PageShell } from '@/app/(app)/app/shared/page-shell-test-helpers';
 import { toQuestionRoute } from '@/lib/routes';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import type { Attempt, PracticeSession, Question } from '@/src/domain/entities';
@@ -16,7 +17,6 @@ import {
   createUser,
 } from '@/src/domain/test-helpers';
 import { answeredOutcome } from '@/src/domain/value-objects';
-import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import QuestionPageClient from './question-page-client';
 
 const getQuestionBySlug = vi.mocked(questionViewActions.getQuestionBySlug);
@@ -81,6 +81,10 @@ function connectToServer(data: {
   return server;
 }
 
+function open(page: ReactElement) {
+  return render(page, { wrapper: PageShell });
+}
+
 function answerInAnotherTabAfterTheQuestionRead(
   { attempts }: ReturnType<typeof createInMemoryServer>,
   question: Question,
@@ -110,7 +114,7 @@ describe('a question updated after the learner answered it', () => {
       questions,
       attempts: [wrongAnswerTo(older, '2026-12-01T00:00:00.000Z')],
     });
-    const screen = await render(
+    const screen = await open(
       <QuestionPageClient slug={SLUG} mode="review" from="history" />,
     );
     await expect.element(screen.getByText('Older explanation')).toBeVisible();
@@ -135,7 +139,7 @@ describe('a question updated after the learner answered it', () => {
   // be a way out of it.
   it('recovers when the question is updated while its page is open', async () => {
     connectToServer({ questions: [older] });
-    const screen = await render(<QuestionPageClient slug={SLUG} />);
+    const screen = await open(<QuestionPageClient slug={SLUG} />);
     await screen.getByText('Older distractor').click();
     connectToServer({ questions });
 
@@ -158,7 +162,7 @@ describe('a question updated after the learner answered it', () => {
     const review = (
       <QuestionPageClient slug={SLUG} mode="review" from="history" />
     );
-    const screen = await render(review);
+    const screen = await open(review);
     await expect.element(screen.getByText('Older explanation')).toBeVisible();
     await screen.rerender(<QuestionPageClient slug={SLUG} />);
     await expect.element(screen.getByText('Newer stem')).toBeVisible();
@@ -193,14 +197,11 @@ describe('a question updated after the learner answered it', () => {
       ],
     });
     connectToServer({ questions, sessions: [session] });
-    const screen = await render(
+    const screen = await open(
       <QuestionPageClient slug={SLUG} mode="review" sessionId={session.id} />,
     );
     await expect.element(screen.getByText('Older explanation')).toBeVisible();
 
-    // While Next.js has more reads to send, React holds a transition back.
-    const otherReads = createDeferred<void>();
-    startTransition(() => otherReads.promise);
     await screen.rerender(
       <QuestionPageClient slug={SLUG} mode="review" from="bookmarks" />,
     );
@@ -212,7 +213,6 @@ describe('a question updated after the learner answered it', () => {
     await expect
       .element(screen.getByRole('button', { name: 'Submit', exact: true }))
       .toBeVisible();
-    otherReads.resolve();
   });
 
   // BUG-401: the page reads the question first, then the learner's answer.
@@ -223,7 +223,7 @@ describe('a question updated after the learner answered it', () => {
     });
     answerInAnotherTabAfterTheQuestionRead(server, newer);
 
-    const screen = await render(
+    const screen = await open(
       <QuestionPageClient slug={SLUG} mode="review" from="history" />,
     );
 
@@ -241,7 +241,7 @@ describe('a question updated after the learner answered it', () => {
     const server = connectToServer({ questions });
     answerInAnotherTabAfterTheQuestionRead(server, newer);
 
-    const screen = await render(
+    const screen = await open(
       <QuestionPageClient slug={SLUG} mode="review" from="bookmarks" />,
     );
 

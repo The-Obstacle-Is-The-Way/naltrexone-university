@@ -3,7 +3,6 @@
 // WHY large-file: this hook owns the coupled practice-session question flow state machine; splitting it would scatter timing, draft, navigation, and answer-submission invariants.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createLoadNextQuestionAction,
   loadNextQuestion,
   submitAnswerForQuestion,
   type UnavailableSessionItem,
@@ -18,8 +17,8 @@ import {
   STATE_CHANGED_CONCURRENTLY_NOTICE,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
-import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import {
   type ChoiceSelectionOrigin,
   shouldCommitChoiceSelection,
@@ -104,7 +103,7 @@ export function usePracticeSessionQuestionFlow(
     loadState,
     setLoadState,
     isPending,
-    startTransition,
+    runInForeground,
     questionLoadedAt,
     submitRequestToken,
     setQuestionLoadedAt,
@@ -185,14 +184,9 @@ export function usePracticeSessionQuestionFlow(
     ],
   );
 
-  const onTryAgain = useMemo(
-    () =>
-      createLoadNextQuestionAction({
-        startTransition,
-        ...loadQuestionConfig,
-      }),
-    [loadQuestionConfig, startTransition],
-  );
+  const onTryAgain = useCallback(() => {
+    void runInForeground(() => loadNextQuestion(loadQuestionConfig));
+  }, [loadQuestionConfig, runInForeground]);
 
   // Load the first question on mount and whenever the sessionId changes.
   useEffect(() => {
@@ -360,16 +354,11 @@ export function usePracticeSessionQuestionFlow(
       setQuestion,
     ]);
 
-  // Review & Submit waits for this save. Like Next, it runs as a transition, so
-  // the choices are disabled meanwhile and no later one is dropped.
-  const saveCurrentExamDraftInTransition = useCallback(
-    () =>
-      new Promise<ExamDraftSaveResult>((resolve, reject) => {
-        startTransition(async () => {
-          await saveCurrentExamDraft().then(resolve, reject);
-        });
-      }),
-    [saveCurrentExamDraft, startTransition],
+  // Review & Submit waits for this save. Like Next, it runs in the foreground,
+  // so the choices are disabled meanwhile and no later one is dropped.
+  const saveCurrentExamDraftInForeground = useCallback(
+    () => runInForeground(saveCurrentExamDraft),
+    [saveCurrentExamDraft, runInForeground],
   );
 
   const recoverServerExpiredExam = useCallback(async (): Promise<void> => {
@@ -379,26 +368,27 @@ export function usePracticeSessionQuestionFlow(
 
   const onNavigateQuestion = useCallback(
     (questionId: string): void => {
-      void runTransitionedAsyncAction({
-        startTransition,
-        run: async () => {
-          const saveResult = await saveCurrentExamDraft();
-          if (!saveResult.ok) return;
+      void runInForeground(() =>
+        runReportedAsyncAction({
+          run: async () => {
+            const saveResult = await saveCurrentExamDraft();
+            if (!saveResult.ok) return;
 
-          await loadNextQuestion({
-            ...loadQuestionConfig,
-            questionId,
-          });
-        },
-        onUnhandledError: (error) => {
-          reportClientError(error, {
-            component: 'UsePracticeSessionQuestionFlow',
-            action: 'navigateQuestion',
-          });
-        },
-      });
+            await loadNextQuestion({
+              ...loadQuestionConfig,
+              questionId,
+            });
+          },
+          onUnhandledError: (error) => {
+            reportClientError(error, {
+              component: 'UsePracticeSessionQuestionFlow',
+              action: 'navigateQuestion',
+            });
+          },
+        }),
+      );
     },
-    [loadQuestionConfig, saveCurrentExamDraft, startTransition],
+    [loadQuestionConfig, saveCurrentExamDraft, runInForeground],
   );
 
   const onNextQuestion = useCallback((): void => {
@@ -411,30 +401,31 @@ export function usePracticeSessionQuestionFlow(
       return undefined;
     })();
 
-    void runTransitionedAsyncAction({
-      startTransition,
-      run: async () => {
-        const saveResult = await saveCurrentExamDraft();
-        if (!saveResult.ok) return;
+    void runInForeground(() =>
+      runReportedAsyncAction({
+        run: async () => {
+          const saveResult = await saveCurrentExamDraft();
+          if (!saveResult.ok) return;
 
-        await loadNextQuestion({
-          ...loadQuestionConfig,
-          fromIndex,
-        });
-      },
-      onUnhandledError: (error) => {
-        reportClientError(error, {
-          component: 'UsePracticeSessionQuestionFlow',
-          action: 'nextQuestion',
-        });
-      },
-    });
+          await loadNextQuestion({
+            ...loadQuestionConfig,
+            fromIndex,
+          });
+        },
+        onUnhandledError: (error) => {
+          reportClientError(error, {
+            component: 'UsePracticeSessionQuestionFlow',
+            action: 'nextQuestion',
+          });
+        },
+      }),
+    );
   }, [
     loadQuestionConfig,
     question?.session?.index,
     saveCurrentExamDraft,
     sessionInfo?.index,
-    startTransition,
+    runInForeground,
   ]);
 
   const commitChoice = useCallback(
@@ -446,39 +437,40 @@ export function usePracticeSessionQuestionFlow(
       let captured: SubmitAnswerOutput | null = null;
 
       commitInFlightRef.current = true;
-      return runTransitionedAsyncAction({
-        startTransition,
-        run: () =>
-          submitAnswerForQuestion({
-            sessionId: input.sessionId,
-            question,
-            selectedChoiceId: choiceId,
-            questionLoadedAtMs: questionLoadedAt,
-            submitRequestToken,
-            createIdempotencyKey,
-            setSubmitRequestToken,
-            submitAnswerFn: input.submitAnswerFn,
-            nowMs: Date.now,
-            setLoadState,
-            setSubmitResult,
-            onSuccess: (result) => {
-              captured = result;
-            },
-            recoverSession: input.recoverSession,
-            // ADR-021 §3: a not-found answer reloads the item, which shows the
-            // notice if the question became unavailable while open.
-            reload: loadQuestionConfig,
-            createRequestSequenceId,
-            isLatestRequest,
-            isMounted,
-          }),
-        onUnhandledError: (error) => {
-          reportClientError(error, {
-            component: 'UsePracticeSessionQuestionFlow',
-            action: 'submitAnswer',
-          });
-        },
-      })
+      return runInForeground(() =>
+        runReportedAsyncAction({
+          run: () =>
+            submitAnswerForQuestion({
+              sessionId: input.sessionId,
+              question,
+              selectedChoiceId: choiceId,
+              questionLoadedAtMs: questionLoadedAt,
+              submitRequestToken,
+              createIdempotencyKey,
+              setSubmitRequestToken,
+              submitAnswerFn: input.submitAnswerFn,
+              nowMs: Date.now,
+              setLoadState,
+              setSubmitResult,
+              onSuccess: (result) => {
+                captured = result;
+              },
+              recoverSession: input.recoverSession,
+              // ADR-021 §3: a not-found answer reloads the item, which shows the
+              // notice if the question became unavailable while open.
+              reload: loadQuestionConfig,
+              createRequestSequenceId,
+              isLatestRequest,
+              isMounted,
+            }),
+          onUnhandledError: (error) => {
+            reportClientError(error, {
+              component: 'UsePracticeSessionQuestionFlow',
+              action: 'submitAnswer',
+            });
+          },
+        }),
+      )
         .then(() => captured)
         .finally(() => {
           commitInFlightRef.current = false;
@@ -499,7 +491,7 @@ export function usePracticeSessionQuestionFlow(
       setLoadState,
       setSubmitRequestToken,
       setSubmitResult,
-      startTransition,
+      runInForeground,
     ],
   );
 
@@ -559,7 +551,7 @@ export function usePracticeSessionQuestionFlow(
     onNavigateQuestion,
     onSelectChoice,
     onSubmit,
-    saveCurrentExamDraft: saveCurrentExamDraftInTransition,
+    saveCurrentExamDraft: saveCurrentExamDraftInForeground,
     getCurrentExamDraft,
     recoverServerExpiredExam,
   };

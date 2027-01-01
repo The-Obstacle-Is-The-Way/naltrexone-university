@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
-  createLoadNextQuestionAction,
   type LoadState,
+  loadNextQuestion,
   type PracticeFilters,
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/practice-page-logic';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
-import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import {
   type ChoiceSelectionOrigin,
   shouldCommitChoiceSelection,
@@ -73,7 +73,7 @@ export function usePracticeQuestionAnswerFlow(
     submitResult,
     loadState,
     isPending,
-    startTransition,
+    runInForeground,
     questionLoadedAt,
     submitRequestToken,
     setLoadState,
@@ -93,10 +93,9 @@ export function usePracticeQuestionAnswerFlow(
   const pendingFocusAfterError = useRef(false);
   const commitInFlightRef = useRef(false);
 
-  const onTryAgain = useMemo(
-    () =>
-      createLoadNextQuestionAction({
-        startTransition,
+  const onTryAgain = useCallback(() => {
+    void runInForeground(() =>
+      loadNextQuestion({
         getNextQuestionFn: input.getNextQuestionFn,
         filters: input.filters,
         nowMs: Date.now,
@@ -110,21 +109,21 @@ export function usePracticeQuestionAnswerFlow(
         isLatestRequest,
         isMounted,
       }),
-    [
-      createRequestSequenceId,
-      input.filters,
-      input.getNextQuestionFn,
-      isLatestRequest,
-      isMounted,
-      setLoadState,
-      setQuestion,
-      setQuestionLoadedAt,
-      setSelectedChoiceId,
-      setSubmitRequestToken,
-      setSubmitResult,
-      startTransition,
-    ],
-  );
+    );
+  }, [
+    createRequestSequenceId,
+    input.filters,
+    input.getNextQuestionFn,
+    isLatestRequest,
+    isMounted,
+    setLoadState,
+    setQuestion,
+    setQuestionLoadedAt,
+    setSelectedChoiceId,
+    setSubmitRequestToken,
+    setSubmitResult,
+    runInForeground,
+  ]);
 
   useEffect(onTryAgain, [onTryAgain]);
 
@@ -146,32 +145,33 @@ export function usePracticeQuestionAnswerFlow(
       if (commitInFlightRef.current) return Promise.resolve();
 
       commitInFlightRef.current = true;
-      return runTransitionedAsyncAction({
-        startTransition,
-        run: () =>
-          submitAnswerForQuestion({
-            question,
-            selectedChoiceId: choiceId,
-            questionLoadedAtMs: questionLoadedAt,
-            submitRequestToken,
-            createIdempotencyKey,
-            setSubmitRequestToken,
-            submitAnswerFn: input.submitAnswerFn,
-            nowMs: Date.now,
-            setLoadState,
-            setSubmitResult,
-            onSuccess: input.onQuestionAnswered,
-            createRequestSequenceId,
-            isLatestRequest,
-            isMounted,
-          }),
-        onUnhandledError: (error) => {
-          reportClientError(error, {
-            component: 'UsePracticeQuestionAnswerFlow',
-            action: 'submitAnswer',
-          });
-        },
-      }).finally(() => {
+      return runInForeground(() =>
+        runReportedAsyncAction({
+          run: () =>
+            submitAnswerForQuestion({
+              question,
+              selectedChoiceId: choiceId,
+              questionLoadedAtMs: questionLoadedAt,
+              submitRequestToken,
+              createIdempotencyKey,
+              setSubmitRequestToken,
+              submitAnswerFn: input.submitAnswerFn,
+              nowMs: Date.now,
+              setLoadState,
+              setSubmitResult,
+              onSuccess: input.onQuestionAnswered,
+              createRequestSequenceId,
+              isLatestRequest,
+              isMounted,
+            }),
+          onUnhandledError: (error) => {
+            reportClientError(error, {
+              component: 'UsePracticeQuestionAnswerFlow',
+              action: 'submitAnswer',
+            });
+          },
+        }),
+      ).finally(() => {
         commitInFlightRef.current = false;
       });
     },
@@ -188,7 +188,7 @@ export function usePracticeQuestionAnswerFlow(
       setLoadState,
       setSubmitRequestToken,
       setSubmitResult,
-      startTransition,
+      runInForeground,
     ],
   );
 

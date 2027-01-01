@@ -16,7 +16,6 @@ import type {
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import type { PracticeFilters } from './practice-page-types';
 import {
-  createTransitionedLoadAction,
   runLoadQuestionFlow,
   runSubmitAnswerFlow,
 } from './shared/question-flow-actions';
@@ -120,29 +119,6 @@ export async function loadNextQuestion(input: {
     createRequestSequenceId: input.createRequestSequenceId,
     isLatestRequest: input.isLatestRequest,
     isMounted: input.isMounted,
-  });
-}
-
-export function createLoadNextQuestionAction(input: {
-  startTransition: (fn: () => void) => void;
-  getNextQuestionFn: (
-    input: unknown,
-  ) => Promise<ActionResult<NextQuestion | null>>;
-  filters: PracticeFilters;
-  nowMs: () => number;
-  setLoadState: (state: LoadState) => void;
-  setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
-  setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  setQuestionLoadedAt: (loadedAtMs: number | null) => void;
-  setQuestion: (question: NextQuestion | null) => void;
-  createRequestSequenceId: () => number;
-  isLatestRequest: (requestId: number) => boolean;
-  isMounted?: (() => boolean) | undefined;
-}): () => void {
-  return createTransitionedLoadAction({
-    startTransition: input.startTransition,
-    run: () => loadNextQuestion(input),
   });
 }
 

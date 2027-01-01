@@ -1,12 +1,9 @@
-import {
-  type ReactNode,
-  startTransition,
-  use,
-  useLayoutEffect,
-  useState,
-} from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
+import {
+  PageShell,
+  sendAsNextDoes,
+} from '@/app/(app)/app/shared/page-shell-test-helpers';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import {
@@ -29,26 +26,12 @@ import {
 
 setupPracticeSessionPageModelBrowserSpec();
 
-let runInRouter: (action: Promise<unknown>) => void;
-
-// Next's router waits for a server action inside a transition. Until the reply
-// arrives, React shows nothing else that was set in a transition either.
-function Router({ children }: { children: ReactNode }) {
-  const [action, setAction] = useState<Promise<unknown> | null>(null);
-  useLayoutEffect(() => {
-    runInRouter = (next) => startTransition(() => setAction(next));
-  }, []);
-  if (action) use(action);
-  return children;
-}
-
 function holdNextStageRead() {
   const reply =
     createDeferred<Awaited<ReturnType<typeof getSessionQuestionMock>>>();
-  getSessionQuestionMock.mockImplementationOnce(() => {
-    runInRouter(reply.promise);
-    return reply.promise;
-  });
+  getSessionQuestionMock.mockImplementationOnce(() =>
+    sendAsNextDoes(() => reply.promise),
+  );
   return reply;
 }
 
@@ -60,11 +43,7 @@ const examQuestion = ok(
 );
 
 function openSession() {
-  return render(
-    <Router>
-      <PracticeSessionPageModelViewProbe />
-    </Router>,
-  );
+  return render(<PracticeSessionPageModelViewProbe />, { wrapper: PageShell });
 }
 
 describe('what the session page shows during a read', () => {

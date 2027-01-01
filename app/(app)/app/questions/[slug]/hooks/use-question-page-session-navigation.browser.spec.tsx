@@ -13,7 +13,6 @@ import {
 } from './question-page-model.browser.fixtures';
 import { useQuestionPageSessionNavigation } from './use-question-page-session-navigation';
 
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getPracticeSessionReview = vi.mocked(
@@ -42,7 +41,6 @@ function Probe({
     historySequence,
     historyIndex,
     isMounted: () => true,
-    startTransition: (fn) => fn(),
   });
 
   const total = output.sessionNavigation?.questions.length ?? null;

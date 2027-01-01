@@ -39,6 +39,7 @@ import type {
   User,
 } from '@/src/domain/entities';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import { sendAsNextDoes } from './page-shell-test-helpers';
 
 const PAID_UNTIL = new Date('2099-01-01T00:00:00.000Z');
 
@@ -131,6 +132,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     getSessionClerkUserId: notNeededByThePages,
   });
 
+  const heldReplies = new Map<string, Promise<void>>();
   return {
     user,
     logger,
@@ -140,40 +142,63 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     bookmarks,
     feedback,
     controllers,
+    heldReplies,
+    /** Answers this action only once the returned function has been called. */
+    hold(name: ActionName): () => void {
+      const held = Promise.withResolvers<void>();
+      heldReplies.set(name, held.promise);
+      return held.resolve;
+    },
   };
 }
 
+type InMemoryServer = ReturnType<typeof createInMemoryServer>;
 type PageAction = (input: unknown) => Promise<ActionResult<unknown>>;
-
-/** Each action of a module runs the controller's function of the same name. */
-function connect<
-  TActions extends { [Name in keyof TActions]: PageAction },
-  TDeps,
->(
-  actions: TActions,
-  controller: {
-    [Name in keyof TActions]: (
-      input: unknown,
-      deps: TDeps,
-    ) => ReturnType<TActions[Name]>;
-  },
-  createDeps: () => TDeps,
-) {
-  for (const name in actions) {
-    const action: PageAction = actions[name];
-    vi.mocked(action).mockImplementation((input) =>
-      controller[name](input, createDeps()),
-    );
-  }
-}
+type ActionName =
+  | keyof typeof bookmarkActions
+  | keyof typeof practiceActions
+  | keyof typeof questionActions
+  | keyof typeof questionFeedbackActions
+  | keyof typeof questionViewActions
+  | keyof typeof tagActions;
 
 /**
- * Sends every request of the page under test to the server. To see what the
- * page does about an error or a slow reply, replace that one action's reply
+ * Sends every request of the page under test to the server, as Next sends it.
+ * To see what the page does about an error, replace that one action's reply
  * after this call.
  */
-export function connectPageTo(server: ReturnType<typeof createInMemoryServer>) {
-  const { controllers } = server;
+export function connectPageTo(server: InMemoryServer) {
+  const { controllers, heldReplies } = server;
+
+  /** Each action of a module runs the controller's function of its name. */
+  function connect<
+    TActions extends { [Name in keyof TActions]: PageAction },
+    TDeps,
+  >(
+    actions: TActions,
+    controller: {
+      [Name in keyof TActions]: (
+        input: unknown,
+        deps: TDeps,
+      ) => ReturnType<TActions[Name]>;
+    },
+    createDeps: () => TDeps,
+  ) {
+    for (const name in actions) {
+      const action: PageAction = actions[name];
+      vi.mocked(action).mockImplementation((input) =>
+        sendAsNextDoes(async () => {
+          await heldReplies.get(name);
+          const reply: ActionResult<unknown> = await controller[name](
+            input,
+            createDeps(),
+          );
+          return reply;
+        }),
+      );
+    }
+  }
+
   connect(
     bookmarkActions,
     bookmarkController,

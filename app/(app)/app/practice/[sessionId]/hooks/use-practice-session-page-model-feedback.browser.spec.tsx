@@ -5,7 +5,7 @@ import {
   connectPageTo,
   createInMemoryServer,
 } from '@/app/(app)/app/shared/in-memory-server-test-helpers';
-import { NotificationProvider } from '@/components/ui/notification-provider';
+import { PageShell } from '@/app/(app)/app/shared/page-shell-test-helpers';
 import {
   createChoice,
   createPracticeSession,
@@ -61,9 +61,7 @@ async function openTutorSession() {
       <PracticeSessionPageClient sessionId={session.id} />
     </Activity>
   );
-  const screen = await render(page('visible'), {
-    wrapper: NotificationProvider,
-  });
+  const screen = await render(page('visible'), { wrapper: PageShell });
   await expect.element(screen.getByText('First stem')).toBeVisible();
 
   return {

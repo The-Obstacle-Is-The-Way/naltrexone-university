@@ -7,6 +7,7 @@ import {
   type SessionUnansweredReveal,
 } from '@/app/(app)/app/questions/[slug]/question-page-logic';
 import { getPreviousAttempt } from '@/app/(app)/app/shared/client-actions';
+import type { RunInForeground } from '@/app/(app)/app/shared/hooks/use-foreground-requests';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
 
 export type UseQuestionPagePreviousAttemptInput = {
@@ -19,7 +20,7 @@ export type UseQuestionPagePreviousAttemptInput = {
   setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setSessionUnansweredReveal: (reveal: SessionUnansweredReveal | null) => void;
   isMounted: () => boolean;
-  startTransition: (fn: () => void) => void;
+  runInForeground: RunInForeground;
 };
 
 export type UseQuestionPagePreviousAttemptOutput = {
@@ -48,8 +49,7 @@ export function useQuestionPagePreviousAttempt(
   latestQuestionIdRef.current = input.question?.questionId ?? null;
   const isMountedRef = useRef(input.isMounted);
   isMountedRef.current = input.isMounted;
-  const startTransitionRef = useRef(input.startTransition);
-  startTransitionRef.current = input.startTransition;
+  const { runInForeground } = input;
 
   useEffect(() => {
     const isMounted = () => isMountedRef.current();
@@ -90,8 +90,8 @@ export function useQuestionPagePreviousAttempt(
     setIsLoadingPreviousAttempt(true);
     setReviewHydrationState('no_prior_attempt');
 
-    startTransitionRef.current(() => {
-      void loadPreviousAttempt({
+    void runInForeground(() =>
+      loadPreviousAttempt({
         questionId: question.questionId,
         attemptId: attemptId ?? undefined,
         sessionId: input.sessionId,
@@ -112,8 +112,8 @@ export function useQuestionPagePreviousAttempt(
         if (activePreviousAttemptRequestId.current !== requestId) return;
         activePreviousAttemptRequestId.current = null;
         setIsLoadingPreviousAttempt(false);
-      });
-    });
+      }),
+    );
   }, [
     input.mode,
     input.attemptId,
@@ -123,6 +123,7 @@ export function useQuestionPagePreviousAttempt(
     input.setSelectedChoiceId,
     input.setSubmitResult,
     input.setSessionUnansweredReveal,
+    runInForeground,
   ]);
 
   const resetReviewHydrationState = useMemo(() => {

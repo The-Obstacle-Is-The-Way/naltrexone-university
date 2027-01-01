@@ -1,17 +1,14 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   canSubmitAnswer,
   type LoadState,
 } from '@/app/(app)/app/practice/practice-page-logic';
+import {
+  type RunInForeground,
+  useForegroundRequests,
+} from '@/app/(app)/app/shared/hooks/use-foreground-requests';
 import { selectChoiceIfAllowed } from '@/app/(app)/app/shared/question-guards';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import type { SubmitAnswerRequestToken } from '@/app/(app)/app/shared/submit-answer-request-key';
@@ -42,7 +39,7 @@ export type UseQuestionFlowCoreOutput = {
   loadState: LoadState;
   setLoadState: (state: LoadState) => void;
   isPending: boolean;
-  startTransition: (fn: () => void) => void;
+  runInForeground: RunInForeground;
   questionLoadedAt: number | null;
   setQuestionLoadedAt: (loadedAtMs: number | null) => void;
   submitRequestToken: SubmitAnswerRequestToken | null;
@@ -75,7 +72,7 @@ export function useQuestionFlowCore(
   const [loadState, setLoadStateState] = useState<LoadState>({
     status: 'idle',
   });
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runInForeground } = useForegroundRequests();
   const [questionLoadedAt, setQuestionLoadedAt] = useState<number | null>(null);
   const [submitRequestToken, setSubmitRequestToken] =
     useState<SubmitAnswerRequestToken | null>(null);
@@ -274,7 +271,7 @@ export function useQuestionFlowCore(
     loadState,
     setLoadState,
     isPending,
-    startTransition,
+    runInForeground,
     questionLoadedAt,
     setQuestionLoadedAt,
     submitRequestToken,

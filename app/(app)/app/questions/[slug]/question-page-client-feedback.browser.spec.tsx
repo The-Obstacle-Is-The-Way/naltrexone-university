@@ -4,7 +4,7 @@ import {
   connectPageTo,
   createInMemoryServer,
 } from '@/app/(app)/app/shared/in-memory-server-test-helpers';
-import { NotificationProvider } from '@/components/ui/notification-provider';
+import { PageShell } from '@/app/(app)/app/shared/page-shell-test-helpers';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import type { PracticeSession } from '@/src/domain/entities';
 import {
@@ -49,7 +49,7 @@ function openReview(sessionId: string) {
       mode="review"
       sessionId={sessionId}
     />,
-    { wrapper: NotificationProvider },
+    { wrapper: PageShell },
   );
 }
 
