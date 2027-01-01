@@ -189,6 +189,7 @@ const paths: Path[] = [
       const { screen, button, rightChoice } = await openPage(
         <PracticeSessionPageClient sessionId={session.id} />,
       );
+      await expect.element(screen.getByText('Question 1 of 2')).toBeVisible();
       await button('Mark for review').click();
       await expect.element(button('Unmark review')).toBeVisible();
       await button('Next').click();
