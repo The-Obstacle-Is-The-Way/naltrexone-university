@@ -626,7 +626,7 @@ describe('the message the reopened plan dialog shows', () => {
   });
 
   const signedInWithoutSubscription = {
-    isAuthenticated: true,
+    userId: fixtureUser1Id,
     isEntitled: false,
     reason: 'subscription_required' as const,
     subscriptionStatus: null,

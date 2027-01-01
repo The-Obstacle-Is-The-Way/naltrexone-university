@@ -18,7 +18,6 @@ import {
   createTrialConsent,
 } from '@/lib/pricing-data';
 import { toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
-import type { AuthGateway } from '@/src/application/ports/gateways';
 import {
   FakeAuthGateway,
   FakeTrialOfferSigner,
@@ -303,7 +302,7 @@ describe('app/pricing', () => {
         checkEntitlementUseCase,
       }),
     ).resolves.toEqual({
-      isAuthenticated: false,
+      userId: null,
       isEntitled: false,
       reason: null,
       subscriptionStatus: null,
@@ -314,31 +313,19 @@ describe('app/pricing', () => {
   });
 
   it('loadPricingData returns isEntitled=true when entitled', async () => {
-    const authGateway: AuthGateway = {
-      getCurrentUser: vi.fn(async () => ({
-        id: fixtureUser1Id,
-        email: 'user@example.com',
-        createdAt: new Date('2026-02-01T00:00:00Z'),
-        updatedAt: new Date('2026-02-01T00:00:00Z'),
-      })),
-      requireUser: vi.fn(async () => {
-        throw new Error('not used');
-      }),
-    };
-
     const checkEntitlementUseCase = {
       execute: vi.fn(async () => ({ isEntitled: true, reason: null })),
     };
 
     await expect(
       loadPricingData({
-        authGateway,
+        authGateway: new FakeAuthGateway(pricingTestUser),
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
     ).resolves.toEqual({
-      isAuthenticated: true,
+      userId: pricingTestUser.id,
       isEntitled: true,
       reason: null,
       subscriptionStatus: null,
@@ -348,18 +335,6 @@ describe('app/pricing', () => {
   });
 
   it('loadPricingData returns reason from entitlement check for non-entitled users', async () => {
-    const authGateway: AuthGateway = {
-      getCurrentUser: vi.fn(async () => ({
-        id: fixtureUser1Id,
-        email: 'user@example.com',
-        createdAt: new Date('2026-02-01T00:00:00Z'),
-        updatedAt: new Date('2026-02-01T00:00:00Z'),
-      })),
-      requireUser: vi.fn(async () => {
-        throw new Error('not used');
-      }),
-    };
-
     const checkEntitlementUseCase = {
       execute: vi.fn(async () => ({
         isEntitled: false,
@@ -370,13 +345,13 @@ describe('app/pricing', () => {
 
     await expect(
       loadPricingData({
-        authGateway,
+        authGateway: new FakeAuthGateway(pricingTestUser),
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
     ).resolves.toEqual({
-      isAuthenticated: true,
+      userId: pricingTestUser.id,
       isEntitled: false,
       reason: 'manage_billing',
       subscriptionStatus: 'unpaid',
@@ -386,13 +361,6 @@ describe('app/pricing', () => {
   });
 
   it('loadPricingData surfaces the subscription status for prior subscribers', async () => {
-    const authGateway: AuthGateway = {
-      getCurrentUser: vi.fn(async () => pricingTestUser),
-      requireUser: vi.fn(async () => {
-        throw new Error('not used');
-      }),
-    };
-
     const checkEntitlementUseCase = {
       execute: vi.fn(async () => ({
         isEntitled: false,
@@ -405,13 +373,13 @@ describe('app/pricing', () => {
 
     await expect(
       loadPricingData({
-        authGateway,
+        authGateway: new FakeAuthGateway(pricingTestUser),
         checkEntitlementUseCase,
         quoteTrialOfferUseCase: createTestTrialOfferQuote(),
         checkTrialCardSetupUseCase: createTestTrialCardCheck(),
       }),
     ).resolves.toEqual({
-      isAuthenticated: true,
+      userId: pricingTestUser.id,
       isEntitled: false,
       reason: 'subscription_required',
       subscriptionStatus: 'canceled',
