@@ -551,7 +551,7 @@ describe('practice-page-logic session start', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('returns without navigating when unmounted during startSession', async () => {
+    it('settles its claim without navigating when unmounted during startSession', async () => {
       const deferred =
         createDeferred<
           ActionResult<{
@@ -563,6 +563,7 @@ describe('practice-page-logic session start', () => {
       let mounted = true;
 
       const navigateTo = vi.fn();
+      const setConcurrentExecutionUncertainty = vi.fn();
 
       const promise = startSession({
         sessionMode: 'exam',
@@ -577,6 +578,7 @@ describe('practice-page-logic session start', () => {
         setIdempotencyKey: vi.fn(),
         tryRetireIdempotencyKeyAfterProvenAbsence: refuseStartKeyRetirement,
         startPracticeSessionFn: async () => deferred.promise,
+        setConcurrentExecutionUncertainty,
         setSessionStartStatus: vi.fn(),
         setSessionStartError: vi.fn(),
         navigateTo,
@@ -594,6 +596,9 @@ describe('practice-page-logic session start', () => {
       await promise;
 
       expect(navigateTo).not.toHaveBeenCalled();
+      expect(setConcurrentExecutionUncertainty).toHaveBeenCalledExactlyOnceWith(
+        false,
+      );
     });
 
     it('reports thrown session start errors after unmount without applying error UI state', async () => {

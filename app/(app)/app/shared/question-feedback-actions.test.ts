@@ -343,7 +343,7 @@ describe('question-feedback-actions', () => {
     });
   });
 
-  it('keeps its key when the report is stored after the learner leaves', async () => {
+  it('keeps its key when the report is stored while the page is hidden', async () => {
     const setReportToken = vi.fn();
     const question = { questionId, attemptId, practiceSessionId };
     const fingerprint = reportRequestFingerprint({

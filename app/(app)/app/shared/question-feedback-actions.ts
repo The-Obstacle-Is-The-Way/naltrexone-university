@@ -281,8 +281,8 @@ export async function submitReportForQuestion(input: {
       return false;
     }
 
-    // A learner who left never saw the thanks, so sending the same report again
-    // is a retry. Its key is kept, and the report is stored once.
+    // On a hidden page the learner never sees the thanks, so sending the same
+    // report again is a retry. Its key is kept, and the report is stored once.
     if (!isMounted()) return false;
 
     if (setToken && input.createIdempotencyKey) {

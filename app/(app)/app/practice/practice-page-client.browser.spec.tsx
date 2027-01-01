@@ -155,6 +155,7 @@ test.each(starts)(
     await screen.rerender(practicePage('visible'));
 
     await expect.element(button).toBeEnabled();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
     startPracticeSession.mockResolvedValueOnce(refused('RATE_LIMITED'));
     await button.click();
     await expect.poll(() => startPracticeSession.mock.calls.length).toBe(2);
