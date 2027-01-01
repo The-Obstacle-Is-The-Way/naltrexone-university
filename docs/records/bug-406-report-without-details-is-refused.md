@@ -1,6 +1,6 @@
 # BUG-406: A Feedback Report With No Details Is Refused
 
-**Status:** Verifying — promotion and a live check remain; due 2027-01-12
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-31
 

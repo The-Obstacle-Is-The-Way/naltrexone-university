@@ -8,10 +8,10 @@ export function createQuestionReportControls(
     isOpen: false,
     category: null,
     comment: '',
-    isSending: false,
+    status: 'writing',
     setOpen: () => undefined,
     edit: () => undefined,
-    send: async () => 'dropped',
+    send: async () => null,
     ...overrides,
   };
 }

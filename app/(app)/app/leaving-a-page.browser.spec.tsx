@@ -358,6 +358,26 @@ test('keeps a half-written report for a learner who returns to a review', async 
     .toBeChecked();
 });
 
+test('closes a report that was stored while the learner was away', async () => {
+  const reply = createDeferred<ActionResult<{ feedbackId: string }>>();
+  submitQuestionReport.mockReturnValueOnce(reply.promise);
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+  await screen.rerender(shown(reviewed, 'hidden'));
+  reply.resolve(ok({ feedbackId: crypto.randomUUID() }));
+  await new Promise((resolve) => setTimeout(resolve));
+  await screen.rerender(shown(reviewed, 'visible'));
+
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await expect
+    .element(screen.getByRole('radio', { name: 'Other' }))
+    .not.toBeChecked();
+  // The thanks would have appeared over the page they had gone to.
+  expect(screen.getByTestId('app-toast').elements()).toHaveLength(0);
+});
+
 test('confirms a report whose reply arrives after the learner returns', async () => {
   const reply = createDeferred<ActionResult<{ feedbackId: string }>>();
   submitQuestionReport.mockReturnValueOnce(reply.promise);

@@ -1,6 +1,6 @@
 # BUG-403: Ratings and Reports Fail on a Reopened Question
 
-**Status:** Verifying — promotion and a live check remain; due 2027-01-12
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-31
 

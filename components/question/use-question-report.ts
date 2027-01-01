@@ -11,7 +11,13 @@ type QuestionReport<TQuestion> = {
   about: TQuestion;
   category: QuestionFeedbackCategory | null;
   comment: string;
-  isSending: boolean;
+  status: 'writing' | 'sending' | 'failed';
+};
+
+type QuestionReports<TQuestion> = {
+  /** The question whose form is open. */
+  openId: string | null;
+  byQuestion: ReadonlyMap<string, QuestionReport<TQuestion>>;
 };
 
 type QuestionReportEdit = Partial<
@@ -31,12 +37,12 @@ export type QuestionReportControls = {
   isOpen: boolean;
   category: QuestionFeedbackCategory | null;
   comment: string;
-  isSending: boolean;
+  status: QuestionReport<unknown>['status'];
   /** Closing is the learner's choice, and drops what they entered. */
   setOpen: (open: boolean) => void;
   edit: (change: QuestionReportEdit) => void;
-  /** `dropped`: they closed the form or left the page, so tell them nothing. */
-  send: () => Promise<'sent' | 'failed' | 'dropped'>;
+  /** The news to tell the learner, or null. An open form shows a failure. */
+  send: () => Promise<'sent' | 'failed' | null>;
 };
 
 /**
@@ -50,45 +56,49 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
   isMounted,
 }: UseQuestionReportInput<TQuestion>): QuestionReportControls {
   const questionId = question?.questionId ?? null;
-  const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
-  const [reports, setReports] = useState<
-    ReadonlyMap<string, QuestionReport<TQuestion>>
-  >(() => new Map());
-  // A reply compares its report with the latest one, whatever React has shown.
-  const latestReportsRef = useRef(reports);
+  const [reports, setReports] = useState<QuestionReports<TQuestion>>(() => ({
+    openId: null,
+    byQuestion: new Map(),
+  }));
+  // A reply needs the latest reports, whatever React has shown.
+  const latestRef = useRef(reports);
+  const update = useCallback((change: Partial<QuestionReports<TQuestion>>) => {
+    latestRef.current = { ...latestRef.current, ...change };
+    setReports(latestRef.current);
+  }, []);
   const setReport = useCallback(
     (id: string, report: QuestionReport<TQuestion> | null) => {
-      const next = new Map(latestReportsRef.current);
-      if (report) next.set(id, report);
-      else next.delete(id);
-      latestReportsRef.current = next;
-      setReports(next);
+      const byQuestion = new Map(latestRef.current.byQuestion);
+      if (report) byQuestion.set(id, report);
+      else byQuestion.delete(id);
+      update({ byQuestion });
     },
-    [],
+    [update],
   );
 
   // Without its question the form closes. What was entered waits for a return.
   useEffect(() => {
-    setOpenQuestionId((openId) => (openId === questionId ? openId : null));
-  }, [questionId]);
+    const { openId } = latestRef.current;
+    if (openId !== null && openId !== questionId) update({ openId: null });
+  }, [questionId, update]);
 
   const setOpen = useCallback(
     (open: boolean) => {
       if (!questionId) return;
       if (!open) setReport(questionId, null);
-      setOpenQuestionId(open ? questionId : null);
+      update({ openId: open ? questionId : null });
     },
-    [questionId, setReport],
+    [questionId, setReport, update],
   );
 
   const edit = useCallback(
     (change: QuestionReportEdit) => {
       if (!question) return;
-      const report = latestReportsRef.current.get(question.questionId) ?? {
+      const report = latestRef.current.byQuestion.get(question.questionId) ?? {
         about: question,
         category: null,
         comment: '',
-        isSending: false,
+        status: 'writing',
       };
       setReport(question.questionId, { ...report, ...change });
     },
@@ -97,11 +107,12 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
 
   const send = useCallback(async () => {
     const report = questionId
-      ? latestReportsRef.current.get(questionId)
+      ? latestRef.current.byQuestion.get(questionId)
       : undefined;
-    if (!questionId || !report?.category || report.isSending) return 'dropped';
+    if (!questionId || !report?.category || report.status === 'sending')
+      return null;
 
-    const sending = { ...report, isSending: true };
+    const sending: QuestionReport<TQuestion> = { ...report, status: 'sending' };
     setReport(questionId, sending);
     let wasSent = false;
     try {
@@ -114,24 +125,25 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
       // can send it again.
     }
 
+    const { openId, byQuestion } = latestRef.current;
     // They closed this report, and perhaps started another.
-    if (latestReportsRef.current.get(questionId) !== sending) return 'dropped';
-    if (wasSent) {
-      setReport(questionId, null);
-      setOpenQuestionId((openId) => (openId === questionId ? null : openId));
-    } else {
-      setReport(questionId, report);
-    }
-    if (!isMounted()) return 'dropped';
-    return wasSent ? 'sent' : 'failed';
-  }, [questionId, submit, isMounted, setReport]);
+    if (byQuestion.get(questionId) !== sending) return null;
+    setReport(questionId, wasSent ? null : { ...report, status: 'failed' });
+    if (wasSent && openId === questionId) update({ openId: null });
 
-  const report = questionId ? reports.get(questionId) : undefined;
+    if (!isMounted()) return null;
+    if (openId === questionId) return wasSent ? 'sent' : null;
+    // Over the form of another question, the news would seem to be about it.
+    if (openId !== null) return null;
+    return wasSent ? 'sent' : 'failed';
+  }, [questionId, submit, isMounted, setReport, update]);
+
+  const report = questionId ? reports.byQuestion.get(questionId) : undefined;
   return {
-    isOpen: questionId !== null && openQuestionId === questionId,
+    isOpen: questionId !== null && reports.openId === questionId,
     category: report?.category ?? null,
     comment: report?.comment ?? '',
-    isSending: report?.isSending ?? false,
+    status: report?.status ?? 'writing',
     setOpen,
     edit,
     send,

@@ -31,7 +31,12 @@ const CATEGORY_LABELS: Record<QuestionFeedbackCategory, string> = {
 };
 
 const CATEGORY_VALIDATION_MESSAGE = 'Choose a category to send your feedback.';
+const SENT_MESSAGE = 'Thanks — our editors will take a look.';
+const FAILED_MESSAGE =
+  "Couldn't send your feedback. Check your connection and try again.";
 const NEAR_LIMIT_REMAINING_COUNT = 100;
+// PointerEvent.button of a mouse's Back button. Forward is the next number.
+const MOUSE_BACK_BUTTON = 3;
 
 export type QuestionReportDialogProps = {
   report: QuestionReportControls;
@@ -43,11 +48,15 @@ export type QuestionReportDialogFormProps = {
   comment: string;
   validationError: string | null;
   isSubmitting: boolean;
+  hasFailed: boolean;
+  descriptionId: string;
+  failureId: string;
   onCancel: () => void;
   onCategoryChange: (category: QuestionFeedbackCategory) => void;
   onCommentChange: (comment: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-  firstCategoryInputRef?: React.Ref<HTMLInputElement>;
+  /** The chosen category, or the first one. */
+  currentCategoryInputRef?: React.Ref<HTMLInputElement>;
 };
 
 export function QuestionReportDialogForm({
@@ -55,11 +64,14 @@ export function QuestionReportDialogForm({
   comment,
   validationError,
   isSubmitting,
+  hasFailed,
+  descriptionId,
+  failureId,
   onCancel,
   onCategoryChange,
   onCommentChange,
   onSubmit,
-  firstCategoryInputRef,
+  currentCategoryInputRef,
 }: QuestionReportDialogFormProps) {
   const errorId = useId();
   const counterId = useId();
@@ -71,7 +83,7 @@ export function QuestionReportDialogForm({
     <>
       <DialogHeader>
         <DialogTitle>Give feedback</DialogTitle>
-        <DialogDescription>
+        <DialogDescription id={descriptionId}>
           Spotted an issue or have a suggestion? This goes to our medical
           editors and won't affect your score.
         </DialogDescription>
@@ -87,6 +99,7 @@ export function QuestionReportDialogForm({
           <div className="grid gap-2">
             {AllQuestionFeedbackCategories.map((option, index) => {
               const selected = category === option;
+              const isCurrent = category ? selected : index === 0;
 
               return (
                 <label
@@ -102,7 +115,7 @@ export function QuestionReportDialogForm({
                   )}
                 >
                   <input
-                    ref={index === 0 ? firstCategoryInputRef : undefined}
+                    ref={isCurrent ? currentCategoryInputRef : undefined}
                     type="radio"
                     name="category"
                     value={option}
@@ -155,6 +168,12 @@ export function QuestionReportDialogForm({
           </p>
         </div>
 
+        {hasFailed ? (
+          <p id={failureId} role="alert" className="text-sm text-destructive">
+            {FAILED_MESSAGE}
+          </p>
+        ) : null}
+
         <DialogFooter>
           <Button
             type="button"
@@ -179,7 +198,11 @@ export function QuestionReportDialog({
 }: QuestionReportDialogProps) {
   const { notify } = useNotification();
   const [validationError, setValidationError] = useState<string | null>(null);
-  const firstCategoryInputRef = useRef<HTMLInputElement>(null);
+  const currentCategoryInputRef = useRef<HTMLInputElement>(null);
+  const descriptionId = useId();
+  const failureId = useId();
+  const isSending = report.status === 'sending';
+  const hasFailed = report.status === 'failed';
 
   function setOpen(open: boolean) {
     setValidationError(null);
@@ -191,23 +214,13 @@ export function QuestionReportDialog({
 
     if (!report.category) {
       setValidationError(CATEGORY_VALIDATION_MESSAGE);
-      firstCategoryInputRef.current?.focus();
+      currentCategoryInputRef.current?.focus();
       return;
     }
 
-    const outcome = await report.send();
-    if (outcome === 'dropped') return;
-    notify(
-      outcome === 'sent'
-        ? {
-            message: 'Thanks — our editors will take a look.',
-            tone: 'success',
-          }
-        : {
-            message: "Couldn't send your feedback. Check your connection.",
-            tone: 'error',
-          },
-    );
+    const news = await report.send();
+    if (news === 'sent') notify({ message: SENT_MESSAGE, tone: 'success' });
+    if (news === 'failed') notify({ message: FAILED_MESSAGE, tone: 'error' });
   }
 
   return (
@@ -222,12 +235,34 @@ export function QuestionReportDialog({
           Give feedback
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        // Opening moves the focus, which can cut off the failure's alert, so
+        // the description includes it.
+        aria-describedby={
+          hasFailed ? `${descriptionId} ${failureId}` : descriptionId
+        }
+        onOpenAutoFocus={(event) => {
+          // By default the first category gets the focus. If the form comes
+          // back with another one chosen, Space would then change it.
+          if (!report.category || isSending) return;
+          event.preventDefault();
+          currentCategoryInputRef.current?.focus();
+        }}
+        onPointerDownOutside={(event) => {
+          // The learner is leaving the page, not the form.
+          if (event.detail.originalEvent.button >= MOUSE_BACK_BUTTON)
+            event.preventDefault();
+        }}
+      >
         <QuestionReportDialogForm
           category={report.category}
           comment={report.comment}
           validationError={validationError}
-          isSubmitting={report.isSending}
+          isSubmitting={isSending}
+          hasFailed={hasFailed}
+          descriptionId={descriptionId}
+          failureId={failureId}
           onCancel={() => setOpen(false)}
           onCategoryChange={(category) => {
             report.edit({ category });
@@ -235,7 +270,7 @@ export function QuestionReportDialog({
           }}
           onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
-          firstCategoryInputRef={firstCategoryInputRef}
+          currentCategoryInputRef={currentCategoryInputRef}
         />
       </DialogContent>
     </Dialog>

@@ -43,6 +43,9 @@ function renderForm(
         comment=""
         validationError={null}
         isSubmitting={false}
+        hasFailed={false}
+        descriptionId="description"
+        failureId="failure"
         onCancel={() => undefined}
         onCategoryChange={() => undefined}
         onCommentChange={() => undefined}

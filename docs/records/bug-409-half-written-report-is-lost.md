@@ -1,6 +1,6 @@
 # BUG-409: Leaving the Page Loses a Half-Written Report
 
-**Status:** Verifying — promotion and a live check remain; due 2027-01-12
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -9,6 +9,8 @@
 ## Summary
 
 A learner who is writing under **Give feedback** and goes Back, then Forward, finds their reason and text gone. On a reviewed question the form opens again by itself, empty.
+
+Corrected 2027-01-01 after an independent review of the built fix. A report stored while the learner was away came back looking unsent. A reply could speak over the form of another question. The form came back with the focus on the first reason, not the chosen one. A mouse's Back button pressed beside the form still dropped the text. All four are fixed.
 
 ## Evidence
 
@@ -29,7 +31,7 @@ The form kept its text in the component that draws it (`components/question/ques
 
 ## Impact
 
-The open form covers the page, so a learner gets here with the browser's own Back: a phone's Back button, a swipe or a key. What they wrote to the editors is lost. Answers, scores and reports already sent are not affected.
+The open form covers the page, so a learner gets here with the browser's own Back: a phone's Back button, a swipe, a key or a mouse's Back button. What they wrote to the editors is lost. Answers, scores and reports already sent are not affected.
 
 ## Options
 
@@ -44,14 +46,14 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 - **A reviewed question** shows the form as the learner left it.
 - **A tutor session** moves on to the next unanswered question when the learner returns, and an exam opens on its results. The form closes, and the text is there when they give feedback on that question again.
 - **A report keeps the answer it was started on,** so a tutor report still names its attempt after the page has read the question again. Sending the same text twice is then one report, as before (the request key is tied to the answer and the text).
-- **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time.
-- **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. In the real app, a second learner who signed in from the same tab already found the first one's practice settings. With this fix alone they would have found the report too. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`), and the second learner finds neither. The same learner keeps their work.
+- **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time. If it comes while they are away, a stored report is gone from the form, and a failed one waits there with its message (BUG-410). While the form of another question is open, the reply says nothing.
+- **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. In the real app, a second learner who signed in from the same tab already found the first one's practice settings. With this fix alone they would have found the report too. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`), and the second learner finds neither. The same learner keeps their work. Pages outside `/app` are not covered.
 
 **What stays.**
 
-- Cancel, Escape and a click outside the form still drop the text.
+- **Cancel**, Escape and a click outside the form still drop the text.
 - Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`app/(app)/app/practice/client-navigation.ts`). A resumed session keeps the text.
-- Opening the question from another place is a different review, with its own form.
+- History and Bookmarks open the same review of a question, so text started from one is there from the other. A session's review of it has its own form.
 - Quick Practice asks a new question on return, and its old one rarely comes back.
 
 ## Verification
