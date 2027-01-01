@@ -384,6 +384,7 @@ describe('bookmark request identity across the real idempotency wrapper', () => 
     tokenCell: TokenCell;
     server: ReturnType<typeof createBookmarkServer>;
     loseResponse?: boolean;
+    leaveBeforeReply?: boolean;
   }): Promise<void> {
     await setBookmarkForQuestion({
       question: { questionId },
@@ -400,6 +401,7 @@ describe('bookmark request identity across the real idempotency wrapper', () => 
       },
       setBookmarkStatus: () => undefined,
       setBookmarkedQuestionIds: () => undefined,
+      isMounted: () => !input.leaveBeforeReply,
     });
   }
 
@@ -441,5 +443,21 @@ describe('bookmark request identity across the real idempotency wrapper', () => 
     ]);
     expect(server.executions[1]?.idempotencyKey).not.toBe(oldKey);
     expect(tokenCell.current).toBeNull();
+  });
+
+  it('saves a bookmark again after it was saved on a page the learner had left', async () => {
+    const server = createBookmarkServer();
+    const tokenCell: TokenCell = { current: null };
+
+    await toggleBookmark({
+      desiredBookmarked: true,
+      tokenCell,
+      server,
+      leaveBeforeReply: true,
+    });
+    // The learner removes it on the Bookmarks page, comes back and saves it.
+    await toggleBookmark({ desiredBookmarked: true, tokenCell, server });
+
+    expect(server.executions).toHaveLength(2);
   });
 });

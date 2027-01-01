@@ -92,7 +92,6 @@ export async function setBookmarkForQuestion(input: {
         // Reporter failures must not block the primary error path.
       }
     }
-    if (!isMounted()) return;
     rotateGeneratedIdempotencyKeyAfterDeterminateError(
       IdempotentActionNames.Bookmark,
       res.error,
@@ -103,11 +102,15 @@ export async function setBookmarkForQuestion(input: {
           : undefined,
       },
     );
+    if (!isMounted()) return;
     input.onBookmarkError?.('Failed to save bookmark. Please try again.');
     input.setBookmarkStatus('error');
     return;
   }
 
+  // This request is finished, even if the learner has left the page. A kept key
+  // would replay this reply instead of saving the question again.
+  input.setBookmarkRequestToken?.(null);
   if (!isMounted()) return;
 
   input.setBookmarkedQuestionIds((prev) => {
@@ -118,6 +121,5 @@ export async function setBookmarkForQuestion(input: {
   });
 
   input.onBookmarkToggled?.(input.desiredBookmarked);
-  input.setBookmarkRequestToken?.(null);
   input.setBookmarkStatus('idle');
 }

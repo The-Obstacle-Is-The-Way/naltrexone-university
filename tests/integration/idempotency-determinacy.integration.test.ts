@@ -25,6 +25,7 @@ import {
   FakeSubscriptionRepository,
 } from '@/src/application/test-helpers/fakes';
 import { CheckEntitlementUseCase } from '@/src/application/use-cases/check-entitlement';
+import { DAY_MS } from '@/src/domain/services';
 import {
   createUser as createDomainUser,
   createSubscription,
@@ -195,6 +196,7 @@ describe('idempotency determinacy with real Postgres', () => {
     );
     // A live timestamp: the stored outcome's 24h TTL is evaluated against the
     // database clock, so a pinned past date turns this test into a time bomb.
+    // The subscription's end follows it for the same reason.
     const now = new Date();
     const deps: QuestionControllerDeps = {
       authGateway: new FakeAuthGateway(user),
@@ -207,7 +209,7 @@ describe('idempotency determinacy with real Postgres', () => {
           createSubscription({
             userId: user.id,
             status: 'active',
-            currentPeriodEnd: new Date('2027-01-01T00:00:00.000Z'),
+            currentPeriodEnd: new Date(now.getTime() + DAY_MS),
           }),
         ]),
         () => now,

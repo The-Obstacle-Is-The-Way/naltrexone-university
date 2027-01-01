@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Activity, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -100,6 +100,24 @@ test('unmounting supersedes an in-flight report submission', async () => {
   await expect
     .element(screen.getByText(REPORT_SUCCESS_MESSAGE))
     .not.toBeInTheDocument();
+});
+
+test('cannot send a report again after a return while the first is still being sent', async () => {
+  const submitReport = vi.fn(() => new Promise<boolean>(() => {}));
+  // Next keeps recently visited routes mounted inside a hidden Activity.
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <DialogProbe submitReport={submitReport} openOverride />
+    </Activity>
+  );
+  const screen = await render(page('visible'));
+  await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
+  const submit = screen.getByRole('button', { name: 'Submit feedback' });
+  await submit.click();
+
+  await screen.rerender(page('hidden'));
+  await screen.rerender(page('visible'));
+  await expect.element(submit).toBeDisabled();
 });
 
 test('stale success cannot close or reset a newer report submission', async () => {
