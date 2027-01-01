@@ -68,8 +68,9 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-cached.browser.spec.tsx`: `submits the choice first on return when the learner leaves %s the submission at zero`
+- `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer-sleep.browser.spec.tsx`: `sends the last answer without asking for the time first when $moment finds no time left`
 
-The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. That clock can pause while a device sleeps, so after a sleep the page asks until the server answers (BUG-407). At zero the page locks the choices and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
+The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. That clock can pause while a device sleeps, so after a sleep the page asks until the server answers (BUG-407). At zero the page locks the choices, sends the draft before it asks for the time, and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `refuses timer finalization before expiry even without a final draft`
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `keeps early exam finalization endedAt at now`
@@ -180,9 +181,12 @@ A hold blocks its exact revision from activation. A published replacement remain
 - `tests/integration/seed-revision-append.integration.test.ts`: `keeps a graded attempt on its revision and grade after a key correction`
 - `components/question/question-update-notice.test.tsx`: `says the attempt is not scored and links to the corrected question`
 
-### R43. A review shows one version of a question throughout: the one the learner answered, with that answer and that version's explanation. From a review, a new answer goes only to the current version, which the review of a replaced one links to.
+### R43. The review of an answered question shows one version throughout: the one the learner answered, with that answer and that version's explanation. From a review, a new answer goes only to the current version, which the review of a replaced one links to.
+
+An item the learner left unanswered has no answer of theirs to show. Its review shows the version their session asked.
 
 - `src/application/use-cases/get-question-for-view.test.ts`: `shows the revision the learner answered for a question still published`
+- `src/application/use-cases/get-question-for-view.test.ts`: `shows an unanswered item of a finished session as its bound revision while the question is published`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `explains the version it shows when the learner answers the newer one between its two reads`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `shows nothing of a session review in the review from Bookmarks`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `takes a new answer on the current version only`

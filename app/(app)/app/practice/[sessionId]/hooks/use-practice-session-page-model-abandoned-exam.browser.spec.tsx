@@ -141,7 +141,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(1);
   });
 
-  it('submits nothing when the learner returns after zero', async () => {
+  it('closes after one refused submission when the learner returns after zero', async () => {
     const screen = await renderExam();
     abandonInAnotherTab();
     // The computer slept past zero, so no tick has submitted the exam yet.
@@ -151,7 +151,8 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     window.dispatchEvent(new Event('focus'));
 
     await expectClosed(screen);
-    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
+    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   });
 
   it('closes a review that had failed to load', async () => {

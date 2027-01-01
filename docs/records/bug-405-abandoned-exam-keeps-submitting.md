@@ -32,7 +32,7 @@ Nothing was lost, because the learner chose to abandon the exam. A forgotten tab
 
 ## Resolution (decided)
 
-Option 1. The page uses the lock it already has for a session that is over, so no late reply can reopen the exam or submit it again, even if the learner leaves and returns in between. It shows the error with **Try again** and **Return to dashboard**. It also reads the clock when the learner returns to it, so an old page closes its exam then, before zero.
+Option 1. The page uses the lock it already has for a session that is over, so no late reply can reopen the exam or submit it again, even if the learner leaves and returns in between. It shows the error with **Try again** and **Return to dashboard**. It also reads the clock when the learner returns to it, so an old page closes its exam then, before zero. On a return after zero it first sends the last answer, as it must for an exam that still exists, and closes when the server refuses that (BUG-407).
 
 **What stays**
 

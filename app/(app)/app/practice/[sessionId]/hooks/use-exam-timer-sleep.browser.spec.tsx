@@ -24,12 +24,15 @@ function timeLeft(): PracticeSessionTimingSnapshot {
 function Clock(props: {
   remainingMs: number | null;
   readTiming: () => Promise<Answer>;
+  onExpire: () => undefined;
+  onTimeRemaining: () => void;
 }) {
   const timer = useExamTimer({
     deadlineAt: props.remainingMs === null ? null : DEADLINE_AT,
     remainingMs: props.remainingMs,
     isExamActive: true,
-    onExpire: () => undefined,
+    onExpire: props.onExpire,
+    onTimeRemaining: props.onTimeRemaining,
     readTiming: props.readTiming,
   });
   return <div data-testid="seconds-left">{timer?.remainingSeconds}</div>;
@@ -41,17 +44,26 @@ async function openPage(
   ...first: Array<() => Promise<Answer>>
 ) {
   const readTiming = vi.fn(async (): Promise<Answer> => timeLeft());
+  const onExpire = vi.fn(() => undefined);
+  const onTimeRemaining = vi.fn();
   for (const read of first) readTiming.mockImplementationOnce(read);
   const shown = { remainingMs, mode: 'visible' as 'visible' | 'hidden' };
   // Next keeps a page the learner leaves, inside an Activity.
   const page = () => (
     <Activity mode={shown.mode}>
-      <Clock remainingMs={shown.remainingMs} readTiming={readTiming} />
+      <Clock
+        remainingMs={shown.remainingMs}
+        readTiming={readTiming}
+        onExpire={onExpire}
+        onTimeRemaining={onTimeRemaining}
+      />
     </Activity>
   );
   const screen = await render(page());
   return {
     readTiming,
+    onExpire,
+    onTimeRemaining,
     show(next: Partial<typeof shown>) {
       Object.assign(shown, next);
       return screen.rerender(page());
@@ -78,6 +90,13 @@ function sleep(ms: number) {
   vi.setSystemTime(Date.now() + ms);
 }
 
+/** On Windows performance.now runs on, and only the timers stop. */
+function sleepOnWindows(ms: number) {
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + ms);
+  sleep(ms);
+}
+
 function returnToPage() {
   window.dispatchEvent(new Event('focus'));
 }
@@ -89,6 +108,7 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -223,23 +243,71 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
     },
   );
 
-  // On Windows performance.now runs on during a sleep, so the two clocks agree
-  // and nothing else shows that the answer is old.
+  // On Windows the two clocks still agree, and nothing else shows that the
+  // answer is old.
   it('ignores an answer that is older than a read may take', async () => {
     const waiting = createDeferred<Answer>();
     const exam = await openExam(() => waiting.promise);
     const answer = timeLeft();
 
-    const now = performance.now.bind(performance);
-    const clock = vi.spyOn(performance, 'now');
-    clock.mockImplementation(() => now() + 20 * MINUTE_MS);
-    sleep(20 * MINUTE_MS);
+    sleepOnWindows(20 * MINUTE_MS);
     waiting.resolve(answer);
 
     await exam.expectSecondsLeft(600);
     await vi.advanceTimersByTimeAsync(SECOND_MS);
     await exam.expectSecondsLeft(599);
-    clock.mockRestore();
+  });
+
+  // The server takes the last answer for 15 seconds more, and Next sends a
+  // page's server actions one at a time. A clock read sent first could hold
+  // that answer back too long.
+  it.each([
+    {
+      moment: 'the next tick',
+      async wake() {
+        sleep(5 * SECOND_MS);
+        await vi.advanceTimersByTimeAsync(SECOND_MS);
+      },
+    },
+    {
+      moment: 'the return to the page',
+      async wake() {
+        sleepOnWindows(5 * SECOND_MS);
+        returnToPage();
+      },
+    },
+  ])(
+    'sends the last answer without asking for the time first when $moment finds no time left',
+    async ({ wake }) => {
+      vi.setSystemTime(Date.parse(DEADLINE_AT) - 1_500);
+      const exam = await openPage(1_500);
+      await vi.advanceTimersByTimeAsync(SECOND_MS);
+
+      await wake();
+
+      expect(exam.onExpire).toHaveBeenCalledTimes(1);
+      // Only the read from when the exam opened.
+      expect(exam.readTiming).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // The server's word that time remains unlocks the exam, and here the page is
+  // already submitting it.
+  it('ignores the answer to an earlier read once time is up', async () => {
+    const earlier = createDeferred<Answer>();
+    const exam = await openPage(
+      5 * SECOND_MS,
+      () => earlier.promise,
+      () => new Promise(() => undefined),
+    );
+    await exam.show({ remainingMs: SECOND_MS });
+    await vi.advanceTimersByTimeAsync(SECOND_MS);
+    expect(exam.onExpire).toHaveBeenCalledTimes(1);
+
+    earlier.resolve({ deadlineAt: DEADLINE_AT, remainingMs: 500 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(exam.onTimeRemaining).not.toHaveBeenCalled();
   });
 
   it('uses a slow answer that arrives in the time a read may take', async () => {
