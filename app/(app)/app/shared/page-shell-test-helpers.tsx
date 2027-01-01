@@ -8,8 +8,11 @@ import {
 import { NotificationProvider } from '@/components/ui/notification-provider';
 
 type Router = {
-  lastReply: Promise<void>;
-  waitFor: (reply: Promise<void>) => void;
+  /** Ends when Next may send another server action. */
+  lastTurn: Promise<void>;
+  /** Ends the turn of the action that is being answered. */
+  endTurn: () => void;
+  waitFor: (turn: Promise<void>) => void;
   navigate: (showNextPage: () => void) => void;
 };
 
@@ -18,6 +21,11 @@ let router: Router | null = null;
 // A test may fake the timers, but its replies must still arrive.
 const { setTimeout } = globalThis;
 
+/** A reply takes at least one turn of the browser. The page can render in it. */
+export function nextTurn(): Promise<void> {
+  return new Promise((resume) => setTimeout(resume, 0));
+}
+
 /**
  * Stands in for Next's router around a page under test. Next keeps a React
  * transition open until the last server action has been answered. Until then
@@ -25,14 +33,15 @@ const { setTimeout } = globalThis;
  * page's own transitions as pending.
  */
 function NextRouter({ children }: { children: ReactNode }) {
-  const [reply, setReply] = useState<Promise<void> | null>(null);
+  const [turn, setTurn] = useState<Promise<void> | null>(null);
   useLayoutEffect(() => {
     router = {
-      lastReply: Promise.resolve(),
-      waitFor: (next) => startTransition(() => setReply(next)),
+      lastTurn: Promise.resolve(),
+      endTurn: () => undefined,
+      waitFor: (next) => startTransition(() => setTurn(next)),
       navigate: (showNextPage) =>
         startTransition(() => {
-          setReply(null);
+          setTurn(null);
           showNextPage();
         }),
     };
@@ -40,7 +49,7 @@ function NextRouter({ children }: { children: ReactNode }) {
       router = null;
     };
   }, []);
-  if (reply) use(reply);
+  if (turn) use(turn);
   return children;
 }
 
@@ -53,31 +62,34 @@ export function PageShell({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Sends a server action as Next does: after the one before it is answered. The
- * reply takes at least one turn of the browser, in which the page can render.
- */
+/** Sends a server action as Next does: after the one before it is answered. */
 export function sendAsNextDoes<TReply>(
   action: () => Promise<TReply>,
 ): Promise<TReply> {
   if (!router) throw new Error('Render the page under test in PageShell');
 
-  const reply = router.lastReply
-    .then(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  const next = router;
+  const { promise: turn, resolve } = Promise.withResolvers<void>();
+  const endTurn = () => resolve();
+  const reply = next.lastTurn
+    .then(() => {
+      next.endTurn = endTurn;
+      return nextTurn();
+    })
     .then(action);
-  router.lastReply = reply.then(
-    () => undefined,
-    () => undefined,
-  );
-  router.waitFor(router.lastReply);
+  reply.then(endTurn, endTurn);
+  next.lastTurn = turn;
+  next.waitFor(turn);
   return reply;
 }
 
 /**
- * Leaves the page under test as a link does. Next stops waiting for the server
- * actions that it has sent, and shows the next page in a transition.
+ * Leaves the page under test as a link does. Next shows the next page in a
+ * transition, and no longer waits for the server action that is being answered:
+ * the requests of the next page can overtake it.
  */
 export function navigateAsNextDoes(showNextPage: () => void): void {
   if (!router) throw new Error('Render the page under test in PageShell');
+  router.endTurn();
   router.navigate(showNextPage);
 }

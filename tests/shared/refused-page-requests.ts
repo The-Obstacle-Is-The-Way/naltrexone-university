@@ -55,6 +55,7 @@ const PAGE_REQUESTS = [
 
 const notedCalls = new WeakSet<object>();
 let sentRequests: (PageRequestCheck & { input: unknown })[] = [];
+let expectedRefusals: string[] = [];
 
 function noteRequests(check: PageRequestCheck): void {
   for (const call of vi.mocked(check.request).mock.calls) {
@@ -74,6 +75,22 @@ for (const check of PAGE_REQUESTS) {
     noteRequests(check);
     return clear();
   };
+}
+
+/** For a test about refusals, which the in-memory server has given it. */
+export function expectRefusals(
+  refusals: readonly { request: string; code: string }[],
+): void {
+  for (const { request, code } of refusals)
+    if (code === 'VALIDATION_ERROR') expectedRefusals.push(request);
+}
+
+/** Whether the test expects this refusal, which then counts as met. */
+function isExpected(name: string): boolean {
+  const index = expectedRefusals.indexOf(name);
+  if (index < 0) return false;
+  expectedRefusals.splice(index, 1);
+  return true;
 }
 
 async function stopAfterTheInputCheck(): Promise<never> {
@@ -101,11 +118,13 @@ export async function failOnRefusedPageRequests(): Promise<void> {
       loadContainer: stopAfterTheInputCheck,
       logger: new FakeLogger(),
     });
-    if (!reply.ok && reply.error.code === 'VALIDATION_ERROR')
-      refused.push(
-        `  ${name}(${JSON.stringify(input)}): ${JSON.stringify(reply.error.fieldErrors ?? reply.error.message)}`,
-      );
+    if (reply.ok || reply.error.code !== 'VALIDATION_ERROR') continue;
+    if (isExpected(name)) continue;
+    refused.push(
+      `  ${name}(${JSON.stringify(input)}): ${JSON.stringify(reply.error.fieldErrors ?? reply.error.message)}`,
+    );
   }
+  expectedRefusals = [];
   if (refused.length > 0)
     throw new Error(
       ['The server refuses what this page sent:', ...refused].join('\n'),

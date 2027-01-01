@@ -412,9 +412,10 @@ describe('a refusal that the page understands', () => {
     serverIsBehindMs = 2_000;
 
     await vi.advanceTimersByTimeAsync(SECONDS_LEFT * 1_000);
-    await expect
-      .poll(() => server.takeRefusals())
-      .toEqual([{ request: 'submitExpiredExam', code: 'CONFLICT' }]);
+    await expect.poll(() => server.refusals).toHaveLength(1);
+    expect(server.takeRefusals()).toEqual([
+      { request: 'submitExpiredExam', code: 'CONFLICT' },
+    ]);
     await vi.advanceTimersByTimeAsync(10_000);
 
     await expect.element(screen.getByText('100%')).toBeVisible();
