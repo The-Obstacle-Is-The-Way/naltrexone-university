@@ -172,6 +172,8 @@ Current repo posture:
 | `tests/e2e/subscribe-and-practice.spec.ts` | Subscribe + answer a question |
 | `tests/e2e/practice.spec.ts` | Practice session answering flow |
 | `tests/e2e/session-continuation.spec.ts` | Resume incomplete session |
+| `tests/e2e/exam-timing.spec.ts` | Exam clock against the server's: a fast browser clock, expiry, and the correction after a sleep |
+| `tests/e2e/question-feedback.spec.ts` | Rating and reporting a question; a half-written report after Back and Forward |
 | `tests/e2e/bookmarks.spec.ts` | Bookmarks CRUD flow |
 | `tests/e2e/core-app-pages.spec.ts` | Entitled app pages load |
 | `tests/e2e/cross-page-navigation.spec.ts` | Cross-page navigation flows |

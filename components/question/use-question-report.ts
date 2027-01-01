@@ -110,7 +110,8 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
         comment: report.comment.trim() || null,
       });
     } catch {
-      // The learner sees that it failed, and can send it again.
+      // `submit` reports its own errors. The learner sees that it failed, and
+      // can send it again.
     }
 
     // They closed this report, and perhaps started another.

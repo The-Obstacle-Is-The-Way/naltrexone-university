@@ -120,7 +120,9 @@ test.describe('content-change notices', () => {
     const { slug } = await changes.updatedAttempt();
 
     // As History links to it: with no attempt ID.
-    await page.goto(toQuestionRoute(slug, { from: 'history', mode: 'review' }));
+    const review = toQuestionRoute(slug, { from: 'history', mode: 'review' });
+    await page.goto(review);
+    await expect(page).toHaveURL(review);
 
     await expectVerdictPillVisible(page);
     const rewordedChoice = page
@@ -135,12 +137,11 @@ test.describe('content-change notices', () => {
     await page
       .getByRole('link', { name: 'Practice the current version' })
       .click();
+    await expect(page).toHaveURL(toQuestionRoute(slug));
     await rewordedChoice.click();
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-    await expect(page.getByTestId('verdict-pill')).toHaveText('Incorrect', {
-      timeout: 15_000,
-    });
+    await expect(page.getByTestId('verdict-pill')).toHaveText('Incorrect');
   });
 
   test('a question placed under review after the answer is named in History and on its review', async ({

@@ -16,11 +16,9 @@ test.use({ storageState: E2E_CLERK_AUTH_STATE_PATH });
 
 async function reopenFirstQuestion(page: Page): Promise<void> {
   const previous = page.getByRole('button', { name: 'Previous', exact: true });
-  await expect(previous).toBeEnabled({ timeout: 15_000 });
+  await expect(previous).toBeEnabled();
   await previous.click();
-  await expect(page.getByText('Question 1 of 2')).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
   await expectVerdictPillVisible(page);
 }
 
@@ -43,11 +41,9 @@ test.describe('question feedback', () => {
     await selectChoiceByLabel(page, 'A');
     await expectVerdictPillVisible(page);
     const next = page.getByRole('button', { name: 'Next', exact: true });
-    await expect(next).toBeEnabled({ timeout: 10_000 });
+    await expect(next).toBeEnabled();
     await next.click();
-    await expect(page.getByText('Question 2 of 2')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByText('Question 2 of 2')).toBeVisible();
     await reopenFirstQuestion(page);
 
     const helpful = page.getByRole('button', {
@@ -55,9 +51,7 @@ test.describe('question feedback', () => {
       exact: true,
     });
     await helpful.click();
-    await expect(page.getByText('Rating saved')).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByText('Rating saved')).toBeVisible();
 
     await page.getByRole('button', { name: 'Give feedback' }).click();
     const form = page.getByRole('dialog');
@@ -65,13 +59,11 @@ test.describe('question feedback', () => {
     await form.getByRole('button', { name: 'Submit feedback' }).click();
     await expect(
       page.getByText('Thanks — our editors will take a look.'),
-    ).toBeVisible({ timeout: 10_000 });
+    ).toBeVisible();
 
     // The session opens at its first unanswered question after a reload.
     await page.reload();
-    await expect(page.getByText('Question 2 of 2')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByText('Question 2 of 2')).toBeVisible();
     await reopenFirstQuestion(page);
     await expect(helpful).toHaveAttribute('aria-pressed', 'true');
   });
@@ -82,12 +74,15 @@ test.describe('question feedback', () => {
     await signInWithClerkPassword(page);
     await ensureSubscribed(page);
     await page.goto('/app/bookmarks');
+    await expect(page).toHaveURL('/app/bookmarks');
     await page
       .getByRole('main')
       .getByRole('listitem')
       .getByRole('link')
       .first()
       .click();
+    await expect(page).toHaveURL(/\/app\/questions\/[^/]+\?/);
+    const question = page.url();
 
     await page.getByRole('button', { name: 'Give feedback' }).click();
     const form = page.getByRole('dialog');
@@ -95,16 +90,15 @@ test.describe('question feedback', () => {
     const details = form.getByRole('textbox');
     await details.fill('The stem repeats a word');
     await page.goBack();
-    await expect(
-      page.getByRole('heading', { name: 'Bookmarks', exact: true }),
-    ).toBeVisible();
+    await expect(page).toHaveURL('/app/bookmarks');
     await expect(form).toBeHidden();
 
     await page.goForward();
+    await expect(page).toHaveURL(question);
     await expect(details).toHaveValue('The stem repeats a word');
     await form.getByRole('button', { name: 'Submit feedback' }).click();
     await expect(
       page.getByText('Thanks — our editors will take a look.'),
-    ).toBeVisible({ timeout: 10_000 });
+    ).toBeVisible();
   });
 });
