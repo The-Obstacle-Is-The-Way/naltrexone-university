@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
+import { withTimeout } from '@/lib/with-timeout';
 import type { PracticeSessionTimingSnapshot } from '@/src/application/shared/practice-session-timing';
 import { MS_PER_SECOND } from '@/src/domain/services';
 
@@ -15,7 +16,7 @@ export type UseExamTimerInput = {
   deadlineAt: string | null;
   remainingMs: number | null;
   serverExpired?: boolean;
-  /** Null if the server refuses to say. Throws if asking again can help. */
+  /** Null if this exam has no clock any more. Throws if the server did not say. */
   readTiming: () => Promise<PracticeSessionTimingSnapshot | null>;
   isExamActive: boolean;
   onTimeRemaining?: () => void;
@@ -152,8 +153,10 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     deadlineAt: string;
     sampleMs: number;
     expiresAt: number;
-    wallClockLeadMs: number;
   } | null>(null);
+  // The wall clock's lead when the page opened, and since then when the server
+  // last answered. If the device has slept in between, the lead has grown.
+  const knownLeadRef = useRef<{ ms: number } | null>(null);
   const deadlineAt = input.isExamActive ? input.deadlineAt : null;
   const remainingMs = input.remainingMs;
   const [state, setState] = useState<ExamTimerState | null>(() =>
@@ -165,6 +168,8 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
   }, [input]);
 
   useEffect(() => {
+    knownLeadRef.current ??= { ms: wallClockLeadMs() };
+    const knownLead = knownLeadRef.current;
     if (deadlineAt === null || remainingMs === null) return;
     let active = true;
     const previous = countdownRef.current;
@@ -175,7 +180,6 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             deadlineAt,
             sampleMs: remainingMs,
             expiresAt: performance.now() + remainingMs,
-            wallClockLeadMs: wallClockLeadMs(),
           };
     countdownRef.current = countdown;
     if (callbacksRef.current.serverExpired)
@@ -183,6 +187,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     let reading: Promise<boolean> | null = null;
     let askedAt = 0;
     let droppedReads = 0;
+    let unfinishedReads = 0;
     let quickRetryAvailable = true;
     let retryPending = false;
     let retryTimeoutId: number | undefined;
@@ -282,11 +287,16 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       askedAt = Date.now();
       reading = (async () => {
         try {
-          const timing = await callbacksRef.current.readTiming();
+          const answer = callbacksRef.current.readTiming();
+          unfinishedReads += 1;
+          const finish = () => {
+            unfinishedReads -= 1;
+          };
+          answer.then(finish, finish);
+          const timing = await withTimeout(answer, STANDARD_READ_TIMEOUT_MS);
           if (!active || atStart !== droppedReads || isReadingTooOld())
             return false;
-          // Any answer ends the asking after a sleep, even one with no time.
-          countdown.wallClockLeadMs = leadWhenAsked;
+          knownLead.ms = leadWhenAsked;
           if (timing?.deadlineAt !== deadlineAt || timing.remainingMs === null)
             return false;
           countdown.expiresAt = performance.now() + timing.remainingMs;
@@ -310,11 +320,17 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       return reading;
     }
 
-    /** The first read after a sleep often finds no network. Ask until answered. */
+    /**
+     * The first read after a sleep often finds no network, so ask until the
+     * server answers. A read can hang past its time limit, and Next sends a
+     * page's server actions one at a time: more reads behind that one would
+     * hold back the learner's next save.
+     */
     function tick() {
-      const sleptMs = wallClockLeadMs() - countdown.wallClockLeadMs;
+      const sleptMs = wallClockLeadMs() - knownLead.ms;
       if (
         sleptMs > SLEEP_TOLERANCE_MS &&
+        unfinishedReads === 0 &&
         Date.now() - askedAt >= RETRY_PAUSE_MS
       )
         void resync().then(() => update());

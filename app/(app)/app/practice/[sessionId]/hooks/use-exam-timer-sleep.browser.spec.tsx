@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { PracticeSessionTimingSnapshot } from '@/src/application/shared/practice-session-timing';
@@ -19,10 +20,14 @@ function timeLeft(): PracticeSessionTimingSnapshot {
   };
 }
 
-function Clock(props: { readTiming: () => Promise<Answer> }) {
+/** `remainingMs` comes with each question, and is null until the first one. */
+function Clock(props: {
+  remainingMs: number | null;
+  readTiming: () => Promise<Answer>;
+}) {
   const timer = useExamTimer({
-    deadlineAt: DEADLINE_AT,
-    remainingMs: Date.parse(DEADLINE_AT) - OPENED_AT,
+    deadlineAt: props.remainingMs === null ? null : DEADLINE_AT,
+    remainingMs: props.remainingMs,
     isExamActive: true,
     onExpire: () => undefined,
     readTiming: props.readTiming,
@@ -34,9 +39,23 @@ function Clock(props: { readTiming: () => Promise<Answer> }) {
 async function openExam(...first: Array<() => Promise<Answer>>) {
   const readTiming = vi.fn(async (): Promise<Answer> => timeLeft());
   for (const read of first) readTiming.mockImplementationOnce(read);
-  const screen = await render(<Clock readTiming={readTiming} />);
+  const shown: { remainingMs: number | null; mode: 'visible' | 'hidden' } = {
+    remainingMs: 30 * MINUTE_MS,
+    mode: 'visible',
+  };
+  // Next keeps a page the learner leaves, inside an Activity.
+  const page = () => (
+    <Activity mode={shown.mode}>
+      <Clock remainingMs={shown.remainingMs} readTiming={readTiming} />
+    </Activity>
+  );
+  const screen = await render(page());
   return {
     readTiming,
+    show(next: Partial<typeof shown>) {
+      Object.assign(shown, next);
+      return screen.rerender(page());
+    },
     async expectSecondsLeft(seconds: number) {
       await expect
         .element(screen.getByTestId('seconds-left'))
@@ -116,6 +135,26 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
     expect(exam.readTiming).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    { question: 'the first question', showing: null },
+    { question: 'another question', showing: 30 * MINUTE_MS },
+  ])(
+    'asks until answered when $question was loading during the sleep',
+    async ({ showing }) => {
+      const exam = await openExam();
+      await exam.show({ remainingMs: showing });
+
+      sleep(20 * MINUTE_MS);
+      exam.readTiming.mockImplementation(noNetwork);
+      await exam.show({ remainingMs: 30 * MINUTE_MS - 1 });
+      await vi.advanceTimersByTimeAsync(MINUTE_MS);
+      exam.readTiming.mockImplementation(async () => timeLeft());
+      await vi.advanceTimersByTimeAsync(5 * SECOND_MS);
+
+      await exam.expectSecondsLeft(10 * 60 - 65);
+    },
+  );
+
   it.each([6 * SECOND_MS, 20 * MINUTE_MS])(
     'asks again when the answer waited out a sleep of %i ms',
     async (asleepMs) => {
@@ -132,18 +171,71 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
     },
   );
 
-  // As on Windows, where performance.now runs on during a sleep.
+  it('asks again when the device slept while the learner was on another page', async () => {
+    const exam = await openExam();
+    await exam.show({ mode: 'hidden' });
+
+    sleep(20 * MINUTE_MS);
+    exam.readTiming.mockImplementationOnce(noNetwork);
+    await exam.show({ mode: 'visible' });
+    await vi.advanceTimersByTimeAsync(5 * SECOND_MS);
+
+    await exam.expectSecondsLeft(595);
+  });
+
+  // Next sends a page's server actions one at a time, so reads behind one that
+  // hangs would hold back the learner's next save.
+  it('does not ask again while an earlier read hangs', async () => {
+    const hanging = createDeferred<Answer>();
+    const exam = await openExam();
+    exam.readTiming.mockReturnValueOnce(hanging.promise);
+
+    sleep(20 * MINUTE_MS);
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expect(exam.readTiming).toHaveBeenCalledTimes(2);
+
+    hanging.reject(new Error('The connection is gone.'));
+    await vi.advanceTimersByTimeAsync(SECOND_MS);
+    await exam.expectSecondsLeft(10 * 60 - 121);
+  });
+
+  // Going to another page frees Next's queue, and a new question starts from
+  // what the server said before the sleep.
+  it.each([
+    { event: 'a return to the page', next: { mode: 'visible' as const } },
+    { event: 'a new question', next: { remainingMs: 30 * MINUTE_MS - 1 } },
+  ])(
+    'asks at once on $event, even while an earlier read hangs',
+    async ({ next }) => {
+      const exam = await openExam();
+      sleep(20 * MINUTE_MS);
+      exam.readTiming.mockReturnValueOnce(new Promise(() => undefined));
+      returnToPage();
+      if (next.mode) await exam.show({ mode: 'hidden' });
+
+      await exam.show(next);
+
+      await exam.expectSecondsLeft(600);
+    },
+  );
+
+  // On Windows performance.now runs on during a sleep, so the two clocks agree
+  // and nothing else shows that the answer is old.
   it('ignores an answer that is older than a read may take', async () => {
     const waiting = createDeferred<Answer>();
     const exam = await openExam(() => waiting.promise);
     const answer = timeLeft();
 
-    await vi.advanceTimersByTimeAsync(20 * MINUTE_MS);
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, 'now');
+    clock.mockImplementation(() => now() + 20 * MINUTE_MS);
+    sleep(20 * MINUTE_MS);
     waiting.resolve(answer);
 
     await exam.expectSecondsLeft(600);
     await vi.advanceTimersByTimeAsync(SECOND_MS);
     await exam.expectSecondsLeft(599);
+    clock.mockRestore();
   });
 
   it('uses a slow answer that arrives in the time a read may take', async () => {
@@ -160,6 +252,7 @@ describe('the exam clock of a device that sleeps (BUG-407)', () => {
   it('asks nothing more when a read fails and the device did not sleep', async () => {
     const exam = await openExam(noNetwork);
 
+    sleep(SECOND_MS); // The two clocks can also drift apart a little.
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
 
     await exam.expectSecondsLeft(29 * 60);

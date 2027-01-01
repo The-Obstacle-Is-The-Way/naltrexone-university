@@ -18,7 +18,7 @@ Found during the release check of 2026-12-31. After a second tab abandoned an ex
 
 In a Chromium test of the page, the exam ran out and the server answered `NOT_FOUND` to everything. The page sent 133 submissions in 11 minutes, each with a new idempotency key, and read the clock after each one. It showed "Practice session not found" beside "Time is up. Submitting your exam." An independent run got the same numbers.
 
-Abandoning deletes the session (`discard` in `src/adapters/repositories/drizzle-practice-session-repository.ts`), so no retry can succeed. `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.ts` retries every refused submission after a pause. `use-practice-session-page-model.ts` turned a refused clock read into "no answer", so the timer could not tell a lost connection from an exam that is gone. The pause dates from #1561 (2026-10-19). Nothing else in the app repeats a request without a limit.
+Abandoning deletes the session (`discard` in `src/adapters/repositories/drizzle-practice-session-repository.ts`), so no retry can succeed. `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.ts` retries every refused submission after a pause. `use-practice-session-page-model.ts` turned a refused clock read into "no answer", so the timer could not tell a lost connection from an exam that is gone. The pause dates from #1561 (2026-10-19). Nothing else in the app repeated a request without a limit then; the clock read of BUG-407 now does, until the server answers.
 
 ## Impact
 

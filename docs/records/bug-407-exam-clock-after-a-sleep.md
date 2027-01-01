@@ -32,15 +32,15 @@ A learner could plan with time they did not have and run out with questions unan
 
 ## Resolution (decided)
 
-Option 1. After a sleep the page asks every 5 seconds until the server answers. A refusal, such as too many requests, ends the asking; a failure of the server itself does not, because it can pass. The page ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
+Option 1. After a sleep the page asks every 5 seconds until the server says the time. It notices any sleep since the page opened, even one while a question was loading or the learner was on another page. It ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
 
-It never asks while an earlier read is still waiting. Next sends a page's server actions one at a time, so reads queued behind a hanging one would hold back the learner's next save.
+While a read hangs, the page does not repeat it. Next sends a page's server actions one at a time, so a pile of reads would hold back the learner's next save. A return to the page or a new question still asks at once, as before.
 
-**What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back. A question that was still loading when the device slept starts from an old time. If the clock read that follows it also fails, the clock stays wrong until the next question or return.
+**What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back.
 
 ## Verification
 
-- [x] `use-exam-timer-sleep.browser.spec.tsx`: six of its nine tests failed on the old clock. `use-practice-session-page-model-sleep.browser.spec.tsx` covers a read that hangs, a refusal and a failure of the server. Removing any part of the fix fails at least one test.
+- [x] `use-exam-timer-sleep.browser.spec.tsx` and `use-practice-session-page-model-sleep.browser.spec.tsx`: 12 of their 17 tests failed on the old clock. Removing any part of the fix fails at least one test.
 - [x] 2,000 random exam runs of leaving, returning, slow or lost requests, sleep and time running out. The old clock ended wrong in three of them, the new one in none.
 - [x] `tests/e2e/exam-timing.spec.ts` does it in the real app: it blocks the clock reads, holds `performance.now()` back and unblocks the reads. On the old clock it fails.
 - [ ] Verify promotion, with the exam steps of [Practice Core Flows](../guides/qa/practice-core-flows.md).

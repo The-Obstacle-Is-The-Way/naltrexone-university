@@ -34,7 +34,7 @@ The question page offers no retry and no **Submit** on a version since replaced.
 
 An answer given through the link is a fresh one, with no record that it follows the old attempt. That matches what it is: an answer to a different version.
 
-**What stays.** When a question is updated while its page is open outside a review, the page holds the older choices, and its next answer still fails with "Choice not found". **Try again** then loads the current version, which the learner can answer.
+**What stays.** When a question is updated while its page is open, the page holds the older choices, and its next answer still fails with "Choice not found". **Try again** then loads the current version, which the learner can answer. If the page was opened as a review, **Try again** shows the answered version, with the link to the current one.
 
 ## Verification
 

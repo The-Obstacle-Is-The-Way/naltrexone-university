@@ -252,34 +252,33 @@ describe('useExamTimer', () => {
     expect(onExpire).toHaveBeenCalledTimes(2);
   });
 
-  it('retries a refused expiry after a pause when no fresh sample comes', async () => {
-    vi.useFakeTimers();
-    const onExpire = vi
-      .fn()
-      .mockResolvedValueOnce(false)
-      .mockResolvedValue(true);
-    const readTiming = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockRejectedValue(new Error('Timing read failed'));
-    function Timer() {
-      useExamTimer({
-        deadlineAt: '2026-05-22T12:00:01.000Z',
-        remainingMs: 1_000,
-        isExamActive: true,
-        onExpire,
-        readTiming,
-      });
-      return null;
-    }
-    await render(<Timer />);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(onExpire).toHaveBeenCalledTimes(2);
-  });
+  it.each([
+    {
+      ending: 'fails',
+      pauseMs: 5_000,
+      read: () => Promise.reject(new Error()),
+    },
+    // A read is given up after 10 seconds, however long it hangs.
+    {
+      ending: 'hangs',
+      pauseMs: 15_000,
+      read: () => new Promise<null>(() => {}),
+    },
+  ])(
+    'retries a refused expiry after a pause when the clock read $ending',
+    async ({ pauseMs, read }) => {
+      vi.useFakeTimers();
+      const onExpire = vi
+        .fn()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValue(true);
+      await render(<ExpiredTimer onExpire={onExpire} readTiming={read} />);
+      await vi.advanceTimersByTimeAsync(pauseMs - 1_000);
+      expect(onExpire).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(onExpire).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('keeps the draft frozen on focus while a submission is still pending', async () => {
     vi.useFakeTimers();
