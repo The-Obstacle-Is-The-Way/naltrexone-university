@@ -45,9 +45,6 @@ export default defineConfig({
       NODE_ENV: 'test',
     },
     setupFiles: ['./vitest.setup.ts', './vitest.browser.setup.ts'],
-    // In the order they are defined: the check in vitest.browser.setup.ts reads
-    // each test's requests before the test file's own cleanup forgets them.
-    sequence: { hooks: 'list' },
     browser: {
       enabled: true,
       provider: playwright(),

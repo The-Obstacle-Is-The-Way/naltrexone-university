@@ -24,13 +24,18 @@ type ServerAnswer = (
   options: { loadContainer: () => Promise<never>; logger: Logger },
 ) => Reply;
 
+type PageRequestCheck = {
+  name: string;
+  request: PageRequest;
+  answer: ServerAnswer;
+};
+
 /** Each request that these actions send, with what answers it on the server. */
 function pair<TRequests extends { [Name in keyof TRequests]: PageRequest }>(
   requests: TRequests,
   answers: { [Name in keyof TRequests]: ServerAnswer },
 ) {
-  const pairs: { name: string; request: PageRequest; answer: ServerAnswer }[] =
-    [];
+  const pairs: PageRequestCheck[] = [];
   for (const name in requests)
     pairs.push({ name, request: requests[name], answer: answers[name] });
   return pairs;
@@ -48,7 +53,28 @@ const PAGE_REQUESTS = [
   }),
 ];
 
-const checkedCalls = new WeakSet<object>();
+const notedCalls = new WeakSet<object>();
+let sentRequests: (PageRequestCheck & { input: unknown })[] = [];
+
+function noteRequests(check: PageRequestCheck): void {
+  for (const call of vi.mocked(check.request).mock.calls) {
+    if (notedCalls.has(call)) continue;
+    notedCalls.add(call);
+    const [input] = call;
+    sentRequests.push({ ...check, input });
+  }
+}
+
+// A test can clear its mocks in a hook that runs before the check does. Every
+// way to clear or reset a mock calls its `mockClear`.
+for (const check of PAGE_REQUESTS) {
+  const mock = vi.mocked(check.request);
+  const clear = mock.mockClear.bind(mock);
+  mock.mockClear = () => {
+    noteRequests(check);
+    return clear();
+  };
+}
 
 async function stopAfterTheInputCheck(): Promise<never> {
   throw new Error('The server took this input');
@@ -65,21 +91,20 @@ async function stopAfterTheInputCheck(): Promise<never> {
  * server to see.
  */
 export async function failOnRefusedPageRequests(): Promise<void> {
+  for (const check of PAGE_REQUESTS) noteRequests(check);
+  const requests = sentRequests;
+  sentRequests = [];
+
   const refused: string[] = [];
-  for (const { name, request, answer } of PAGE_REQUESTS) {
-    for (const call of vi.mocked(request).mock.calls) {
-      if (checkedCalls.has(call)) continue;
-      checkedCalls.add(call);
-      const [input] = call;
-      const reply = await answer(input, undefined, {
-        loadContainer: stopAfterTheInputCheck,
-        logger: new FakeLogger(),
-      });
-      if (!reply.ok && reply.error.code === 'VALIDATION_ERROR')
-        refused.push(
-          `  ${name}(${JSON.stringify(input)}): ${JSON.stringify(reply.error.fieldErrors ?? reply.error.message)}`,
-        );
-    }
+  for (const { name, answer, input } of requests) {
+    const reply = await answer(input, undefined, {
+      loadContainer: stopAfterTheInputCheck,
+      logger: new FakeLogger(),
+    });
+    if (!reply.ok && reply.error.code === 'VALIDATION_ERROR')
+      refused.push(
+        `  ${name}(${JSON.stringify(input)}): ${JSON.stringify(reply.error.fieldErrors ?? reply.error.message)}`,
+      );
   }
   if (refused.length > 0)
     throw new Error(

@@ -37,9 +37,20 @@ describe('a page request answered by a reply that the test makes up', () => {
     await expect(failOnRefusedPageRequests()).resolves.toBeUndefined();
   });
 
-  it.fails('fails the test that sent it, before the test forgets it', async () => {
+  it.fails('fails the test that sent it', async () => {
     vi.mocked(rateQuestion).mockResolvedValue(ok({ rating: 'helpful' }));
     await clientActions.rateQuestion(refused);
+  });
+
+  describe('in a test that clears its mocks before the check', () => {
+    afterEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it.fails('fails that test too', async () => {
+      vi.mocked(rateQuestion).mockResolvedValue(ok({ rating: 'helpful' }));
+      await clientActions.rateQuestion(refused);
+    });
   });
 });
 

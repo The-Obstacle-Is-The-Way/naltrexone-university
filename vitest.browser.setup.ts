@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeAll, vi } from 'vitest';
 import 'vitest-browser-react';
 
 type BrowserProcess = {
@@ -45,15 +45,15 @@ vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
 vi.mock('@/app/(app)/app/shared/exam-submission', { spy: true });
 
 // A reply that a test makes up accepts anything the page sends, so the server's
-// own input check sees every request too. vitest.browser.config.mts runs this
-// before a test file's own cleanup, which forgets the requests.
-afterEach(async () => {
+// own input check sees every request too.
+let failOnRefusedPageRequests: () => Promise<void>;
+beforeAll(async () => {
   // Not a static import: this code reads the process that is set above.
-  const { failOnRefusedPageRequests } = await import(
+  ({ failOnRefusedPageRequests } = await import(
     '@/tests/shared/refused-page-requests'
-  );
-  await failOnRefusedPageRequests();
+  ));
 });
+afterEach(() => failOnRefusedPageRequests());
 
 const VITEST_MOTION_STYLE_ID = 'vitest-motion-style';
 
