@@ -40,15 +40,19 @@ function sessionOn(mode: 'exam' | 'tutor') {
   });
 }
 
-function correctAnswerTo({ id, revisionId, choices }: Question) {
-  const correct = choices.find(({ isCorrect }) => isCorrect);
-  if (!correct) throw new Error('The question needs a correct choice');
+function answerTo(
+  { id, revisionId, choices }: Question,
+  { isCorrect }: { isCorrect: boolean },
+) {
+  const choice = choices.find((each) => each.isCorrect === isCorrect);
+  if (!choice) throw new Error('The question needs such a choice');
   return createAttempt({
+    id: crypto.randomUUID(),
     userId: user.id,
     questionId: id,
     questionRevisionId: revisionId,
-    outcome: answeredOutcome(correct.id),
-    isCorrect: true,
+    outcome: answeredOutcome(choice.id),
+    isCorrect,
   });
 }
 
@@ -61,14 +65,18 @@ function createServer(seed: Parameters<typeof createInMemoryServer>[0]) {
 /** Next keeps a page that the learner leaves, in a hidden Activity. */
 function PageThatCanBeLeft({ children }: { children: ReactNode }) {
   const [hasLeft, setHasLeft] = useState(false);
+  const link = (name: string, leaves: boolean) => (
+    <button
+      type="button"
+      onClick={() => navigateAsNextDoes(() => setHasLeft(leaves))}
+    >
+      {name}
+    </button>
+  );
   return (
     <>
-      <button
-        type="button"
-        onClick={() => navigateAsNextDoes(() => setHasLeft(true))}
-      >
-        Dashboard link
-      </button>
+      {link('Dashboard link', true)}
+      {link('Link back', false)}
       {hasLeft ? <p>The dashboard</p> : null}
       <Activity mode={hasLeft ? 'hidden' : 'visible'}>{children}</Activity>
     </>
@@ -76,13 +84,36 @@ function PageThatCanBeLeft({ children }: { children: ReactNode }) {
 }
 
 async function open(page: ReactElement) {
-  const { screen, button, rightChoice: choice } = await openPage(page);
+  const {
+    screen,
+    button,
+    rightChoice: choice,
+    wrongChoice,
+  } = await openPage(page);
   return {
     screen,
     button,
     choice,
+    wrongChoice,
     loading: screen.getByText('Loading question…'),
   };
+}
+
+/** Once the answer has reached the server, which has not stored it yet. */
+async function leaveAndReturn(
+  { received }: ReturnType<typeof createServer>,
+  { screen, button }: Awaited<ReturnType<typeof open>>,
+) {
+  await expect.poll(() => received).toContain('submitAnswer');
+  await button('Dashboard link').click();
+  await expect.element(screen.getByText('The dashboard')).toBeVisible();
+
+  // The page asks for the bookmarks again, and for its question before them.
+  const sentBefore = received.length;
+  await button('Link back').click();
+  await expect
+    .poll(() => received.slice(sentBefore).join())
+    .toMatch(/getBookmark/);
 }
 
 afterEach(() => {
@@ -130,7 +161,7 @@ describe('a page whose question has arrived, while it reads something else', () 
   it('lets the learner practice a reviewed question again', async () => {
     createServer({
       questions,
-      attempts: [correctAnswerTo(question)],
+      attempts: [answerTo(question, { isCorrect: true })],
     }).hold('getQuestionRating');
     const { screen, button } = await open(
       <QuestionPageClient
@@ -143,6 +174,40 @@ describe('a page whose question has arrived, while it reads something else', () 
     await expect.element(screen.getByText('Why: First stem')).toBeVisible();
     await expect.element(button('Practice Again')).toBeEnabled();
   });
+});
+
+// The server answers with the next question that has no answer yet. In an exam,
+// Next means the one that follows, and only the question list knows which it is.
+it('goes to the following question of a reopened exam', async () => {
+  const inOrder = [...questions, questionWithStem('Third stem')];
+  const exam = createPracticeSession({
+    id: crypto.randomUUID(),
+    userId: user.id,
+    mode: 'exam',
+    questionIds: inOrder.map(({ id }) => id),
+    questionStates: inOrder.map(({ id, revisionId, choices }, index) => ({
+      questionId: id,
+      questionRevisionId: revisionId,
+      markedForReview: false,
+      latestSelectedChoiceId: null,
+      latestIsCorrect: null,
+      latestAnsweredAt: null,
+      draftSelectedChoiceId: index === 1 ? (choices[0]?.id ?? null) : null,
+    })),
+  });
+  const release = createServer({ questions: inOrder, sessions: [exam] }).hold(
+    'getPracticeSessionReview',
+  );
+  const { screen, button, choice } = await open(
+    <PracticeSessionPageClient sessionId={exam.id} />,
+  );
+  await expect.element(choice).toBeEnabled();
+  await expect.element(button('Next')).toBeDisabled();
+
+  release();
+  await button('Next').click();
+
+  await expect.element(screen.getByText('Second stem')).toBeVisible();
 });
 
 describe('a page that waits for its question', () => {
@@ -207,6 +272,72 @@ describe('a page that sends an answer', () => {
   });
 });
 
+// The learner can be back before the answer is stored. The page must not read
+// its question again until then.
+describe('a page that is left and reopened while it sends an answer', () => {
+  it('goes on to the next question of a tutor session', async () => {
+    const session = sessionOn('tutor');
+    const server = createServer({ questions, sessions: [session] });
+    const release = server.hold('submitAnswer');
+    const page = await open(
+      <PageThatCanBeLeft>
+        <PracticeSessionPageClient sessionId={session.id} />
+      </PageThatCanBeLeft>,
+    );
+    await page.choice.click();
+
+    await leaveAndReturn(server, page);
+    release();
+
+    await expect.element(page.screen.getByText('Second stem')).toBeVisible();
+    await expect.element(page.choice).toBeEnabled();
+  });
+
+  it('goes on to another question in Quick Practice', async () => {
+    const server = createServer({ questions });
+    const release = server.hold('submitAnswer');
+    const page = await open(
+      <PageThatCanBeLeft>
+        <QuickPracticeClient />
+      </PageThatCanBeLeft>,
+    );
+    const stem = page.screen.getByText(/ stem$/);
+    await page.choice.click();
+    const answered = stem.element().textContent;
+
+    await leaveAndReturn(server, page);
+    release();
+
+    await expect.element(page.choice).toBeEnabled();
+    await expect.element(stem).not.toHaveTextContent(answered);
+  });
+
+  it('shows the reviewed answer, not the new one', async () => {
+    const reviewed = answerTo(question, { isCorrect: false });
+    const server = createServer({ questions, attempts: [reviewed] });
+    const page = await open(
+      <PageThatCanBeLeft>
+        <QuestionPageClient
+          slug={question.slug}
+          mode="review"
+          from="history"
+          attemptId={reviewed.id}
+        />
+      </PageThatCanBeLeft>,
+    );
+    await page.button('Try Again').click();
+    await page.choice.click();
+    const release = server.hold('submitAnswer');
+    await page.button('Submit').click();
+
+    await leaveAndReturn(server, page);
+    release();
+
+    await expect.element(page.button('Try Again')).toBeEnabled();
+    await expect.element(page.wrongChoice).toBeChecked();
+  });
+});
+
 // Next goes on waiting for a reply after the page has given up on it.
 describe('a page that has given up on a reply', () => {
   beforeEach(() => {
@@ -231,6 +362,24 @@ describe('a page that has given up on a reply', () => {
     release();
 
     await expect.element(choice).toBeEnabled();
+  });
+
+  it('reads the question after a link and back, with no reply to the answer', async () => {
+    const session = sessionOn('tutor');
+    const server = createServer({ questions, sessions: [session] });
+    server.hold('submitAnswer');
+    const page = await open(
+      <PageThatCanBeLeft>
+        <PracticeSessionPageClient sessionId={session.id} />
+      </PageThatCanBeLeft>,
+    );
+    await page.choice.click();
+    await leaveAndReturn(server, page);
+    await expect.element(page.loading).toBeVisible();
+
+    await vi.advanceTimersByTimeAsync(STANDARD_MUTATION_TIMEOUT_MS);
+
+    await expect.element(page.choice).toBeEnabled();
   });
 
   it('sends the answer again, which is stored once', async () => {

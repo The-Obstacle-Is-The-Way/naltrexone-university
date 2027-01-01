@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
+import { usePressGuard } from '@/app/(app)/app/practice/hooks/use-press-guard';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { ErrorCard } from '@/components/error-card';
 import type { ChoiceSelectionOrigin } from '@/components/question/choice-selection';
@@ -22,6 +23,7 @@ import { Card } from '@/components/ui/card';
 import { useNotification } from '@/components/ui/notification-provider';
 import { ROUTES } from '@/lib/routes';
 import { headerActionLinkClasses } from '@/lib/shared-styles';
+import { cn } from '@/lib/utils';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import { ungradedReason } from '@/src/domain/services';
 import type { UnavailableQuestionAvailability } from '@/src/domain/value-objects';
@@ -85,6 +87,7 @@ export type PracticeViewProps = {
   hasPreviousQuestion?: boolean | undefined;
   canNavigatePrevious?: boolean | undefined;
   hasNextQuestion?: boolean | undefined;
+  canNavigateNext?: boolean | undefined;
 };
 
 export function getBookmarkNotificationTransition(input: {
@@ -255,6 +258,7 @@ type ExamActionBarProps = Pick<
   PracticeViewProps,
   | 'hasPreviousQuestion'
   | 'canNavigatePrevious'
+  | 'canNavigateNext'
   | 'isPending'
   | 'loadState'
   | 'onEndSession'
@@ -271,6 +275,8 @@ function ExamActionBar(props: ExamActionBarProps) {
     isNavigationDisabled || props.canNavigatePrevious === false;
   const nextActionDescriptionId = useId();
   const onReview = props.hasNextQuestion ? undefined : props.onEndSession;
+  const isNextDisabled =
+    isNavigationDisabled || (!onReview && props.canNavigateNext === false);
   const navigationGroup = (
     <div
       className="flex flex-wrap items-center gap-3"
@@ -297,7 +303,7 @@ function ExamActionBar(props: ExamActionBarProps) {
       <Button
         type="button"
         className="rounded-full"
-        disabled={isNavigationDisabled}
+        disabled={isNextDisabled}
         onClick={onReview ?? props.onNextQuestion}
         aria-describedby={onReview ? nextActionDescriptionId : undefined}
       >
@@ -312,6 +318,7 @@ function ExamActionBar(props: ExamActionBarProps) {
 type UnavailableActionBarProps = Pick<
   PracticeViewProps,
   | 'canNavigatePrevious'
+  | 'canNavigateNext'
   | 'hasNextQuestion'
   | 'hasPreviousQuestion'
   | 'isPending'
@@ -353,7 +360,7 @@ function UnavailableActionBar(props: UnavailableActionBarProps) {
         <Button
           type="button"
           className="rounded-full"
-          disabled={isNavigationDisabled}
+          disabled={isNavigationDisabled || props.canNavigateNext === false}
           onClick={props.onNextQuestion}
         >
           Next
@@ -421,6 +428,9 @@ export function PracticeView(props: PracticeViewProps) {
       : null;
   const lastNotifiedBookmarkKeyRef = useRef<string | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const ignoresPresses = usePressGuard(props.loadState.status === 'loading')
+    ? 'pointer-events-none'
+    : undefined;
 
   useEffect(() => {
     const transition = getBookmarkNotificationTransition({
@@ -452,12 +462,13 @@ export function PracticeView(props: PracticeViewProps) {
 
   const actionBar = props.question ? (
     <div
-      className="flex flex-wrap items-center gap-3"
+      className={cn('flex flex-wrap items-center gap-3', ignoresPresses)}
       data-testid="bottom-action-bar"
     >
       {isExamMode ? (
         <ExamActionBar
           canNavigatePrevious={props.canNavigatePrevious}
+          canNavigateNext={props.canNavigateNext}
           hasPreviousQuestion={props.hasPreviousQuestion}
           hasNextQuestion={hasNextQuestion}
           isPending={props.isPending}
@@ -488,11 +499,12 @@ export function PracticeView(props: PracticeViewProps) {
     </div>
   ) : isUnavailable ? (
     <div
-      className="flex flex-wrap items-center gap-3"
+      className={cn('flex flex-wrap items-center gap-3', ignoresPresses)}
       data-testid="bottom-action-bar"
     >
       <UnavailableActionBar
         canNavigatePrevious={props.canNavigatePrevious}
+        canNavigateNext={props.canNavigateNext}
         endLabel={isExamMode ? 'Review & Submit' : endSessionLabel}
         hasNextQuestion={props.hasNextQuestion}
         hasPreviousQuestion={props.hasPreviousQuestion}
@@ -579,7 +591,7 @@ export function PracticeView(props: PracticeViewProps) {
         data-testid="active-question-panel"
         aria-labelledby={questionPanelLabelledBy}
         tabIndex={-1}
-        className="space-y-6 outline-none ring-focus"
+        className={cn('space-y-6 outline-none ring-focus', ignoresPresses)}
       >
         {props.loadState.status === 'error' ? (
           <ErrorCard>

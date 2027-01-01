@@ -123,8 +123,8 @@ export function useQuestionPageModel(
   const latestLoadQuestionRequestId = useRef(0);
   const latestSubmitRequestId = useRef(0);
   const submitInFlightRef = useRef<{
-    requestId: number;
     slug: string;
+    submission: Promise<void>;
   } | null>(null);
   const pendingRetryProvenanceRef = useRef<RetryProvenance | null>(null);
   const normalizedReviewIds = useMemo(
@@ -157,8 +157,12 @@ export function useQuestionPageModel(
       const requestSlug = input.slug;
       pendingRetryProvenanceRef.current = null;
 
-      void runInForeground(() =>
-        loadQuestion({
+      void runInForeground(async () => {
+        // The learner can be back before their answer is stored. Next does not
+        // hold this read back until then (BUG-417).
+        const inFlight = submitInFlightRef.current;
+        if (inFlight?.slug === requestSlug) await inFlight.submission;
+        await loadQuestion({
           slug: input.slug,
           review,
           getQuestionBySlugFn: getQuestionBySlug,
@@ -178,8 +182,8 @@ export function useQuestionPageModel(
           isStale: () =>
             latestLoadQuestionRequestId.current !== requestId ||
             latestSlugRef.current !== requestSlug,
-        }),
-      );
+        });
+      });
     },
     [input.slug, review, isMounted, runInForeground],
   );
@@ -290,9 +294,8 @@ export function useQuestionPageModel(
       const requestId = latestSubmitRequestId.current;
       const requestSlug = input.slug;
       const retryProvenance = pendingRetryProvenanceRef.current;
-      submitInFlightRef.current = { requestId, slug: requestSlug };
 
-      void runInForeground(() =>
+      const submission = runInForeground(() =>
         runReportedAsyncAction({
           run: () =>
             submitSelectedAnswer({
@@ -332,10 +335,11 @@ export function useQuestionPageModel(
           },
         }),
       ).finally(() => {
-        if (submitInFlightRef.current?.requestId === requestId) {
+        if (submitInFlightRef.current?.submission === submission) {
           submitInFlightRef.current = null;
         }
       });
+      submitInFlightRef.current = { slug: requestSlug, submission };
     },
     [
       input.slug,

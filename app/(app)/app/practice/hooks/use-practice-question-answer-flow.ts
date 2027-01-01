@@ -91,11 +91,14 @@ export function usePracticeQuestionAnswerFlow(
   } = useQuestionFlowCore({ isMounted: input.isMounted });
   const questionAreaRef = useRef<HTMLElement | null>(null);
   const pendingFocusAfterError = useRef(false);
-  const commitInFlightRef = useRef(false);
+  const commitInFlightRef = useRef<Promise<void> | null>(null);
 
   const onTryAgain = useCallback(() => {
-    void runInForeground(() =>
-      loadNextQuestion({
+    void runInForeground(async () => {
+      // The learner can be back, or choose another status, before their answer
+      // is stored. Next does not hold this read back until then (BUG-417).
+      if (commitInFlightRef.current) await commitInFlightRef.current;
+      await loadNextQuestion({
         getNextQuestionFn: input.getNextQuestionFn,
         filters: input.filters,
         nowMs: Date.now,
@@ -108,8 +111,8 @@ export function usePracticeQuestionAnswerFlow(
         createRequestSequenceId,
         isLatestRequest,
         isMounted,
-      }),
-    );
+      });
+    });
   }, [
     createRequestSequenceId,
     input.filters,
@@ -144,8 +147,7 @@ export function usePracticeQuestionAnswerFlow(
     (choiceId: string | null) => {
       if (commitInFlightRef.current) return Promise.resolve();
 
-      commitInFlightRef.current = true;
-      return runInForeground(() =>
+      const commit = runInForeground(() =>
         runReportedAsyncAction({
           run: () =>
             submitAnswerForQuestion({
@@ -172,8 +174,10 @@ export function usePracticeQuestionAnswerFlow(
           },
         }),
       ).finally(() => {
-        commitInFlightRef.current = false;
+        commitInFlightRef.current = null;
       });
+      commitInFlightRef.current = commit;
+      return commit;
     },
     [
       createRequestSequenceId,

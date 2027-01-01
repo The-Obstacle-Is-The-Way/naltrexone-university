@@ -612,6 +612,8 @@ Active exam sessions defer correctness until `Review & Submit`, so the footer is
 
 All active exam footer buttons live in `data-testid="exam-action-primary-group"`; there is no footer right group. `data-testid="exam-action-cta-group"` and `data-testid="exam-action-secondary-group"` are intentionally absent after DEBT-380. Mark for review continues to live in the question header rail.
 
+In an exam, `Next` stays disabled until the question navigator has loaded or failed: only the navigator knows which question follows. In every mode, a new question and its footer take no pointer press for their first 0.3 seconds (`usePressGuard`), so the second of two quick presses on `Next` does not choose an answer. They don't look disabled meanwhile, and the keyboard works at once.
+
 ### Header Rail / Persistent Header Actions
 
 **Source:** header action rail in `PracticeView` (`data-testid="question-header-actions"`)

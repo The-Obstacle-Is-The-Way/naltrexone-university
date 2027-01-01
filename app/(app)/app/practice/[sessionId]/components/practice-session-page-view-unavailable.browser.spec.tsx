@@ -194,8 +194,8 @@ test('ends an exam from the last question still available', async () => {
   expect(on.onEndSession).toHaveBeenCalledTimes(1);
 });
 
-// Without the navigator, Next can return to this same item. That is every
-// time when the learner has answered all the others.
+// When the navigator has failed, Next can return to this same item. That is
+// every time when the learner has answered all the others.
 test.each([
   ['exam', 'Review & Submit'],
   ['tutor', 'End session'],
@@ -209,7 +209,10 @@ test.each([
       index: 0,
       availableAfter: true,
       handlers: on,
-      overrides: { navigator: null },
+      overrides: {
+        navigator: null,
+        navigatorLoadState: { status: 'error', message: 'Could not load' },
+      },
     });
     const bar = screen.getByTestId('bottom-action-bar');
 

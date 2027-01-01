@@ -154,11 +154,13 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 
 ## Waiting for the server
 
-Next sends a page's server actions one at a time, and keeps a React transition open until the last one is answered. Meanwhile React reports every `useTransition` on the page as pending, and holds back what was set in one.
+Next sends a page's server actions one at a time, and keeps a React transition open until the last one is answered. A transition that the page starts meanwhile stays pending until then, and React holds back what was set in it.
 
 - Don't ask `useTransition` whether a page is busy, and don't set a page's state in a transition. Run the requests the learner is waiting for with `useForegroundRequests` (`app/(app)/app/shared/hooks/`), and turn buttons off on its `isPending`.
 - A background read, such as bookmarks, a rating or the exam's clock, turns nothing off.
 - Put the read the learner waits for first. A later one waits for every one before it.
+- A link ends that order: what is sent after it can overtake the request on its way. So a page that reads its question again on return first waits for the answer it is still sending, as `use-practice-question-answer-flow.ts` does.
+- What appears where a button was can get the second of two quick presses on it. So a new question ignores presses for its first moment (`usePressGuard`).
 
 ## Leaving a page and coming back
 

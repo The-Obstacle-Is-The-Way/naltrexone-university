@@ -128,7 +128,7 @@ export function usePracticeSessionQuestionFlow(
   const unsavedChoiceIdRef = useRef<string | null>(null);
   const currentExamDraftEnteredAtRef = useRef<number | null>(null);
   const leftAtRef = useRef<number | null>(null);
-  const commitInFlightRef = useRef(false);
+  const commitInFlightRef = useRef<Promise<void> | null>(null);
 
   const applySessionInfo = useCallback<
     UsePracticeSessionQuestionFlowOutput['applySessionInfo']
@@ -185,7 +185,12 @@ export function usePracticeSessionQuestionFlow(
   );
 
   const onTryAgain = useCallback(() => {
-    void runInForeground(() => loadNextQuestion(loadQuestionConfig));
+    void runInForeground(async () => {
+      // The learner can be back before their answer is stored. Next does not
+      // hold this read back until then (BUG-417).
+      if (commitInFlightRef.current) await commitInFlightRef.current;
+      await loadNextQuestion(loadQuestionConfig);
+    });
   }, [loadQuestionConfig, runInForeground]);
 
   // Load the first question on mount and whenever the sessionId changes.
@@ -436,8 +441,7 @@ export function usePracticeSessionQuestionFlow(
       // ensuring `captured` is populated before `.then(() => captured)` runs.
       let captured: SubmitAnswerOutput | null = null;
 
-      commitInFlightRef.current = true;
-      return runInForeground(() =>
+      const commit = runInForeground(() =>
         runReportedAsyncAction({
           run: () =>
             submitAnswerForQuestion({
@@ -470,11 +474,11 @@ export function usePracticeSessionQuestionFlow(
             });
           },
         }),
-      )
-        .then(() => captured)
-        .finally(() => {
-          commitInFlightRef.current = false;
-        });
+      ).finally(() => {
+        commitInFlightRef.current = null;
+      });
+      commitInFlightRef.current = commit;
+      return commit.then(() => captured);
     },
     [
       createRequestSequenceId,
