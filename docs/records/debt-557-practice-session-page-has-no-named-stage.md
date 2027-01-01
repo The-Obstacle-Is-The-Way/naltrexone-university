@@ -1,6 +1,6 @@
 # DEBT-557: The Practice Session Page Has No Named Stage
 
-**Status:** Verifying — check both modes, expiry and a second tab on the dev preview, then verify promotion; due 2027-01-12
+**Status:** Resolved — fixed in #1932 and #1933, verified on the dev preview and promoted in #1935
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -10,7 +10,7 @@
 
 With no next question, the learner needs a tutor’s **End session** card, an exam’s **Review & Submit** screen or the results. The server knows which one. The old question action returned `null` for all three. An unexplained refusal could also send the page looking for results.
 
-Corrected 2026-12-31: rechecked the record after #1927 and #1929, narrowed the bug history and reproduced the risk to already-open pages.
+Corrected 2026-12-31: rechecked the record after #1927 and #1929, narrowed the bug history and reproduced the risk to already-open pages. Step 3 now waits for a change that adds a stage or a flag. BUG-405’s fix adds neither.
 
 ## Evidence
 
@@ -44,7 +44,7 @@ Use that first read on opening and the same contract on subsequent loads. Decide
 
 **2. Name the refusal.** Use the existing `AlreadyEnded` reason for every already-ended refusal, including both branches of the repository's `end()` and its fake. Only this reason triggers ended-session recovery. Remove both reasonless exceptions from the page and `idempotency-protocol-contract.md`.
 
-**3. Later.** At the next change to how the session page behaves after this fix, model page transitions with a reducer and test every event at every stage. Keep each request's own guard. Retire the old session contract separately, only once older callers can no longer reach it.
+**3. Later.** When a change would add a stage, or a ref or flag that decides what the page shows, model page transitions with a reducer and test every event at every stage. Keep each request's own guard. Retire the old session contract separately, only once older callers can no longer reach it.
 
 **What stays**
 
@@ -60,7 +60,8 @@ Use that first read on opening and the same contract on subsequent loads. Decide
 - [x] Local Chromium. Answered and finished both modes, ended each from a second tab and returned to results. Let the clock run out on a question and on Review & Submit. An exam opened on the previous release kept both choices and submitted once after a local deployment swap without a reload.
 - [x] Put step 3 and retirement of the older session contract in Waiting.
 - [x] Review of the built change. Leaving the page and returning could show an empty session instead of loading, drop a choice made just before zero, cover the question with an earlier error or lose **Review & Submit**. Fixed and tested, with four older bugs. A mark in flight on leaving kept **Mark for review** disabled. An exam whose last question was withdrawn could offer no way to submit. After a late return, slow reads could use up the seconds left to submit a choice. A fully answered exam whose review failed to load on opening offered no way to submit.
-- [ ] Check both modes on the dev preview, including expiry and another tab ending a session. Record the PR, promotion and verification.
+- [x] On 2026-12-31, all 25 steps of [Practice Core Flows](../guides/qa/practice-core-flows.md) passed in both modes on the dev preview of the promoted commit. An exam that ran out of time scored the choice not yet sent. After a second tab ended a tutor session, the first tab’s next answer led to the summary. Leaving during a save and coming back worked for answers, marks, starting, ending and submitting.
+- [x] #1935 took #1932 and #1933 to production that day. The public pages, health check and sign-in redirects worked, and the logs showed no warning or error. BUG-398’s check, due 2027-01-12, covers real practice traffic.
 
 ## Related
 

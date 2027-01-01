@@ -1,43 +1,51 @@
 # BUG-405: A Tab Left on an Abandoned Exam Submits It Forever
 
-**Status:** Open — close the exam in that tab once the server says it is gone
+**Status:** Verifying — abandon an exam and return to its old page on the dev preview, then verify promotion; due 2027-01-12
 **Priority:** P3
-**Date:** 2027-01-01
+**Date:** 2026-12-31
 
 ---
 
 ## Summary
 
-Abandoning an exam in one tab leaves another tab on that exam counting down. At zero the old tab submits the exam, hears that it does not exist, and tries again every 5 seconds until someone closes it.
+A page still showing an exam that the learner abandoned kept its countdown. At zero it submitted the exam, heard that it does not exist, and tried again every 5 seconds until someone closed the tab.
+
+Corrected 2026-12-31 after an independent challenge: one tab is enough to cause it, **Try again** would have hung after zero, and three claims were too broad.
 
 ## Evidence
 
-Found during the release check of 2027-01-01. After a second tab abandoned an exam, the first tab's **Next** said "Practice session not found", and its clock kept running.
+Found during the release check of 2026-12-31. After a second tab abandoned an exam, the first tab's **Next** said "Practice session not found", and its clock kept running. One tab can do it too: choose an answer, leave the exam, abandon it, and go back to the old page, which Next.js has kept.
 
-In a Chromium test of the page, the exam ran out and the server answered `NOT_FOUND` to everything. The page sent 133 submissions in 11 minutes, each with a new idempotency key, and read the clock after each one. It showed "Practice session not found" beside "Time is up. Submitting your exam."
+In a Chromium test of the page, the exam ran out and the server answered `NOT_FOUND` to everything. The page sent 133 submissions in 11 minutes, each with a new idempotency key, and read the clock after each one. It showed "Practice session not found" beside "Time is up. Submitting your exam." An independent run got the same numbers.
 
-Abandoning deletes the session (`discard` in `src/adapters/repositories/drizzle-practice-session-repository.ts:801`), so no retry can succeed. `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.ts` retries every refused submission after a pause. `use-practice-session-page-model.ts` turns a refused clock read into "no answer", so the timer cannot tell a lost connection from an exam that is gone. The pause dates from #1561 (2026-10-19). No other request in the app repeats on its own.
+Abandoning deletes the session (`discard` in `src/adapters/repositories/drizzle-practice-session-repository.ts`), so no retry can succeed. `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.ts` retries every refused submission after a pause. `use-practice-session-page-model.ts` turned a refused clock read into "no answer", so the timer could not tell a lost connection from an exam that is gone. The pause dates from #1561 (2026-10-19). Nothing else in the app repeats a request without a limit.
 
 ## Impact
 
-Nothing is lost, because the learner chose to abandon the exam. A forgotten tab keeps calling the server and the database, and its two messages contradict each other. Browsers slow the timers of a hidden tab, but do not stop them.
+Nothing was lost, because the learner chose to abandon the exam. A forgotten tab kept calling the server and the database, and its two messages contradicted each other. Browsers slow a hidden tab's timers and can stop them, so the real number of calls varies.
 
 ## Options
 
-1. When the clock read answers `NOT_FOUND`, show that error the way the page shows any failed read: no question, no clock, and a way out. That read asks only about the session, so its `NOT_FOUND` has one meaning.
+1. When the clock read answers `NOT_FOUND`, close the exam on the page: no question, no clock, and a way out. That read asks only about the session, so the learner has no such exam.
 2. Stop retrying when the submission itself answers `NOT_FOUND`. That can also mean the final answer's question is missing. The server drops that answer after the grace period and grades the exam, so this retry has to stay.
 3. Limit the number of retries. A learner whose connection returns late would then be left on an error instead of their results.
 
 ## Resolution (decided)
 
-Option 1. The page also reads the clock when the learner returns to the tab, so a stale tab closes its exam then, before zero. **Try again** reads the session once more.
+Option 1. The page uses the lock it already has for a session that is over, so no late reply can reopen the exam or submit it again. It shows the error with **Try again** and **Return to dashboard**. It also reads the clock when the learner returns to it, so an old page closes its exam then, before zero.
+
+**What stays**
+
+- **Review & Submit** has no clock. An abandoned exam left there neither closes by itself nor repeats anything.
+- The server gives the same answer when another account has signed in. The page then drops a choice that was not saved yet. The exam is safe, and its owner can reopen it from the dashboard.
+- A signed-out tab also retries, because signing in again lets the submission through. From the code, Clerk refreshes a tab that sees a sign-out, and the app sends it to sign-in. That was not tested.
 
 ## Verification
 
-- [ ] Page tests that fail first: at zero, one submission and one clock read; on returning to the tab, the same message without waiting for zero.
-- [ ] A failed clock read, a refused draft and an early refusal still retry.
-- [ ] After promotion, abandon an exam in a second tab and return to the first.
+- [x] Page tests that failed first (`use-practice-session-page-model-abandoned-exam.browser.spec.tsx`): one submission at zero, closing on return before and after zero, a review that had failed to load, **Try again**, and a late answer that leaves the next session alone. The cached-page suite covers one tab.
+- [x] Removing any part of the fix fails one of those tests. A failed clock read, a refused draft and an early refusal still retry (`use-practice-session-page-model-timer.browser.spec.tsx`).
+- [ ] On the dev preview, abandon an exam in a second tab and return to the first. Repeat in one tab. Then verify promotion.
 
 ## Related
 
-BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages, and its reducer stays in Waiting.
+BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages. This fix adds no stage and no flag, so its reducer stays in Waiting.
