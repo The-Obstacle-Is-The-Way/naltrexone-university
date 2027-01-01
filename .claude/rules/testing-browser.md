@@ -44,7 +44,7 @@ test('hook updates state correctly', async () => {
 
 A server action cannot run in a browser. `vitest.browser.setup.ts` therefore replaces the action modules that the signed-in pages call (`vi.mock(path, { spy: true })`), and each test says what answers them.
 
-**What a page sends, and what it does with the answer: use the in-memory server.** It runs the real controllers and use cases, wired as in production, over the maintained fakes. So it refuses what the server refuses.
+**What a page sends, and what it does with the answer: use the in-memory server.** It runs the real controllers and use cases, wired as in production, over the maintained fakes. So it refuses a request for the server's own reasons.
 
 ```tsx
 const server = createInMemoryServer({ user, questions: [question] });
@@ -57,18 +57,19 @@ await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 ```
 
 - Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
-- `PageShell` stands in for Next's router. Requests are answered one at a time, and never in the same turn of the browser. That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`: Next does not wait for a request then.
-- `server.hold('getBookmarkQuestionIds')` keeps one reply back until you call the function it returns.
-- A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`.
-- `app/(app)/app/learner-paths.browser.spec.tsx` carries every request that a page can send to this server. A new request needs a path there.
+- `PageShell` stands in for Next's router. Requests are answered one at a time, and never in the same turn of the browser. That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`. From then on Next no longer waits for the request on its way, so a later one can overtake it.
+- `server.hold('getBookmarkQuestionIds')` keeps this request on its way until you call the function it returns. What is still on its way when the test ends is done then, so its refusal fails the test too.
+- A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`. To wait for one first, poll `server.refusals`, which takes nothing.
+- This server never refuses for too many requests or a lapsed subscription, never undoes the first half of a change whose second half fails, and ignores a question's status in every filter and count.
+- `app/(app)/app/learner-paths.browser.spec.tsx` carries each action of these modules, and the submission of an exam at zero, to this server. A new one needs a path there. A path proves that the server takes the request, not that the page understands the reply.
 
 **A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
 
-After every test, `tests/shared/refused-page-requests.ts` passes each request that the page sent to the server's own input check, and fails the test if the server would refuse one. It does not see what a use case refuses, such as feedback that names a session its answer is not part of.
+After every test, `tests/shared/refused-page-requests.ts` passes each request that went through a replaced action module to the server's own input check, and fails the test if the server would refuse one. It sees neither a request function that a test hands to a hook itself, nor a form, nor what a use case refuses, such as feedback that names a session its answer is not part of.
 
 ## Time
 
-While a click or `expect.element` waits, Vitest moves a faked clock along. Give a countdown that a click must beat at least 5 seconds, or the test fails on a busy computer.
+While a click or `expect.element` waits, Vitest moves a faked clock along. On a busy computer that can be more than a second. So after one, don't go on by a number of seconds: go to a time on the clock, such as the deadline, with `advanceClockTo` (`tests/test-helpers/`). Give a countdown that a click must beat at least 5 seconds.
 
 ## Stability tips
 

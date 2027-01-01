@@ -21,7 +21,7 @@ Such an answer comes about in two ways:
 
 The server stores both answers without a session. The page sent the new answer's ID together with the session from its address. The server refuses a pair that does not belong together, with "Feedback attempt is not part of the supplied session" (`validate-feedback-context.ts`, BUG-260).
 
-The page has sent that pair since feedback was added on 2026-06-02. The older page tests replied with stubs that accept any pair (DEBT-560).
+The page has sent that pair since feedback was added on 2026-06-02, and the server has refused it since 2026-06-25. The older page tests replied with stubs that accept any pair (DEBT-560).
 
 ## Impact
 

@@ -21,23 +21,23 @@ Paths that begin with `components/` or `hooks/` are under `app/(app)/app/practic
 - **State decides the rest.** The page model has `serverExpiry`, which also holds the choice from a refused save. The question flow has `sessionMode` and `loadState`. The review hooks have `summary`, `review`, `reviewLoadState`, `isInReviewStage`, `isReviewQuestionActive`, `pendingExamSummary` and `examResultsSubstage`.
 - **Two stages look the same.** BUG-405's fix gave `completedSessionId` a second meaning: the exam is gone. Such a page holds the same values as one whose results failed to load, apart from the message. So both offer **Try again**, which cannot help an exam that is gone.
 - **The same fact is held twice.** The question holds its mark, and so does the list for **Review & Submit**. Suppose the reply to **Mark for review** is lost after the learner has left the page, and the question has an unsaved choice. On return the page keeps the question and reads the list again. The button then offers **Mark for review**, though the server and the list have the mark.
-- **A late reply changes a page that has moved on.** Suppose the learner leaves an exam while a save of time alone is on its way, and comes back. The page loads its question again. If the save fails meanwhile, **Save failed** stands where "Loading question…" should be, until the question arrives.
+- **A late reply changes a page that has moved on.** Suppose the learner leaves an exam while a save of time alone is on its way, and comes back. The page loads its question again. If the save fails meanwhile, its error message stands where "Loading question…" should be, until the question arrives.
 - **Combinations get missed.** The review of BUG-405's fix found that leaving at the wrong moment brought the exam back as a review. The review of DEBT-557's fix found several of this kind on leaving and returning.
 
 ## Impact
 
-Three small open faults are known to come from this: that **Try again**, the lost mark, and the early **Save failed**. Pressing **Mark for review** again puts the button right, and the question replaces the message. The cost is in each change to the page: someone has to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
+Three small open faults are known to come from this: that **Try again**, the lost mark, and the early error message. Pressing **Mark for review** again puts the button right, and the question replaces the message. The cost is in each change to the page: someone has to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
 
 ## Options
 
 1. One value for the stage, changed by a reducer. Each stage holds only what it needs. The hooks keep their requests and send events. A table test covers every event in every stage.
 2. A state machine library. It needs the same table, and adds a dependency for one page.
-3. Only the table test, around today's flags, and a value of its own for an exam that is gone. It catches regressions and fixes the one known fault. The next flag still needs a check by hand.
+3. Only the table test, around today's flags, and a value of its own for an exam that is gone. It catches regressions and ends that **Try again**. The next flag still needs a check by hand.
 4. Wait for the next case, as BUG-405's fix did.
 
 ## Resolution (decided)
 
-Step 1 first, which options 1 and 3 share. The owner's delegate decided this on 2027-01-01. The record's challenge called the rest of option 1 a lot for one small open fault, in code that holds unsaved choices. So what step 1 shows decides between option 3 and steps 2 and 3. Each step is a pull request of its own.
+Step 1 first, which options 1 and 3 share. The owner's delegate decided this on 2027-01-01. The record's challenge knew one small fault and called the rest of option 1 a lot for it, in code that holds unsaved choices. So what step 1 shows decides between option 3 and steps 2 and 3. Each step is a pull request of its own.
 
 1. Name the stages and the events, and test what the page does today for each pair. This changes no production code. A pair that is wrong today gets its own bug record, not an expectation.
 2. Move the end of a session to the reducer: time up, results on their way, results shown, results that failed to load, and an exam that is gone.

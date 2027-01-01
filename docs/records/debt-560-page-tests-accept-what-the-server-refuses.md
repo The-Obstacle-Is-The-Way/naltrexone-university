@@ -24,9 +24,9 @@ The answer: they are sound below the page and in the real app, with one hole bet
    | BUG-412: an exam's last answer waits | Next sends a page's requests one at a time |
    | BUG-417: buttons wait for background reads | the same, and a real reply takes time |
 
-2. **Planted mistakes.** A second agent put 23 mistakes between page and server into the code of #1937, one at a time: a field renamed, a rule added or a reason lost on one side only. The compiler, the unit tests and the page tests noticed 6. By reading, an end-to-end test would have noticed 10 more, and nothing the other 7. Tests that failed only because they repeat the changed line do not count.
+2. **Planted mistakes.** A second agent put 22 mistakes between page and server into the code of #1937, one at a time: a field renamed, a rule added or a reason lost on one side only. The compiler, the unit tests and the page tests noticed 6. By reading, an end-to-end test would have noticed 10 more, and nothing the other 6. Nothing noticed BUG-415 either, which was live. Tests that failed only because they repeat the changed line do not count.
 3. **Paths that no page test walked.** Pages reach the server in 33 ways: 25 actions, 7 forms and the submission of an exam at zero. Page tests carried 6 of them as far as the real code, and only end-to-end tests 24. Nothing carried three: marking an exam question, abandoning a session, and managing billing from Pricing.
-4. **The compiler does not help with requests.** Every function that a page calls on the server takes `unknown`, so the page may pass it anything. Replies are typed from the server to the page, and a renamed field there does not compile.
+4. **The compiler does not help with requests.** Each of the 25 actions takes `unknown`, so the page may pass it anything. A form posts `FormData`, which has no types either. Replies are typed from the server to the page, and a renamed field there does not compile.
 
 ## Impact
 
@@ -34,7 +34,7 @@ A learner finds the fault, not a test. The first three faults lost ratings and r
 
 ## Options
 
-1. **Check every request of every page test against the server's own input rules.** Cheap, and no test can forget it. It does not see what a use case refuses, as in BUG-415.
+1. **Check what page tests send against the server's own input rules.** Cheap, and a test has to do nothing for it. It sees each request that goes through the page's own action modules. It does not see a request function that a test hands to a hook itself, a form, or what a use case refuses, as in BUG-415.
 2. **Run page tests on an in-memory server:** the real controllers and use cases over the maintained fakes, with requests queued as Next queues them. It catches all five kinds. Someone has to write a test for each path.
 3. **Give each request the type its server function expects.** Then a page that sends something else does not compile. It sees types, not rules: an ID is a string to it, whatever is in it.
 4. **Test pages only end to end.** That is the real thing, but each test needs a build, a database and the one shared Clerk test user, and it cannot easily hold a reply back or lose one.
@@ -46,18 +46,20 @@ This is the usual advice. Google's [Software Engineering at Google](https://abse
 
 Options 1, 2 and 3, with a few end-to-end tests.
 
-1. Done here: `tests/shared/refused-page-requests.ts` runs after every browser test, and fails it if the server would refuse what its page sent.
-2. Done here: `createInMemoryServer` and `PageShell`, in `app/(app)/app/shared/`. A request that the server refuses fails the test, unless the test expects it. `app/(app)/app/learner-paths.browser.spec.tsx` carries each request that a signed-in page can send to the real controller, and fails when a new request has no path. The form on Bookmarks has its own test. `.claude/rules/testing-browser.md` says when a test should use them.
-3. Done here: two end-to-end tests that Next really queues requests as `PageShell` does (`tests/e2e/exam-timing.spec.ts`).
+1. Done here: `tests/shared/refused-page-requests.ts` runs after every browser test, and fails it if the server would refuse a request that went through the action modules.
+2. Done here: `createInMemoryServer` and `PageShell`, in `app/(app)/app/shared/`. A request that the server refuses fails the test, unless the test expects it. `app/(app)/app/learner-paths.browser.spec.tsx` carries each of the 25 actions, and the submission of an exam at zero, to the real controller. It fails when a new one has no path. It shows that the server takes the request, not that the page understands the reply. The form on Bookmarks has its own test. `.claude/rules/testing-browser.md` says when a test should use this server, and what it never does.
+3. Done here: two end-to-end tests that Next really does what `PageShell` imitates (`tests/e2e/exam-timing.spec.ts`). It sends one request at a time, and after a link it no longer waits for the one on its way.
 4. Next, by 2027-01-15, in a pull request of its own: the types of option 3, and tests that carry the forms for paying and for managing billing to the real code.
-5. DEBT-559's alert reports what the tests still miss.
+5. An alert on production for what the tests still miss is a change of its own.
 
 ## Verification
 
 - [x] The check fails a test whose page sends what the server refuses, also when the test clears its replies before the check runs.
 - [x] With BUG-403, BUG-406 or BUG-415 put back, a test on the in-memory server fails.
-- [x] `waiting-for-a-reply.browser.spec.tsx`: nine of its ten tests fail on the code before BUG-417's fix. So do both end-to-end tests.
-- [x] The 23 mistakes, planted again: 19 are noticed before an end-to-end run. Seven others, planted to check that the tests do not only fit the first 23: all seven, where three were before.
+- [x] On the code before BUG-417's fix, both end-to-end tests fail, and so do that record's page tests on this server.
+- [x] The 22 mistakes, planted again: 18 are noticed before an end-to-end run. Seven others, planted to check that the tests do not only fit the first 22: all seven, where three were before.
+- [x] A second reviewer planted 11 more, and nothing noticed three. Two of those now fail a test: a reply that Next would not send, and a route that answers a refusal with an error status. The third still passes: counts of two statuses swapped on the server, because the fakes ignore a question's status.
+- [x] A refusal fails the test also when its reply is held back, or comes after the test's last step.
 - [ ] Step 4. The last four are noticed too: an order that History offers and the server no longer takes, and three in paying.
 
 ## Related

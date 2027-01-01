@@ -26,7 +26,7 @@ An error can be unreadable just when the learner needs it. Nothing is lost.
 
 1. Put the tint on the solid card color, for every tone.
 2. Use the solid card alone, with a colored border.
-3. Move messages away from content. On a phone they must stay near what was pressed (DEBT-331).
+3. Move messages away from content. DEBT-331 chose the bottom because the buttons are near it.
 
 ## Resolution (decided)
 
