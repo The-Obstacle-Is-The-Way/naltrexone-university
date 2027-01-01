@@ -41,7 +41,7 @@ The open form covers the page, so a learner gets here with the browser's own Bac
 
 ## Resolution (decided)
 
-Option 1, in `components/question/use-question-report.ts`. The page holds one report for each question.
+Option 1, in `components/question/hooks/use-question-report.ts`. The page holds one report for each question.
 
 - **A reviewed question** shows the form as the learner left it.
 - **A tutor session** moves on to the next unanswered question when the learner returns, and an exam opens on its results. The form closes, and the text is there when they give feedback on that question again.

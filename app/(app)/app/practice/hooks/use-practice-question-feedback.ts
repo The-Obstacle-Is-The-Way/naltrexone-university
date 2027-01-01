@@ -18,7 +18,7 @@ import {
   type QuestionReportControls,
   type QuestionReportSubmitInput,
   useQuestionReport,
-} from '@/components/question/use-question-report';
+} from '@/components/question/hooks/use-question-report';
 import {
   reportClientError,
   shouldReportClientError,

@@ -1,4 +1,4 @@
-import type { QuestionReportControls } from './use-question-report';
+import type { QuestionReportControls } from './hooks/use-question-report';
 
 const ignore = () => undefined;
 

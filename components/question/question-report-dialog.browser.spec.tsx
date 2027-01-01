@@ -2,12 +2,12 @@ import { Activity } from 'react';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { type RenderResult, render } from 'vitest-browser-react';
-import { QuestionReportDialog } from '@/components/question/question-report-dialog';
-import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import {
   type QuestionReportSubmitInput,
   useQuestionReport,
-} from '@/components/question/use-question-report';
+} from '@/components/question/hooks/use-question-report';
+import { QuestionReportDialog } from '@/components/question/question-report-dialog';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { NotificationProvider } from '@/components/ui/notification-provider';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 

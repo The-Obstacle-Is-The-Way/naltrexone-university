@@ -3,7 +3,7 @@
 import type * as React from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { QuestionReportControls } from '@/components/question/use-question-report';
+import type { QuestionReportControls } from '@/components/question/hooks/use-question-report';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
