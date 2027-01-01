@@ -1,0 +1,203 @@
+import { vi } from 'vitest';
+import { createControllerFactories } from '@/lib/container/controllers';
+import type {
+  GatewayFactories,
+  RepositoryFactories,
+} from '@/lib/container/types';
+import { createUseCaseFactories } from '@/lib/container/use-cases';
+import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
+import * as bookmarkController from '@/src/adapters/controllers/bookmark-controller';
+import * as practiceActions from '@/src/adapters/controllers/practice-actions';
+import * as practiceController from '@/src/adapters/controllers/practice-controller';
+import * as questionActions from '@/src/adapters/controllers/question-actions';
+import * as questionController from '@/src/adapters/controllers/question-controller';
+import * as questionFeedbackActions from '@/src/adapters/controllers/question-feedback-actions';
+import * as questionFeedbackController from '@/src/adapters/controllers/question-feedback-controller';
+import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
+import * as questionViewController from '@/src/adapters/controllers/question-view-controller';
+import * as tagActions from '@/src/adapters/controllers/tag-actions';
+import * as tagController from '@/src/adapters/controllers/tag-controller';
+import {
+  FakeAttemptRepository,
+  FakeAuthGateway,
+  FakeBookmarkRepository,
+  FakeIdempotencyKeyRepository,
+  FakeLogger,
+  FakePracticeSessionRepository,
+  FakeQuestionFeedbackRepository,
+  FakeQuestionRepository,
+  FakeRateLimiter,
+  FakeSubscriptionRepository,
+  FakeTagRepository,
+} from '@/src/application/test-helpers/fakes';
+import type {
+  Attempt,
+  PracticeSession,
+  Question,
+  Tag,
+  User,
+} from '@/src/domain/entities';
+import { createSubscription, createUser } from '@/src/domain/test-helpers';
+
+const PAID_UNTIL = new Date('2099-01-01T00:00:00.000Z');
+
+type InMemoryServerSeed = {
+  user?: User;
+  questions?: readonly Question[];
+  attempts?: readonly Attempt[];
+  sessions?: readonly PracticeSession[];
+  tags?: readonly Tag[];
+  now?: () => Date;
+};
+
+function notNeededByThePages(): never {
+  throw new Error('The in-memory server serves the signed-in pages only');
+}
+
+/**
+ * The app's server with its database in memory: the real controllers and use
+ * cases, wired by the container that production uses, over the maintained
+ * fakes. It refuses what the server refuses. A reply that a test makes up does
+ * not, and hid three buttons that failed (BUG-403, BUG-406 and BUG-415).
+ */
+export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
+  const now = seed.now ?? (() => new Date());
+  const user = seed.user ?? createUser({ id: crypto.randomUUID() });
+  const logger = new FakeLogger();
+  const questions = new FakeQuestionRepository(seed.questions ?? []);
+  const attempts = new FakeAttemptRepository(seed.attempts ?? []);
+  const sessions = new FakePracticeSessionRepository(seed.sessions ?? []);
+  const bookmarks = new FakeBookmarkRepository([], now);
+  const feedback = new FakeQuestionFeedbackRepository([], now);
+  const tags = new FakeTagRepository(seed.tags ?? []);
+  const idempotencyKeys = new FakeIdempotencyKeyRepository(now);
+  const subscriptions = new FakeSubscriptionRepository([
+    createSubscription({
+      userId: user.id,
+      status: 'active',
+      currentPeriodEnd: PAID_UNTIL,
+    }),
+  ]);
+  const authGateway = new FakeAuthGateway(user);
+  const rateLimiter = new FakeRateLimiter();
+
+  const repositories: RepositoryFactories<null> = {
+    createAttemptRepository: () => attempts,
+    createBookmarkRepository: () => bookmarks,
+    createIdempotencyKeyRepository: () => idempotencyKeys,
+    createPracticeSessionRepository: () => sessions,
+    createQuestionFeedbackRepository: () => feedback,
+    createQuestionRepository: () => questions,
+    createSubscriptionRepository: () => subscriptions,
+    createTagRepository: () => tags,
+    createClerkEventRepository: notNeededByThePages,
+    createDeletedClerkUserRepository: notNeededByThePages,
+    createPendingStripeCustomerCleanupRepository: notNeededByThePages,
+    createRenewalConsentRecordRepository: notNeededByThePages,
+    createRenewalNoticeDeliveryRepository: notNeededByThePages,
+    createStripeCustomerRepository: notNeededByThePages,
+    createStripeEventRepository: notNeededByThePages,
+    createStripeReconcileRunRepository: notNeededByThePages,
+    createTrialPaymentMethodSetupOperationRepository: notNeededByThePages,
+    createUserRepository: notNeededByThePages,
+  };
+  const gateways: GatewayFactories = {
+    createAuthGateway: () => authGateway,
+    createRateLimiter: () => rateLimiter,
+    createOperationalAlerts: notNeededByThePages,
+    createPaymentGateway: notNeededByThePages,
+    createResendWebhookVerifier: notNeededByThePages,
+    createScheduledWorkflows: notNeededByThePages,
+    createSha256Hasher: notNeededByThePages,
+    createSignedOutReader: notNeededByThePages,
+    createTransactionalEmailGateway: notNeededByThePages,
+    createTrialOfferSigner: notNeededByThePages,
+  };
+  const primitives = {
+    db: {
+      // There is no database: each fake above holds its own data.
+      transaction: <T>(action: (tx: null) => Promise<T>) => action(null),
+    },
+    env: { NEXT_PUBLIC_APP_URL: 'http://localhost:3000' },
+    logger,
+    now,
+  };
+  const controllers = createControllerFactories({
+    primitives,
+    repositories,
+    gateways,
+    useCases: createUseCaseFactories({ primitives, repositories, gateways }),
+    getSessionClerkUserId: notNeededByThePages,
+  });
+
+  return {
+    user,
+    logger,
+    questions,
+    attempts,
+    sessions,
+    bookmarks,
+    feedback,
+    controllers,
+  };
+}
+
+type PageAction = (input: unknown) => Promise<ActionResult<unknown>>;
+
+/** Each action of a module runs the controller's function of the same name. */
+function connect<
+  TActions extends { [Name in keyof TActions]: PageAction },
+  TDeps,
+>(
+  actions: TActions,
+  controller: {
+    [Name in keyof TActions]: (
+      input: unknown,
+      deps: TDeps,
+    ) => ReturnType<TActions[Name]>;
+  },
+  createDeps: () => TDeps,
+) {
+  for (const name in actions) {
+    const action: PageAction = actions[name];
+    vi.mocked(action).mockImplementation((input) =>
+      controller[name](input, createDeps()),
+    );
+  }
+}
+
+/**
+ * Sends every request of the page under test to the server. To see what the
+ * page does about an error or a slow reply, replace that one action's reply
+ * after this call.
+ */
+export function connectPageTo(server: ReturnType<typeof createInMemoryServer>) {
+  const { controllers } = server;
+  connect(
+    bookmarkActions,
+    bookmarkController,
+    controllers.createBookmarkControllerDeps,
+  );
+  connect(
+    practiceActions,
+    practiceController,
+    controllers.createPracticeControllerDeps,
+  );
+  connect(
+    questionActions,
+    questionController,
+    controllers.createQuestionControllerDeps,
+  );
+  connect(
+    questionFeedbackActions,
+    questionFeedbackController,
+    controllers.createQuestionFeedbackControllerDeps,
+  );
+  connect(
+    questionViewActions,
+    questionViewController,
+    controllers.createQuestionViewControllerDeps,
+  );
+  connect(tagActions, tagController, controllers.createTagControllerDeps);
+}

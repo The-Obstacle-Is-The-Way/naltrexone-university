@@ -31,6 +31,17 @@ vi.mock('next/link', () => ({
   }) => createElement('a', { href, ...props }, children),
 }));
 
+// A server action cannot run in a browser. A page test gives each one that its
+// page calls a reply, or connects the page to the in-memory server in
+// app/(app)/app/shared/in-memory-server-test-helpers.ts. They are replaced here
+// because a mock must come before any file that imports the action.
+vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-feedback-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
+
 const VITEST_MOTION_STYLE_ID = 'vitest-motion-style';
 
 const existingMotionStyle = document.getElementById(VITEST_MOTION_STYLE_ID);
