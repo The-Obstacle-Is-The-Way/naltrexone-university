@@ -1,0 +1,47 @@
+# BUG-407: The Exam Clock Can Show Too Much Time After a Sleep
+
+**Status:** Verifying — simulate a sleep on the dev preview, then verify promotion; due 2027-01-12
+**Priority:** P3
+**Date:** 2026-12-31
+
+---
+
+## Summary
+
+If a phone or laptop sleeps during an exam, the clock can show too much time afterward, by up to the length of the sleep. It stays wrong until the next question or the next return to the page.
+
+## Evidence
+
+Found by the random exam runs written for #1932, whose description names one form of it as a known limit. No record held it until now.
+
+1. The page counts down with `performance.now()` (`app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.ts`). [MDN](https://developer.mozilla.org/docs/Web/API/Performance/now) says only browsers on Windows seem to keep that clock running during a sleep. Elsewhere the countdown is wrong after a sleep until the server says how much time is left.
+2. The page asked the server once, when the learner returned. A device that has just woken often has no network yet. In a Chromium test, a 30-minute exam slept for 20 minutes and that one read failed. The clock then showed 29 minutes instead of 9, and nothing asked again.
+3. The clock was also wrong when no return event fired, and when an answer sent before the sleep arrived after it.
+
+The tests simulate a sleep: the wall clock moves on and `performance.now()` does not. No real device was put to sleep.
+
+## Impact
+
+A learner could plan with time they did not have and run out with questions unanswered. The server's deadline never moved, and saved answers were safe.
+
+## Options
+
+1. Compare the browser's two clocks. The wall clock runs on during a sleep, so when it has moved ahead, ask the server until it answers.
+2. Count down with the wall clock. Changing the computer's time would then change the time left, which BUG-347 fixed.
+3. Ask the server at regular intervals. That adds reads to every exam, and BUG-398 is cutting them.
+
+## Resolution (decided)
+
+Option 1. After a sleep the page asks every 5 seconds until the server answers, even with an error. It ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
+
+**What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back. A question that was still loading when the device slept starts from an old time. If the clock read that follows it also fails, the clock stays wrong until the next question or return.
+
+## Verification
+
+- [x] `use-exam-timer-sleep.browser.spec.tsx`: six of its nine tests failed on the old clock. Removing any part of the fix fails at least one test.
+- [x] 2,000 random exam runs of leaving, returning, slow or lost requests, sleep and time running out. The old clock ended wrong in three of them, the new one in none.
+- [ ] On the dev preview, hold `performance.now()` and the network back in an open exam, and check that the clock corrects itself. Then verify promotion.
+
+## Related
+
+BUG-347 made the server the judge of expiry. BUG-405 changed the same reads.

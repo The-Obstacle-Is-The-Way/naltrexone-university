@@ -83,6 +83,7 @@ describe('useExamTimer', () => {
         new Date(Date.parse('2026-05-22T12:00:00.000Z') + offsetMs),
       );
       const onExpire = vi.fn();
+      const openedAt = performance.now();
       function ServerTimer() {
         const timer = useExamTimer({
           deadlineAt: '2026-05-22T12:00:03.000Z',
@@ -91,7 +92,7 @@ describe('useExamTimer', () => {
           onExpire,
           readTiming: async () => ({
             deadlineAt: '2026-05-22T12:00:03.000Z',
-            remainingMs: 3_000,
+            remainingMs: 3_000 - (performance.now() - openedAt),
           }),
         });
         return (

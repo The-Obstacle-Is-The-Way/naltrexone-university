@@ -40,7 +40,7 @@ An answer given through the link is a fresh one, with no record that it follows 
 
 - [x] The tests failed first. `question-page-client-replaced-version.test.tsx` covers a correct answer, an incorrect one, an item left unanswered, a review with no answer and a saved answer that failed to load. Removing each condition from the fix makes one of them fail.
 - [x] `question-page-client-updated-question.browser.spec.tsx` runs the page over the real controllers and use cases: it follows the link and the server grades the choice. It also recovers from an update that arrives while the page is open. The existing tests of current-version retries, provenance, withdrawn questions and exam reviews pass unchanged.
-- [ ] `tests/e2e/content-change-notices.spec.ts` does the same on the real stack.
+- [x] `tests/e2e/content-change-notices.spec.ts` does the same on the real stack.
 - [ ] Record the promotion and the live check.
 
 ## Related

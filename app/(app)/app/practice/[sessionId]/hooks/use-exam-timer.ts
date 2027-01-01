@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import type { PracticeSessionTimingSnapshot } from '@/src/application/shared/practice-session-timing';
 import { MS_PER_SECOND } from '@/src/domain/services';
 
@@ -27,7 +28,19 @@ const EXAM_TIMER_MILESTONES = [
 ] as const;
 
 // Pause after a failed timing read or repeated failures at a confirmed zero.
-const REFUSED_EXPIRY_RETRY_MS = 5_000;
+const RETRY_PAUSE_MS = 5_000;
+
+// A smaller gap between the two clocks is drift, not a sleep.
+const SLEEP_TOLERANCE_MS = 2 * MS_PER_SECOND;
+
+/**
+ * How far the wall clock is ahead of the countdown's clock. This grows while a
+ * device sleeps, because most browsers pause performance.now then (BUG-407).
+ * It only says when to ask the server: a person can set the wall clock.
+ */
+function wallClockLeadMs(): number {
+  return Date.now() - performance.now();
+}
 
 function getCrossedMilestoneAnnouncement(
   previousRemainingSeconds: number | null,
@@ -138,6 +151,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     deadlineAt: string;
     sampleMs: number;
     expiresAt: number;
+    wallClockLeadMs: number;
   } | null>(null);
   const deadlineAt = input.isExamActive ? input.deadlineAt : null;
   const remainingMs = input.remainingMs;
@@ -160,15 +174,28 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             deadlineAt,
             sampleMs: remainingMs,
             expiresAt: performance.now() + remainingMs,
+            wallClockLeadMs: wallClockLeadMs(),
           };
     countdownRef.current = countdown;
     if (callbacksRef.current.serverExpired)
       countdown.expiresAt = performance.now();
     let reading: Promise<boolean> | null = null;
-    let expiryCount = 0;
+    let askedAt = 0;
+    let droppedReads = 0;
     let quickRetryAvailable = true;
     let retryPending = false;
     let retryTimeoutId: number | undefined;
+
+    /** Ignore the read in flight, if there is one, and let a new one start. */
+    function dropReading() {
+      droppedReads += 1;
+      reading = null;
+    }
+
+    /** A read's own limit can pause in a sleep. The wall clock does not. */
+    function isReadingTooOld() {
+      return Date.now() - askedAt > STANDARD_READ_TIMEOUT_MS;
+    }
 
     function releaseExpiry() {
       window.clearTimeout(retryTimeoutId);
@@ -213,8 +240,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       firedDeadlineRef.current = deadlineAt;
       // A read started before zero cannot reopen the exam or delay the
       // fresh sample needed if the server refuses this attempt.
-      expiryCount += 1;
-      reading = null;
+      dropReading();
       void (async () => {
         try {
           const handled = await callbacksRef.current.onExpire();
@@ -235,10 +261,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             releaseExpiry();
             return;
           }
-          retryTimeoutId = window.setTimeout(
-            releaseExpiry,
-            REFUSED_EXPIRY_RETRY_MS,
-          );
+          retryTimeoutId = window.setTimeout(releaseExpiry, RETRY_PAUSE_MS);
         } catch {
           // onExpire reports its own failures; retry on the next tick.
           releaseExpiry();
@@ -251,17 +274,19 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       // Focus must not release the frozen draft during submission.
       if (firedDeadlineRef.current === deadlineAt && !retryPending)
         return Promise.resolve(false);
+      if (reading && isReadingTooOld()) dropReading();
       if (reading) return reading;
-      const atStart = expiryCount;
+      const atStart = droppedReads;
+      const leadWhenAsked = wallClockLeadMs();
+      askedAt = Date.now();
       reading = (async () => {
         try {
           const timing = await callbacksRef.current.readTiming();
-          if (
-            !active ||
-            atStart !== expiryCount ||
-            timing?.deadlineAt !== deadlineAt ||
-            timing.remainingMs === null
-          )
+          if (!active || atStart !== droppedReads || isReadingTooOld())
+            return false;
+          // Any answer ends the asking after a sleep, even one with no time.
+          countdown.wallClockLeadMs = leadWhenAsked;
+          if (timing?.deadlineAt !== deadlineAt || timing.remainingMs === null)
             return false;
           countdown.expiresAt = performance.now() + timing.remainingMs;
           if (timing.remainingMs > 0) {
@@ -272,16 +297,27 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
           return true;
         } catch {
           // A failed refresh keeps the last server sample; finalization still
-          // checks the server cutoff and the next focus can refresh again.
+          // checks the server cutoff. After a sleep, tick asks again.
           return false;
         } finally {
-          if (atStart === expiryCount) {
+          if (atStart === droppedReads) {
             reading = null;
             if (active) update(false);
           }
         }
       })();
       return reading;
+    }
+
+    /** The first read after a sleep often finds no network. Ask until answered. */
+    function tick() {
+      const sleptMs = wallClockLeadMs() - countdown.wallClockLeadMs;
+      if (
+        sleptMs > SLEEP_TOLERANCE_MS &&
+        Date.now() - askedAt >= RETRY_PAUSE_MS
+      )
+        void resync().then(() => update());
+      update();
     }
 
     function onReturn() {
@@ -300,7 +336,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     if (countdown.expiresAt > performance.now())
       void resync().then(() => update());
     update();
-    const intervalId = window.setInterval(() => update(), MS_PER_SECOND);
+    const intervalId = window.setInterval(tick, MS_PER_SECOND);
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('focus', onReturn);
     return () => {
