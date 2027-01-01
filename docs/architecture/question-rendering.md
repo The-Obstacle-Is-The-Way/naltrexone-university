@@ -54,15 +54,15 @@ These three components are the **core question UI**, shared across all contexts:
 | `onSelectChoice` | Interactive | Interactive | Review pages become interactive only after the user enters a retry/new-answer path |
 
 Feedback is conditionally derived by the parent before being passed into `QuestionSurfaceBody`:
-- **Tutor active:** `feedbackResult = !isExamMode && hasBooleanCorrectness(props.submitResult) ? props.submitResult : null` (`app/(app)/app/practice/components/practice-view.tsx:285-288`)
+- **Tutor active:** `feedbackResult = !isExamMode && hasBooleanCorrectness(props.submitResult) ? props.submitResult : null` (`app/(app)/app/practice/components/practice-view.tsx`)
 - **Exam active:** Hidden (feedback deferred until review)
-- **Review modes:** `{submitResult ? <Feedback ... /> : null}` (`app/(app)/app/questions/[slug]/question-page-client.tsx`)
+- **Review modes:** `questionSurfaceFeedback` in `app/(app)/app/questions/[slug]/question-page-client.tsx`. It is set when there is a result, or the answer to a question the session left unanswered, and no saved answer is loading
 
 ### 3.2 Navigator Components (Context-Specific)
 
 | Component | File | Context | Navigation Method |
 |-----------|------|---------|-------------------|
-| `QuestionNavigator` | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx:24-85` | Active session (tutor + exam) during **answering** | **Callback-based** (`onNavigateQuestion(questionId)`) |
+| `QuestionNavigator` | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx` | Active session (tutor + exam) during **answering** | **Callback-based** (`onNavigateQuestion(questionId)`) |
 | `ReviewQuestionNavigator` | `app/(app)/app/questions/[slug]/components/review-question-navigator.tsx` | Post-session review (History, Practice) | **Link-based** (`<Link href={toQuestionRoute(...)}>`) |
 
 **Key difference:** `QuestionNavigator` uses callbacks to change question within the same SPA page state. `ReviewQuestionNavigator` uses Next.js `<Link>` navigation to route between separate question pages.
@@ -86,7 +86,7 @@ behavioral payoff.
 | Context | File:Lines | Buttons |
 |---------|-----------|---------|
 | Practice answering UI (active sessions + quick practice) | `app/(app)/app/practice/components/practice-view.tsx` | Previous (session only), Submit (non-exam only), Next / Review & Submit (exam last question), Bookmark (non-exam only), Mark for review (exam only) |
-| Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx:186-235` | Submit exam (with AlertDialog confirmation) |
+| Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx` | Submit exam (with AlertDialog confirmation) |
 | Post-Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/post-exam-review-view.tsx` | Previous, Next / Finish review, Bookmark |
 | Session Summary | `app/(app)/app/practice/[sessionId]/components/session-summary-view.tsx` | Review Answers (exam only, when reviewable questions exist), New Session, View in History |
 | Question page (all review origins) | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Previous/Next (session review only), Submit (pre-answer), conditional Try Again / Practice Again (non-exam review of the current version only), Bookmark (review mode after bookmark hydration), Back link |
@@ -152,7 +152,7 @@ PracticeSessionPage (server)
 4. `getSessionQuestion` returns a question, `all-answered` or `over`. A fully answered tutor session offers **End session**. An ended session loads results.
 5. For a question, `setLoadState({ status: 'ready' })` triggers `syncQuestionStateFromDraftOrSession()`
 6. Sync restores `selectedChoiceId` and `isAnswered` from `session.latestSelectedChoiceId`
-7. In tutor sessions with prior answers, sync restores `submitResult` from `session.previousSubmission` (`app/(app)/app/practice/shared/use-question-flow-core.ts:156-177`)
+7. In tutor sessions with prior answers, sync restores `submitResult` from `session.previousSubmission` (`app/(app)/app/practice/shared/use-question-flow-core.ts`)
 
 ### Context B: Exam Mode (Active Session)
 
@@ -172,7 +172,7 @@ Same component tree as Tutor, differentiated by `sessionInfo.mode === 'exam'`:
 When the user clicks `Review & Submit` on the last question, `PracticeSessionPageView` loads review data and switches to `ExamReviewView`:
 
 ```text
-PracticeSessionPageView (app/(app)/app/practice/[sessionId]/components/practice-session-page-view.tsx:157 — if (review) → ExamReviewView)
+PracticeSessionPageView (app/(app)/app/practice/[sessionId]/components/practice-session-page-view.tsx — if (review) → ExamReviewView)
   └─ ExamReviewView
        ├─ Header: "Review & Submit"
        ├─ Stats cards: Answered / Unanswered / Marked
@@ -259,7 +259,7 @@ Route:     /app/questions/[slug]?from=history&mode=review&historyHref={encoded}
 
 **Key differences from Context D:**
 - `sessionNavigation` is `null` (no sessionId → no sibling questions)
-- `ReviewQuestionNavigator` NOT rendered (`app/(app)/app/questions/[slug]/question-page-client.tsx` — `if (props.sessionNavigation)`)
+- `ReviewQuestionNavigator` NOT rendered: `app/(app)/app/questions/[slug]/question-page-client.tsx` shows it only when `props.sessionNavigation` is set
 - No sequential navigation (no `sessionId` → no sibling questions)
 - Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]. A version since replaced offers neither, and links to the current version
 - Review-mode bookmark action appears once bookmark hydration resolves
@@ -325,8 +325,8 @@ Dashboard and bookmarks standalone review variants reuse the same question-page 
 
 This behavior is resolved by SPEC-030 implementation.
 
-- `NextQuestion` now includes optional `session.previousSubmission` (`src/application/use-cases/get-next-question.ts:30-51`), hydrated for answered tutor-session questions (`src/application/use-cases/get-next-question.ts:196-216`)
-- `useQuestionFlowCore` restores `submitResult` from `previousSubmission` during question sync (`app/(app)/app/practice/shared/use-question-flow-core.ts:156-177`)
+- `NextQuestion` now includes optional `session.previousSubmission`, hydrated for answered tutor-session questions (`src/application/use-cases/get-next-question.ts`)
+- `useQuestionFlowCore` restores `submitResult` from `previousSubmission` during question sync (`app/(app)/app/practice/shared/use-question-flow-core.ts`)
 - Result: tutor-mode revisit preserves selected answer, correctness highlighting, and explanation
 
 ---

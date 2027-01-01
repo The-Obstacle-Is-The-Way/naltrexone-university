@@ -35,7 +35,7 @@ A learner could plan with time they did not have and run out with questions unan
 
 Option 1. After a sleep the page asks every 5 seconds until the server answers. It notices any sleep of more than two seconds since the page opened, even one while a question was loading or the learner was on another page. It ignores an answer that took more than the 10 seconds a read may take. A read that fails without a sleep is not repeated.
 
-These repeats wait while an earlier read hangs. Next sends a page's server actions one at a time, so a pile of reads would hold back the learner's next save. A new question and a refused submission at zero still ask at once. So does a return to the page, unless a read less than 10 seconds old is under way.
+These repeats wait while an earlier read hangs. Next sends a page's server actions one at a time, so a pile of reads would hold back the learner's next save. A new question, a return from another page of the app and a refused submission at zero still ask at once. So does a return to the browser tab, unless a read less than 10 seconds old is under way.
 
 When the page finds no time left, it sends the learner's last choice before it asks for the time again. That rule now sits where every clock read starts (`resync` in `use-exam-timer.ts`). The reads themselves moved to `exam-timing-reads.ts`.
 

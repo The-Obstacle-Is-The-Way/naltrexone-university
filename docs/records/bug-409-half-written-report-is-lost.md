@@ -61,7 +61,7 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 
 - [x] Page tests type half a report, leave and return on a reviewed question, in a tutor session and in an exam's review. A fourth sends one and returns before the reply. All four failed first.
 - [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first. One-off runs also found the text again in a resumed tutor session and in an exam's review.
-- [x] The form's own tests of writing and sending now run with the real state behind it. Removing any part of the fix fails at least one test.
+- [x] `question-report-dialog.browser.spec.tsx` now writes and sends with the real state behind the form. Removing any part of the fix fails at least one test.
 - [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first. A one-off run of the real app signed a second learner in from the same tab, with and without the key.
 - [ ] Verify promotion. Its check on the dev preview: write half a report, go Back and Forward, and send it.
 
