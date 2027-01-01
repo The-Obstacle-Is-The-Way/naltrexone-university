@@ -505,6 +505,7 @@ export function usePracticeSessionPageModel(
   function endVisit(leftSessionId: string) {
     sessionGenerationRef.current += 1;
     summaryRecoveryRef.current = null;
+    const wasClosed = completedSessionId.current === leftSessionId;
     completedSessionId.current = null;
     // The page can also be moving on to another session.
     const canReturn = currentSessionIdRef.current === leftSessionId;
@@ -524,7 +525,9 @@ export function usePracticeSessionPageModel(
     questionFlow.resetQuestionState();
     // Without a question, ready would read as "No more questions found."
     questionFlow.setLoadState({ status: 'loading' });
-    if (canReturn && reviewStage.keepReview()) {
+    // A closed page has no review to return to, even while a submission it
+    // sent is unanswered (BUG-405).
+    if (canReturn && !wasClosed && reviewStage.keepReview()) {
       keptRef.current = 'review';
       return;
     }

@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
@@ -62,9 +63,18 @@ function mockExam() {
   );
 }
 
+// Next keeps a page the learner leaves mounted inside a hidden Activity.
+function sessionPage(mode: 'visible' | 'hidden') {
+  return (
+    <Activity mode={mode}>
+      <PracticeSessionPageModelViewProbe />
+    </Activity>
+  );
+}
+
 async function renderExam() {
   mockExam();
-  const screen = await render(<PracticeSessionPageModelViewProbe />);
+  const screen = await render(sessionPage('visible'));
   await expect.element(screen.getByRole('timer')).toBeVisible();
   return screen;
 }
@@ -169,6 +179,41 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     await expectClosed(screen);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['away', 'back'])(
+    'stays closed when a submission it sent is refused once the learner is %s',
+    async (learner) => {
+      const screen = await renderExam();
+      abandonInAnotherTab();
+      const missing = errorResult('NOT_FOUND', MISSING_SESSION);
+      const clock =
+        createDeferred<
+          Awaited<ReturnType<typeof getPracticeSessionTimingMock>>
+        >();
+      const submission =
+        createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+      getPracticeSessionTimingMock.mockReturnValueOnce(clock.promise);
+      finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
+      // A clock read just before zero, so the page closes while it submits.
+      await vi.advanceTimersByTimeAsync(9_500);
+      window.dispatchEvent(new Event('focus'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+      clock.resolve(missing);
+      await expectClosed(screen);
+
+      await screen.rerender(sessionPage('hidden'));
+      if (learner === 'away') submission.resolve(missing);
+      await vi.advanceTimersByTimeAsync(0);
+      await screen.rerender(sessionPage('visible'));
+      await expectClosed(screen);
+      submission.resolve(missing);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
+
+      await expectClosed(screen);
+      expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('leaves the next session alone when the answer comes late', async () => {
     mockExam();

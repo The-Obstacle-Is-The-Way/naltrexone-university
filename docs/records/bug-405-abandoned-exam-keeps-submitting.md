@@ -10,7 +10,7 @@
 
 A page still showing an exam that the learner abandoned kept its countdown. At zero it submitted the exam, heard that it does not exist, and tried again every 5 seconds until someone closed the tab.
 
-Corrected 2026-12-31 after an independent challenge: one tab is enough to cause it, **Try again** would have hung after zero, and three claims were too broad.
+Corrected 2026-12-31 after an independent challenge: one tab is enough to cause it, **Try again** would have hung after zero, and three claims were too broad. Corrected again after a review of the built fix: leaving while a submission was unanswered brought the exam back as a review, and its owner resumes an exam from the Practice page, not the dashboard.
 
 ## Evidence
 
@@ -32,20 +32,20 @@ Nothing was lost, because the learner chose to abandon the exam. A forgotten tab
 
 ## Resolution (decided)
 
-Option 1. The page uses the lock it already has for a session that is over, so no late reply can reopen the exam or submit it again. It shows the error with **Try again** and **Return to dashboard**. It also reads the clock when the learner returns to it, so an old page closes its exam then, before zero.
+Option 1. The page uses the lock it already has for a session that is over, so no late reply can reopen the exam or submit it again, even if the learner leaves and returns in between. It shows the error with **Try again** and **Return to dashboard**. It also reads the clock when the learner returns to it, so an old page closes its exam then, before zero.
 
 **What stays**
 
 - **Review & Submit** has no clock. An abandoned exam left there neither closes by itself nor repeats anything.
-- The server gives the same answer when another account has signed in. The page then drops a choice that was not saved yet. The exam is safe, and its owner can reopen it from the dashboard.
+- The server gives the same answer when another account has signed in. The page then drops a choice that was not saved yet. The exam is safe. Once its owner has signed back in, they can resume it from the Practice page, or leave this page and return. **Try again** on it only says that the session has not ended.
 - A signed-out tab also retries, because signing in again lets the submission through. From the code, Clerk refreshes a tab that sees a sign-out, and the app sends it to sign-in. That was not tested.
 
 ## Verification
 
-- [x] Page tests that failed first (`use-practice-session-page-model-abandoned-exam.browser.spec.tsx`): one submission at zero, closing on return before and after zero, a review that had failed to load, **Try again**, and a late answer that leaves the next session alone. The cached-page suite covers one tab.
+- [x] Page tests that failed first (`use-practice-session-page-model-abandoned-exam.browser.spec.tsx`): one submission at zero, closing on return before and after zero, a review that had failed to load, **Try again**, and leaving while a submission is unanswered. One more test checks that a late answer leaves the next session alone. The cached-page suite covers one tab.
 - [x] Removing any part of the fix fails one of those tests. A failed clock read, a refused draft and an early refusal still retry (`use-practice-session-page-model-timer.browser.spec.tsx`).
 - [ ] On the dev preview, abandon an exam in a second tab and return to the first. Repeat in one tab. Then verify promotion.
 
 ## Related
 
-BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages. This fix adds no stage and no flag, so its reducer stays in Waiting.
+BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages and left a reducer for the next change to this page's behavior. This fix was that change. The owner's delegate deferred the reducer again on 2026-12-31, because rewriting the page's state in the same change would have made a small fix hard to review. It now waits for a change that adds a stage, or a ref or flag that decides what the page shows. This fix adds neither.

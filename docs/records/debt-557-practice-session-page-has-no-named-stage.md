@@ -10,7 +10,7 @@
 
 With no next question, the learner needs a tutor’s **End session** card, an exam’s **Review & Submit** screen or the results. The server knows which one. The old question action returned `null` for all three. An unexplained refusal could also send the page looking for results.
 
-Corrected 2026-12-31: rechecked the record after #1927 and #1929, narrowed the bug history and reproduced the risk to already-open pages. Step 3 now waits for a change that adds a stage or a flag. BUG-405’s fix adds neither.
+Corrected 2026-12-31: rechecked the record after #1927 and #1929, narrowed the bug history and reproduced the risk to already-open pages. Step 3 first waited for the next change to this page's behavior, and BUG-405’s fix was that change. The owner's delegate deferred it again, until a change adds a stage or a flag, because a rewrite would have hidden that small fix.
 
 ## Evidence
 
