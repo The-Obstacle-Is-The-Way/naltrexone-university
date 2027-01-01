@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
 import { createQuestionProps } from './practice-view-test-helpers';
 
@@ -238,9 +239,7 @@ describe('PracticeView bookmarks', () => {
           rating: null,
           feedbackStatus: 'idle',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
         onTryAgain={() => undefined}
         onToggleBookmark={() => undefined}

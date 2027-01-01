@@ -43,6 +43,7 @@ const submitAnswer = vi.mocked(questionActions.submitAnswer);
 const setBookmark = vi.mocked(bookmarkActions.setBookmark);
 const rateQuestion = vi.mocked(feedbackActions.rateQuestion);
 const submitQuestionReport = vi.mocked(feedbackActions.submitQuestionReport);
+const getPreviousAttempt = vi.mocked(questionViewActions.getPreviousAttempt);
 const startPracticeSession = vi.mocked(practiceActions.startPracticeSession);
 const discardPracticeSession = vi.mocked(
   practiceActions.discardPracticeSession,
@@ -63,6 +64,15 @@ const answer = {
   choiceExplanations: [],
 };
 
+const savedAnswer = ok({
+  kind: 'attempt' as const,
+  ...answer,
+  selectedChoiceId: choiceId,
+  answeredAt: '2026-12-01T00:00:00.000Z',
+  sessionMode: null,
+  isOmitted: false,
+});
+
 beforeEach(() => {
   getNextQuestion.mockResolvedValue(
     ok(createNextQuestion({ questionId, choices })),
@@ -77,28 +87,23 @@ beforeEach(() => {
   vi.mocked(feedbackActions.getQuestionRating).mockResolvedValue(
     ok({ rating: null }),
   );
-  vi.mocked(questionViewActions.getQuestionBySlug).mockResolvedValue(
-    ok({
-      questionId,
-      slug: 'q-1',
-      stemMd: 'Stem',
-      difficulty: 'easy',
-      choices,
-      availability: 'available',
-      superseded: false,
-      answerKeyChanged: false,
-    }),
+  vi.mocked(questionViewActions.getQuestionBySlug).mockImplementation(
+    async (input) =>
+      ok({
+        questionId,
+        slug: 'q-1',
+        stemMd: 'Stem',
+        difficulty: 'easy',
+        choices,
+        availability: 'available',
+        superseded: false,
+        answerKeyChanged: false,
+        review: (input as { review?: object }).review
+          ? { attemptId: answer.attemptId }
+          : null,
+      }),
   );
-  vi.mocked(questionViewActions.getPreviousAttempt).mockResolvedValue(
-    ok({
-      kind: 'attempt',
-      ...answer,
-      selectedChoiceId: choiceId,
-      answeredAt: '2026-12-01T00:00:00.000Z',
-      sessionMode: null,
-      isOmitted: false,
-    }),
-  );
+  getPreviousAttempt.mockResolvedValue(savedAnswer);
   vi.mocked(practiceActions.countAvailableQuestionsByStatus).mockResolvedValue(
     ok({ counts: { unanswered: 1, incorrect: 0, bookmarked: 0 } }),
   );
@@ -145,10 +150,6 @@ async function openAbandon(screen: RenderResult) {
 
 async function openFeedback(screen: RenderResult) {
   await screen.getByRole('button', { name: 'Give feedback' }).click();
-  await pickProblem(screen);
-}
-
-async function pickProblem(screen: RenderResult) {
   await screen.getByRole('radio', { name: 'Other' }).click();
 }
 
@@ -248,8 +249,8 @@ const controls: {
     where: 'a reviewed question',
     page: reviewed,
     steps: openFeedback,
-    // The form comes back open and blank.
-    stepsAgain: pickProblem,
+    // The form comes back as it was.
+    stepsAgain: async () => {},
     request: submitQuestionReport,
   },
   {
@@ -332,3 +333,83 @@ test.each(cases)(
     await expect.poll(() => request.mock.calls.length).toBe(sent + 1);
   },
 );
+
+/** Comes back to the review, which first takes its buttons away to read again. */
+async function leaveAndReturnToReview(screen: RenderResult) {
+  const answerRead = createDeferred<typeof savedAnswer>();
+  getPreviousAttempt.mockReturnValue(answerRead.promise);
+  await screen.rerender(shown(reviewed, 'hidden'));
+  await screen.rerender(shown(reviewed, 'visible'));
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  answerRead.resolve(savedAnswer);
+}
+
+test('keeps a half-written report for a learner who returns to a review', async () => {
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  const details = screen.getByRole('textbox', { name: /Add details/ });
+  await details.fill('The stem does not say');
+
+  await leaveAndReturnToReview(screen);
+
+  await expect.element(details).toHaveValue('The stem does not say');
+  await expect
+    .element(screen.getByRole('radio', { name: 'Other' }))
+    .toBeChecked();
+});
+
+test('closes a report that was stored while the learner was away', async () => {
+  const reply = createDeferred<ActionResult<{ feedbackId: string }>>();
+  submitQuestionReport.mockReturnValueOnce(reply.promise);
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+  await screen.rerender(shown(reviewed, 'hidden'));
+  reply.resolve(ok({ feedbackId: crypto.randomUUID() }));
+  await new Promise((resolve) => setTimeout(resolve));
+  await screen.rerender(shown(reviewed, 'visible'));
+
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await expect
+    .element(screen.getByRole('radio', { name: 'Other' }))
+    .not.toBeChecked();
+  // The thanks would have appeared over the page they had gone to.
+  expect(screen.getByTestId('app-toast').elements()).toHaveLength(0);
+});
+
+test('says on the next page that a report was not stored', async () => {
+  const reply = createDeferred<ActionResult<never>>();
+  submitQuestionReport.mockReturnValueOnce(reply.promise);
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+  await screen.rerender(shown(reviewed, 'hidden'));
+  reply.resolve(refusal());
+
+  await expect
+    .element(screen.getByTestId('app-toast'))
+    .toHaveTextContent(
+      "Your earlier feedback wasn't sent. Check your connection and try again.",
+    );
+});
+
+test('confirms a report whose reply arrives after the learner returns', async () => {
+  const reply = createDeferred<ActionResult<{ feedbackId: string }>>();
+  submitQuestionReport.mockReturnValueOnce(reply.promise);
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  const send = screen.getByRole('button', { name: 'Submit feedback' });
+  await send.click();
+
+  await leaveAndReturnToReview(screen);
+
+  await expect.element(send).toBeDisabled();
+  reply.resolve(ok({ feedbackId: crypto.randomUUID() }));
+  await expect
+    .element(screen.getByText('Thanks — our editors will take a look.'))
+    .toBeVisible();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  expect(submitQuestionReport).toHaveBeenCalledTimes(1);
+});

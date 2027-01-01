@@ -6,6 +6,7 @@ import {
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/practice-page-logic';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import {
   type ChoiceSelectionOrigin,
@@ -30,7 +31,7 @@ export type UsePracticeQuestionAnswerFlowOutput = {
   question: NextQuestion | null;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   loadState: LoadState;
   isPending: boolean;
   canSubmit: boolean;

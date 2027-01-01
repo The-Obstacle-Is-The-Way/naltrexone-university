@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, and R42 with BUG-399.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, R42 with BUG-399, and R43 with BUG-400 and BUG-401.
 
 ## Practice sessions
 
@@ -68,8 +68,9 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-cached.browser.spec.tsx`: `submits the choice first on return when the learner leaves %s the submission at zero`
+- `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer-sleep.browser.spec.tsx`: `sends the last answer without asking for the time first when $moment finds no time left`
 
-The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
+The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. That clock can pause while a device sleeps, so after a sleep the page asks until the server answers (BUG-407). At zero the page locks the choices, sends the draft before it asks for the time again, and retries with the same draft and elapsed time. That submission has a route of its own, and a retry does not wait for the time. So once the page knows that the time is up, a slow request already on its way cannot hold the draft back past the grace window (BUG-412). If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `refuses timer finalization before expiry even without a final draft`
 - `src/application/use-cases/finalize-exam-answers-deadline.test.ts`: `keeps early exam finalization endedAt at now`
@@ -78,6 +79,7 @@ The server owns expiry. The browser counts down from server remaining time, usin
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `shows an unexpected failure at zero and retries the captured choice`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-expiry-races.browser.spec.tsx`: `keeps a late question locked at zero after a failed expiry and a failed timing check`
 - `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer.browser.spec.tsx`: `rechecks a refused expiry without waiting for a pre-expiry read or applying its result`
+- `app/(app)/app/practice/[sessionId]/hooks/use-exam-timer-sleep.browser.spec.tsx`: `asks every five seconds after a sleep until the server answers`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `keeps the draft frozen when a positive sample requested before zero arrives during submission`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `allows changes again when the server corrects a premature expiry`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `resynchronizes a premature expiry without losing the selection after a failed save`
@@ -178,6 +180,19 @@ A hold blocks its exact revision from activation. A published replacement remain
 - `tests/integration/question-repository-key-corrections.integration.test.ts`: `includes a latest answer whose key was corrected since, but not one whose stem was reworded`
 - `tests/integration/seed-revision-append.integration.test.ts`: `keeps a graded attempt on its revision and grade after a key correction`
 - `components/question/question-update-notice.test.tsx`: `says the attempt is not scored and links to the corrected question`
+
+### R43. The review of an answered question shows one version throughout: the one the learner answered, with that answer and that version's explanation. From a review, a new answer goes only to the current version, which the review of a replaced one links to.
+
+An item the learner left unanswered has no answer of theirs to show. Its review shows the version their session asked.
+
+If the learner did answer, and the answer key of the version they answered was corrected since, the review leaves its explanation out and says why, because it was written for the old answer ([F-5's ungraded form](../design-system/pattern-registry.md#f-5-feedback-answer-card)).
+
+- `src/application/use-cases/get-question-for-view.test.ts`: `shows the revision the learner answered for a question still published`
+- `src/application/use-cases/get-question-for-view.test.ts`: `shows an unanswered item of a finished session as its bound revision while the question is published`
+- `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `explains the version it shows when the learner answers the newer one between its two reads`
+- `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `shows nothing of a session review in the review from Bookmarks`
+- `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `takes a new answer on the current version only`
+- `components/question/feedback-ungraded.test.tsx`: `says why the explanation is not shown`
 
 ### R26. A release built from unchanged content keeps the question's current revision, even when the same content was stored in an earlier revision.
 

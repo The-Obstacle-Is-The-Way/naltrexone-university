@@ -202,6 +202,25 @@ export function useQuestionPageModel(
     input.attemptId,
   ]);
 
+  // First of these hooks: Next.js sends a page's reads one at a time, in this
+  // order, and this is the one the learner is waiting for.
+  const {
+    isLoadingPreviousAttempt,
+    reviewHydrationState,
+    reviewSessionMode,
+    resetReviewHydrationState,
+  } = useQuestionPagePreviousAttempt({
+    mode: input.mode,
+    attemptId: normalizedAttemptId,
+    sessionId: normalizedSessionId,
+    loadState: questionLoadState,
+    question,
+    setSelectedChoiceId,
+    setSubmitResult,
+    setSessionUnansweredReveal,
+    isMounted,
+    startTransition,
+  });
   const { bookmarkStatus, isBookmarkHydrated, isBookmarked, onToggleBookmark } =
     useQuestionPageBookmarks({
       mode: input.mode,
@@ -225,23 +244,6 @@ export function useQuestionPageModel(
       isMounted,
       startTransition,
     });
-  const {
-    isLoadingPreviousAttempt,
-    reviewHydrationState,
-    reviewSessionMode,
-    resetReviewHydrationState,
-  } = useQuestionPagePreviousAttempt({
-    mode: input.mode,
-    attemptId: normalizedAttemptId,
-    sessionId: normalizedSessionId,
-    loadState: questionLoadState,
-    question,
-    setSelectedChoiceId,
-    setSubmitResult,
-    setSessionUnansweredReveal,
-    isMounted,
-    startTransition,
-  });
 
   const canSubmit = useMemo(() => {
     return canSubmitQuestionAnswer({

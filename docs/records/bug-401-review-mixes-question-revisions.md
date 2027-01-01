@@ -1,6 +1,6 @@
 # BUG-401: Review Can Pair an Older Question With a Newer Explanation
 
-**Status:** Open — bind both review reads to the same answer
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -26,15 +26,18 @@ A learner can study the wrong feedback. Reloading after the other tab finishes g
 
 Return the reviewed attempt ID with the question and use it for the second read, or load both parts together.
 
-## Resolution (decided)
+## Resolution
 
-Bind both parts to one answer. Preserve an explicit absence of a reviewable answer and the existing rules for session reviews.
+The question's read now says which attempt it shows: `review.attemptId`, or `null` when the learner has none (`get-question-for-view.ts`). When the address names no attempt or session, the page asks for that attempt's result instead of searching for the latest again. The server's log of these reads now has `hasAttemptId` true. With no attempt the page asks for nothing, so an answer given meanwhile in another tab waits for the next load. Reviews that name an attempt or a session already read one answer, and keep their rules (`use-question-page-previous-attempt.ts`). A page still open after a rollback can hear from an older release, which names no attempt. It then asks for the latest, as before.
+
+Next.js keeps one page per question, whatever the rest of its address. So a review could start with what another review of the same question had left there. An independent review of this fix found that it let those leftovers show: for about half a second, the newer question stood beside the older explanation and a disabled **Try Again**. Each review now has its own state (the key in `question-page-client.tsx`), and so does answering outside a review.
 
 ## Verification
 
-- [ ] Reproduce the two-tab ordering first. Show a single revision's stem, choices, selection, feedback and update notice in History and Bookmarks.
-- [ ] Check a pinned attempt, a session item, no prior answer, an omission, a corrected key and an active exam.
-- [ ] Link the PR that binds the two standalone review reads, separate from the DEBT-557 audit. Record its promotion and browser check.
+- [x] `question-page-client-updated-question.browser.spec.tsx` reproduces the two-tab order over the real controllers and use cases, and failed first. The page now shows one version's stem, choices, selection and explanation, from History and from Bookmarks.
+- [x] `get-question-for-view.test.ts` checks the attempt named for the latest answer, a named attempt, a session item, an omitted or unanswered item, no answer, another learner's attempt and an exam in progress. A corrected key does not change which attempt is named, and the tests of its notice pass unchanged.
+- [x] `question-page-client-updated-question.browser.spec.tsx` also opens a question from Bookmarks after a session's review of it, while other reads wait. That test failed first. A production build of the page shows only the newer version, and shows it sooner than the live code.
+- [ ] Record the promotion and the live check.
 
 ## Related
 

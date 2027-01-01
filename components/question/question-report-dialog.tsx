@@ -1,7 +1,9 @@
 'use client';
 
 import type * as React from 'react';
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { QuestionReportControls } from '@/components/question/hooks/use-question-report';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,17 +32,23 @@ const CATEGORY_LABELS: Record<QuestionFeedbackCategory, string> = {
 };
 
 const CATEGORY_VALIDATION_MESSAGE = 'Choose a category to send your feedback.';
+const SENT_MESSAGE = 'Thanks — our editors will take a look.';
+const FAILED_MESSAGE =
+  "Couldn't send your feedback. Check your connection and try again.";
+// For a learner who has moved on, and may have sent another report since.
+const LATE_FAILED_MESSAGE =
+  "Your earlier feedback wasn't sent. Check your connection and try again.";
 const NEAR_LIMIT_REMAINING_COUNT = 100;
+// PointerEvent.button of a mouse's Back button. Forward is the next number.
+const MOUSE_BACK_BUTTON = 3;
 
-export type QuestionReportSubmitInput = {
-  category: QuestionFeedbackCategory;
-  comment: string | null;
-};
+/** A radio is only a point in its card, and the browser shows no more of it. */
+function showCard(radio: Element) {
+  radio.closest('label')?.scrollIntoView({ block: 'nearest' });
+}
 
 export type QuestionReportDialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  submitReport: (input: QuestionReportSubmitInput) => Promise<boolean>;
+  report: QuestionReportControls;
   disabled?: boolean;
 };
 
@@ -49,11 +57,17 @@ export type QuestionReportDialogFormProps = {
   comment: string;
   validationError: string | null;
   isSubmitting: boolean;
+  hasFailed: boolean;
+  descriptionId: string;
+  failureId: string;
   onCancel: () => void;
   onCategoryChange: (category: QuestionFeedbackCategory) => void;
   onCommentChange: (comment: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-  firstCategoryInputRef?: React.Ref<HTMLInputElement>;
+  formRef?: React.Ref<HTMLFormElement>;
+  /** The chosen category, or the first one. */
+  currentCategoryInputRef?: React.Ref<HTMLInputElement>;
+  submitButtonRef?: React.Ref<HTMLButtonElement>;
 };
 
 export function QuestionReportDialogForm({
@@ -61,12 +75,19 @@ export function QuestionReportDialogForm({
   comment,
   validationError,
   isSubmitting,
+  hasFailed,
+  descriptionId,
+  failureId,
   onCancel,
   onCategoryChange,
   onCommentChange,
   onSubmit,
-  firstCategoryInputRef,
+  formRef,
+  currentCategoryInputRef,
+  submitButtonRef,
 }: QuestionReportDialogFormProps) {
+  // A page the learner left stays in the document, and can have this form open.
+  const commentId = useId();
   const errorId = useId();
   const counterId = useId();
   const remainingCharacters =
@@ -74,18 +95,28 @@ export function QuestionReportDialogForm({
   const isNearLimit = remainingCharacters <= NEAR_LIMIT_REMAINING_COUNT;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Give feedback</DialogTitle>
-        <DialogDescription>
-          Spotted an issue or have a suggestion? This goes to our medical
-          editors and won't affect your score.
-        </DialogDescription>
-      </DialogHeader>
-      <form className="space-y-4" onSubmit={onSubmit}>
+    <form
+      ref={formRef}
+      className="flex min-h-0 flex-col gap-4"
+      onSubmit={onSubmit}
+    >
+      {/* Only this part scrolls, so the message and the buttons stay in view.
+          It is `relative` for the sr-only radios, to move with their cards. */}
+      <div className="relative -mx-6 -mt-6 space-y-4 overflow-y-auto border-border border-b px-6 pt-6 pb-4">
+        <DialogHeader>
+          <DialogTitle>Give feedback</DialogTitle>
+          <DialogDescription id={descriptionId}>
+            Spotted an issue or have a suggestion? This goes to our medical
+            editors and won't affect your score.
+          </DialogDescription>
+        </DialogHeader>
         <fieldset
           className="space-y-2"
           aria-describedby={validationError ? errorId : undefined}
+          onFocus={({ target }) => {
+            // For the keyboard only: a card should not move under the pointer.
+            if (target.matches(':focus-visible')) showCard(target);
+          }}
         >
           <legend className="text-sm font-medium text-foreground">
             What's this about?
@@ -93,12 +124,13 @@ export function QuestionReportDialogForm({
           <div className="grid gap-2">
             {AllQuestionFeedbackCategories.map((option, index) => {
               const selected = category === option;
+              const isCurrent = category ? selected : index === 0;
 
               return (
                 <label
                   key={option}
                   className={cn(
-                    'block w-full rounded-xl border border-foreground/50 bg-background/50 p-4 text-left shadow-sm transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] dark:border-foreground/40 dark:bg-background/50',
+                    'block w-full scroll-my-2 rounded-xl border border-foreground/50 bg-background/50 p-4 text-left shadow-sm transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] dark:border-foreground/40 dark:bg-background/50',
                     !selected &&
                       !isSubmitting &&
                       'cursor-pointer hover:border-foreground/55 hover:bg-foreground/[0.06] dark:hover:border-foreground/50 dark:hover:bg-foreground/[0.05]',
@@ -108,11 +140,14 @@ export function QuestionReportDialogForm({
                   )}
                 >
                   <input
-                    ref={index === 0 ? firstCategoryInputRef : undefined}
+                    ref={isCurrent ? currentCategoryInputRef : undefined}
                     type="radio"
                     name="category"
                     value={option}
                     checked={selected}
+                    // Tab stops at one radio of a group. The dialog's own Tab
+                    // handling does not know that.
+                    tabIndex={isCurrent ? 0 : -1}
                     disabled={isSubmitting}
                     onChange={() => onCategoryChange(option)}
                     className="sr-only"
@@ -124,22 +159,17 @@ export function QuestionReportDialogForm({
               );
             })}
           </div>
-          {validationError ? (
-            <p id={errorId} role="alert" className="text-sm text-destructive">
-              {validationError}
-            </p>
-          ) : null}
         </fieldset>
 
         <div className="space-y-2">
           <label
-            htmlFor="question-report-comment"
+            htmlFor={commentId}
             className="text-sm font-medium text-foreground"
           >
             Add details (optional)
           </label>
           <Textarea
-            id="question-report-comment"
+            id={commentId}
             name="comment"
             autoComplete="off"
             maxLength={MAX_QUESTION_FEEDBACK_COMMENT_LENGTH}
@@ -160,121 +190,97 @@ export function QuestionReportDialogForm({
             {comment.length} / {MAX_QUESTION_FEEDBACK_COMMENT_LENGTH}
           </p>
         </div>
+      </div>
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            Submit feedback
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      {validationError ? (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {validationError}
+        </p>
+      ) : null}
+      {hasFailed ? (
+        <p id={failureId} role="alert" className="text-sm text-destructive">
+          {FAILED_MESSAGE}
+        </p>
+      ) : null}
+
+      <DialogFooter className="flex-row flex-wrap">
+        <Button
+          type="button"
+          variant="outline"
+          className="flex-1 sm:flex-none"
+          disabled={isSubmitting}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          ref={submitButtonRef}
+          type="submit"
+          className="flex-1 sm:flex-none"
+          disabled={isSubmitting}
+        >
+          Submit feedback
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
 export function QuestionReportDialog({
-  open,
-  onOpenChange,
-  submitReport,
+  report,
   disabled = false,
 }: QuestionReportDialogProps) {
   const { notify } = useNotification();
-  const [category, setCategory] = useState<QuestionFeedbackCategory | null>(
-    null,
-  );
-  const [comment, setComment] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const firstCategoryInputRef = useRef<HTMLInputElement>(null);
-  const submissionGenerationRef = useRef(0);
-  const previousOpenRef = useRef(open);
+  const currentCategoryInputRef = useRef<HTMLInputElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const failureId = useId();
+  const isSending = report.status === 'sending';
+  const hasFailed = report.status === 'failed';
 
-  const resetDialogLifecycle = useCallback(() => {
-    submissionGenerationRef.current += 1;
-    setCategory(null);
-    setComment('');
-    setValidationError(null);
-    setIsSubmitting(false);
-  }, []);
-
-  useLayoutEffect(() => {
-    const wasOpen = previousOpenRef.current;
-    previousOpenRef.current = open;
-
-    if (wasOpen && !open) resetDialogLifecycle();
-  }, [open, resetDialogLifecycle]);
-
-  useLayoutEffect(() => {
+  // The button is off while the report is sent, which takes the focus from it.
+  const statusRef = useRef(report.status);
+  statusRef.current = report.status;
+  useEffect(() => {
+    if (!isSending) return;
     return () => {
-      submissionGenerationRef.current += 1;
+      if (statusRef.current === 'failed') submitButtonRef.current?.focus();
     };
-  }, []);
+  }, [isSending]);
 
-  function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      previousOpenRef.current = false;
-      resetDialogLifecycle();
-    }
-    onOpenChange(nextOpen);
+  function focusCurrentCategory() {
+    const radio = currentCategoryInputRef.current;
+    if (!radio) return;
+    radio.focus();
+    showCard(radio);
+  }
+
+  function setOpen(open: boolean) {
+    setValidationError(null);
+    report.setOpen(open);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // A stored report leaves its form empty, and the form then fades out.
+    if (!report.isOpen) return;
 
-    if (!category) {
-      setValidationError(CATEGORY_VALIDATION_MESSAGE);
-      firstCategoryInputRef.current?.focus();
+    if (!report.category) {
+      // The message must take its room before the category comes into view.
+      flushSync(() => setValidationError(CATEGORY_VALIDATION_MESSAGE));
+      focusCurrentCategory();
       return;
     }
 
-    setValidationError(null);
-    setIsSubmitting(true);
-    const submissionGeneration = submissionGenerationRef.current + 1;
-    submissionGenerationRef.current = submissionGeneration;
-
-    const trimmedComment = comment.trim();
-    try {
-      const didSubmit = await submitReport({
-        category,
-        comment: trimmedComment.length > 0 ? trimmedComment : null,
-      });
-
-      if (submissionGenerationRef.current !== submissionGeneration) return;
-
-      if (!didSubmit) {
-        notify({
-          message: "Couldn't send your feedback. Check your connection.",
-          tone: 'error',
-        });
-        setIsSubmitting(false);
-        return;
-      }
-
-      notify({
-        message: 'Thanks — our editors will take a look.',
-        tone: 'success',
-      });
-      handleOpenChange(false);
-    } catch {
-      if (submissionGenerationRef.current !== submissionGeneration) return;
-
-      notify({
-        message: "Couldn't send your feedback. Check your connection.",
-        tone: 'error',
-      });
-      setIsSubmitting(false);
-    }
+    const news = await report.send();
+    if (news === 'sent') notify({ message: SENT_MESSAGE, tone: 'success' });
+    if (news === 'failed')
+      notify({ message: LATE_FAILED_MESSAGE, tone: 'error' });
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={report.isOpen} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -285,20 +291,44 @@ export function QuestionReportDialog({
           Give feedback
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] flex-col"
+        // Opening moves the focus, which can cut off the failure's alert, so
+        // the description includes it.
+        aria-describedby={
+          hasFailed ? `${descriptionId} ${failureId}` : descriptionId
+        }
+        onOpenAutoFocus={(event) => {
+          // By default the first category gets the focus. If the form comes
+          // back with another one chosen, Space would then change it.
+          if (isSending) return;
+          event.preventDefault();
+          focusCurrentCategory();
+        }}
+        onPointerDownOutside={(event) => {
+          // The learner is leaving the page, not the form.
+          if (event.detail.originalEvent.button >= MOUSE_BACK_BUTTON)
+            event.preventDefault();
+        }}
+      >
         <QuestionReportDialogForm
-          category={category}
-          comment={comment}
+          category={report.category}
+          comment={report.comment}
           validationError={validationError}
-          isSubmitting={isSubmitting}
-          onCancel={() => handleOpenChange(false)}
-          onCategoryChange={(nextCategory) => {
-            setCategory(nextCategory);
+          isSubmitting={isSending}
+          hasFailed={hasFailed}
+          descriptionId={descriptionId}
+          failureId={failureId}
+          onCancel={() => setOpen(false)}
+          onCategoryChange={(category) => {
+            report.edit({ category });
             setValidationError(null);
           }}
-          onCommentChange={setComment}
+          onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
-          firstCategoryInputRef={firstCategoryInputRef}
+          formRef={report.formRef}
+          currentCategoryInputRef={currentCategoryInputRef}
+          submitButtonRef={submitButtonRef}
         />
       </DialogContent>
     </Dialog>

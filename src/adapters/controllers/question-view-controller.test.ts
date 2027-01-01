@@ -152,6 +152,7 @@ describe('question-view-controller', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: null,
         },
       });
     });
@@ -190,6 +191,7 @@ describe('question-view-controller', () => {
           availability: 'available',
           superseded: true,
           answerKeyChanged: false,
+          review: { attemptId: attempt.id },
         },
       });
     });
@@ -390,6 +392,7 @@ describe('question-view-controller', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: null,
         },
       });
     });

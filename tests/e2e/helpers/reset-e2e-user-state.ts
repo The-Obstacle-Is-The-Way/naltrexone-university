@@ -237,6 +237,9 @@ const defaultServices: E2EUserStateResetServices = {
         await tx.unsafe('DELETE FROM idempotency_keys WHERE user_id = $1', [
           userId,
         ]);
+        await tx.unsafe('DELETE FROM question_feedback WHERE user_id = $1', [
+          userId,
+        ]);
         await tx.unsafe('DELETE FROM attempts WHERE user_id = $1', [userId]);
         await tx.unsafe('DELETE FROM bookmarks WHERE user_id = $1', [userId]);
         await tx.unsafe('DELETE FROM practice_sessions WHERE user_id = $1', [

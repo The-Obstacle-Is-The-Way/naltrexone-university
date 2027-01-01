@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { toQuestionRoute } from '@/lib/routes';
 import type { GetCompletedSessionQuestionsWithFeedbackOutput } from '@/src/adapters/controllers/practice-controller';
 import {
@@ -313,9 +314,7 @@ describe('PostExamReviewView', () => {
         rating: null,
         feedbackStatus: 'idle',
         onRate: () => undefined,
-        isReportOpen: false,
-        openReport: () => undefined,
-        submitReport: async () => true,
+        report: createQuestionReportControls(),
       },
     });
 
@@ -338,9 +337,7 @@ describe('PostExamReviewView', () => {
         rating: 'helpful',
         feedbackStatus: 'saved',
         onRate: () => undefined,
-        isReportOpen: false,
-        openReport: () => undefined,
-        submitReport: async () => true,
+        report: createQuestionReportControls(),
       },
     });
     const actionBar = doc.querySelector('[data-testid="bottom-action-bar"]');
@@ -470,9 +467,7 @@ describe('PostExamReviewView', () => {
         rating: null,
         feedbackStatus: 'idle',
         onRate: () => undefined,
-        isReportOpen: false,
-        openReport: () => undefined,
-        submitReport: async () => true,
+        report: createQuestionReportControls(),
       },
     });
 
@@ -491,9 +486,7 @@ describe('PostExamReviewView', () => {
         rating: null,
         feedbackStatus: 'idle',
         onRate: () => undefined,
-        isReportOpen: false,
-        openReport: () => undefined,
-        submitReport: async () => true,
+        report: createQuestionReportControls(),
       },
     });
     const panel = doc.getElementById('practice-question-panel');

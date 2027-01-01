@@ -27,6 +27,7 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -73,7 +74,7 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
     });
     await expect
       .element(screen.getByTestId('question-rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
   });
 
   it('submits report context for a standalone review question', async () => {
@@ -86,6 +87,7 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -154,6 +156,7 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: null },
           choices: [
             { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           ],

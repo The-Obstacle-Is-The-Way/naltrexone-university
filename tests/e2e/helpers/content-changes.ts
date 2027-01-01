@@ -20,6 +20,8 @@ export type AnswerOutcome = 'correct' | 'incorrect';
 export type ContentChanges = {
   /** The E2E user answered correctly; the key then moved (ADR-022 Decision 4). */
   keyCorrectedAttempt(): Promise<ReviewedAttempt>;
+  /** The E2E user answered correctly; a distractor was then reworded. */
+  updatedAttempt(): Promise<ReviewedAttempt>;
   /** The E2E user answered; the question was then placed under review. */
   heldAttempt(outcome?: AnswerOutcome): Promise<ReviewedAttempt>;
   /** The E2E user answered; nothing changed since. */
@@ -86,6 +88,12 @@ export async function openContentChanges(): Promise<ContentChanges> {
         const created = await question('key');
         const attemptId = await answer(created);
         await reviseQuestion(db, created, 'key');
+        return { slug: created.slug, attemptId };
+      },
+      async updatedAttempt() {
+        const created = await question('updated');
+        const attemptId = await answer(created);
+        await reviseQuestion(db, created, 'distractor');
         return { slug: created.slug, attemptId };
       },
       async heldAttempt(outcome) {

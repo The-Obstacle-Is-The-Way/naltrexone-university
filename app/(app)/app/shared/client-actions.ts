@@ -4,12 +4,14 @@ import * as questionActions from '@/src/adapters/controllers/question-actions';
 import * as questionFeedbackActions from '@/src/adapters/controllers/question-feedback-actions';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import * as tagActions from '@/src/adapters/controllers/tag-actions';
+import * as examSubmission from './exam-submission';
 import { redirectOnUnsubscribed } from './redirect-on-unsubscribed';
 
-// BUG-365: the server actions app pages call. Each leaves for Pricing when it
-// finds no subscription; tests/app-client-action-imports.test.ts keeps app code
-// from importing the actions directly. Each call reads its module at call time,
-// so test spies on the action modules still apply.
+// BUG-365: the server actions app pages call, and submitExpiredExam, which is a
+// plain request. Each leaves for Pricing when it finds no subscription;
+// tests/app-client-action-imports.test.ts keeps app code from importing the
+// actions directly. Each call reads its module at call time, so test spies on
+// the action modules still apply.
 
 export const startPracticeSession = redirectOnUnsubscribed((input) =>
   practiceActions.startPracticeSession(input),
@@ -34,6 +36,9 @@ export const discardPracticeSession = redirectOnUnsubscribed((input) =>
 );
 export const finalizeExamAnswers = redirectOnUnsubscribed((input) =>
   practiceActions.finalizeExamAnswers(input),
+);
+export const submitExpiredExam = redirectOnUnsubscribed((input) =>
+  examSubmission.submitExpiredExam(input),
 );
 export const getPracticeSessionReview = redirectOnUnsubscribed((input) =>
   practiceActions.getPracticeSessionReview(input),
