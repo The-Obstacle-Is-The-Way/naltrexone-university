@@ -36,7 +36,8 @@ const alreadyEnded = errorResult('CONFLICT', 'Practice session already ended', {
 async function runOutDuring(action: 'save' | 'question' | 'mark') {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
-  mockActiveTimedExam('2026-05-22T12:00:01.000Z', [
+  // A faked clock runs on while a click waits, so leave time for the clicks.
+  mockActiveTimedExam('2026-05-22T12:00:05.000Z', [
     BROWSER_QUESTION_1_ID,
     BROWSER_QUESTION_2_ID,
   ]);
@@ -66,7 +67,7 @@ async function runOutDuring(action: 'save' | 'question' | 'mark') {
       exact: true,
     })
     .click();
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(5_000);
   expect(examSubmissionRouteMock).toHaveBeenCalledTimes(1);
 
   const results = screen.getByRole('heading', { name: 'Session Summary' });
