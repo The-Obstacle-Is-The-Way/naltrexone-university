@@ -341,6 +341,7 @@ test('a slow clock read holds up the next request of an exam, not its choices', 
   await startSession(page, 'exam', 5);
   await clockRead;
 
+  await expect(page.getByRole('radio').first()).toBeEnabled();
   await selectChoiceByLabel(page, 'A');
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await next.click();
