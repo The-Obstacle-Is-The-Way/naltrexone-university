@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MAX_QUESTION_FEEDBACK_COMMENT_LENGTH } from '@/src/adapters/shared/validation-limits';
+import { createQuestionReportControls } from './question-report-test-helpers';
 
 type QuestionReportDialogModule = typeof import('./question-report-dialog');
 
@@ -21,9 +22,7 @@ function renderDialog(
 ) {
   const html = renderToStaticMarkup(
     <QuestionReportDialog
-      open={false}
-      onOpenChange={() => undefined}
-      submitReport={async () => true}
+      report={createQuestionReportControls()}
       {...overrides}
     />,
   );

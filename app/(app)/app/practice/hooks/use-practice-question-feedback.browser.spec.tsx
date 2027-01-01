@@ -58,7 +58,7 @@ function Probe({
       <div data-testid="feedback-status">{output.feedbackStatus}</div>
       <div data-testid="rating">{output.rating ?? 'none'}</div>
       <div data-testid="is-report-open">
-        {output.isReportOpen ? 'true' : 'false'}
+        {output.report.isOpen ? 'true' : 'false'}
       </div>
       <div data-testid="attempt-id">{currentAttemptId}</div>
       <div data-testid="report-comment">{reportComment}</div>
@@ -68,19 +68,20 @@ function Probe({
       <button type="button" onClick={() => output.onRate(null)}>
         retract
       </button>
-      <button type="button" onClick={() => output.openReport()}>
+      <button type="button" onClick={() => output.report.setOpen(true)}>
         open-report
       </button>
-      <button type="button" onClick={() => output.openReport(false)}>
+      <button type="button" onClick={() => output.report.setOpen(false)}>
         close-report
       </button>
       <button
         type="button"
         onClick={() => {
-          void output.submitReport({
+          output.report.edit({
             category: 'ambiguous_wording',
             comment: reportComment,
           });
+          void output.report.send();
         }}
       >
         submit-report
@@ -295,7 +296,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
     });
   });
 
-  it('opens and closes the report dialog state and submits report context', async () => {
+  it('submits report context and closes the form once it is sent', async () => {
     const screen = await render(<Probe />);
     await expect
       .element(screen.getByTestId('is-report-open'))

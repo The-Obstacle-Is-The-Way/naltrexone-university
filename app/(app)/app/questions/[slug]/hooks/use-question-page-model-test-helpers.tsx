@@ -167,7 +167,7 @@ export function Probe({
         {output.questionFeedback.rating ?? 'none'}
       </div>
       <div data-testid="is-report-open">
-        {output.questionFeedback.isReportOpen ? 'true' : 'false'}
+        {output.questionFeedback.report.isOpen ? 'true' : 'false'}
       </div>
       <button
         type="button"
@@ -214,19 +214,20 @@ export function Probe({
       <button
         type="button"
         data-testid="trigger-open-report"
-        onClick={() => output.questionFeedback.openReport()}
+        onClick={() => output.questionFeedback.report.setOpen(true)}
       >
         Trigger open report
       </button>
       <button
         type="button"
         data-testid="trigger-submit-report"
-        onClick={() =>
-          void output.questionFeedback.submitReport({
+        onClick={() => {
+          output.questionFeedback.report.edit({
             category: 'ambiguous_wording',
             comment: 'Needs source',
-          })
-        }
+          });
+          void output.questionFeedback.report.send();
+        }}
       >
         Trigger submit report
       </button>

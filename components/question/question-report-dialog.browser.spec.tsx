@@ -1,8 +1,11 @@
-import { Activity, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { QuestionReportDialog } from '@/components/question/question-report-dialog';
+import {
+  type QuestionReportSubmitInput,
+  useQuestionReport,
+} from '@/components/question/use-question-report';
 import { NotificationProvider } from '@/components/ui/notification-provider';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
@@ -10,29 +13,37 @@ const REPORT_SUCCESS_MESSAGE = 'Thanks — our editors will take a look.';
 const REPORT_FAILURE_MESSAGE =
   "Couldn't send your feedback. Check your connection.";
 
+type SubmitReport = (input: QuestionReportSubmitInput) => Promise<boolean>;
+
+const QUESTION = { questionId: crypto.randomUUID() };
+const ANOTHER_QUESTION = { questionId: crypto.randomUUID() };
+const always = () => true;
+
 function DialogProbe({
   submitReport = async () => true,
-  onOpenChangeObserved,
-  openOverride,
+  question = QUESTION,
+  isMounted = always,
+  isReading = false,
 }: {
-  submitReport?: Parameters<typeof QuestionReportDialog>[0]['submitReport'];
-  onOpenChangeObserved?: (open: boolean) => void;
-  openOverride?: boolean;
+  submitReport?: SubmitReport;
+  question?: { questionId: string } | null;
+  isMounted?: () => boolean;
+  /** A page takes its buttons away while it reads its question again. */
+  isReading?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-
-  function handleOpenChange(nextOpen: boolean) {
-    onOpenChangeObserved?.(nextOpen);
-    setOpen(nextOpen);
-  }
+  const report = useQuestionReport({
+    question,
+    isMounted,
+    submit: (_about, input) => submitReport(input),
+  });
 
   return (
     <NotificationProvider>
-      <QuestionReportDialog
-        open={openOverride ?? open}
-        onOpenChange={handleOpenChange}
-        submitReport={submitReport}
-      />
+      {isReading ? (
+        <div>Loading question…</div>
+      ) : (
+        <QuestionReportDialog report={report} />
+      )}
     </NotificationProvider>
   );
 }
@@ -54,7 +65,7 @@ test('validates category, submits selected feedback, closes, and returns focus',
 
   await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
   await screen.getByRole('textbox', { name: 'Add details (optional)' }).click();
-  await userEvent.keyboard('Needs a clearer stem.');
+  await userEvent.keyboard(' Needs a clearer stem. ');
   await screen.getByRole('button', { name: 'Submit feedback' }).click();
 
   await expect.poll(() => submitReport.mock.calls.length).toBe(1);
@@ -65,59 +76,84 @@ test('validates category, submits selected feedback, closes, and returns focus',
   await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(trigger).toHaveFocus();
-});
 
-test('unmounting supersedes an in-flight report submission', async () => {
-  const submission = createDeferred<boolean>();
-  const submitReport = vi.fn().mockReturnValue(submission.promise);
-  const onOpenChange = vi.fn();
-  const screen = await render(
-    <NotificationProvider>
-      <QuestionReportDialog
-        open
-        onOpenChange={onOpenChange}
-        submitReport={submitReport}
-      />
-    </NotificationProvider>,
-  );
-
-  await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-
-  await screen.rerender(
-    <NotificationProvider>
-      <div>Report dialog removed</div>
-    </NotificationProvider>,
-  );
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  const openChangeCountAfterUnmount = onOpenChange.mock.calls.length;
-
-  submission.resolve(true);
-  await submission.promise;
-
-  expect(onOpenChange).toHaveBeenCalledTimes(openChangeCountAfterUnmount);
+  await trigger.click();
   await expect
-    .element(screen.getByText(REPORT_SUCCESS_MESSAGE))
-    .not.toBeInTheDocument();
+    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
+    .toHaveValue('');
+  await expect
+    .element(screen.getByRole('button', { name: 'Submit feedback' }))
+    .toBeEnabled();
 });
 
-test('cannot send a report again after a return while the first is still being sent', async () => {
-  const submitReport = vi.fn(() => new Promise<boolean>(() => {}));
-  // Next keeps recently visited routes mounted inside a hidden Activity.
-  const page = (mode: 'visible' | 'hidden') => (
-    <Activity mode={mode}>
-      <DialogProbe submitReport={submitReport} openOverride />
-    </Activity>
+test('says nothing about a reply on a hidden page, and can send the report again', async () => {
+  const submission = createDeferred<boolean>();
+  const submitReport = vi
+    .fn()
+    .mockReturnValueOnce(submission.promise)
+    .mockResolvedValue(true);
+  let isVisible = true;
+  const screen = await render(
+    <DialogProbe submitReport={submitReport} isMounted={() => isVisible} />,
   );
-  const screen = await render(page('visible'));
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
+  const details = screen.getByRole('textbox', { name: /Add details/ });
+  await details.fill('Needs a clearer stem.');
+  const submit = screen.getByRole('button', { name: 'Submit feedback' });
+  await submit.click();
+
+  isVisible = false;
+  submission.resolve(false);
+
+  await expect.element(submit).toBeEnabled();
+  await expect.element(details).toHaveValue('Needs a clearer stem.');
+
+  isVisible = true;
+  await submit.click();
+  await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
+  expect(screen.getByTestId('app-toast').elements()).toHaveLength(1);
+});
+
+test('cannot send a report again while the first is still being sent', async () => {
+  const submission = createDeferred<boolean>();
+  const submitReport = vi.fn(() => submission.promise);
+  const screen = await render(<DialogProbe submitReport={submitReport} />);
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
   await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
   const submit = screen.getByRole('button', { name: 'Submit feedback' });
   await submit.click();
 
-  await screen.rerender(page('hidden'));
-  await screen.rerender(page('visible'));
+  await screen.rerender(<DialogProbe submitReport={submitReport} isReading />);
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  await screen.rerender(<DialogProbe submitReport={submitReport} />);
   await expect.element(submit).toBeDisabled();
+  submit.element().closest('form')?.requestSubmit();
+
+  submission.resolve(true);
+  await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  expect(submitReport).toHaveBeenCalledTimes(1);
+});
+
+test('closes without its question, and keeps what was entered for a return', async () => {
+  const screen = await render(<DialogProbe />);
+  const trigger = screen.getByRole('button', { name: 'Give feedback' });
+  const details = screen.getByRole('textbox', { name: /Add details/ });
+  await trigger.click();
+  await details.fill('About the first question');
+
+  await screen.rerender(<DialogProbe question={null} />);
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  await screen.rerender(<DialogProbe question={ANOTHER_QUESTION} />);
+  await trigger.click();
+  await expect.element(details).toHaveValue('');
+  await details.fill('About the second question');
+
+  await screen.rerender(<DialogProbe />);
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  await trigger.click();
+  await expect.element(details).toHaveValue('About the first question');
 });
 
 test('stale success cannot close or reset a newer report submission', async () => {
@@ -178,13 +214,7 @@ test('closing the dialog alone supersedes its in-flight submission', async () =>
     .fn()
     .mockReturnValueOnce(firstSubmission.promise)
     .mockReturnValueOnce(secondSubmission.promise);
-  const onOpenChangeObserved = vi.fn();
-  const screen = await render(
-    <DialogProbe
-      submitReport={submitReport}
-      onOpenChangeObserved={onOpenChangeObserved}
-    />,
-  );
+  const screen = await render(<DialogProbe submitReport={submitReport} />);
   const trigger = screen.getByRole('button', { name: 'Give feedback' });
 
   await trigger.click();
@@ -194,12 +224,9 @@ test('closing the dialog alone supersedes its in-flight submission', async () =>
 
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  const openChangeCountAfterClose = onOpenChangeObserved.mock.calls.length;
-
   firstSubmission.resolve(true);
   await firstSubmission.promise;
 
-  expect(onOpenChangeObserved).toHaveBeenCalledTimes(openChangeCountAfterClose);
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect
     .element(screen.getByText(REPORT_SUCCESS_MESSAGE))
@@ -213,77 +240,6 @@ test('closing the dialog alone supersedes its in-flight submission', async () =>
   secondSubmission.resolve(true);
   await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-});
-
-test('a controlled close supersedes the in-flight submission before reopening', async () => {
-  const firstSubmission = createDeferred<boolean>();
-  const secondSubmission = createDeferred<boolean>();
-  const submitReport = vi
-    .fn()
-    .mockReturnValueOnce(firstSubmission.promise)
-    .mockReturnValueOnce(secondSubmission.promise);
-  const onOpenChangeObserved = vi.fn();
-  const screen = await render(
-    <DialogProbe
-      openOverride
-      submitReport={submitReport}
-      onOpenChangeObserved={onOpenChangeObserved}
-    />,
-  );
-
-  await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
-  await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Externally closed report A');
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-
-  await screen.rerender(
-    <DialogProbe
-      openOverride={false}
-      submitReport={submitReport}
-      onOpenChangeObserved={onOpenChangeObserved}
-    />,
-  );
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-
-  await screen.rerender(
-    <DialogProbe
-      openOverride
-      submitReport={submitReport}
-      onOpenChangeObserved={onOpenChangeObserved}
-    />,
-  );
-  await expect
-    .element(screen.getByRole('button', { name: 'Submit feedback' }))
-    .toBeEnabled();
-  await expect
-    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
-    .toHaveValue('');
-
-  await screen.getByRole('radio', { name: 'Other' }).click();
-  await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Current report B');
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(2);
-
-  firstSubmission.resolve(true);
-  await firstSubmission.promise;
-
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
-  await expect
-    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
-    .toHaveValue('Current report B');
-  await expect
-    .element(screen.getByRole('button', { name: 'Submit feedback' }))
-    .toBeDisabled();
-  await expect
-    .element(screen.getByText(REPORT_SUCCESS_MESSAGE))
-    .not.toBeInTheDocument();
-
-  secondSubmission.resolve(true);
-  await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
 });
 
 test('stale failed result cannot notify or re-enable a newer report submission', async () => {
@@ -423,6 +379,13 @@ test('cancels, resets the form, and returns focus to the trigger', async () => {
   await expect
     .element(screen.getByRole('radio', { name: 'Other' }))
     .not.toBeChecked();
+
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await trigger.click();
+  await expect.element(screen.getByRole('dialog')).toBeVisible();
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
 });
 
 test('keeps the dialog open when submit throws', async () => {

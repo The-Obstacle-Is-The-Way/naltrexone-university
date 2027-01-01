@@ -15,14 +15,16 @@ import {
 } from '@/app/(app)/app/shared/question-feedback-actions';
 import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import {
+  type QuestionReportControls,
+  type QuestionReportSubmitInput,
+  useQuestionReport,
+} from '@/components/question/use-question-report';
+import {
   reportClientError,
   shouldReportClientError,
 } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
-import type {
-  QuestionFeedbackCategory,
-  QuestionFeedbackRating,
-} from '@/src/domain/value-objects';
+import type { QuestionFeedbackRating } from '@/src/domain/value-objects';
 
 const QUESTION_RATING_LOOKUP_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 
@@ -39,12 +41,7 @@ export type UsePracticeQuestionFeedbackOutput = {
   rating: QuestionFeedbackRating | null;
   feedbackStatus: PracticeQuestionFeedbackStatus;
   onRate: (rating: QuestionFeedbackRating | null) => void;
-  isReportOpen: boolean;
-  openReport: (open?: boolean) => void;
-  submitReport: (input: {
-    category: QuestionFeedbackCategory;
-    comment: string | null;
-  }) => Promise<boolean>;
+  report: QuestionReportControls;
 };
 
 export function usePracticeQuestionFeedback(
@@ -53,7 +50,6 @@ export function usePracticeQuestionFeedback(
   const [rating, setRating] = useState<QuestionFeedbackRating | null>(null);
   const [feedbackStatus, setFeedbackStatus] =
     useState<PracticeQuestionFeedbackStatus>('idle');
-  const [isReportOpen, setIsReportOpen] = useState(false);
   const latestRatingLookupRequestId = useRef(0);
   const feedbackStateVersionRef = useRef(0);
   const ratingRequestKeySlotsRef = useRef(createRequestKeySlotStore());
@@ -82,7 +78,6 @@ export function usePracticeQuestionFeedback(
       feedbackStateVersionRef.current += 1;
       setRating(null);
       setFeedbackStatus('idle');
-      setIsReportOpen(false);
       return;
     }
 
@@ -173,24 +168,14 @@ export function usePracticeQuestionFeedback(
     [questionContext, rating],
   );
 
-  const openReport = useCallback((open = true) => {
-    setIsReportOpen(open);
-  }, []);
-
   const submitReport = useCallback(
-    async (report: {
-      category: QuestionFeedbackCategory;
-      comment: string | null;
-    }): Promise<boolean> => {
-      if (!questionContext) return false;
-
-      const questionId = questionContext.questionId;
+    (about: FeedbackQuestionContext, report: QuestionReportSubmitInput) => {
       const requestKeyOwner = claimRequestKeySlot(
         reportRequestKeySlotsRef.current,
-        questionId,
+        about.questionId,
       );
       return submitReportForQuestion({
-        question: questionContext,
+        question: about,
         category: report.category,
         comment: report.comment,
         reportRequestToken: requestKeyOwner.token,
@@ -206,15 +191,18 @@ export function usePracticeQuestionFeedback(
         isMounted: () => isMountedRef.current(),
       });
     },
-    [questionContext],
+    [],
   );
+  const report = useQuestionReport({
+    question: questionContext,
+    submit: submitReport,
+    isMounted: input.isMounted,
+  });
 
   return {
     rating,
     feedbackStatus,
     onRate,
-    isReportOpen,
-    openReport,
-    submitReport,
+    report,
   };
 }

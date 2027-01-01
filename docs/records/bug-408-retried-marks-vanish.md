@@ -1,6 +1,6 @@
 # BUG-408: Retried Marks Vanish on the Next Question
 
-**Status:** Verifying — fixed; the promotion remains; due 2027-01-12
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P4
 **Date:** 2027-01-01
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { toQuestionRoute } from '@/lib/routes';
 import type { QuestionAvailability } from '@/src/domain/value-objects';
 import {
@@ -360,9 +361,7 @@ describe('QuestionView', () => {
             rating: null,
             feedbackStatus: 'idle',
             onRate: () => undefined,
-            isReportOpen: false,
-            openReport: () => undefined,
-            submitReport: async () => true,
+            report: createQuestionReportControls(),
           }}
           submitResult={{
             attemptId: fixtureAttempt1Id,
@@ -617,9 +616,7 @@ describe('QuestionView', () => {
           rating: null,
           feedbackStatus: 'idle',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
         onToggleBookmark={() => undefined}
       />,
@@ -659,9 +656,7 @@ describe('QuestionView', () => {
           rating: 'helpful',
           feedbackStatus: 'saved',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
       />,
     );
@@ -708,9 +703,7 @@ describe('QuestionView', () => {
           rating: 'helpful',
           feedbackStatus: 'saved',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
       />,
     );

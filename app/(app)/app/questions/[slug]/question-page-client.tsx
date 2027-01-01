@@ -183,9 +183,7 @@ export type QuestionViewProps = {
   isBookmarked?: boolean | undefined;
   questionFeedback?:
     | (QuestionFeedbackRatingProps & {
-        isReportOpen: boolean;
-        openReport: (open?: boolean) => void;
-        submitReport: QuestionReportDialogProps['submitReport'];
+        report: QuestionReportDialogProps['report'];
       })
     | null
     | undefined;
@@ -540,9 +538,7 @@ export function QuestionView(props: QuestionViewProps) {
           questionFeedback &&
           !isWithdrawn ? (
             <QuestionReportDialog
-              open={questionFeedback.isReportOpen}
-              onOpenChange={questionFeedback.openReport}
-              submitReport={questionFeedback.submitReport}
+              report={questionFeedback.report}
               disabled={props.isPending}
             />
           ) : null}

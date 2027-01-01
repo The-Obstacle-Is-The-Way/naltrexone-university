@@ -44,6 +44,7 @@ export type AppLayoutDeps = {
 };
 
 export type EntitledAppUser = {
+  userId: string;
   subscriptionStatus: SubscriptionStatus | null;
   plan: SubscriptionPlan | null;
   trialEndsAt: Date | null;
@@ -92,6 +93,7 @@ export async function enforceEntitledAppUser(
       : null;
 
   return {
+    userId: authState.user.id,
     subscriptionStatus,
     plan: authState.entitlement.plan ?? null,
     trialEndsAt: authState.entitlement.trialEndsAt ?? null,
@@ -283,8 +285,10 @@ export async function renderAppLayout(input: {
     input.createTrialPaymentMethodActionFn ?? createTrialPaymentMethodAction;
   const nowFn = input.nowFn ?? (() => new Date());
 
-  const [{ subscriptionStatus, plan, trialEndsAt, trialEnding }, authNav] =
-    await Promise.all([enforceEntitledAppUserFn(), authNavFn()]);
+  const [
+    { userId, subscriptionStatus, plan, trialEndsAt, trialEnding },
+    authNav,
+  ] = await Promise.all([enforceEntitledAppUserFn(), authNavFn()]);
   const banner =
     subscriptionStatus === 'pastDue' ? (
       <PastDueBanner />
@@ -301,8 +305,15 @@ export async function renderAppLayout(input: {
       />
     ) : undefined;
 
+  // Next.js keeps the pages a learner left, with what they entered, through a
+  // sign-out. The key drops them when someone else signs in from the same tab.
   return (
-    <AppLayoutShell authNav={authNav} mobileNav={mobileNav} banner={banner}>
+    <AppLayoutShell
+      key={userId}
+      authNav={authNav}
+      mobileNav={mobileNav}
+      banner={banner}
+    >
       {input.children}
     </AppLayoutShell>
   );

@@ -1,7 +1,8 @@
 'use client';
 
 import type * as React from 'react';
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { QuestionReportControls } from '@/components/question/use-question-report';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -32,15 +33,8 @@ const CATEGORY_LABELS: Record<QuestionFeedbackCategory, string> = {
 const CATEGORY_VALIDATION_MESSAGE = 'Choose a category to send your feedback.';
 const NEAR_LIMIT_REMAINING_COUNT = 100;
 
-export type QuestionReportSubmitInput = {
-  category: QuestionFeedbackCategory;
-  comment: string | null;
-};
-
 export type QuestionReportDialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  submitReport: (input: QuestionReportSubmitInput) => Promise<boolean>;
+  report: QuestionReportControls;
   disabled?: boolean;
 };
 
@@ -180,101 +174,44 @@ export function QuestionReportDialogForm({
 }
 
 export function QuestionReportDialog({
-  open,
-  onOpenChange,
-  submitReport,
+  report,
   disabled = false,
 }: QuestionReportDialogProps) {
   const { notify } = useNotification();
-  const [category, setCategory] = useState<QuestionFeedbackCategory | null>(
-    null,
-  );
-  const [comment, setComment] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const firstCategoryInputRef = useRef<HTMLInputElement>(null);
-  const submissionGenerationRef = useRef(0);
-  const previousOpenRef = useRef(open);
 
-  const resetDialogLifecycle = useCallback(() => {
-    submissionGenerationRef.current += 1;
-    setCategory(null);
-    setComment('');
+  function setOpen(open: boolean) {
     setValidationError(null);
-    setIsSubmitting(false);
-  }, []);
-
-  useLayoutEffect(() => {
-    const wasOpen = previousOpenRef.current;
-    previousOpenRef.current = open;
-
-    if (wasOpen && !open) resetDialogLifecycle();
-  }, [open, resetDialogLifecycle]);
-
-  useLayoutEffect(() => {
-    return () => {
-      submissionGenerationRef.current += 1;
-    };
-  }, []);
-
-  function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      previousOpenRef.current = false;
-      resetDialogLifecycle();
-    }
-    onOpenChange(nextOpen);
+    report.setOpen(open);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!category) {
+    if (!report.category) {
       setValidationError(CATEGORY_VALIDATION_MESSAGE);
       firstCategoryInputRef.current?.focus();
       return;
     }
 
-    setValidationError(null);
-    setIsSubmitting(true);
-    const submissionGeneration = submissionGenerationRef.current + 1;
-    submissionGenerationRef.current = submissionGeneration;
-
-    const trimmedComment = comment.trim();
-    try {
-      const didSubmit = await submitReport({
-        category,
-        comment: trimmedComment.length > 0 ? trimmedComment : null,
-      });
-
-      if (submissionGenerationRef.current !== submissionGeneration) return;
-
-      if (!didSubmit) {
-        notify({
-          message: "Couldn't send your feedback. Check your connection.",
-          tone: 'error',
-        });
-        setIsSubmitting(false);
-        return;
-      }
-
-      notify({
-        message: 'Thanks — our editors will take a look.',
-        tone: 'success',
-      });
-      handleOpenChange(false);
-    } catch {
-      if (submissionGenerationRef.current !== submissionGeneration) return;
-
-      notify({
-        message: "Couldn't send your feedback. Check your connection.",
-        tone: 'error',
-      });
-      setIsSubmitting(false);
-    }
+    const outcome = await report.send();
+    if (outcome === 'dropped') return;
+    notify(
+      outcome === 'sent'
+        ? {
+            message: 'Thanks — our editors will take a look.',
+            tone: 'success',
+          }
+        : {
+            message: "Couldn't send your feedback. Check your connection.",
+            tone: 'error',
+          },
+    );
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={report.isOpen} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -287,16 +224,16 @@ export function QuestionReportDialog({
       </DialogTrigger>
       <DialogContent>
         <QuestionReportDialogForm
-          category={category}
-          comment={comment}
+          category={report.category}
+          comment={report.comment}
           validationError={validationError}
-          isSubmitting={isSubmitting}
-          onCancel={() => handleOpenChange(false)}
-          onCategoryChange={(nextCategory) => {
-            setCategory(nextCategory);
+          isSubmitting={report.isSending}
+          onCancel={() => setOpen(false)}
+          onCategoryChange={(category) => {
+            report.edit({ category });
             setValidationError(null);
           }}
-          onCommentChange={setComment}
+          onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
           firstCategoryInputRef={firstCategoryInputRef}
         />

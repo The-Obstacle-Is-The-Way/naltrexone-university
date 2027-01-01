@@ -1,0 +1,61 @@
+# BUG-409: Leaving the Page Loses a Half-Written Report
+
+**Status:** Verifying — promotion and a live check remain; due 2027-01-12
+**Priority:** P3
+**Date:** 2027-01-01
+
+---
+
+## Summary
+
+A learner who is writing under **Give feedback** and goes Back, then Forward, finds their reason and text gone. On a reviewed question the form opens again by itself, empty.
+
+## Evidence
+
+Found on 2027-01-01 by the independent review of BUG-401's fix, in production builds of the question page before and after that fix. A Chromium test then opened the form on each page that has it, chose a reason, typed some details, hid the page as Next.js does when the learner leaves, and showed it again:
+
+| Page | After coming back |
+|---|---|
+| A reviewed question | The form is open and empty. |
+| A tutor session, just answered or reopened | The form is closed and its text is gone. |
+| An exam's review | The same. |
+| Quick Practice | The same, and the page asks a new question. |
+
+The form kept its text in the component that draws it (`components/question/question-report-dialog.tsx`), inside the row of buttons. Each page takes that row away while it reads its question or answer again on return, and the text went with it. Whether the form is open lived elsewhere, in the page (`use-practice-question-feedback.ts`), so it could outlive the text.
+
+`leaving-a-page.browser.spec.tsx` noted that the form comes back blank, and did not treat it as a fault. `.claude/rules/frontend.md` says to keep what the learner was composing.
+
+**A second fault had the same cause.** The button that sends the report is off while it is being sent, and that lived in the form too. A learner who sent a report from a review and came back before the reply found the form empty and ready to send. The reply then closed nothing and showed no thanks.
+
+## Impact
+
+The open form covers the page, so a learner gets here with the browser's own Back: a phone's Back button, a swipe or a key. What they wrote to the editors is lost. Answers, scores and reports already sent are not affected.
+
+## Options
+
+1. Keep the whole report in the page: which answer it is about, the reason, the text and whether it is being sent. The form only draws it.
+2. Keep the row of buttons on the page while it reads again. Each page would need its own change, and could show buttons for an answer it has not read yet.
+3. Close the form when the learner leaves. That is tidy, and loses the text on every page.
+
+## Resolution (decided)
+
+Option 1, in `components/question/use-question-report.ts`. The page holds one report for each question.
+
+- **A reviewed question** shows the form as the learner left it.
+- **A tutor session** moves on to the next unanswered question when the learner returns, and an exam opens on its results. The form closes, and the text is there when they give feedback on that question again.
+- **A report keeps the answer it was started on,** so a tutor report still names its attempt after the page has read the question again. Sending the same text twice is then one report, as before (the request key is tied to the answer and the text).
+- **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time.
+- **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`): someone else who signs in from the same tab starts afresh. The same learner keeps their work.
+
+**What stays.** Cancel, Escape and a click outside the form still drop the text. Loading the app again does too, and so does opening the question from another place, which is a different review. Quick Practice asks a new question on return, and its old one rarely comes back.
+
+## Verification
+
+- [x] Page tests type half a report, leave and return on a reviewed question, in a tutor session and in an exam's review. A fourth sends one and returns before the reply. All four failed first.
+- [x] The form's own tests now run with the real state behind it.
+- [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first.
+- [ ] On the dev preview, write half a report, go Back and Forward, and send it. Then verify promotion.
+
+## Related
+
+BUG-302 (a late reply must not close a newer report) and BUG-404 (controls that stuck after leaving a page).

@@ -1,6 +1,6 @@
 # BUG-405: A Tab Left on an Abandoned Exam Submits It Forever
 
-**Status:** Verifying — abandon an exam and return to its old page on the dev preview, then verify promotion; due 2027-01-12
+**Status:** Verifying — promotion and a live check remain; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-31
 

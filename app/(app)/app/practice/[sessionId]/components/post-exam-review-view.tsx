@@ -259,11 +259,7 @@ export function PostExamReviewView({
           </Button>
         ) : null}
         {canActOnQuestion && questionFeedback ? (
-          <QuestionReportDialog
-            open={questionFeedback.isReportOpen}
-            onOpenChange={questionFeedback.openReport}
-            submitReport={questionFeedback.submitReport}
-          />
+          <QuestionReportDialog report={questionFeedback.report} />
         ) : null}
       </div>
       {canActOnQuestion && questionFeedback ? (

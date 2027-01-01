@@ -291,6 +291,23 @@ describe('returning to a cached session', () => {
     expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(reviews + 1);
   });
 
+  it("keeps a half-written report in an exam's review", async () => {
+    completedExam();
+    const screen = await render(sessionPage('visible'));
+    const review = screen.getByRole('button', { name: 'Review Answers' });
+    const giveFeedback = screen.getByRole('button', { name: 'Give feedback' });
+    const details = screen.getByRole('textbox', { name: /Add details/ });
+    await review.click();
+    await giveFeedback.click();
+    await details.fill('The stem does not say');
+
+    await screen.rerender(sessionPage('hidden'));
+    await screen.rerender(sessionPage('visible'));
+    await review.click();
+    await giveFeedback.click();
+    await expect.element(details).toHaveValue('The stem does not say');
+  });
+
   it('ignores a results failure from the previous visit after reopening an ended exam', async () => {
     completedExam();
     const summary =

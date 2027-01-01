@@ -66,9 +66,7 @@ export type PracticeViewProps = {
   bookmarkMessageVersion?: number | undefined;
   questionFeedback?:
     | (QuestionFeedbackRatingProps & {
-        isReportOpen: boolean;
-        openReport: (open?: boolean) => void;
-        submitReport: QuestionReportDialogProps['submitReport'];
+        report: QuestionReportDialogProps['report'];
       })
     | null
     | undefined;
@@ -238,9 +236,7 @@ function TutorActionBar(props: TutorActionBarProps) {
       </Button>
       {props.questionFeedback ? (
         <QuestionReportDialog
-          open={props.questionFeedback.isReportOpen}
-          onOpenChange={props.questionFeedback.openReport}
-          submitReport={props.questionFeedback.submitReport}
+          report={props.questionFeedback.report}
           disabled={isActionBarDisabled}
         />
       ) : null}

@@ -1,6 +1,6 @@
 # BUG-407: The Exam Clock Can Show Too Much Time After a Sleep
 
-**Status:** Verifying — fixed; the promotion remains; due 2027-01-12
+**Status:** Verifying — promotion remains; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-31
 
