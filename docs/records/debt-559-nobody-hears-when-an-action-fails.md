@@ -1,6 +1,6 @@
-# DEBT-559: A Button Can Fail for Everyone and Nobody Hears
+# DEBT-559: A Button Can Fail for Every Learner and Nobody Hears
 
-**Status:** Open — alert the owner when an action fails as a correct app never does; due 2027-01-05
+**Status:** Open — alert the owner when a page's request is refused; due 2027-01-05
 **Priority:** P2
 **Date:** 2027-01-01
 
@@ -8,62 +8,68 @@
 
 ## Summary
 
-When a page sends something the server cannot accept, the server refuses it and counts that as the visitor's mistake. Nothing is logged and nothing reaches Sentry. But learners type very little, and the forms check it first. So a refusal nearly always means our own page is wrong, and the button fails for everyone. Two such buttons were live for seven months (BUG-403, BUG-406). Found by asking why nobody had noticed them.
+When one of our pages sends something the server does not accept, the server refuses it and counts that as the visitor's mistake. Nobody is told. But learners type very little, and the forms check it first. So a refusal nearly always means that the page itself is wrong, and that its button fails for everyone who uses it that way. Two such buttons were live for over six months (BUG-403, BUG-406). The owner asked on 2027-01-01 for an alert.
+
+Rewritten on 2027-01-01 after an independent challenge: one alert per request instead of two for all, internal errors as a step of their own, and several facts corrected.
 
 ## Evidence
 
-1. **What one failed call leaves behind**, tested on 2027-01-01 through `createAction`, which all 32 actions use:
+1. **Who hears of a request that fails,** read from the code and tried through `createAction` on 2027-01-01:
 
    | What went wrong | The page is told | Server log | The browser's report to Sentry |
    |---|---|---|---|
    | The page sent a made-up ID (BUG-403) | Invalid input | nothing | never |
-   | A use case refused what the page sent | its reason | nothing | never |
-   | **Our own reply broke our own check** | Invalid input | nothing | never |
-   | Any other error | Internal error | one line | only where the page asks for it |
+   | A use case refused what the page sent (BUG-415) | its reason | nothing | never |
+   | The app's own code, the database or Stripe failed | Internal error | one line | only where the page asks |
 
-   The third is the server's own fault, counted as the visitor's. Nine actions check their replies, and so does every stored reply (`execute-idempotent.ts`).
-2. **The code.** `handleError` skips every failed check (`src/adapters/controllers/action-result.ts`), and the browser drops `VALIDATION_ERROR` (`src/application/errors/error-diagnostic-policy.ts`).
-3. **Pages do not always ask.** When submitting an answer or starting a session fails, the page shows the error and reports nothing, whatever the error was.
-4. **Two refusals are ordinary:** a plan's offer, or a trial's add-card terms, changed after the page showed them.
-5. **An address is the one thing a learner can get wrong.** `/app/practice/<not an ID>`, and a question's address with a broken `attemptId` or `sessionId`, are sent on unchecked. The learner reads "Invalid input", with a **Try again** that cannot work.
-6. **The page tests could not see it.** Their stand-ins for the server accept anything. A scratch check on 2026-12-31 passed the 1,967 calls of 36 test files through the real input checks, and found BUG-406 at once.
-
-An alert would be quiet. Production logged no internal error in the last 24 hours, and two runs of all 106 E2E tests logged none.
+2. **The pages do not ask where it matters most.** No page reports a failed reply to loading a question, answering it, saving a draft, starting a session or submitting an exam. Forms that the server handles have no browser report at all: Subscribe, adding a card, managing or canceling a subscription, and removing a bookmark. DEBT-505 found that nobody reads the logs.
+3. **The code.** `handleError` logs only unexpected codes (`src/adapters/controllers/action-result.ts`). `src/application/errors/error-diagnostic-policy.ts` lists `VALIDATION_ERROR` as an expected outcome, for both the log and the browser.
+4. **Two refusals are ordinary.** The offer on Pricing, or the terms for adding a card, changed after the page showed them. The first carries a reason (`SubscriptionOfferChanged`). The second does not.
+5. **An address is the one thing a learner can get wrong.** `/app/practice/<not an ID>`, and a question's address with a broken `attemptId` or `sessionId` or a slug over 255 characters, are sent on unchecked. The learner reads "Invalid input" beside a **Try again** that cannot work.
+6. **How often it happens is unknown,** because a refusal leaves no trace.
 
 ## Impact
 
-A broken button is found only when a learner complains or someone tests it by hand. That includes paying, answering and starting a session.
+A broken button is found when a learner complains or someone tries it by hand. That includes paying, answering and starting a session.
 
 ## Options
 
-1. **Alert from the server, in `createAction`.** One place sees every action's outcome, and the alerts that email the owner exist (DEBT-505).
-2. **Report from the browser,** as for other errors. Each page must remember to ask, ad blockers stop Sentry, and forms handled on the server never get there.
-3. **Only log it.** Nobody reads the logs (DEBT-505).
-4. **Alert after many refusals of one action.** With few learners that can take weeks, and one refusal already proves the fault.
-5. **Catch it before release:** page tests pass what they send through the real input checks. It finds only what a test does, so it adds to an alert and does not replace it.
+1. **Look at each reply just before it leaves the server,** and alert on a refusal. It sees every request, forms included, and the alerts that email the owner exist (DEBT-505).
+2. **Report refusals from the browser,** in the one wrapper that all 25 of its requests pass through. About ten lines. Ad blockers stop it for some visitors, and it never sees the forms, paying among them.
+3. **Only log refusals.** Nobody reads the logs.
+4. **Alert after several refusals of one request.** With few learners, that can take weeks. One refusal already proves the fault.
 
 ## Resolution (decided)
 
-Options 1 and 5.
+Option 1, in two steps. Each is a pull request of its own.
 
-1. `createAction` raises an alert when an action fails in a way a correct app never does. Each kind sends at most one email in six hours.
-   - `action_contract_broken`: it refused what the page sent, or its own reply broke its check.
-   - `action_failed`: an internal or Stripe error.
-2. The log line beside it names the action, and the fields that were refused. It never holds what was in them.
-3. No alert for a changed offer or changed terms, which get a reason of their own, nor for anyone who is not signed in: a stranger can send Pricing a malformed form. Not subscribed, too many tries, not found and conflicts stay as they are.
-4. The forms that read their own fields first (Pricing, adding a card, removing a bookmark) follow the same rule.
-5. The practice and question pages check the ID in their address, and say that it does not exist.
-6. Browser tests check every call to a stand-in action against the real action's input check.
+**Step 1, by 2027-01-05: refusals.**
 
-**Limits.** A page that stays open more than 12 hours after a release can be refused once its release is gone, and that alert needs nothing. So does one from a learner who changes a request by hand.
+1. `reportBrokenRequest(name, reply)` wraps the 25 requests in the `*-actions.ts` files, the exam submission's route and the forms above. It returns the reply unchanged.
+2. A `VALIDATION_ERROR` without a reason raises one alert, `page_request_refused`, which names the request. So a correct page that can meet a refusal needs a reason for it: the changed card terms get one.
+3. Each request has its own six-hour cooldown, so a refused bookmark cannot hide a refused payment. The names form a closed list, and the alert carries nothing the page sent.
+4. A log line beside it names the request and the fields that were refused, not what was in them.
+5. Only for a signed-in visitor. Anyone can send a malformed request to a public page.
+6. It is sent after the reply (Next's `after`), so the learner does not wait for it.
+7. The practice and question pages check the address, and say that the page does not exist.
+
+**Step 2, by 2027-01-15: failures.** The same function raises `page_request_failed` when the same request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. A reply of ours that breaks our own check becomes an internal error: today the learner reads "Invalid input" for it, though their request may have been carried out.
+
+**Limits.**
+
+- Anyone with an account can set off or silence an alert by sending a made-up request. [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken button. The cooldown bounds it to one email for each request in six hours.
+- A page left open for more than 12 hours after a release can be refused once its own release is gone. That alert needs nothing.
+- A request that reaches no code of ours, such as one Next itself refuses, is not seen.
+- Lists that the server draws (History, Bookmarks, the Dashboard) take their input from the address, and stay out.
 
 ## Verification
 
-- [ ] Tests that fail first, for each row of the table and each exception.
-- [ ] With the alert in place, all E2E tests pass and raise none.
-- [ ] On the dev preview, a request with a made-up ID raises one alert, and a second within six hours raises none.
-- [ ] After promotion, the same on production, and the owner has the email.
+- [ ] Step 1. Tests that fail first: an alert for a refusal by the input check and by a use case, none for a refusal with a reason, for a visitor who is not signed in or for any other reply, and one each for two different requests.
+- [ ] Step 1. A test fails if a new request or form skips the function.
+- [ ] Step 1. In a full E2E run, the server log shows `page_request_refused` only for the three tests that send a bad ID on purpose.
+- [ ] Step 1. On the dev preview, a request with a made-up ID puts one alert in Sentry, and a second one puts none. After promotion, the same on production, and the owner has the email.
+- [ ] Step 2. Tests that fail first: none for the first failure of a request, one for the second, and one at once when the counter itself cannot be read.
 
 ## Related
 
-BUG-403 and BUG-406 are the two faults. DEBT-505 built the alerts. BUG-348 decided what an action logs. DEBT-556 is about the database being down.
+BUG-403, BUG-406 and BUG-415 are faults it would have shown. DEBT-560 catches them before a release. DEBT-505 built the alerts, and BUG-348 decided what an action logs.
