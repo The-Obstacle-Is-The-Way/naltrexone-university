@@ -130,8 +130,8 @@ If the submit fails, the new answer stays on the page. Sending it again shows th
 
 `wasRetried` is kept in client memory outside the question page (`retriedSlugsBySessionId` in `use-question-page-session-navigation.ts`), because Next.js gives each question its own page (BUG-408). `ReviewQuestionNavigator` renders it.
 
-- It persists while navigating within the same review visit.
-- It is not currently persisted server-side, so it resets on hard refresh/new visit.
+- It lasts until the app is loaded again in that tab, also when the learner leaves the review and comes back.
+- It is not stored on the server, by decision (DEBT-266).
 
 ---
 

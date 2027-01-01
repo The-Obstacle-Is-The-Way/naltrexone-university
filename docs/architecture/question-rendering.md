@@ -245,7 +245,7 @@ QuestionPage (server)
 - Session navigation loaded via `getPracticeSessionReview({ sessionId })`, once for each question, because Next.js gives each question its own page
 - Next.js sends the page's reads one at a time, so the saved answer is asked for before the bookmark and the rating
 - Inline retry in this context submits standalone attempts with provenance (`retryOrigin=session_review`) when the review source is allowed to reattempt
-- Retry marker (`wasRetried`) is kept in memory outside the page, for the current visit (BUG-408)
+- Retry marker (`wasRetried`) is kept in memory outside the page, until the app is loaded again (BUG-408)
 - Navigation is URL-driven (`<Link>` elements) — fully supports browser back/forward
 
 ### Context F: History Individual Review
@@ -510,7 +510,7 @@ The remaining inline action bars on the question-review route are still separate
   - retry submissions (`retry_submitted`)
   - review hydration outcomes (`review_hydration_outcome`)
   - mixed-id normalization (`review_identifier_normalized`)
-- Session-review retry marker persistence policy is explicitly **visit-scoped** by product decision (Option A).
+- The session-review retry marker is not stored on the server, by product decision (DEBT-266). It lasts until the app is loaded again in that tab.
 
 ### 10.5 Previous-Attempt Identifier Contract
 

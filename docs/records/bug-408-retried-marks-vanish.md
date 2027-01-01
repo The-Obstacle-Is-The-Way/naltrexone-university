@@ -29,17 +29,19 @@ A learner working through a session cannot see which questions they have already
 
 ## Options
 
-1. Keep the marks outside the page, in memory, until the app is loaded again. This is the documented behavior.
-2. Read them from the stored retries, which name their session. The marks would outlast the visit. That is a new feature, with a new query.
+1. Keep the marks outside the page, in memory, until the app is loaded again. The decision of 2026-03-01 (DEBT-266) was for marks that are not stored on the server, and this keeps to it.
+2. Read them from the stored retries, which name their session. The marks would also survive loading the app again. That is a new feature, with a new query, and DEBT-266 decided against it.
 3. Keep the session's rows outside the page too. That saves one read per question, but the server's answer for one learner could then outlive their sign-out in the same tab.
 
 ## Resolution (decided)
 
 Option 1. The marks hold only each session's retried slugs. The server still decides which rows the learner sees.
 
-The page also asks for the saved answer before the bookmark and the rating, so a review shows its answer two reads sooner.
+The page also asks for the saved answer before the bookmark and the rating, so a review that is opened shows its answer two reads sooner.
 
-**What stays.** Each question reads its session's rows again, and loading the app again clears the marks.
+A mark now also outlasts the review: it is still there when the learner leaves and opens the same session's review later in the same tab. It stays true, so the documents now say "until the app is loaded again" instead of "one visit".
+
+**What stays.** Each question reads its session's rows again.
 
 ## Verification
 
