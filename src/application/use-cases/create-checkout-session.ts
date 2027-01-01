@@ -25,6 +25,11 @@ export type CreateCheckoutSessionInput = {
   idempotencyKey?: string;
   /** The offer the buyer was shown and accepted. */
   expectedOffer?: {
+    /**
+     * The user the page showed it to. Someone else can be signed in by the time
+     * it is accepted (BUG-411).
+     */
+    shownTo: string;
     hasTrial: boolean;
     disclosureVersion: string;
     /**
@@ -189,7 +194,7 @@ export class CreateCheckoutSessionUseCase {
   }
 
   /**
-   * The terms to check out with: exactly those the buyer was shown. Anything
+   * The terms to check out with: exactly those this buyer was shown. Anything
    * else refuses, so the page shows the current offer and asks again. A trial
    * must also still leave seven full days after the latest it could start
    * (DEBT-414 F19b), so a page left open too long refuses too.
@@ -202,7 +207,9 @@ export class CreateCheckoutSessionUseCase {
     const trialOffer = trialDue ? expectedOffer?.trialOffer : undefined;
     if (
       (trialDue && !trialOffer) ||
-      (expectedOffer && expectedOffer.hasTrial !== trialDue)
+      (expectedOffer &&
+        (expectedOffer.hasTrial !== trialDue ||
+          expectedOffer.shownTo !== input.userId))
     ) {
       throw subscriptionOfferChangedError();
     }

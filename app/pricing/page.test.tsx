@@ -140,6 +140,7 @@ describe('app/pricing', () => {
   it('renders subscribe actions when user is not subscribed', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -159,6 +160,7 @@ describe('app/pricing', () => {
   it('shows an error banner when checkout=error', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'error',
@@ -175,6 +177,7 @@ describe('app/pricing', () => {
   it('renders pricing plan headings', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -193,6 +196,7 @@ describe('app/pricing', () => {
   it('relies on the outer marketing layout for viewport min-height', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -211,6 +215,7 @@ describe('app/pricing', () => {
   it('renders shared pricing values', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -232,6 +237,7 @@ describe('app/pricing', () => {
   it('uses a semantic heading hierarchy for pricing sections', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -252,6 +258,7 @@ describe('app/pricing', () => {
   it('uses the shared Button primitive for manage-billing form submit actions', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'error',
@@ -277,6 +284,7 @@ describe('app/pricing', () => {
   it('uses the shared Button primitive for plan consent triggers', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -298,6 +306,7 @@ describe('app/pricing', () => {
   it('shows a cancel banner when checkout=cancel', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'info',
@@ -314,6 +323,7 @@ describe('app/pricing', () => {
   it('hides subscribe actions when user is already subscribed', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -329,6 +339,7 @@ describe('app/pricing', () => {
   it('renders the subscribed state content inside the shared Card primitive', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -348,6 +359,7 @@ describe('app/pricing', () => {
   it('renders the billing-attention state inside the shared Card primitive', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         manageBillingAction={async (_formData: FormData) => undefined}
@@ -368,6 +380,7 @@ describe('app/pricing', () => {
   it('renders both plan containers with the shared Card primitive', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -385,6 +398,7 @@ describe('app/pricing', () => {
   it('renders a manage-billing action when provided', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'info',
@@ -405,6 +419,7 @@ describe('app/pricing', () => {
   it('renders dismiss link when banner is present', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'error',
@@ -431,6 +446,7 @@ describe('app/pricing', () => {
   it('does not render dismiss link when banner is null', async () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}

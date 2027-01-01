@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, R42 with BUG-399, R43 with BUG-400 and BUG-401, and R45 with DEBT-558.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, R42 with BUG-399, R43 with BUG-400 and BUG-401, R44 with BUG-411, and R45 with DEBT-558.
 
 ## Practice sessions
 
@@ -278,6 +278,11 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/adapters/gateways/stripe/stripe-checkout-sessions-dated-trials.test.ts`: `creates a page at the last moment that leaves seven full days, and none after it`
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`
 - `src/application/use-cases/create-checkout-session.test.ts`: `returns ALREADY_SUBSCRIBED when a subscription is still current`
+
+### R44. A checkout starts only on the current offer, and only for the person it was shown to. Anything else starts nothing, and the page shows the signed-in person the current offer, with its opt-in unticked.
+
+- `src/application/use-cases/create-checkout-session-offers.test.ts`: `refuses %s before any provider effect`
+- `app/pricing/page.browser.spec.tsx`: `sells nothing on terms that someone else accepted, and asks again`
 
 ### R11. A scheduled cancellation keeps access until the trial or paid period ends, stops renewal notices and replaces the direct action on Billing with a scheduled notice. In the app, a trial with a scheduled cancellation promises no renewal and offers no card, and a card added through a setup records no renewal consent if the app recorded the cancellation first, even when the setup began before it. Billing and email state the cutoff in UTC, Eastern and Pacific time, naming a different local date or year.
 

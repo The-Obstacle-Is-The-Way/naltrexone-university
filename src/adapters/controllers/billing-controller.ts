@@ -46,6 +46,8 @@ const CreateCheckoutSessionInputSchema = z
     idempotencyKey: zIdempotencyKey.optional(),
     expectedOffer: z
       .object({
+        // BUG-411: the user the page showed it to.
+        shownTo: zUuid,
         hasTrial: z.boolean(),
         disclosureVersion: zDisclosureVersion,
         // DEBT-414 F19b: absent from a paid offer, and from a form that a
@@ -259,6 +261,7 @@ export const createCheckoutSession = createAction({
       ? [
           input.idempotencyKey,
           plan,
+          expectedOffer.shownTo,
           expectedOffer.hasTrial ? 'trial' : 'standard',
           expectedOffer.disclosureVersion,
           // DEBT-414 F19b: another trial end is another offer.

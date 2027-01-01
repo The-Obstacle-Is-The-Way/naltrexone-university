@@ -80,6 +80,7 @@ function pricingPage(
 ) {
   return (
     <PricingView
+      userId={user.id}
       isEntitled={false}
       banner={null}
       subscribeMonthlyAction={(form) => subscribeToPlan('monthly', form, forms)}

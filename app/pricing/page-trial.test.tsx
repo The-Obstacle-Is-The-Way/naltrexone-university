@@ -291,7 +291,7 @@ describe('app/pricing', () => {
   it('renders anonymous standard subscribe links and annual selection when trial copy is disabled', () => {
     const html = renderToStaticMarkup(
       <PricingView
-        isAuthenticated={false}
+        userId={null}
         isEntitled={false}
         banner={null}
         selectedPlan="annual"

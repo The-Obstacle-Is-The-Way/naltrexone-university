@@ -49,6 +49,7 @@ export function displayedTrialOffer(
 ) {
   const terms = getTestCheckoutTerms(plan, trialEndsAt);
   return {
+    shownTo: userId,
     hasTrial: true,
     disclosureVersion: terms.disclosureVersion,
     trialOffer: {

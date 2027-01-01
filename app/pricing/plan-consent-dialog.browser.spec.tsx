@@ -14,6 +14,7 @@ for (const plan of ['monthly', 'annual'] as const) {
     test(`opens ${plan} ${hasTrial ? 'trial' : 'standard'} consent and returns focus on Escape`, async () => {
       const screen = await render(
         <PlanConsentDialog
+          shownTo="user-1"
           plan={plan}
           trialOffer={hasTrial ? trialOffers[plan] : null}
           subscribeAction={async () => undefined}
@@ -66,6 +67,7 @@ test('submits the displayed offer, and asks for the opt-in again after reopening
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <PlanConsentDialog
+      shownTo="user-1"
       plan="annual"
       trialOffer={null}
       subscribeAction={submit}
@@ -85,6 +87,7 @@ test('submits the displayed offer, and asks for the opt-in again after reopening
   const first = submit.mock.calls[0]?.[0];
   // A key would replay this submit's Stripe page after another replaced it.
   expect(first?.has('idempotencyKey')).toBe(false);
+  expect(first?.get('shownTo')).toBe('user-1');
   expect(first?.get('disclosureVersion')).toBe('2026-09-28.2');
   expect(first?.get('hasTrial')).toBe('false');
   expect(first?.get('renewalOptIn')).toBe('yes');
@@ -108,6 +111,7 @@ test('submits the displayed trial end with its signature and disclosure version'
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <PlanConsentDialog
+      shownTo="user-1"
       plan="annual"
       trialOffer={trialOffers.annual}
       initiallyOpen
@@ -137,6 +141,7 @@ test('asks for the renewal opt-in again when the offer changes under an open dia
   const later = createTestTrialOffers(new Date('2026-12-26T09:00:00.000Z'));
   const dialogFor = (trialOffer: typeof trialOffers.monthly) => (
     <PlanConsentDialog
+      shownTo="user-1"
       plan="monthly"
       trialOffer={trialOffer}
       initiallyOpen
@@ -173,6 +178,7 @@ test('does not submit until the renewal opt-in is checked', async () => {
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <PlanConsentDialog
+      shownTo="user-1"
       plan="monthly"
       trialOffer={trialOffers.monthly}
       subscribeAction={submit}
@@ -202,6 +208,7 @@ test('disables the commit button while the checkout request is pending', async (
   const pending = createDeferred<void>();
   const screen = await render(
     <PlanConsentDialog
+      shownTo="user-1"
       plan="monthly"
       trialOffer={trialOffers.monthly}
       subscribeAction={() => pending.promise}
@@ -228,7 +235,7 @@ for (const selectedPlan of ['monthly', 'annual'] as const) {
     const submit = vi.fn(async (_data: FormData) => undefined);
     const screen = await render(
       <PricingView
-        isAuthenticated
+        userId="user-1"
         isEntitled={false}
         banner={null}
         selectedPlan={selectedPlan}
@@ -251,7 +258,7 @@ for (const selectedPlan of ['monthly', 'annual'] as const) {
 test('opens standard terms for a returning subscriber with a selected plan', async () => {
   const screen = await render(
     <PricingView
-      isAuthenticated
+      userId="user-1"
       isEntitled={false}
       banner={null}
       selectedPlan="annual"
@@ -274,7 +281,7 @@ test('opens standard terms for a returning subscriber with a selected plan', asy
 test('keeps selected-plan signup links for anonymous visitors without opening consent', async () => {
   const screen = await render(
     <PricingView
-      isAuthenticated={false}
+      userId={null}
       isEntitled={false}
       banner={null}
       selectedPlan="monthly"
@@ -297,7 +304,7 @@ test('keeps selected-plan signup links for anonymous visitors without opening co
 test('keeps authenticated dialogs closed without a valid selected plan', async () => {
   const screen = await render(
     <PricingView
-      isAuthenticated
+      userId="user-1"
       isEntitled={false}
       banner={null}
       selectedPlan={null}
@@ -319,7 +326,7 @@ for (const state of ['subscribed', 'needs attention'] as const) {
   test(`shows no consent dialog or trial footnote for a ${state} account with a selected plan`, async () => {
     const screen = await render(
       <PricingView
-        isAuthenticated
+        userId="user-1"
         isEntitled={state === 'subscribed'}
         banner={null}
         selectedPlan="annual"
@@ -357,6 +364,7 @@ for (const plan of ['monthly', 'annual'] as const) {
   test(`shows a checkout error inside the ${plan} dialog, as part of what it announces`, async () => {
     const screen = await render(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'error',
@@ -387,6 +395,7 @@ for (const plan of ['monthly', 'annual'] as const) {
   test(`shows no error in the ${other} dialog the person opens instead`, async () => {
     const screen = await render(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{
           tone: 'error',
@@ -419,6 +428,7 @@ test('hides the error while a retry is pending', async () => {
   const pending = createDeferred<void>();
   const screen = await render(
     <PlanConsentDialog
+      shownTo="user-1"
       plan="monthly"
       trialOffer={trialOffers.monthly}
       initiallyOpen

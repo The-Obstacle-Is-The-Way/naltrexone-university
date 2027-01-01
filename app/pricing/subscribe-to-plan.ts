@@ -92,6 +92,13 @@ export async function subscribeToPlan(
     return d.redirectFn(toPricingRoute({ checkout: 'error', plan }));
   }
 
+  // BUG-411: a complete form without this field comes from a page opened before
+  // the release that added it. Show the current offer and ask again.
+  const shownTo = formData.get('shownTo');
+  if (typeof shownTo !== 'string') {
+    return d.redirectFn(toPricingRoute({ checkout: 'offer_changed', plan }));
+  }
+
   const hasTrial = form.data.hasTrial === 'true';
   const trialOffer = readTrialOffer(formData);
   if (hasTrial && !trialOffer) {
@@ -105,6 +112,7 @@ export async function subscribeToPlan(
     {
       plan,
       expectedOffer: {
+        shownTo,
         disclosureVersion: form.data.disclosureVersion,
         hasTrial,
         ...(trialOffer ? { trialOffer } : {}),

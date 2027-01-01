@@ -21,6 +21,7 @@ function createRedirectFn() {
 }
 
 const displayedOffer = {
+  shownTo: crypto.randomUUID(),
   hasTrial: true,
   disclosureVersion: '2026-09-16',
   trialOffer: {
@@ -32,6 +33,7 @@ const displayedOffer = {
 function createConsentForm(): FormData {
   const { disclosureVersion, trialOffer } = displayedOffer;
   const data = new FormData();
+  data.set('shownTo', displayedOffer.shownTo);
   data.set('hasTrial', 'true');
   data.set('disclosureVersion', disclosureVersion);
   data.set('trialEndsAt', trialOffer.trialEndsAt.toISOString());
@@ -320,6 +322,30 @@ describe('app/pricing/subscribe-actions', () => {
       }),
     ).rejects.toThrow('redirect:https://checkout/monthly');
 
+    expect(reported).toEqual([]);
+  });
+
+  // BUG-411: such a form comes from a page opened before the release that added
+  // the field, so it is no fault to report.
+  it('shows the current offer when a complete form does not say whom it was shown to', async () => {
+    const form = createConsentForm();
+    form.delete('shownTo');
+    const createCheckoutSessionFn = vi.fn(async () =>
+      ok({ url: 'https://checkout/unexpected' }),
+    );
+    const { reported, reportRefusal } = createRefusalReport();
+
+    await expect(
+      subscribeToPlan('monthly', form, {
+        createCheckoutSessionFn,
+        redirectFn: createRedirectFn(),
+        reportRefusal,
+      }),
+    ).rejects.toThrow(
+      `redirect:${toPricingRoute({ checkout: 'offer_changed', plan: 'monthly' })}`,
+    );
+
+    expect(createCheckoutSessionFn).not.toHaveBeenCalled();
     expect(reported).toEqual([]);
   });
 

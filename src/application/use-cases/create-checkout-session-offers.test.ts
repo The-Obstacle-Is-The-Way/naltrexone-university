@@ -27,7 +27,11 @@ describe('CreateCheckoutSessionUseCase displayed offers', () => {
       'The displayed subscription offer has changed. Review the current terms before continuing.',
     details: { reason: 'subscription_offer_changed' },
   };
-  const standardOffer = { hasTrial: false, disclosureVersion: '2026-08-05' };
+  const standardOffer = {
+    shownTo: 'user-1',
+    hasTrial: false,
+    disclosureVersion: '2026-08-05',
+  };
   const canceled = [
     createSubscription({
       userId: 'user-1',
@@ -41,6 +45,12 @@ describe('CreateCheckoutSessionUseCase displayed offers', () => {
       'a paid offer of an older version',
       canceled,
       { ...standardOffer, disclosureVersion: '2026-01-01' },
+    ],
+    // BUG-411: someone who used the browser before, and ticked its opt-in.
+    [
+      'a paid offer shown to someone else',
+      canceled,
+      { ...standardOffer, shownTo: 'user-2' },
     ],
     [
       'a trial shown before a subscription existed',
@@ -56,14 +66,17 @@ describe('CreateCheckoutSessionUseCase displayed offers', () => {
     [
       'a trial offer from before offers had dates',
       [],
-      { hasTrial: true, disclosureVersion: '2026-08-05' },
+      { ...standardOffer, hasTrial: true },
     ],
     ['no offer at all when a trial is due', [], undefined],
     ['the other plan’s trial offer', [], displayedTrialOffer('annual')],
     [
-      'another buyer’s trial offer',
+      'a trial offer signed for another buyer',
       [],
-      displayedTrialOffer('monthly', TRIAL_ENDS_AT, 'user-2'),
+      {
+        ...displayedTrialOffer('monthly', TRIAL_ENDS_AT, 'user-2'),
+        shownTo: 'user-1',
+      },
     ],
     [
       'a trial end the server never displayed',
@@ -78,6 +91,14 @@ describe('CreateCheckoutSessionUseCase displayed offers', () => {
     ],
   ])(
     'refuses %s before any provider effect',
+    {
+      meta: {
+        ruleProof: {
+          file: 'src/application/use-cases/create-checkout-session-offers.test.ts',
+          title: 'refuses %s before any provider effect',
+        },
+      },
+    },
     async (_label, rows, expectedOffer) => {
       const { paymentGateway, useCase } = createCheckoutUseCase({
         subscriptions: new FakeSubscriptionRepository([...rows]),

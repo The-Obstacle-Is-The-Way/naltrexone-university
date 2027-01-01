@@ -14,6 +14,7 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 // replayed request spends none of Clerk's allowance.
 
 const expectedOffer = {
+  shownTo: crypto.randomUUID(),
   hasTrial: false,
   disclosureVersion: '2026-09-28.2',
 } as const;

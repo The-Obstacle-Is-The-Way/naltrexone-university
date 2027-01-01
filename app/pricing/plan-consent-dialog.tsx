@@ -52,12 +52,18 @@ function CheckoutError({ id, message }: { id: string; message: string }) {
 }
 
 export function PlanConsentDialog({
+  shownTo,
   plan,
   trialOffer,
   initiallyOpen = false,
   errorMessage,
   subscribeAction,
 }: PlanConsentDetailsProps & {
+  /**
+   * The user who reads these terms. The server refuses them from anyone else,
+   * such as the next person to sign in while this tab slept (BUG-411).
+   */
+  shownTo: string;
   initiallyOpen?: boolean;
   /**
    * BUG-322: why the last attempt failed. The dialog covers the page's
@@ -124,6 +130,7 @@ export function PlanConsentDialog({
           {errorMessage ? (
             <CheckoutError id={errorId} message={errorMessage} />
           ) : null}
+          <input type="hidden" name="shownTo" value={shownTo} />
           <input
             type="hidden"
             name="disclosureVersion"

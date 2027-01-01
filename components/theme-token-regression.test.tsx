@@ -291,6 +291,7 @@ describe('theme token regression', () => {
   it('uses semantic border tokens in PricingView', async () => {
     const pricingHtml = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}
@@ -562,6 +563,7 @@ describe('theme token regression', () => {
   it('uses semantic success tokens in pricing savings label', async () => {
     const pricingHtml = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={null}
         subscribeMonthlyAction={async () => undefined}

@@ -69,7 +69,11 @@ beforeAll(async () => {
   runSubscribeAction = pageModule.runSubscribeAction;
 });
 
-const expectedOffer = { hasTrial: false, disclosureVersion: '2026-09-16' };
+const expectedOffer = {
+  shownTo: crypto.randomUUID(),
+  hasTrial: false,
+  disclosureVersion: '2026-09-16',
+};
 const pricingTestUser = {
   id: fixtureUser1Id,
   email: 'user@example.com',

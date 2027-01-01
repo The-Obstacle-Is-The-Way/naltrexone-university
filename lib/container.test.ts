@@ -555,6 +555,7 @@ describe('container factories', () => {
         email: 'user@example.com',
         plan: 'monthly',
         expectedOffer: {
+          shownTo: 'user-1',
           hasTrial: true,
           disclosureVersion,
           trialOffer: { trialEndsAt, signature },

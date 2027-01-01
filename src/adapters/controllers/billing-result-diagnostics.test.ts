@@ -13,7 +13,11 @@ vi.mock('server-only', () => ({}));
 
 const request = {
   plan: 'monthly',
-  expectedOffer: { hasTrial: false, disclosureVersion: '2026-12-24' },
+  expectedOffer: {
+    shownTo: crypto.randomUUID(),
+    hasTrial: false,
+    disclosureVersion: '2026-12-24',
+  },
   renewalOptIn: true,
 } as const;
 
