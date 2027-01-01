@@ -1,6 +1,6 @@
 # BUG-403: Ratings and Reports Fail on a Reopened Question
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P2
 **Date:** 2026-12-31
 
@@ -42,7 +42,7 @@ Option 1. The answer on screen has its own type, `ShownAnswer`, whose attempt ID
 
 - [x] Page tests that failed first: reopen an answered tutor question, rate it and report it, through the real controller and use cases (`use-practice-session-page-model-feedback.browser.spec.tsx`).
 - [x] `tests/e2e/question-feedback.spec.ts` against the real server: rate and report a reopened question, reload, go back to it and see the rating.
-- [ ] Rate and report a reopened question on the dev preview, then verify promotion.
+- [x] On the dev preview, a rating on an earlier question of a resumed session was stored, and still there after a reload. A report from a reopened question rests on the tests. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

@@ -1,6 +1,6 @@
 # BUG-412: A Slow Request Can Hold Back an Exam's Last Answer
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -64,7 +64,7 @@ The learner's own **Submit exam** stays a server action. Their choices are saved
 - [x] `finalize-exam-answers-conflicts.test.ts`: the submission at zero gets the results of an exam that something else has ended.
 - [x] 800 random exams around zero on a bad network: 69 lose the last choice instead of 96, and all 69 submissions reached the server more than 15 seconds after zero. Half of the learners see their results within 2.8 seconds instead of 9.8.
 - [x] 360 exams on a real Postgres. Each got its submission together with either a save and a mark, or a second submission. Every stored choice was graded, the last choice won over an earlier save, and each exam ended once.
-- [ ] Verify promotion. On the dev preview, the request at zero carries `x-deployment-id`. A signed-out one never reaches the handler: Clerk's middleware answers 404.
+- [x] On the dev preview, with another request held open, the submission went out within 0.1 seconds of zero with `x-deployment-id`, and the last choice was graded. With the first one lost, a second went out after 6 seconds. On the live site on 2027-01-01 at 18:30Z, a signed-out submission got Clerk's 404 before it reached the route. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

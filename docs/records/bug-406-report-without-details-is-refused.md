@@ -1,6 +1,6 @@
 # BUG-406: A Feedback Report With No Details Is Refused
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P2
 **Date:** 2026-12-31
 
@@ -39,7 +39,7 @@ Option 1.
 
 - [x] A controller test for blank, `null` and missing details, and a page test that sends a report with none. The `null` cases failed first.
 - [x] `tests/e2e/question-feedback.spec.ts` sends a report with no details to the real server.
-- [ ] Send a report with no details on the dev preview, then verify promotion.
+- [x] On the dev preview, two reports with no details were stored. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

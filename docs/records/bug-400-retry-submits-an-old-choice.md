@@ -1,6 +1,6 @@
 # BUG-400: Practice Again Submits a Choice From an Older Revision
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P2
 **Date:** 2026-12-30
 
@@ -41,7 +41,7 @@ An answer given through the link is a fresh one, with no record that it follows 
 - [x] The tests failed first. `question-page-client-replaced-version.test.tsx` covers a correct answer, an incorrect one, an item left unanswered, a review with no answer and a saved answer that failed to load. Removing each condition from the fix makes one of them fail.
 - [x] `question-page-client-updated-question.browser.spec.tsx` runs the page over the real controllers and use cases: it follows the link and the server grades the choice. It also recovers from an update that arrives while the page is open. The existing tests of current-version retries, provenance, withdrawn questions and exam reviews still pass.
 - [x] `tests/e2e/content-change-notices.spec.ts` follows the link on the real stack, and the server grades the choice.
-- [ ] Record the promotion and the live check.
+- [x] On the dev preview, a question answered in a session and later on its own took a new answer and graded it. The account holds no question that changed after it was answered, so that case rests on the tests. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

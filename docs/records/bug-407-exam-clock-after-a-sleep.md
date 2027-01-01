@@ -1,6 +1,6 @@
 # BUG-407: The Exam Clock Can Show Too Much Time After a Sleep
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P3
 **Date:** 2026-12-31
 
@@ -46,7 +46,7 @@ When the page finds no time left, it sends the learner's last choice before it a
 - [x] `use-exam-timer-sleep.browser.spec.tsx` and `use-practice-session-page-model-sleep.browser.spec.tsx`: 13 of their 20 tests fail on the old clock. Removing any part of the fix fails at least one test.
 - [x] 2,000 random exam runs of leaving, returning, slow or lost requests, sleep and time running out. The old clock ended wrong in three of them, the new one in none.
 - [x] `tests/e2e/exam-timing.spec.ts` does it in the real app: it blocks the clock reads, holds `performance.now()` back and unblocks the reads. On the old clock it fails.
-- [ ] Verify promotion, with the exam steps of [Practice Core Flows](../guides/qa/practice-core-flows.md).
+- [x] On the dev preview, with the browser's clock set back 30 seconds, as after a sleep, the timer was right again after 3.6 seconds. No real device was put to sleep. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

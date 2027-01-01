@@ -1,6 +1,6 @@
 # BUG-409: Leaving the Page Loses a Half-Written Report
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -63,7 +63,7 @@ Option 1, in `components/question/hooks/use-question-report.ts`. The page holds 
 - [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first. One-off runs also found the text again in a resumed tutor session and in an exam's review.
 - [x] `question-report-dialog.browser.spec.tsx` now writes and sends with the real state behind the form. Removing any part of the fix fails at least one test.
 - [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first. A one-off run of the real app signed a second learner in from the same tab, with and without the key.
-- [ ] Verify promotion. Its check on the dev preview: write half a report, go Back and Forward, and send it.
+- [x] On the dev preview, half a report was still there after Back and Forward, and could be sent. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

@@ -1,6 +1,6 @@
 # BUG-408: Retried Marks Vanish on the Next Question
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P4
 **Date:** 2027-01-01
 
@@ -48,7 +48,7 @@ A mark now also outlasts the review: it is still there when the learner leaves a
 - [x] `use-question-page-session-navigation.browser.spec.tsx` gives each question its own page, as Next.js does, and failed first. Another session's review stays unmarked, and a page shown again gets the new marks.
 - [x] `use-question-page-model-review-hydration.browser.spec.tsx` checks that the saved answer is asked for first, and failed first.
 - [x] The production build with the fix keeps the mark on question 2, and on question 1 after going back.
-- [ ] Record the promotion.
+- [x] On the dev preview, the Retried mark was still there after moving on and back. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

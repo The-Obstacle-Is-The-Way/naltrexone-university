@@ -1,6 +1,6 @@
 # BUG-405: A Tab Left on an Abandoned Exam Submits It Forever
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P3
 **Date:** 2026-12-31
 
@@ -44,7 +44,7 @@ Option 1. The page uses the lock it already has for a session that is over, so n
 
 - [x] Page tests that failed first (`use-practice-session-page-model-abandoned-exam.browser.spec.tsx`): one submission at zero, closing on return before and after zero, a review that had failed to load, **Try again**, and leaving while a submission is unanswered. One more test checks that a late answer leaves the next session alone. The cached-page suite covers one tab.
 - [x] Removing any part of the fix fails one of those tests. A failed clock read, a refused draft and an early refusal still retry (`use-practice-session-page-model-timer.browser.spec.tsx`).
-- [ ] On the dev preview, abandon an exam in a second tab and return to the first. Repeat in one tab. Then verify promotion.
+- [x] On the dev preview, an exam abandoned in a second tab, and one abandoned in the same tab and reopened with Back, both showed "Practice session not found" and a way out. Neither sent another submission. Promoted on 2027-01-01 (#1937).
 
 ## Related
 

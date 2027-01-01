@@ -1,6 +1,6 @@
 # BUG-410: The Feedback Form Hides Its Error, and Submit on a Small Phone
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1936, verified on the dev preview and promoted in #1937
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -58,7 +58,7 @@ Closing the form no longer drops a report that is being sent. Until the reply, t
 - [x] `question-report-dialog-phone.browser.spec.tsx` loads the app's styles. At 390 × 664, 375 × 553 and 1366 × 650 the form opens with its title and both buttons in view. On the smallest, a failure and the chosen category are in view together, and the title and the details field can be reached. On the same phone on its side, Tab goes round to the chosen category and brings it into view. With no category chosen, the message and the first category are in view together. On a phone zoomed to 200%, both buttons are whole. While the form fades out after a stored report, a second press of **Submit feedback** asks for nothing.
 - [x] `question-report-dialog.browser.spec.tsx`: the details field keeps its label while a hidden page has the form open, and a failure gives the focus back to the button. A failure that finds no form on the page is announced.
 - [x] These tests failed first. Removing any part of the fix that changes what a learner can read or do fails one.
-- [ ] Verify promotion. Its check on the dev preview: fail a report with the network off, at desktop and phone size.
+- [x] On the dev preview, with the connection lost, the message showed in the form above both buttons at 1245, 390 and 320 pixels wide, and the text stayed. Promoted on 2027-01-01 (#1937).
 
 ## Related
 
