@@ -314,14 +314,22 @@ which would copy the scope's user past `scrubEvent`.
     a check this often can keep the database's compute awake, which adds a
     recurring cost. Until then, check `/api/health` by hand during releases and
     incidents. To move it:
-    1. Confirm the cost and how often to check with the owner, at Neon's
-       current rate.
+    1. Estimate the extra compute hours from recent idle time, at Neon's
+       current rate. Confirm the cost and how often to check with the owner.
     2. Check that production `/api/health` passes.
     3. Change `EXPECTED_UPTIME_MONITOR` in
        `scripts/watchers/operational-alert-watcher.ts`, with a failing test
-       first. Keep `WATCHED.siteUrl` for diagnosis.
-    4. Change the monitor in Sentry when that release goes live. Then run the
-       watcher and update this section.
+       first. Include the interval if it changes. Keep `WATCHED.siteUrl` for
+       diagnosis.
+    4. Change the monitor in Sentry when that release goes live. If a customer
+       has already paid, change it straight after step 2 instead. The watcher
+       then reports the change until step 3 reaches `main`.
+    5. Confirm that Sentry records passing checks. `app/robots.ts` disallows
+       `/api/` for every crawler, and Sentry's documentation does not say
+       whether its checker obeys that.
+    6. Run the watcher. Update this section, including what a failure now
+       means, and the monitor lines in [Security](./security.md) and
+       [Capacity](./capacity.md).
   - A check that meets a server error can also record one, with a user agent
     that contains `SentryUptimeBot`. That is at most 288 errors a day, against
     the plan's 5,000 a month.
