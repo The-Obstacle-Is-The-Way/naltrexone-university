@@ -51,7 +51,7 @@ The learner's own **Submit exam** stays a server action. Their choices are saved
 
 - A learner who comes back more than 15 seconds after zero still loses an unsaved choice, by R7.
 - The question list under the scores is still a server action. If the stuck request outlasts the list's own 10 seconds, the list says "Request timed out. Please try again." **Review Answers** works once the connection does.
-- The page keeps the first results with one more ref (`resultsSessionId` in `use-practice-session-page-model.ts`). DEBT-557 named that as the sign to replace this page's flags with a reducer. The reducer gets a record of its own when this one closes.
+- The page keeps the first results with one more ref (`resultsSessionId` in `use-practice-session-page-model.ts`). DEBT-557 named that as the sign to replace this page's flags with a reducer. DEBT-558 now tracks that.
 
 ## Verification
 

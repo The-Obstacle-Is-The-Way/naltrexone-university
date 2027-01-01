@@ -48,4 +48,4 @@ Option 1. The page uses the lock it already has for a session that is over, so n
 
 ## Related
 
-BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages and left a reducer for the next change to this page's behavior. This fix was that change. The owner's delegate deferred the reducer again on 2026-12-31, because rewriting the page's state in the same change would have made a small fix hard to review. It was to wait for a change that adds a stage, or a ref or flag that decides what the page shows. This fix adds neither, but BUG-412's adds such a ref. So the reducer gets a record of its own when BUG-412 closes.
+BUG-347 made the server the judge of expiry. DEBT-557 named the page's stages and left a reducer for the next change to this page's behavior. This fix was that change. The owner's delegate deferred the reducer again on 2026-12-31, because rewriting the page's state in the same change would have made a small fix hard to review. It was to wait for a change that adds a stage, or a ref or flag that decides what the page shows. This fix adds neither, but BUG-412's adds such a ref. So the reducer now has a record of its own, DEBT-558.
