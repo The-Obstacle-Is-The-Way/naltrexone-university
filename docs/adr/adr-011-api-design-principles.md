@@ -388,6 +388,6 @@ Next.js leaves a server action out of the build once no page code imports it. Mo
 
 ## Amendment — 2027-01-01: a request's type
 
-A server action no longer takes `unknown`, as the example above shows it. It takes the type of its own input check (DEBT-560). `createAction` reads that type from the schema, and `RequestOf<typeof action>` names it. So a page that leaves a field out, or sends a value of another type, does not compile.
+The examples above show a server action that takes `unknown`. It now takes the type of its own input check (DEBT-560). `createAction` reads that type from the schema, and `RequestOf<typeof action>` names it. So a page that leaves a field out, or sends a value of another type, does not compile.
 
 The type helps only our own pages. A browser can send anything, so the controller still checks the input at run time, as above.

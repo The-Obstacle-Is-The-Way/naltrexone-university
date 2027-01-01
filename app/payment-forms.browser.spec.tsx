@@ -40,7 +40,8 @@ const ended = createSubscription({
 
 /**
  * Each form's action with the server's own code behind it: what the form holds
- * goes all the way to the payment provider, which is the only stand-in.
+ * goes all the way to the payment provider. The provider, the database and the
+ * sign-in are stand-ins.
  */
 function connectForms(subscription: typeof active | null) {
   const server = createInMemoryServer({ user, subscription });
