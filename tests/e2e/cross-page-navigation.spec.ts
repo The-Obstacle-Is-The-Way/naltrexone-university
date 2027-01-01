@@ -8,6 +8,7 @@ import { test } from './helpers/clerk-auth-test';
 import {
   assertQuestionSlugExists,
   submitQuestionForOutcome,
+  waitForQuestionLoadingToFinish,
 } from './helpers/question';
 import { runE2EUserStateReset } from './helpers/reset-e2e-user-state';
 import { ensureSubscribed } from './helpers/subscription';
@@ -51,9 +52,7 @@ test.describe('cross-page navigation', () => {
     await expect(
       page.getByRole('heading', { name: 'Question', exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
 
     await page.getByRole('link', { name: 'Back to Dashboard' }).first().click();
     await expect(page).toHaveURL('/app/dashboard');
@@ -86,9 +85,7 @@ test.describe('cross-page navigation', () => {
     await expect(
       page.getByRole('heading', { name: 'Question', exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(/Loading question/i)).toBeHidden({
-      timeout: 15_000,
-    });
+    await waitForQuestionLoadingToFinish(page);
 
     await page.getByRole('link', { name: 'Back to History' }).click();
     await expect(page).toHaveURL(/\/app\/history\?tab=questions/);
@@ -116,9 +113,7 @@ test.describe('cross-page navigation', () => {
       await expect(
         page.getByRole('heading', { name: 'Question', exact: true }),
       ).toBeVisible();
-      await expect(page.getByText(/Loading question/i)).toBeHidden({
-        timeout: 15_000,
-      });
+      await waitForQuestionLoadingToFinish(page);
 
       await page
         .getByTestId('bottom-action-bar')

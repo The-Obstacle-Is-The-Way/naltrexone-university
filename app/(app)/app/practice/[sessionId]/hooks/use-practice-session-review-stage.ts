@@ -9,7 +9,10 @@ import {
 import { usePracticeSessionNavigator } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-navigator';
 import { usePracticeSessionReviewStageState } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-review-stage-state';
 import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-summary-review';
-import { endSession } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
+import {
+  type EndSessionEffects,
+  endSession,
+} from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import type {
   ExamDraftAnswer,
@@ -46,6 +49,7 @@ export type UsePracticeSessionReviewStageInput = {
   isMounted: () => boolean;
   canUpdateExam?: () => boolean;
   onExamEnded?: () => void;
+  onResultsUnavailable?: () => void;
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
@@ -97,6 +101,7 @@ export function usePracticeSessionReviewStage(
         sessionId: input.sessionId,
         endSessionIdempotencyKey: endSessionIdempotencyKeyRef.current,
         finalizeSessionFn: input.endPracticeSessionFn,
+        onResultsUnavailable: input.onResultsUnavailable,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
         setLoadState: input.setLoadState,
         setSummary: examResults.setSummary,
@@ -109,6 +114,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.endPracticeSessionFn,
+      input.onResultsUnavailable,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
       input.resetQuestionState,
@@ -125,10 +131,7 @@ export function usePracticeSessionReviewStage(
       finalDraftAnswer?: ExamDraftAnswer,
       options?: {
         onlyIfExpired?: boolean;
-        review?: Pick<
-          Parameters<typeof endSession>[0],
-          'setLoadState' | 'setSummary'
-        >;
+        review?: Pick<EndSessionEffects, 'setLoadState' | 'setSummary'>;
       },
     ) => {
       // Zero can arrive during confirmed submission after a failed review
@@ -253,7 +256,7 @@ export function usePracticeSessionReviewStage(
     });
     if (!input.isMounted()) return false;
     if (!finalizedSummary) return false;
-    reviewStage.setReview(null);
+    reviewStage.resetReview();
     await examResults.enterPostExamReview(finalizedSummary);
     return true;
   }, [
@@ -263,6 +266,29 @@ export function usePracticeSessionReviewStage(
     input.sessionMode,
     reviewStage,
   ]);
+  const isSubmitting = useCallback(
+    () => pendingSubmission.current?.sessionId === input.sessionId,
+    [input.sessionId],
+  );
+  // A question reopened instead may offer no way back to the review, and a
+  // submission still running reports its outcome to this screen.
+  const isReviewUnavailable =
+    input.sessionMode === 'exam' &&
+    reviewStage.reviewLoadState.status === 'error';
+  const keepReview = useCallback((): boolean => {
+    if (isSubmitting()) return true;
+    if (!reviewStage.isInReviewStage && !isReviewUnavailable) return false;
+    reviewStage.suspendReview();
+    return true;
+  }, [
+    isReviewUnavailable,
+    isSubmitting,
+    reviewStage.isInReviewStage,
+    reviewStage.suspendReview,
+  ]);
+  const resumeReview = useCallback(() => {
+    if (!isSubmitting()) reviewStage.onRetryReview();
+  }, [isSubmitting, reviewStage.onRetryReview]);
 
   return {
     summary,
@@ -277,6 +303,9 @@ export function usePracticeSessionReviewStage(
     summaryReviewLoadState,
     review: reviewStage.review,
     setReview: reviewStage.setReview,
+    resetReview: reviewStage.resetReview,
+    keepReview,
+    resumeReview,
     enterReview: reviewStage.enterReview,
     setReviewLoadState: reviewStage.setReviewLoadState,
     reviewLoadState: reviewStage.reviewLoadState,

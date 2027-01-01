@@ -10,17 +10,70 @@ vi.mock('@sentry/nextjs', () => ({
   captureException: captureExceptionMock,
 }));
 
-import { endSession } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
+import {
+  type EndSessionEffects,
+  endSession,
+} from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
+import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import { STANDARD_MUTATION_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
-import { err, ok } from '@/src/adapters/controllers/action-result';
+import { err, handleError, ok } from '@/src/adapters/controllers/action-result';
 import type { EndPracticeSessionOutput } from '@/src/adapters/controllers/practice-controller';
 import {
   type ApplicationConflictReason,
   ApplicationConflictReasons,
+  practiceSessionAlreadyEndedError,
+  practiceSessionStateChangedConcurrentlyError,
   UserConflictMessages,
 } from '@/src/application/errors';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
+
+class FakeEndSessionPage {
+  loadState: LoadState = { status: 'idle' };
+  summary: Parameters<EndSessionEffects['setSummary']>[0] | undefined;
+  questionResets = 0;
+  keyVersion = 0;
+  examEnded = false;
+  resultsUnavailable = false;
+
+  readonly effects: EndSessionEffects = {
+    setLoadState: (state) => {
+      this.loadState = state;
+    },
+    setSummary: (summary) => {
+      this.summary = summary;
+    },
+    resetQuestionState: () => {
+      this.questionResets += 1;
+    },
+    rotateIdempotencyKey: () => {
+      this.keyVersion += 1;
+    },
+    onResultsUnavailable: () => {
+      this.resultsUnavailable = true;
+    },
+  };
+
+  readonly examEffects: EndSessionEffects = {
+    ...this.effects,
+    onExamEnded: () => {
+      this.examEnded = true;
+    },
+  };
+}
+
+function expectOpenExamAfterError(
+  page: FakeEndSessionPage,
+  message: string,
+  keyVersion: number,
+) {
+  expect(page.loadState).toEqual({ status: 'error', message });
+  expect(page.summary).toBeUndefined();
+  expect(page.questionResets).toBe(0);
+  expect(page.examEnded).toBe(false);
+  expect(page.resultsUnavailable).toBe(false);
+  expect(page.keyVersion).toBe(keyVersion);
+}
 
 describe('practice-session-page-logic', () => {
   afterEach(() => {
@@ -42,6 +95,8 @@ describe('practice-session-page-logic', () => {
         durationSeconds: 123,
       },
     };
+    const alreadyEnded = () => handleError(practiceSessionAlreadyEndedError());
+
     const createUnusedGetPracticeSessionSummaryFn = () =>
       vi.fn(async (): Promise<ActionResult<EndPracticeSessionOutput>> => {
         throw new Error('getPracticeSessionSummaryFn should not be called');
@@ -150,31 +205,84 @@ describe('practice-session-page-logic', () => {
       expect(rotateIdempotencyKey).toHaveBeenCalledTimes(1);
     });
 
-    it('returns recovered summary state when endPracticeSession returns CONFLICT', async () => {
-      const setLoadState = vi.fn();
-      const setSummary = vi.fn();
-      const resetQuestionState = vi.fn();
+    it('returns recovered summary state when endPracticeSession reports AlreadyEnded', async () => {
+      const page = new FakeEndSessionPage();
       const getPracticeSessionSummaryFn = vi.fn(async () =>
         ok(successfulEndSessionOutput),
       );
 
-      await endSession({
+      const ended = await endSession({
+        sessionId: fixtureSession1Id,
+        endSessionIdempotencyKey: 'idem_1',
+        finalizeSessionFn: async () => alreadyEnded(),
+        getPracticeSessionSummaryFn,
+        ...page.effects,
+      });
+
+      expect(ended).toBe(true);
+      expect(getPracticeSessionSummaryFn).toHaveBeenCalledExactlyOnceWith({
+        sessionId: fixtureSession1Id,
+      });
+      expect(page.summary).toEqual(successfulEndSessionOutput);
+      expect(page.questionResets).toBe(1);
+      expect(page.resultsUnavailable).toBe(false);
+      expect(page.loadState).toEqual({ status: 'ready' });
+    });
+
+    it('shows a bare conflict without reading results or rotating the key', async () => {
+      const page = new FakeEndSessionPage();
+      const getPracticeSessionSummaryFn = vi.fn(async () =>
+        ok(successfulEndSessionOutput),
+      );
+      const ended = await endSession({
         sessionId: fixtureSession1Id,
         endSessionIdempotencyKey: 'idem_1',
         finalizeSessionFn: async () =>
           err('CONFLICT', 'Practice session already ended'),
         getPracticeSessionSummaryFn,
-        setLoadState,
-        setSummary,
-        resetQuestionState,
+        ...page.examEffects,
       });
+      expect(getPracticeSessionSummaryFn).not.toHaveBeenCalled();
+      expect(ended).toBe(false);
+      expectOpenExamAfterError(page, 'Practice session already ended', 0);
+    });
 
-      expect(getPracticeSessionSummaryFn).toHaveBeenCalledWith({
+    it('keeps the retry instruction and rotates once on a concurrent change during expiry', async () => {
+      const failure = practiceSessionStateChangedConcurrentlyError();
+      const page = new FakeEndSessionPage();
+      const getPracticeSessionSummaryFn = vi.fn(async () =>
+        err('CONFLICT', 'Practice session has not ended'),
+      );
+      const ended = await endSession({
         sessionId: fixtureSession1Id,
+        endSessionIdempotencyKey: 'expiry-key',
+        onlyIfExpired: true,
+        finalizeSessionFn: async () => handleError(failure),
+        getPracticeSessionSummaryFn,
+        ...page.examEffects,
       });
-      expect(setSummary).toHaveBeenCalledWith(successfulEndSessionOutput);
-      expect(resetQuestionState).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenLastCalledWith({ status: 'ready' });
+      expect(ended).toBe(false);
+      expect(getPracticeSessionSummaryFn).not.toHaveBeenCalled();
+      expectOpenExamAfterError(page, failure.message, 1);
+    });
+
+    it('does not accept an ended reason on a non-conflict error', async () => {
+      const page = new FakeEndSessionPage();
+      const getPracticeSessionSummaryFn =
+        createUnusedGetPracticeSessionSummaryFn();
+      const result = await endSession({
+        sessionId: fixtureSession1Id,
+        endSessionIdempotencyKey: 'idem_1',
+        finalizeSessionFn: async () =>
+          err('INTERNAL_ERROR', 'Could not finish', undefined, {
+            reason: ApplicationConflictReasons.AlreadyEnded,
+          }),
+        getPracticeSessionSummaryFn,
+        ...page.examEffects,
+      });
+      expect(result).toBe(false);
+      expect(getPracticeSessionSummaryFn).not.toHaveBeenCalled();
+      expectOpenExamAfterError(page, 'Could not finish', 1);
     });
 
     it('shows the server error without summary recovery or key rotation for an email-ownership conflict', async () => {
@@ -269,51 +377,45 @@ describe('practice-session-page-logic', () => {
       });
     });
 
-    it('returns an error when summary recovery fails and endPracticeSession returns CONFLICT', async () => {
-      const setLoadState = vi.fn();
-      const rotateIdempotencyKey = vi.fn();
+    it('returns an error when summary recovery fails and endPracticeSession reports AlreadyEnded', async () => {
+      const page = new FakeEndSessionPage();
 
-      await endSession({
+      const ended = await endSession({
         sessionId: fixtureSession1Id,
         endSessionIdempotencyKey: 'idem_1',
-        finalizeSessionFn: async () =>
-          err('CONFLICT', 'Practice session already ended'),
+        finalizeSessionFn: async () => alreadyEnded(),
         getPracticeSessionSummaryFn: async () =>
           err('NOT_FOUND', 'Practice session summary not found'),
-        setLoadState,
-        setSummary: vi.fn(),
-        resetQuestionState: vi.fn(),
-        rotateIdempotencyKey,
+        ...page.effects,
       });
 
-      expect(rotateIdempotencyKey).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenLastCalledWith({
+      expect(ended).toBe(false);
+      expect(page.resultsUnavailable).toBe(true);
+      expect(page.keyVersion).toBe(1);
+      expect(page.loadState).toEqual({
         status: 'error',
         message: 'Practice session summary not found',
       });
     });
 
-    it('returns an error when summary recovery throws and endPracticeSession returns CONFLICT', async () => {
-      const setLoadState = vi.fn();
-      const rotateIdempotencyKey = vi.fn();
+    it('returns an error when summary recovery throws and endPracticeSession reports AlreadyEnded', async () => {
+      const page = new FakeEndSessionPage();
       const error = new Error('Summary fetch failed');
 
-      await endSession({
+      const ended = await endSession({
         sessionId: fixtureSession1Id,
         endSessionIdempotencyKey: 'idem_1',
-        finalizeSessionFn: async () =>
-          err('CONFLICT', 'Practice session already ended'),
+        finalizeSessionFn: async () => alreadyEnded(),
         getPracticeSessionSummaryFn: async () => {
           throw error;
         },
-        setLoadState,
-        setSummary: vi.fn(),
-        resetQuestionState: vi.fn(),
-        rotateIdempotencyKey,
+        ...page.effects,
       });
 
-      expect(rotateIdempotencyKey).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenLastCalledWith({
+      expect(ended).toBe(false);
+      expect(page.resultsUnavailable).toBe(true);
+      expect(page.keyVersion).toBe(1);
+      expect(page.loadState).toEqual({
         status: 'error',
         message: 'Summary fetch failed',
       });

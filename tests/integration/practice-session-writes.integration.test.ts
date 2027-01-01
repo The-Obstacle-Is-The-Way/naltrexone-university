@@ -374,6 +374,7 @@ describe('DrizzlePracticeSessionRepository end', () => {
     ).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'Practice session already ended',
+      details: { reason: 'practice_session_already_ended' },
     });
     await expect(storedSession(fixture.session.id)).resolves.toMatchObject({
       endedAt: concurrentEndedAt,
@@ -426,8 +427,14 @@ describe('DrizzlePracticeSessionRepository end', () => {
         code: 'CONFLICT',
         message: 'Practice session already ended',
       });
-      expect(error.details).toBeUndefined();
-      return { code: error.code, message: error.message };
+      expect(error.details).toEqual({
+        reason: 'practice_session_already_ended',
+      });
+      return {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      };
     });
     expect(shapes[1]).toEqual(shapes[0]);
   });

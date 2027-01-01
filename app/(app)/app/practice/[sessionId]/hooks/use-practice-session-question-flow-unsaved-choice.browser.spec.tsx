@@ -11,8 +11,8 @@ import {
 import { passthroughTransaction } from '@/src/application/test-helpers/finalize-exam-fixtures';
 import { FinalizeExamAnswersUseCase } from '@/src/application/use-cases/finalize-exam-answers';
 import {
-  type GetNextQuestionInput,
   GetNextQuestionUseCase,
+  type GetSessionQuestionInput,
 } from '@/src/application/use-cases/get-next-question';
 import {
   type SaveExamDraftAnswerInput,
@@ -101,12 +101,15 @@ async function createExam() {
   });
 
   return {
-    getNextQuestionFn: async (input: unknown) =>
+    getSessionQuestionFn: async (input: unknown) =>
       ok(
-        await getNextQuestion.execute({
-          ...(input as GetNextQuestionInput),
-          userId,
-        }),
+        await getNextQuestion.execute(
+          {
+            ...(input as GetSessionQuestionInput),
+            userId,
+          },
+          'stage',
+        ),
       ),
     saveExamDraftAnswerFn: async (input: unknown) => {
       const saved = await saveDraft.execute({
@@ -150,7 +153,7 @@ async function openQuestion1(
       usePracticeSessionQuestionFlow({
         sessionId,
         isMounted: () => true,
-        getNextQuestionFn: exam.getNextQuestionFn,
+        getSessionQuestionFn: exam.getSessionQuestionFn,
         submitAnswerFn: () =>
           Promise.reject(new Error('An exam never submits a single answer')),
         saveExamDraftAnswerFn,

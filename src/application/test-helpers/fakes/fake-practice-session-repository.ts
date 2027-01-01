@@ -477,10 +477,7 @@ export class FakePracticeSessionRepository
     }
 
     if (existing.endedAt) {
-      throw new ApplicationError(
-        'CONFLICT',
-        PracticeSessionConflictMessages.AlreadyEnded,
-      );
+      throw practiceSessionAlreadyEndedError();
     }
 
     // ADR-022 Amendment (DEBT-494): the statement that ends the session

@@ -20,11 +20,12 @@ import {
   BROWSER_SESSION_ID,
   errorResult,
   getCompletedSessionQuestionsWithFeedbackMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
+  getSessionQuestionMock,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelSummaryProbe,
+  PracticeSessionPageModelViewProbe,
   setupPracticeSessionPageModelBrowserSpec,
   submitAnswerMock,
 } from './use-practice-session-page-model-test-helpers';
@@ -120,7 +121,7 @@ function alreadyEndedConflict() {
 }
 
 function mockActiveTutorQuestionThenEndedConflict() {
-  getNextQuestionMock
+  getSessionQuestionMock
     .mockResolvedValueOnce(
       ok(
         createQuestionResponse({
@@ -180,20 +181,16 @@ function MutableSessionRecoveryProbe() {
 
 describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
   it('shows the summary when loading a tutor question reports an AlreadyEnded conflict', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockResolvedValueOnce(mockTutorSummary());
-    getNextQuestionMock.mockResolvedValue(alreadyEndedConflict());
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(mockTutorSummary());
+    getSessionQuestionMock.mockResolvedValue(alreadyEndedConflict());
     mockTutorReview();
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
 
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('summary');
@@ -209,14 +206,14 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     getPracticeSessionSummaryMock.mockResolvedValue(
       errorResult('CONFLICT', 'Practice session has not ended'),
     );
-    getNextQuestionMock.mockResolvedValue(alreadyEndedConflict());
+    getSessionQuestionMock.mockResolvedValue(alreadyEndedConflict());
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
 
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent(/^$/);
@@ -229,19 +226,17 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
   });
 
   it('keeps the generic load error when ended-session recovery summary re-read throws', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockRejectedValueOnce(new Error('Summary recovery failed'));
-    getNextQuestionMock.mockResolvedValue(alreadyEndedConflict());
+    getPracticeSessionSummaryMock.mockRejectedValueOnce(
+      new Error('Summary recovery failed'),
+    );
+    getSessionQuestionMock.mockResolvedValue(alreadyEndedConflict());
 
     const screen = await render(<PracticeSessionPageModelSummaryProbe />);
 
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent(/^$/);
@@ -254,11 +249,7 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
   });
 
   it('shows the summary when tutor answer submit reports an AlreadyEnded conflict', async () => {
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockResolvedValueOnce(mockTutorSummary());
+    getPracticeSessionSummaryMock.mockResolvedValueOnce(mockTutorSummary());
     mockActiveTutorQuestionThenEndedConflict();
     submitAnswerMock.mockResolvedValue(alreadyEndedConflict());
     mockTutorReview();
@@ -274,7 +265,7 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await expect.poll(() => submitAnswerMock.mock.calls.length > 0).toBe(true);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('summary');
@@ -288,11 +279,9 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
       createDeferred<
         Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
       >();
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockImplementation(() => recoverySummary.promise);
+    getPracticeSessionSummaryMock.mockImplementation(
+      () => recoverySummary.promise,
+    );
     mockActiveTutorQuestionThenEndedConflict();
     submitAnswerMock.mockResolvedValue(alreadyEndedConflict());
     mockTutorReview();
@@ -307,17 +296,17 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await screen.getByRole('button', { name: 'next-question' }).click();
 
     await expect.poll(() => submitAnswerMock.mock.calls.length).toBe(1);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(2);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(2);
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
 
     recoverySummary.resolve(mockTutorSummary());
 
     await expect
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('summary');
-    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not let stale ended-session recovery overwrite a newer question load', async () => {
@@ -325,12 +314,10 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
       createDeferred<
         Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
       >();
-    getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
-      .mockImplementation(() => recoverySummary.promise);
-    getNextQuestionMock
+    getPracticeSessionSummaryMock.mockImplementation(
+      () => recoverySummary.promise,
+    );
+    getSessionQuestionMock
       .mockResolvedValueOnce(
         ok(
           createQuestionResponse({
@@ -373,7 +360,7 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await screen.getByRole('button', { name: 'submit-answer' }).click();
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
 
     await screen.getByRole('button', { name: 'next-question' }).click();
     await expect
@@ -396,12 +383,9 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
         Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
       >();
     getPracticeSessionSummaryMock
-      .mockResolvedValueOnce(
-        errorResult('CONFLICT', 'Practice session has not ended'),
-      )
       .mockImplementationOnce(() => recoverySummary.promise)
       .mockResolvedValueOnce(mockTutorSummary(BROWSER_SESSION_2_ID));
-    getNextQuestionMock.mockResolvedValueOnce(
+    getSessionQuestionMock.mockResolvedValueOnce(
       ok(
         createQuestionResponse({
           questionId: BROWSER_QUESTION_1_ID,
@@ -429,8 +413,11 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await screen.getByRole('button', { name: 'submit-answer' }).click();
     await expect
       .poll(() => getPracticeSessionSummaryMock.mock.calls.length)
-      .toBe(2);
+      .toBe(1);
 
+    getSessionQuestionMock.mockResolvedValueOnce(
+      ok({ stage: 'over', mode: 'tutor' }),
+    );
     await screen.getByRole('button', { name: 'switch-session' }).click();
     await expect
       .element(screen.getByTestId('summary-session-id'))
@@ -444,5 +431,33 @@ describe('usePracticeSessionPageModel ended-session conflict recovery', () => {
     await expect
       .element(screen.getByTestId('summary-session-id'))
       .toMatchTextContent(BROWSER_SESSION_2_ID);
+  });
+
+  it('retires the tutor question when answer submission confirms an end but results fail to load', async () => {
+    mockActiveTutorQuestionThenEndedConflict();
+    mockTutorReview();
+    submitAnswerMock.mockResolvedValueOnce(alreadyEndedConflict());
+    getPracticeSessionSummaryMock
+      .mockRejectedValueOnce(new Error('Results unavailable'))
+      .mockResolvedValueOnce(mockTutorSummary());
+
+    const screen = await render(<PracticeSessionPageModelViewProbe />);
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent(PracticeSessionConflictMessages.AlreadyEnded);
+    await expect.element(choice).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('button', { name: 'End session' }))
+      .not.toBeInTheDocument();
+
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByRole('heading', { name: 'Session Summary' }))
+      .toBeVisible();
+    expect(submitAnswerMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(2);
   });
 });

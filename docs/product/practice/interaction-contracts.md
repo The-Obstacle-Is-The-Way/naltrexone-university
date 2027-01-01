@@ -122,19 +122,21 @@ Question displayed
 
 ### Reopening a session
 
-A reload or resume opens the first unanswered question. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
+Opening, resuming or retrying a session starts with `getSessionQuestion`. It returns the first unanswered question, reports that every question is answered or confirms the session is over. If every choice is saved, an active exam opens **Review & Submit**. The learner can still open any available question or submit. A fully answered tutor session stays open until the learner ends it (R42).
+
+Next.js keeps the last few pages a learner leaves and [shows the same one on return](https://nextjs.org/docs/app/guides/preserving-ui-state). The page then reads the session again, with two exceptions. An exam question stays on screen while its choice is not saved yet or the exam is being submitted at zero, so the page can still save or submit that choice. On a return at zero, the submission goes ahead of the page's reads, because Next.js sends requests one at a time. An exam left on **Review & Submit** returns there, even if the review had failed to load, and the page reads the review again. The clock keeps running while the learner is away. That time does not count toward the question.
 
 The review screen has no countdown. Time keeps running. If opening a question grades the expired exam, show the summary. If a question, review or navigator read reports that another tab has submitted, show the summary then too. If a completed session’s results fail to load, offer a retry without another submit action.
 
 ### Action bar layout
 
-**Any non-last question:**
+**Any question with a later one available:**
 
 ```text
 [ Previous ]  [ Next ]
 ```
 
-**Last question:**
+**Last available question:**
 
 ```text
 [ Previous ]  [ Review & Submit ]
@@ -142,7 +144,7 @@ The review screen has no countdown. Time keeps running. If opening a question gr
 
 **Contract rules:**
 - Previous occupies position 1 inside the primary navigation group when available. On Q1, that group contains only the forward control; there is no spacer.
-- Position 2 inside the primary navigation group is the sequential progression control: `Next` on non-terminal questions. On the last question, the label changes to `Review & Submit` and clicking it enters the review stage.
+- Position 2 inside the primary navigation group is the sequential progression control: `Next` while a later question is available. On the last available question, the label changes to `Review & Submit` and clicking it enters the review stage. Until the navigator loads, the question's place in the session decides.
 - The footer holds navigation only. `Mark for review` lives in the question header rail (`data-testid="question-header-actions"`), beside the exam timer, not in the footer.
 - There is no persistent header-level exam-exit CTA in the shipped exam flow.
 - Next works without a selection. Send any new choice and elapsed time before advancing. Without a new choice, save only time that has advanced. This keeps a choice saved in another tab (R40).
@@ -156,7 +158,7 @@ The server grades the drafts together after confirmed submission or expiry (BS-0
 
 Next, Previous, numbered question buttons and Review & Submit save a new choice and elapsed time. During the save the choices and those controls are disabled. If the save fails while the exam is active, the question and its selection stay visible. A concurrent edit or a different choice kept by the server shows a notice. Try the navigation again (R40). For a save error with **Try again**, that button retries the save and reloads the question (R41).
 
-At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. Another tab can submit only the answers already on the server and its own eligible final draft.
+At zero, lock the choices and wait for any submission already in progress. Submit the current draft and elapsed time if needed. If the server rejects a save as expired first, use the draft sent with that save. Keep that snapshot for retries. Allow one quick retry if the server confirms zero. Pause between further attempts or if the timing check fails. Reopen editing only if a timing check requested after zero shows time left for the same deadline (R7). There is no periodic save or guaranteed save on tab close, reload, a link out of practice or a crash. A learner who comes back while Next.js still keeps the page still has the choice ([Reopening a session](#reopening-a-session)). Another tab can submit only the answers already on the server and its own eligible final draft.
 
 #### Draft storage
 

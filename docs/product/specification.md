@@ -532,14 +532,14 @@ export type CreatePortalSessionOutput = { url: string };
 
 ---
 
-#### 4.5.3 Server Action: `getNextQuestion(sessionId?, filters?)`
+#### 4.5.3 Server Actions: `getSessionQuestion` and `getNextQuestion`
 
-* **Name:** `getNextQuestion`
+* **Names:** `getSessionQuestion` for practice sessions and `getNextQuestion` for Quick Practice and older session pages
 * **Type:** Controller action (`server-only`); the browser calls it through `src/adapters/controllers/question-actions.ts`
 * **Auth:** subscribed
 * **File:** `src/adapters/controllers/question-controller.ts`
 
-**Input (Zod):** (mutually exclusive: either session mode OR ad-hoc filters)
+**Input (Zod):**
 
 ```ts
 const QuestionFiltersSchema = z.object({
@@ -548,13 +548,14 @@ const QuestionFiltersSchema = z.object({
   statuses: z.array(zQuestionProgressStatus).max(3).default([]),
 }).strict();
 
+const GetSessionQuestionInputSchema = z.object({
+  sessionId: zUuid,
+  questionId: zUuid.optional(),
+  fromIndex: z.number().int().min(0).optional(),
+}).strict();
+
 const GetNextQuestionInputSchema = z.union([
-  z.object({
-    sessionId: zUuid,
-    questionId: zUuid.optional(),
-    fromIndex: z.number().int().min(0).optional(),
-    filters: z.undefined().optional(),
-  }).strict(),
+  GetSessionQuestionInputSchema.extend({ filters: z.undefined().optional() }),
   z.object({
     sessionId: z.undefined().optional(),
     questionId: z.undefined().optional(),
@@ -623,6 +624,15 @@ export type UnavailableSessionQuestion = {
   };
 };
 
+export type SessionQuestionItem =
+  | (NextQuestion & { session: NonNullable<NextQuestion['session']> })
+  | UnavailableSessionQuestion;
+
+export type SessionQuestionReply =
+  | { stage: 'question'; item: SessionQuestionItem }
+  | { stage: 'all-answered'; mode: PracticeMode }
+  | { stage: 'over'; mode: PracticeMode };
+
 export type GetNextQuestionOutput =
   | NextQuestion
   | UnavailableSessionQuestion
@@ -635,25 +645,27 @@ export type GetNextQuestionOutput =
 * `UNSUBSCRIBED`
 * `VALIDATION_ERROR`
 * `NOT_FOUND` if sessionId provided but session not found or not owned by user, or `questionId` is not in the session
-* `CONFLICT` if the session has already ended
+* `CONFLICT` for an already-ended session on the older action, or a competing write that prevented grading
 * `INTERNAL_ERROR`
 
 **Behavior:**
 
 ##### Case A: sessionId provided
 
-1. Load practice session by `id` AND `user_id`. If it has ended, return `CONFLICT` (`practice_session_already_ended`); if it is an exam whose time has run out, finalize it (as `finalizeExamAnswers` does) and return `null`.
+Use `getSessionQuestion` on opening, retry and navigation. An older tab calls `getNextQuestion` and treats every nonempty success as an item. Keep that action’s input and reply compatible across deployments.
+
+1. Load the session by `id` and `user_id`. If it has ended, return `over` with its mode. If the exam has expired, finalize it and return `over` on success or a confirmed `practice_session_already_ended` from a competing submission. Preserve other failures. The older action returns `null` after grading and preserves the conflict if another caller ended it.
 2. Parse `params_json` as immutable `PracticeSessionParams` metadata and load mutable state from `practice_session_question_states` ordered by `position`.
 3. Determine target question:
 
    * If `questionId` is provided, it must belong to `params_json.questionIds` (else `NOT_FOUND`).
    * Else pick the first question in `params_json.questionIds` after position `fromIndex` (from the start when omitted, wrapping round) whose persisted answer marker is empty: for active exam sessions use `draftSelectedChoiceId ?? latestSelectedChoiceId`, and for tutor sessions use `latestSelectedChoiceId`.
-4. If none found: return `null`.
+4. With no unanswered item, return `all-answered` and the mode. A tutor session stays open. An exam opens review. The older action returns `null`.
 5. Fetch question + choices by target questionId:
 
    * Use the revision the session item was bound to when the session started (ADR-021); `superseded` says a newer revision exists.
    * If the question is no longer available (`withdrawn`, `under_review` or `retired`), return an `UnavailableSessionQuestion` rather than its content (ADR-022 Decision 5).
-6. Return `NextQuestion` with `session` populated, including `isMarkedForReview` and the answer state from persisted session state, `deadlineAt` for exams, the draft selection and time for exams, and `previousSubmission` for a tutor item already answered.
+6. Return the item under `{ stage: 'question', item }` (the older action returns the item directly). An available `NextQuestion` has `session` populated, including `isMarkedForReview` and the answer state from persisted session state, `deadlineAt` for exams, the draft selection and time for exams, and `previousSubmission` for a tutor item already answered.
    **Important:** `choices` MUST NOT carry `isCorrect`; correctness appears only in `previousSubmission`, for an answered tutor item.
 
 ##### Case B: filters provided (no session)
@@ -875,14 +887,14 @@ export type EndPracticeSessionOutput = {
 * `UNSUBSCRIBED`
 * `VALIDATION_ERROR` if input invalid, or the session is an active exam
 * `NOT_FOUND` if session not found or not owned by user
-* `CONFLICT` if session already ended
+* `CONFLICT` with `details.reason` set to `practice_session_already_ended` if the session has ended
 * `RATE_LIMITED` if the session mutation limit is exceeded
 * `INTERNAL_ERROR`
 
 **Behavior:**
 
 1. Enforce per-user rate limit: max 60 per 60s window (`practice:endPracticeSession`). Load session by id and user_id.
-2. If `ended_at` is not null: return `CONFLICT`. If the session is an exam: return `VALIDATION_ERROR`; an exam ends through `finalizeExamAnswers` or `discardPracticeSession`, not this action.
+2. Return the already-ended conflict if `ended_at` is set or another writer ends the session first. An active exam returns `VALIDATION_ERROR`. It ends through `finalizeExamAnswers` or `discardPracticeSession`.
 3. Set `ended_at = now()` and, in the same statement, record each item's `fair_chance_at_end` (ADR-022 Amendment, DEBT-494): its question is published now, or, in tutor mode, the learner already answered it.
 4. Compute summary:
 

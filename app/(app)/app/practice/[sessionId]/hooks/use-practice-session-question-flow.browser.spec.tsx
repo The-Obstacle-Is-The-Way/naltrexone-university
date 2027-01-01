@@ -3,9 +3,10 @@ import { renderHook } from 'vitest-browser-react';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
+import type { SessionQuestionReply } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 import { usePracticeSessionQuestionFlow } from './use-practice-session-question-flow';
 
 const fixtureSession1Id = crypto.randomUUID();
@@ -21,12 +22,12 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not call getNextQuestionFn on mount when autoload is false', async () => {
-    const getNextQuestionFn = vi.fn<
-      (input: unknown) => Promise<ActionResult<NextQuestion | null>>
+  it('does not call getSessionQuestionFn on mount when autoload is false', async () => {
+    const getSessionQuestionFn = vi.fn<
+      (input: unknown) => Promise<ActionResult<SessionQuestionReply>>
     >(async () => {
       throw new Error(
-        'getNextQuestionFn should not run when autoload is false',
+        'getSessionQuestionFn should not run when autoload is false',
       );
     });
     const submitAnswerFn =
@@ -41,19 +42,21 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
         sessionId: fixtureSession1Id,
         autoload: false,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
     );
 
-    await expect.poll(() => getNextQuestionFn.mock.calls.length).toBe(0);
+    await expect.poll(() => getSessionQuestionFn.mock.calls.length).toBe(0);
   });
 
-  it('calls getNextQuestionFn on mount when autoload is omitted', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(null));
+  it('calls getSessionQuestionFn on mount when autoload is omitted', async () => {
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(
+        ok({ stage: 'all-answered' as const, mode: 'tutor' as const }),
+      );
     const submitAnswerFn =
       vi.fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>();
     const saveExamDraftAnswerFn =
@@ -65,18 +68,18 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
     );
 
-    await expect.poll(() => getNextQuestionFn.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionFn.mock.calls.length).toBe(1);
   });
 
   it('returns null sessionInfo after resetQuestionState clears stale session metadata', async () => {
-    const getNextQuestionFn =
-      vi.fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>();
+    const getSessionQuestionFn =
+      vi.fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>();
     const submitAnswerFn =
       vi.fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>();
     const saveExamDraftAnswerFn =
@@ -89,7 +92,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
         sessionId: fixtureSession1Id,
         autoload: false,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -122,8 +125,8 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockImplementation(async (request) => {
         callOrder.push('load');
 
@@ -133,7 +136,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
           'fromIndex' in request &&
           request.fromIndex === 0
         ) {
-          return ok(
+          return sessionQuestionResult(
             createNextQuestion({
               questionId: fixtureQ2Id,
               session: {
@@ -152,7 +155,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
           );
         }
 
-        return ok(
+        return sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -198,7 +201,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -231,10 +234,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValueOnce(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             session: {
@@ -253,7 +256,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
         ),
       )
       .mockResolvedValueOnce(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ2Id,
             session: {
@@ -290,7 +293,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -308,7 +311,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     harness.result.current.onNextQuestion();
 
     await expect.poll(() => saveExamDraftAnswerFn.mock.calls.length).toBe(1);
-    expect(getNextQuestionFn).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionFn).toHaveBeenCalledTimes(1);
     expect(harness.result.current.question?.questionId).toBe(fixtureQ1Id);
   });
 
@@ -316,10 +319,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValue(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -363,7 +366,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
         onExamServerExpiry,
@@ -387,7 +390,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       selectedChoiceId: fixtureChoice2Id,
       cumulativeMs: 30_000,
     });
-    expect(getNextQuestionFn).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionFn).toHaveBeenCalledTimes(1);
     expect(harness.result.current.question?.questionId).toBe(fixtureQ1Id);
   });
 
@@ -395,10 +398,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValue(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -442,7 +445,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
         onExamServerExpiry,
@@ -462,7 +465,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
 
     await expect.poll(() => saveExamDraftAnswerFn.mock.calls.length).toBe(1);
     expect(onExamServerExpiry).not.toHaveBeenCalled();
-    expect(getNextQuestionFn).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionFn).toHaveBeenCalledTimes(1);
     expect(harness.result.current.question?.questionId).toBe(fixtureQ1Id);
   });
 
@@ -470,10 +473,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValue(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -513,7 +516,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
         onExamServerExpiry,
@@ -533,7 +536,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
 
     await expect.poll(() => saveExamDraftAnswerFn.mock.calls.length).toBe(1);
     expect(onExamServerExpiry).not.toHaveBeenCalled();
-    expect(getNextQuestionFn).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionFn).toHaveBeenCalledTimes(1);
     expect(harness.result.current.question?.questionId).toBe(fixtureQ1Id);
   });
 
@@ -541,10 +544,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
     let nowMs = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
 
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValue(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -586,7 +589,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
           sessionId: props.sessionId,
           autoload: props.autoload,
           isMounted: () => true,
-          getNextQuestionFn,
+          getSessionQuestionFn,
           submitAnswerFn,
           saveExamDraftAnswerFn,
         }),
@@ -613,10 +616,10 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
 
   it('navigates without saving when exam next is used with no selection and no elapsed time', async () => {
     vi.spyOn(Date, 'now').mockImplementation(() => 1_000);
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValueOnce(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             session: {
@@ -635,7 +638,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
         ),
       )
       .mockResolvedValueOnce(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ2Id,
             session: {
@@ -664,7 +667,7 @@ describe('usePracticeSessionQuestionFlow (browser)', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),

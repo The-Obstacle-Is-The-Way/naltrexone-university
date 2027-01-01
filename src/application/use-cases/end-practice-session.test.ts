@@ -120,6 +120,7 @@ describe('EndPracticeSessionUseCase', () => {
       ).rejects.toMatchObject({
         code: 'CONFLICT',
         message: 'Practice session already ended',
+        details: { reason: 'practice_session_already_ended' },
       });
     }
   });

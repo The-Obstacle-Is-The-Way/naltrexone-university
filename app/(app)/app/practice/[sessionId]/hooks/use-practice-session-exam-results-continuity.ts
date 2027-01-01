@@ -95,6 +95,15 @@ export function usePracticeSessionExamResultsContinuity(input: {
         setExamResultsSubstage('session_summary');
         return;
       }
+      if (!resolvedSummary) {
+        // Clear only on a new visit. Moving between results and feedback
+        // within a visit still reuses its completed review.
+        latestPostExamReviewRequestIdRef.current += 1;
+        setPendingExamSummary(null);
+        setPostExamReview(null);
+        setPostExamReviewCurrentQuestionId(null);
+        setPostExamReviewLoadState({ status: 'idle' });
+      }
       setExamResultsSubstage(null);
     },
     [input.setSummaryState],

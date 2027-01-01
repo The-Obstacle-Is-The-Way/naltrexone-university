@@ -24,7 +24,7 @@ The Practice Engine supports two session modes (tutor, exam) plus a stateless Qu
     ↓
 StartPracticeSession → creates session with shuffled questionIds
     ↓
-[Question loop: getNextQuestion → render → answer drafts / submitAnswer → repeat]
+[Question loop: getSessionQuestion → render → answer drafts / submitAnswer → repeat]
     ↓ (tutor/quick: pointer activation submits immediately; keyboard/AT selection submits via Submit or Enter)
     ↓ (tutor: explanation shown immediately after submitAnswer)
     ↓ (exam: draft answer stored on navigation, no explanation)
