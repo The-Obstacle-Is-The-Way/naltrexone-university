@@ -67,6 +67,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `src/application/use-cases/finalize-exam-answers-final-draft.test.ts`: `drops a flush arriving after the grace window and still finalizes`
 - `tests/integration/bug-regression-exam-draft-bounds.integration.test.ts`: `BUG-371 finishes an exam whose final draft arrives a day late, dropping the draft`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-timer.browser.spec.tsx`: `sends a final draft after a backgrounded exam resumes beyond grace so the server decides its cutoff`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-cached.browser.spec.tsx`: `submits the choice first on return when the learner leaves %s the submission at zero`
 
 The server owns expiry. The browser counts down from server remaining time, using monotonic elapsed time, and refreshes on return. At zero the page locks the choices and retries with the same draft and elapsed time. If a save reports expiry first, use the draft sent with that save. If a confirmed submission is already in progress, wait for its result before retrying. Editing reopens only if a check requested after zero shows time left for the same server deadline. Manual early submission remains allowed. An expired, unfinalized exam still appears as unfinished, and draft review hides correctness. Summary and completed feedback require committed finalization.
 
@@ -97,7 +98,7 @@ The fake and Postgres run the same ordered saves and reload checks in `tests/sha
 
 ### R41. During an exam save, the learner cannot change the choice or navigate to another question. A failed save leaves the choice selected while the exam is active. After a competing edit notice, retry navigation (R40). For a save error with Try again, that button retries the save and reloads the same question. Manual submission requires confirmation even if the review could not load. A failed submission shows the error and permits retry. Once the server confirms the exam has ended, only the results read can be retried.
 
-- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `retries the live choice after leaving a failed read through Review & Submit`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-reentry.browser.spec.tsx`: `retries the live choice on a question reopened after a failed review`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `requires confirmation to submit without a review after a failed read`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `remembers the exam when both a review question and the next review read fail`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-exam-save.browser.spec.tsx`: `shows a failed exam submission on review and locks the questions while retrying`

@@ -88,6 +88,10 @@ export function createChoice(input: {
 const DEFAULT_REMAINING_MS = { exam: 72_000, tutor: null } as const;
 
 export function createQuestionResponse(input: QuestionFixtureInput) {
+  return { stage: 'question' as const, item: createQuestionItem(input) };
+}
+
+function createQuestionItem(input: QuestionFixtureInput) {
   // A destructuring default applies only to undefined, so an explicit null stays.
   const { remainingMs = DEFAULT_REMAINING_MS[input.session.mode] } =
     input.session;

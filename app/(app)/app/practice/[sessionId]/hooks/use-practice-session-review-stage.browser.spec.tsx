@@ -182,6 +182,23 @@ describe('usePracticeSessionReviewStage (browser)', () => {
     });
   });
 
+  // Reading the review again would end a tutor session without asking.
+  it('does not return a tutor session to an ending that failed', async () => {
+    const input = createInput('tutor');
+    const { result } = await renderHook(() =>
+      usePracticeSessionReviewStage(input),
+    );
+    result.current.setReviewLoadState({
+      status: 'error',
+      message: 'Could not end the session',
+    });
+    await expect
+      .poll(() => result.current.reviewLoadState.status)
+      .toBe('error');
+
+    expect(result.current.keepReview()).toBe(false);
+  });
+
   it('sets navigator error state and retries navigator fetch when requested', async () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')

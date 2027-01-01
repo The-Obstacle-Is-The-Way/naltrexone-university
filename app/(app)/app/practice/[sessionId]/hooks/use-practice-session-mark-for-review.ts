@@ -93,8 +93,12 @@ export function usePracticeSessionMarkForReview(
   const markRequestTokenRef = useRef<FingerprintBoundIdempotencyKey | null>(
     null,
   );
-  const currentQuestionIdRef = useRef<string | null>(null);
-  currentQuestionIdRef.current = input.question?.questionId ?? null;
+  // Two sessions can hold the same question.
+  const questionKey = input.question
+    ? `${input.sessionId}/${input.question.questionId}`
+    : null;
+  const currentQuestionKeyRef = useRef(questionKey);
+  currentQuestionKeyRef.current = questionKey;
 
   const onToggleMarkForReview = useCallback(async () => {
     if (!input.question) return;
@@ -103,6 +107,7 @@ export function usePracticeSessionMarkForReview(
     if (!input.sessionInfo) return;
 
     const requestQuestionId = input.question.questionId;
+    const isOnPage = () => currentQuestionKeyRef.current === questionKey;
     const markedForReview = !input.sessionInfo.isMarkedForReview;
     const fingerprint = markForReviewRequestFingerprint({
       sessionId: input.sessionId,
@@ -140,17 +145,22 @@ export function usePracticeSessionMarkForReview(
         component: 'UsePracticeSessionMarkForReview',
         action: 'toggleMarkForReview',
       });
-      if (currentQuestionIdRef.current === requestQuestionId) {
+      if (isOnPage()) {
         input.setLoadState({
           status: 'error',
           message: getThrownErrorMessage(error),
         });
       }
+      return;
+    } finally {
+      // Next keeps this state while the page is hidden, so the button would
+      // stay disabled on return if leaving skipped this.
       isMarkingRef.current = false;
       setIsMarkingForReview(false);
-      return;
     }
-    if (!input.isMounted()) return;
+    // Next also keeps a question with an unsaved choice, whose button must
+    // show this mark on return.
+    if (!input.isMounted() && !(res.ok && isOnPage())) return;
 
     if (!res.ok) {
       rotateIdempotencyKeyAfterDeterminateError(
@@ -165,16 +175,12 @@ export function usePracticeSessionMarkForReview(
         reason === PracticeSessionConflictReasons.AlreadyEnded &&
         input.onExamEnded
       ) {
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         input.onExamEnded();
         return;
       }
       // BUG-347: the server's deadline passed before the countdown reached
       // zero. Flush the on-screen answer, as a refused draft save does.
       if (reason === PracticeSessionConflictReasons.ExamTimeExpired) {
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         await input.recoverServerExpiredExam();
         return;
       }
@@ -183,8 +189,6 @@ export function usePracticeSessionMarkForReview(
           message: STATE_CHANGED_CONCURRENTLY_NOTICE,
           tone: 'info',
         });
-        isMarkingRef.current = false;
-        setIsMarkingForReview(false);
         return;
       }
 
@@ -194,18 +198,16 @@ export function usePracticeSessionMarkForReview(
           action: 'toggleMarkForReview',
         });
       }
-      if (currentQuestionIdRef.current === requestQuestionId) {
+      if (isOnPage()) {
         input.setLoadState({
           status: 'error',
           message: getActionResultErrorMessage(res),
         });
       }
-      isMarkingRef.current = false;
-      setIsMarkingForReview(false);
       return;
     }
 
-    if (currentQuestionIdRef.current === requestQuestionId) {
+    if (isOnPage()) {
       input.applySessionInfo((prev) => {
         if (!prev) return prev;
         return {
@@ -229,9 +231,8 @@ export function usePracticeSessionMarkForReview(
     });
 
     markRequestTokenRef.current = null;
-    isMarkingRef.current = false;
-    setIsMarkingForReview(false);
   }, [
+    questionKey,
     input.isMounted,
     input.question,
     input.sessionId,

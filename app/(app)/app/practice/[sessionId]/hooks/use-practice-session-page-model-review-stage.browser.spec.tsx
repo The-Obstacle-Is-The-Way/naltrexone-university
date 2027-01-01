@@ -4,6 +4,7 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 
 import {
   createQuestionResponse,
@@ -22,13 +23,11 @@ import {
   CHOICE_2,
   CHOICE_3,
   endPracticeSessionMock,
-  errorResult,
   finalizeExamAnswersMock,
   getBookmarkQuestionIdsMock,
   getCompletedSessionQuestionsWithFeedbackMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
-  getPracticeSessionSummaryMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   mockExamReviewNavigationSession,
   openExamReviewQuestion,
@@ -43,10 +42,7 @@ setupPracticeSessionPageModelBrowserSpec();
 
 describe('usePracticeSessionPageModel (browser)', () => {
   it('finalizes active exam review through finalizeExamAnswers', async () => {
-    getPracticeSessionSummaryMock.mockResolvedValue(
-      errorResult('CONFLICT', 'Practice session has not ended'),
-    );
-    getNextQuestionMock.mockResolvedValue(
+    getSessionQuestionMock.mockResolvedValue(
       ok(
         createQuestionResponse({
           questionId: BROWSER_QUESTION_1_ID,
@@ -249,8 +245,8 @@ describe('usePracticeSessionPageModel (browser)', () => {
   });
 
   it('refreshes review data after answering a review-opened question', async () => {
-    getNextQuestionMock.mockResolvedValue(
-      ok({
+    getSessionQuestionMock.mockResolvedValue(
+      sessionQuestionResult({
         questionId: BROWSER_QUESTION_1_ID,
         slug: 'question-1',
         stemMd: 'Question 1',
@@ -354,9 +350,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
   it('does not auto-advance after submit when review stage becomes active before the submit resolves', async () => {
     const deferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
 
-    getNextQuestionMock
+    getSessionQuestionMock
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_1_ID,
           slug: 'question-1',
           stemMd: 'Question 1',
@@ -379,7 +375,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
         }),
       )
       .mockResolvedValueOnce(
-        ok({
+        sessionQuestionResult({
           questionId: BROWSER_QUESTION_2_ID,
           slug: 'question-2',
           stemMd: 'Question 2',
@@ -453,6 +449,6 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(/^$/);
-    await expect.poll(() => getNextQuestionMock.mock.calls.length).toBe(1);
+    await expect.poll(() => getSessionQuestionMock.mock.calls.length).toBe(1);
   });
 });

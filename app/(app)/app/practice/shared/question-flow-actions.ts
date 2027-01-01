@@ -26,6 +26,7 @@ import {
   type PracticeSessionConflictReason,
   PracticeSessionConflictReasons,
 } from '@/src/application/errors';
+import type { SessionQuestionReply } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { MS_PER_SECOND } from '@/src/domain/services';
 
@@ -40,10 +41,15 @@ export type RequestSequencingHooks = {
   isLatestRequest: (requestId: number) => boolean;
 };
 
-export type SessionRecovery = (input: {
-  reason: 'empty' | 'ended' | 'review-ended';
-  canCommit: () => boolean;
-}) => Promise<boolean>;
+type SessionDestination = Exclude<SessionQuestionReply, { stage: 'question' }>;
+export type SessionRecovery = (
+  input: {
+    canCommit: () => boolean;
+  } & (
+    | { reason: 'ended' | 'review-ended' }
+    | { reason: SessionDestination['stage']; mode: SessionDestination['mode'] }
+  ),
+) => Promise<boolean>;
 
 export type ExamDraftAnswer = {
   questionId: string;
@@ -106,10 +112,16 @@ export function buildTimeSpentSeconds(
   return Math.max(0, Math.floor((nowMs - questionLoadedAtMs) / MS_PER_SECOND));
 }
 
+type QuestionLoadReply<TQuestion> =
+  | { stage: 'question'; item: TQuestion }
+  | { stage: 'empty' }
+  | SessionDestination;
+
 export async function runLoadQuestionFlow<TQuestion>(input: {
   requestInput: unknown;
-  emptyReason?: 'empty' | 'ended';
-  getQuestionFn: (input: unknown) => Promise<ActionResult<TQuestion | null>>;
+  getQuestionFn: (
+    input: unknown,
+  ) => Promise<ActionResult<QuestionLoadReply<TQuestion>>>;
   nowMs: () => number;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
@@ -141,7 +153,7 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
   input.setSubmitRequestToken(null);
   input.setQuestionLoadedAt(null);
 
-  let res: ActionResult<TQuestion | null>;
+  let res: ActionResult<QuestionLoadReply<TQuestion>>;
   try {
     res = await withTimeout(
       input.getQuestionFn(input.requestInput),
@@ -162,10 +174,9 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     input.onLoaded?.(null);
     return;
   }
-  // An expired request for a specific question can itself grade the exam.
-  const endedOnRead =
-    input.emptyReason === 'ended' && res.ok && res.data === null;
-  if (!canCommit() || (!endedOnRead && blockedByExpiry(input, res))) return;
+  // A question read can grade the exam while the timer is submitting.
+  const finished = res.ok && res.data.stage === 'over';
+  if (!canCommit() || (!finished && blockedByExpiry(input, res))) return;
 
   if (!res.ok) {
     const recovery = await tryRecoverEndedSessionConflict({
@@ -188,19 +199,30 @@ export async function runLoadQuestionFlow<TQuestion>(input: {
     return;
   }
 
-  if (res.data === null && input.recoverSession) {
-    const handled = await input.recoverSession({
-      reason: input.emptyReason ?? 'empty',
-      canCommit,
-    });
-    if (!canCommit()) return;
-    if (handled) return;
+  let question: TQuestion | null;
+  switch (res.data.stage) {
+    case 'question':
+      question = res.data.item;
+      break;
+    case 'empty':
+      question = null;
+      break;
+    case 'all-answered':
+    case 'over': {
+      const handled = await input.recoverSession?.({
+        reason: res.data.stage,
+        mode: res.data.mode,
+        canCommit,
+      });
+      if (!canCommit() || handled) return;
+      question = null;
+      break;
+    }
   }
-
-  input.setQuestion(res.data);
-  input.setQuestionLoadedAt(res.data ? input.nowMs() : null);
+  input.setQuestion(question);
+  input.setQuestionLoadedAt(question ? input.nowMs() : null);
   input.setSubmitRequestToken(null);
-  input.onLoaded?.(res.data);
+  input.onLoaded?.(question);
   input.setLoadState({ status: 'ready' });
 }
 
@@ -247,9 +269,19 @@ export function getActionResultPracticeSessionConflictReason(
 export function getActionResultConflictReason(
   result: ActionResult<unknown>,
 ): ApplicationConflictReason | undefined {
-  if (result.ok) return undefined;
+  if (result.ok || result.error.code !== 'CONFLICT') return undefined;
   const reason = result.error.details?.reason;
   return isApplicationConflictReason(reason) ? reason : undefined;
+}
+
+export function isUnrecognizedPracticeSessionConflict(
+  result: ActionResult<unknown>,
+): boolean {
+  return (
+    !result.ok &&
+    result.error.code === 'CONFLICT' &&
+    getActionResultPracticeSessionConflictReason(result) === undefined
+  );
 }
 
 export function isPracticeSessionAlreadyEndedActionConflict(
@@ -405,7 +437,9 @@ export async function runSubmitAnswerFlow<
    * Reloads the item after a not-found answer, resolving true when that
    * explains the failure, e.g. the question was withdrawn (ADR-021 §3).
    */
-  recoverQuestionNotFound?: (() => Promise<boolean>) | undefined;
+  recoverQuestionNotFound?:
+    | ((canCommit: () => boolean) => Promise<boolean>)
+    | undefined;
   rotateIdempotencyKey?: (() => void) | undefined;
   createRequestSequenceId: () => number;
   isLatestRequest: (requestId: number) => boolean;
@@ -464,7 +498,7 @@ export async function runSubmitAnswerFlow<
     });
     if (recovery === 'stale-request' || recovery === 'handled') return;
     if (res.error.code === 'NOT_FOUND' && input.recoverQuestionNotFound) {
-      const recovered = await input.recoverQuestionNotFound();
+      const recovered = await input.recoverQuestionNotFound(canCommit);
       if (!canCommit() || recovered) return;
     }
 

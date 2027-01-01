@@ -7,9 +7,13 @@ import type { PracticeFilters } from '@/app/(app)/app/practice/practice-page-log
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
+import type {
+  NextQuestion,
+  SessionQuestionReply,
+} from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../[sessionId]/session-question-test-helpers';
 import { PracticeView } from './practice-view';
 
 const fixtureAttempt1Id = crypto.randomUUID();
@@ -97,8 +101,8 @@ function createQuickQuestionFn() {
 
 function createSessionQuestionFn(mode: 'tutor' | 'exam') {
   return vi
-    .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-    .mockResolvedValue(ok(createSessionQuestion(mode)));
+    .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+    .mockResolvedValue(sessionQuestionResult(createSessionQuestion(mode)));
 }
 
 function createSaveExamDraftAnswerFn() {
@@ -159,14 +163,14 @@ function QuickPracticeRadioHarness({
 
 function SessionRadioHarness({
   mode,
-  getNextQuestionFn,
+  getSessionQuestionFn,
   submitAnswerFn,
   saveExamDraftAnswerFn,
 }: {
   mode: 'tutor' | 'exam';
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<NextQuestion | null>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -175,7 +179,7 @@ function SessionRadioHarness({
   const output = usePracticeSessionQuestionFlow({
     sessionId: fixtureSession1Id,
     isMounted: () => true,
-    getNextQuestionFn,
+    getSessionQuestionFn,
     submitAnswerFn,
     saveExamDraftAnswerFn,
   });
@@ -256,7 +260,7 @@ test('does not commit when ArrowDown browses Tutor radios', async () => {
   const screen = await render(
     <SessionRadioHarness
       mode="tutor"
-      getNextQuestionFn={createSessionQuestionFn('tutor')}
+      getSessionQuestionFn={createSessionQuestionFn('tutor')}
       submitAnswerFn={submitAnswerFn}
       saveExamDraftAnswerFn={createSaveExamDraftAnswerFn()}
     />,
@@ -300,7 +304,7 @@ test('commits an arrow-browsed Tutor choice exactly once with Enter', async () =
   const screen = await render(
     <SessionRadioHarness
       mode="tutor"
-      getNextQuestionFn={createSessionQuestionFn('tutor')}
+      getSessionQuestionFn={createSessionQuestionFn('tutor')}
       submitAnswerFn={submitAnswerFn}
       saveExamDraftAnswerFn={createSaveExamDraftAnswerFn()}
     />,
@@ -465,7 +469,7 @@ test('Exam ArrowDown still updates the draft selection without immediate grading
   const screen = await render(
     <SessionRadioHarness
       mode="exam"
-      getNextQuestionFn={createSessionQuestionFn('exam')}
+      getSessionQuestionFn={createSessionQuestionFn('exam')}
       submitAnswerFn={submitAnswerFn}
       saveExamDraftAnswerFn={createSaveExamDraftAnswerFn()}
     />,

@@ -54,6 +54,9 @@ export const setPracticeSessionQuestionMark = redirectOnUnsubscribed((input) =>
 export const getNextQuestion = redirectOnUnsubscribed((input) =>
   questionActions.getNextQuestion(input),
 );
+export const getSessionQuestion = redirectOnUnsubscribed((input) =>
+  questionActions.getSessionQuestion(input),
+);
 export const submitAnswer = redirectOnUnsubscribed((input) =>
   questionActions.submitAnswer(input),
 );

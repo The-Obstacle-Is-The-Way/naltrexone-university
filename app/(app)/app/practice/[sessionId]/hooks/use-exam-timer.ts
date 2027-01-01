@@ -132,6 +132,13 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
   const previousDeadlineRef = useRef<string | null>(null);
   const firedDeadlineRef = useRef<string | null>(null);
   const previousRemainingSecondsRef = useRef<number | null>(null);
+  // Next keeps a page the learner leaves. The exam's clock runs on, so a
+  // return resumes this countdown instead of restarting it from its sample.
+  const countdownRef = useRef<{
+    deadlineAt: string;
+    sampleMs: number;
+    expiresAt: number;
+  } | null>(null);
   const deadlineAt = input.isExamActive ? input.deadlineAt : null;
   const remainingMs = input.remainingMs;
   const [state, setState] = useState<ExamTimerState | null>(() =>
@@ -145,8 +152,18 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
   useEffect(() => {
     if (deadlineAt === null || remainingMs === null) return;
     let active = true;
-    const initialMs = callbacksRef.current.serverExpired ? 0 : remainingMs;
-    let expiresAt = performance.now() + initialMs;
+    const previous = countdownRef.current;
+    const countdown =
+      previous?.deadlineAt === deadlineAt && previous.sampleMs === remainingMs
+        ? previous
+        : {
+            deadlineAt,
+            sampleMs: remainingMs,
+            expiresAt: performance.now() + remainingMs,
+          };
+    countdownRef.current = countdown;
+    if (callbacksRef.current.serverExpired)
+      countdown.expiresAt = performance.now();
     let reading: Promise<boolean> | null = null;
     let expiryCount = 0;
     let quickRetryAvailable = true;
@@ -166,7 +183,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       const isSameDeadline = previousDeadlineRef.current === deadlineAt;
       const previousBaseline = previousRemainingSecondsRef.current;
       const nextState = computeState(
-        Math.max(0, expiresAt - performance.now()),
+        Math.max(0, countdown.expiresAt - performance.now()),
         deriveMilestoneBaseline({
           isDocumentHidden,
           isSameDeadline,
@@ -246,7 +263,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             timing.remainingMs === null
           )
             return false;
-          expiresAt = performance.now() + timing.remainingMs;
+          countdown.expiresAt = performance.now() + timing.remainingMs;
           if (timing.remainingMs > 0) {
             quickRetryAvailable = true;
             if (retryPending) releaseExpiry();
@@ -277,10 +294,11 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     // At zero send the draft first. A timing action queued ahead of it can
     // consume the grace period, and a refusal already triggers a fresh read.
     expireNowRef.current = () => {
-      expiresAt = performance.now();
+      countdown.expiresAt = performance.now();
       update();
     };
-    if (initialMs > 0) void resync().then(() => update());
+    if (countdown.expiresAt > performance.now())
+      void resync().then(() => update());
     update();
     const intervalId = window.setInterval(() => update(), MS_PER_SECOND);
     document.addEventListener('visibilitychange', onReturn);

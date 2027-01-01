@@ -19,6 +19,7 @@ import {
 import {
   ApplicationConflictReasons,
   ApplicationError,
+  practiceSessionAlreadyEndedError,
 } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
@@ -835,10 +836,7 @@ export class DrizzlePracticeSessionRepository
       }
 
       if (existingRow.endedAt) {
-        throw new ApplicationError(
-          'CONFLICT',
-          'Practice session already ended',
-        );
+        throw practiceSessionAlreadyEndedError();
       }
 
       return this.toDomainFromRow(db, existingRow);
@@ -892,10 +890,7 @@ export class DrizzlePracticeSessionRepository
         throw new ApplicationError('NOT_FOUND', 'Practice session not found');
       }
       if (current.endedAt) {
-        throw new ApplicationError(
-          'CONFLICT',
-          'Practice session already ended',
-        );
+        throw practiceSessionAlreadyEndedError();
       }
       throw new ApplicationError(
         'INTERNAL_ERROR',

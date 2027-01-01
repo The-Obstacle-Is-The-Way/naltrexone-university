@@ -12,7 +12,12 @@ import type {
   QuestionDifficulty,
   UnavailableQuestionAvailability,
 } from '@/src/domain/value-objects';
-import { ApplicationError, practiceSessionAlreadyEndedError } from '../errors';
+import {
+  ApplicationError,
+  isApplicationError,
+  PracticeSessionConflictReasons,
+  practiceSessionAlreadyEndedError,
+} from '../errors';
 import type {
   AttemptMostRecentAnsweredAtReader,
   PracticeSessionRepository,
@@ -78,14 +83,16 @@ export type NextQuestion = {
   };
 };
 
+export type GetSessionQuestionInput = {
+  userId: string;
+  sessionId: string;
+  questionId?: string;
+  fromIndex?: number;
+  filters?: never;
+};
+
 export type GetNextQuestionInput =
-  | {
-      userId: string;
-      sessionId: string;
-      questionId?: string;
-      fromIndex?: number;
-      filters?: never;
-    }
+  | GetSessionQuestionInput
   | {
       userId: string;
       sessionId?: never;
@@ -123,6 +130,15 @@ export type UnavailableSessionQuestion = {
 export type GetNextQuestionOutput =
   NextQuestion | UnavailableSessionQuestion | null;
 
+export type SessionQuestionItem =
+  | (NextQuestion & { session: NonNullable<NextQuestion['session']> })
+  | UnavailableSessionQuestion;
+
+export type SessionQuestionReply =
+  | { stage: 'question'; item: SessionQuestionItem }
+  | { stage: 'all-answered'; mode: PracticeMode }
+  | { stage: 'over'; mode: PracticeMode };
+
 export type ExpiredExamFinalizer = {
   execute: (input: { userId: string; sessionId: string }) => Promise<unknown>;
 };
@@ -140,14 +156,20 @@ export class GetNextQuestionUseCase {
     private readonly expiredExamFinalizer?: ExpiredExamFinalizer,
   ) {}
 
-  async execute(input: GetNextQuestionInput): Promise<GetNextQuestionOutput> {
+  execute(
+    input: GetSessionQuestionInput,
+    contract: 'stage',
+  ): Promise<SessionQuestionReply>;
+  execute(input: GetNextQuestionInput): Promise<GetNextQuestionOutput>;
+  async execute(
+    input: GetNextQuestionInput,
+    contract: 'stage' | 'legacy' = 'legacy',
+  ): Promise<SessionQuestionReply | GetNextQuestionOutput> {
     if (input.sessionId !== undefined) {
-      return this.executeForSession(
-        input.userId,
-        input.sessionId,
-        input.questionId,
-        input.fromIndex,
-      );
+      const reply = await this.readSession(input, contract);
+      if (contract === 'stage') return reply;
+      // Already-open pages store any nonempty reply as a question (DEBT-557).
+      return reply.stage === 'question' ? reply.item : null;
     }
 
     if (!input.filters) {
@@ -197,18 +219,17 @@ export class GetNextQuestionUseCase {
     };
   }
 
-  private async executeForSession(
-    userId: string,
-    sessionId: string,
-    questionId?: string,
-    fromIndex?: number,
-  ): Promise<GetNextQuestionOutput> {
+  private async readSession(
+    { userId, sessionId, questionId, fromIndex }: GetSessionQuestionInput,
+    contract: 'stage' | 'legacy',
+  ): Promise<SessionQuestionReply> {
     const session = await this.sessions.findByIdAndUserId(sessionId, userId);
     if (!session) {
       throw new ApplicationError('NOT_FOUND', 'Practice session not found');
     }
     if (session.endedAt) {
-      throw practiceSessionAlreadyEndedError();
+      if (contract === 'legacy') throw practiceSessionAlreadyEndedError();
+      return { stage: 'over', mode: session.mode };
     }
     if (isExamExpired(session, this.now())) {
       if (!this.expiredExamFinalizer) {
@@ -217,8 +238,19 @@ export class GetNextQuestionUseCase {
           'Expired exam finalizer is not configured',
         );
       }
-      await this.expiredExamFinalizer.execute({ userId, sessionId });
-      return null;
+      try {
+        await this.expiredExamFinalizer.execute({ userId, sessionId });
+      } catch (error) {
+        // Another tab may have graded the exam between the read and the write.
+        if (
+          contract === 'legacy' ||
+          !isApplicationError(error) ||
+          error.code !== 'CONFLICT' ||
+          error.details?.reason !== PracticeSessionConflictReasons.AlreadyEnded
+        )
+          throw error;
+      }
+      return { stage: 'over', mode: session.mode };
     }
 
     const stateByQuestionId = createPracticeSessionStateMap(session);
@@ -243,7 +275,7 @@ export class GetNextQuestionUseCase {
         ?.questionId ??
       null;
 
-    if (!targetQuestionId) return null;
+    if (!targetQuestionId) return { stage: 'all-answered', mode: session.mode };
 
     // Also undefined for a question the session does not hold.
     const targetIndex = session.questionIds.indexOf(targetQuestionId);
@@ -260,26 +292,30 @@ export class GetNextQuestionUseCase {
     if (!question) {
       throw new ApplicationError('NOT_FOUND', 'Question not found');
     }
+    const sessionInfo = {
+      sessionId: session.id,
+      mode: session.mode,
+      index: targetIndex,
+      total: session.questionIds.length,
+      ...getPracticeSessionTimingSnapshot(session, this.now()),
+      isMarkedForReview: targetState.markedForReview,
+    };
     if (question.availability !== 'available') {
       return {
-        unavailable: true,
-        availability: question.availability,
-        countsIfEndedNow: countsIfEndedNow({
-          mode: session.mode,
-          answered: targetState.latestSelectedChoiceId !== null,
+        stage: 'question',
+        item: {
+          unavailable: true,
           availability: question.availability,
-          keyCorrected:
-            targetState.latestSelectedChoiceId !== null &&
-            question.answerKeyChanged,
-        }),
-        questionId: question.id,
-        session: {
-          sessionId: session.id,
-          mode: session.mode,
-          index: targetIndex,
-          total: session.questionIds.length,
-          ...getPracticeSessionTimingSnapshot(session, this.now()),
-          isMarkedForReview: targetState.markedForReview,
+          countsIfEndedNow: countsIfEndedNow({
+            mode: session.mode,
+            answered: targetState.latestSelectedChoiceId !== null,
+            availability: question.availability,
+            keyCorrected:
+              targetState.latestSelectedChoiceId !== null &&
+              question.answerKeyChanged,
+          }),
+          questionId: question.id,
+          session: sessionInfo,
         },
       };
     }
@@ -296,32 +332,30 @@ export class GetNextQuestionUseCase {
         : null;
 
     return {
-      questionId: question.id,
-      slug: question.slug,
-      stemMd: question.stemMd,
-      difficulty: question.difficulty,
-      choices,
-      superseded: !question.isCurrentRevision,
-      answerKeyChanged: question.answerKeyChanged,
-      session: {
-        sessionId: session.id,
-        mode: session.mode,
-        index: targetIndex,
-        total: session.questionIds.length,
-        ...getPracticeSessionTimingSnapshot(session, this.now()),
-        isMarkedForReview: targetState.markedForReview,
-        latestSelectedChoiceId: targetState.latestSelectedChoiceId,
-        latestIsCorrect: showCorrectness ? targetState.latestIsCorrect : null,
-        ...(session.mode === 'exam'
-          ? {
-              draftSelectedChoiceId: getEffectiveSelectedChoiceId(
-                session,
-                targetState,
-              ),
-              draftCumulativeMs: targetState.draftCumulativeMs,
-            }
-          : {}),
-        ...(previousSubmission ? { previousSubmission } : {}),
+      stage: 'question',
+      item: {
+        questionId: question.id,
+        slug: question.slug,
+        stemMd: question.stemMd,
+        difficulty: question.difficulty,
+        choices,
+        superseded: !question.isCurrentRevision,
+        answerKeyChanged: question.answerKeyChanged,
+        session: {
+          ...sessionInfo,
+          latestSelectedChoiceId: targetState.latestSelectedChoiceId,
+          latestIsCorrect: showCorrectness ? targetState.latestIsCorrect : null,
+          ...(session.mode === 'exam'
+            ? {
+                draftSelectedChoiceId: getEffectiveSelectedChoiceId(
+                  session,
+                  targetState,
+                ),
+                draftCumulativeMs: targetState.draftCumulativeMs,
+              }
+            : {}),
+          ...(previousSubmission ? { previousSubmission } : {}),
+        },
       },
     };
   }

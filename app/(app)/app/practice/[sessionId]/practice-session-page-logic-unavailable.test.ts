@@ -6,6 +6,8 @@ import {
 import { createRequestSequencing } from '@/app/(app)/app/practice/shared/request-sequencing-test-helpers';
 import { err, ok } from '@/src/adapters/controllers/action-result';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
+import { sessionQuestionResult } from './session-question-test-helpers';
 
 const fixtureChoice1Id = crypto.randomUUID();
 const fixtureQuestion1Id = crypto.randomUUID();
@@ -15,6 +17,15 @@ const fixtureSession1Id = crypto.randomUUID();
 function createFixtureNextQuestion() {
   return createNextQuestion({
     questionId: fixtureQuestion1Id,
+    session: {
+      sessionId: fixtureSession1Id,
+      mode: 'tutor',
+      index: 0,
+      total: 1,
+      deadlineAt: null,
+      remainingMs: null,
+      isMarkedForReview: false,
+    },
     choices: [
       { id: fixtureChoice1Id, label: 'A', textMd: 'Choice A', sortOrder: 1 },
     ],
@@ -36,8 +47,8 @@ describe('practice-session-page-logic, unavailable session items', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () =>
-          ok({
+        getSessionQuestionFn: async () =>
+          sessionQuestionResult({
             unavailable: true as const,
             availability: 'under_review' as const,
             countsIfEndedNow: false,
@@ -83,8 +94,8 @@ describe('practice-session-page-logic, unavailable session items', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () =>
-          ok({
+        getSessionQuestionFn: async () =>
+          sessionQuestionResult({
             unavailable: true as const,
             availability: 'retired' as const,
             countsIfEndedNow: true,
@@ -124,7 +135,8 @@ describe('practice-session-page-logic, unavailable session items', () => {
       await loadNextQuestion({
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: async () => ok(createFixtureNextQuestion()),
+        getSessionQuestionFn: async () =>
+          sessionQuestionResult(createFixtureNextQuestion()),
         nowMs: () => 1234,
         setLoadState: vi.fn(),
         setSelectedChoiceId: vi.fn(),
@@ -164,10 +176,9 @@ describe('practice-session-page-logic, unavailable session items', () => {
   };
 
   function reloadWith(
-    getNextQuestionFn: () => Promise<
-      | ReturnType<typeof ok<typeof withdrawnItem>>
-      | ReturnType<typeof ok<ReturnType<typeof createFixtureNextQuestion>>>
-    >,
+    getSessionQuestionFn: Parameters<
+      typeof loadNextQuestion
+    >[0]['getSessionQuestionFn'],
   ) {
     const setUnavailableItem = vi.fn();
     return {
@@ -175,7 +186,8 @@ describe('practice-session-page-logic, unavailable session items', () => {
       reload: {
         ...createRequestSequencing(),
         sessionId: fixtureSession1Id,
-        getNextQuestionFn: vi.fn(getNextQuestionFn),
+        getSessionQuestionFn: vi.fn(getSessionQuestionFn),
+        recoverSession: vi.fn(async () => true),
         nowMs: () => 0,
         setLoadState: vi.fn(),
         setSelectedChoiceId: vi.fn(),
@@ -195,7 +207,8 @@ describe('practice-session-page-logic, unavailable session items', () => {
     message = 'Question not found',
   ) {
     return submitAnswerForQuestion({
-      ...createRequestSequencing(),
+      createRequestSequenceId: reload.createRequestSequenceId,
+      isLatestRequest: reload.isLatestRequest,
       sessionId: fixtureSession1Id,
       question: createFixtureNextQuestion(),
       selectedChoiceId: fixtureChoice1Id,
@@ -215,12 +228,13 @@ describe('practice-session-page-logic, unavailable session items', () => {
     it('loads the item, with no error, when it comes back unavailable', async () => {
       const setLoadState = vi.fn();
       const { reload, setUnavailableItem } = reloadWith(async () =>
-        ok(withdrawnItem),
+        sessionQuestionResult(withdrawnItem),
       );
 
       await submitNotFound(reload, setLoadState);
 
-      expect(reload.getNextQuestionFn).toHaveBeenCalledWith({
+      expect(reload.getSessionQuestionFn).toHaveBeenCalledTimes(1);
+      expect(reload.getSessionQuestionFn).toHaveBeenCalledWith({
         sessionId: fixtureSession1Id,
         questionId: fixtureQuestion1Id,
       });
@@ -234,15 +248,51 @@ describe('practice-session-page-logic, unavailable session items', () => {
       );
     });
 
+    it('follows the result of a single item read if another tab ended the session', async () => {
+      const setLoadState = vi.fn();
+      const { reload } = reloadWith(async () =>
+        ok({ stage: 'over' as const, mode: 'tutor' as const }),
+      );
+      await submitNotFound(reload, setLoadState);
+      expect(reload.recoverSession).toHaveBeenCalledWith({
+        reason: 'over',
+        mode: 'tutor',
+        canCommit: expect.any(Function),
+      });
+      expect(reload.getSessionQuestionFn).toHaveBeenCalledTimes(1);
+      expect(setLoadState).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error' }),
+      );
+    });
+    it('ignores an item read overtaken by navigation after a not-found answer', async () => {
+      const pending =
+        createDeferred<ReturnType<typeof sessionQuestionResult>>();
+      const started = createDeferred<void>();
+      const { reload, setUnavailableItem } = reloadWith(async () => {
+        started.resolve();
+        return pending.promise;
+      });
+      const setLoadState = vi.fn();
+      const submit = submitNotFound(reload, setLoadState);
+      await started.promise;
+      reload.createRequestSequenceId();
+      pending.resolve(sessionQuestionResult(withdrawnItem));
+      await submit;
+      expect(setUnavailableItem).not.toHaveBeenCalled();
+      expect(reload.setLoadState).not.toHaveBeenCalled();
+      expect(setLoadState).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error' }),
+      );
+    });
     it('keeps the error, loading nothing, when the item is still answerable', async () => {
       const setLoadState = vi.fn();
       const { reload, setUnavailableItem } = reloadWith(async () =>
-        ok(createFixtureNextQuestion()),
+        sessionQuestionResult(createFixtureNextQuestion()),
       );
 
       await submitNotFound(reload, setLoadState, 'Choice not found');
 
-      expect(reload.getNextQuestionFn).toHaveBeenCalledTimes(1);
+      expect(reload.getSessionQuestionFn).toHaveBeenCalledTimes(1);
       expect(setUnavailableItem).not.toHaveBeenCalled();
       expect(setLoadState).toHaveBeenLastCalledWith({
         status: 'error',
@@ -266,7 +316,9 @@ describe('practice-session-page-logic, unavailable session items', () => {
 
     it('asks for nothing after a submit error other than not-found', async () => {
       const setLoadState = vi.fn();
-      const { reload } = reloadWith(async () => ok(withdrawnItem));
+      const { reload } = reloadWith(async () =>
+        sessionQuestionResult(withdrawnItem),
+      );
 
       await submitAnswerForQuestion({
         ...createRequestSequencing(),
@@ -284,7 +336,7 @@ describe('practice-session-page-logic, unavailable session items', () => {
         reload,
       });
 
-      expect(reload.getNextQuestionFn).not.toHaveBeenCalled();
+      expect(reload.getSessionQuestionFn).not.toHaveBeenCalled();
       expect(setLoadState).toHaveBeenCalledWith({
         status: 'error',
         message: 'Boom',

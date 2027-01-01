@@ -218,4 +218,73 @@ describe('usePracticeSessionExamResultsContinuity (browser)', () => {
     );
     expect(harness.result.current.examResultsSubstage).toBe('post_exam_review');
   });
+
+  it('clears the previous session feedback and cursor on reset', async () => {
+    const review = createPostExamReview(
+      createPostExamReviewRow({ questionId: fixtureQ1Id, order: 1 }),
+      createPostExamReviewRow({ questionId: fixtureQ2Id, order: 2 }),
+      createPostExamReviewRow({
+        questionId: fixtureQ3Id,
+        order: 3,
+        isCorrect: false,
+      }),
+    );
+    const harness = await renderContinuityHook({
+      getCompletedSessionQuestionsWithFeedbackFn: vi.fn(async () => ok(review)),
+    });
+    await harness.result.current.enterPostExamReview(createSummary());
+    await expect
+      .poll(() => harness.result.current.postExamReview)
+      .toEqual(review);
+    harness.result.current.setSummary(null);
+    await expect
+      .poll(() => harness.result.current.examResultsSubstage)
+      .toBeNull();
+    expect(harness.result.current.postExamSummary).toBeNull();
+    expect(harness.result.current.postExamReview).toBeNull();
+    expect(harness.result.current.postExamReviewCurrentQuestionId).toBeNull();
+    expect(harness.result.current.postExamReviewLoadState).toEqual({
+      status: 'idle',
+    });
+  });
+
+  it('discards feedback that arrives after the session reset', async () => {
+    const read =
+      createDeferred<
+        ActionResult<GetCompletedSessionQuestionsWithFeedbackOutput>
+      >();
+    const harness = await renderContinuityHook({
+      getCompletedSessionQuestionsWithFeedbackFn: vi.fn(
+        async () => read.promise,
+      ),
+    });
+    const pending = harness.result.current.enterPostExamReview(createSummary());
+    await expect
+      .poll(() => harness.result.current.postExamReviewLoadState.status)
+      .toBe('loading');
+    harness.result.current.setSummary(null);
+    await expect
+      .poll(() => harness.result.current.examResultsSubstage)
+      .toBeNull();
+    read.resolve(
+      ok(
+        createPostExamReview(
+          createPostExamReviewRow({ questionId: fixtureQ1Id, order: 1 }),
+          createPostExamReviewRow({ questionId: fixtureQ2Id, order: 2 }),
+          createPostExamReviewRow({
+            questionId: fixtureQ3Id,
+            order: 3,
+            isCorrect: false,
+          }),
+        ),
+      ),
+    );
+    await pending;
+    await harness.rerender();
+    expect(harness.result.current.postExamReview).toBeNull();
+    expect(harness.result.current.examResultsSubstage).toBeNull();
+    expect(harness.result.current.postExamReviewLoadState).toEqual({
+      status: 'idle',
+    });
+  });
 });

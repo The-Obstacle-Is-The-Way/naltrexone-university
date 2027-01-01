@@ -36,6 +36,8 @@ export type UsePracticeSessionReviewStageStateInput = {
 
 export type UsePracticeSessionReviewStageStateOutput = {
   review: GetPracticeSessionReviewOutput | null;
+  resetReview: () => void;
+  suspendReview: () => void;
   enterReview: (
     data: GetPracticeSessionReviewOutput,
     canCommit: () => boolean,
@@ -62,7 +64,7 @@ export function usePracticeSessionReviewStageState(
   });
   const [isInReviewStage, setIsInReviewStage] = useState(false);
   const [isReviewQuestionActive, setIsReviewQuestionActive] = useState(false);
-  const isLoadingReviewRef = useRef(false);
+  const pendingReview = useRef<symbol | null>(null);
   const finalizeSessionSafely = useCallback((): void => {
     void input.finalizeSession().catch((error) => {
       if (!input.isMounted()) return;
@@ -99,16 +101,17 @@ export function usePracticeSessionReviewStageState(
   );
 
   const loadReview = useCallback(async (): Promise<void> => {
+    if (pendingReview.current) return;
+    const request = Symbol();
+    pendingReview.current = request;
     function canApplyReview(ended = false) {
-      if (!input.isMounted()) return false;
+      if (!input.isMounted() || pendingReview.current !== request) return false;
       // A completed review proves another submission won. Even at zero the
       // only remaining action is to read results.
       if (ended || !input.isExamExpiring?.()) return true;
       setReviewLoadState({ status: 'idle' });
       return false;
     }
-    if (isLoadingReviewRef.current) return;
-    isLoadingReviewRef.current = true;
     setReviewLoadState({ status: 'loading' });
 
     try {
@@ -148,7 +151,7 @@ export function usePracticeSessionReviewStageState(
 
       if (!enterReview(res.data, input.isMounted)) finalizeSessionSafely();
     } finally {
-      isLoadingReviewRef.current = false;
+      if (pendingReview.current === request) pendingReview.current = null;
     }
   }, [
     input.getPracticeSessionReviewFn,
@@ -170,13 +173,27 @@ export function usePracticeSessionReviewStageState(
     [input.loadSpecificQuestion],
   );
 
-  const onFinalizeReview = useCallback((): Promise<boolean> => {
+  // Returning to a cached route starts a new visit to the same session. A
+  // review the learner left shows as loading until that visit reads it again.
+  const suspendReview = useCallback(() => {
+    pendingReview.current = null;
+    setReview(null);
+    setReviewLoadState({ status: 'loading' });
+    setIsInReviewStage(true);
+  }, []);
+
+  const resetReview = useCallback(() => {
+    pendingReview.current = null;
     setReview(null);
     setReviewLoadState({ status: 'idle' });
     setIsInReviewStage(false);
     setIsReviewQuestionActive(false);
+  }, []);
+
+  const onFinalizeReview = useCallback((): Promise<boolean> => {
+    resetReview();
     return input.finalizeSession();
-  }, [input.finalizeSession]);
+  }, [input.finalizeSession, resetReview]);
 
   const onEndSession = useCallback(() => {
     if (
@@ -196,6 +213,8 @@ export function usePracticeSessionReviewStageState(
 
   return {
     review,
+    resetReview,
+    suspendReview,
     enterReview,
     setReview,
     reviewLoadState,

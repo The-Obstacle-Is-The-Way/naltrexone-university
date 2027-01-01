@@ -115,7 +115,25 @@ export class FakeGetUserStatsUseCase extends FakeUseCase<
 export class FakeGetNextQuestionUseCase extends FakeUseCase<
   U.GetNextQuestionInput,
   U.GetNextQuestionOutput
-> {}
+> {
+  readonly session = new FakeUseCase<
+    U.GetSessionQuestionInput,
+    U.SessionQuestionReply
+  >({ stage: 'over', mode: 'exam' });
+
+  override execute(
+    input: U.GetSessionQuestionInput,
+    contract: 'stage',
+  ): Promise<U.SessionQuestionReply>;
+  override execute(
+    input: U.GetNextQuestionInput,
+  ): Promise<U.GetNextQuestionOutput>;
+  override execute(input: U.GetNextQuestionInput, contract?: 'stage') {
+    return contract === 'stage' && input.sessionId !== undefined
+      ? this.session.execute(input)
+      : super.execute(input);
+  }
+}
 export class FakeSubmitAnswerUseCase extends FakeUseCase<
   U.SubmitAnswerInput,
   U.SubmitAnswerOutput

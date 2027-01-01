@@ -9,6 +9,10 @@ export async function getNextQuestion(input: unknown) {
   return controller.getNextQuestion(input);
 }
 
+export async function getSessionQuestion(input: unknown) {
+  return controller.getSessionQuestion(input);
+}
+
 export async function submitAnswer(input: unknown) {
   return controller.submitAnswer(input);
 }

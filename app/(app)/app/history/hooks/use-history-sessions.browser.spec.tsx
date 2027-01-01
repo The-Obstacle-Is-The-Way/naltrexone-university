@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import * as reportClientError from '@/lib/report-client-error';
@@ -10,6 +11,8 @@ import { installReportClientErrorMocks } from '@/tests/test-helpers/report-clien
 import { useHistorySessions } from './use-history-sessions';
 
 const fixtureQ1Id = crypto.randomUUID();
+const fixtureSession1Id = crypto.randomUUID();
+const fixtureSession2Id = crypto.randomUUID();
 vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
@@ -66,14 +69,14 @@ function Probe() {
       <button
         type="button"
         data-testid="open-s1"
-        onClick={() => void output.onOpenSession('s1')}
+        onClick={() => void output.onOpenSession(fixtureSession1Id)}
       >
         Open s1
       </button>
       <button
         type="button"
         data-testid="open-s2"
-        onClick={() => void output.onOpenSession('s2')}
+        onClick={() => void output.onOpenSession(fixtureSession2Id)}
       >
         Open s2
       </button>
@@ -86,8 +89,39 @@ describe('useHistorySessions (browser)', () => {
     vi.resetAllMocks();
   });
 
+  it.each(['arrives', 'fails'])(
+    'settles a breakdown whose read %s while the page is hidden',
+    async (outcome) => {
+      const read =
+        createDeferred<ActionResult<GetPracticeSessionReviewOutput>>();
+      getPracticeSessionReview.mockReturnValueOnce(read.promise);
+      // Next keeps recently visited routes mounted inside a hidden Activity.
+      const page = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <Probe />
+        </Activity>
+      );
+      const screen = await render(page('visible'));
+      await screen.getByTestId('open-s1').click();
+      await screen.rerender(page('hidden'));
+      if (outcome === 'arrives')
+        read.resolve(ok(makeReviewOutput(fixtureSession1Id)));
+      else read.reject(new Error('Offline'));
+      await read.promise.catch(() => undefined);
+      // Let the page finish with the reply before it is shown again.
+      await new Promise((resolve) => setTimeout(resolve));
+      await screen.rerender(page('visible'));
+
+      await expect
+        .element(screen.getByTestId('load-status'))
+        .toMatchTextContent(outcome === 'arrives' ? 'ready' : 'error');
+    },
+  );
+
   it('opens a session and transitions to ready on success', async () => {
-    getPracticeSessionReview.mockResolvedValue(ok(makeReviewOutput('s1')));
+    getPracticeSessionReview.mockResolvedValue(
+      ok(makeReviewOutput(fixtureSession1Id)),
+    );
 
     const screen = await render(<Probe />);
 
@@ -102,14 +136,16 @@ describe('useHistorySessions (browser)', () => {
       .toMatchTextContent('ready');
     await expect
       .element(screen.getByTestId('session-id'))
-      .toMatchTextContent('s1');
+      .toMatchTextContent(fixtureSession1Id);
     await expect
       .element(screen.getByTestId('review-session-id'))
-      .toMatchTextContent('s1');
+      .toMatchTextContent(fixtureSession1Id);
   });
 
   it('toggles the same session off on second click', async () => {
-    getPracticeSessionReview.mockResolvedValue(ok(makeReviewOutput('s1')));
+    getPracticeSessionReview.mockResolvedValue(
+      ok(makeReviewOutput(fixtureSession1Id)),
+    );
 
     const screen = await render(<Probe />);
 
@@ -205,13 +241,13 @@ describe('useHistorySessions (browser)', () => {
       .toMatchTextContent('loading');
 
     // Resolve B first with success
-    deferredB.resolve(ok(makeReviewOutput('s1')));
+    deferredB.resolve(ok(makeReviewOutput(fixtureSession1Id)));
     await expect
       .element(screen.getByTestId('load-status'))
       .toMatchTextContent('ready');
     await expect
       .element(screen.getByTestId('review-session-id'))
-      .toMatchTextContent('s1');
+      .toMatchTextContent(fixtureSession1Id);
 
     // Now resolve A with an error — should be discarded, not overwrite success
     deferredA.reject(new Error('Stale network error'));
@@ -223,7 +259,7 @@ describe('useHistorySessions (browser)', () => {
       .toMatchTextContent('ready');
     await expect
       .element(screen.getByTestId('review-session-id'))
-      .toMatchTextContent('s1');
+      .toMatchTextContent(fixtureSession1Id);
   });
 
   it('discards stale response when a different session is opened mid-flight', async () => {
@@ -248,18 +284,18 @@ describe('useHistorySessions (browser)', () => {
     await screen.getByTestId('open-s2').click();
     await expect
       .element(screen.getByTestId('session-id'))
-      .toMatchTextContent('s2');
+      .toMatchTextContent(fixtureSession2Id);
 
     // Resolve s1 (stale — should be discarded)
-    deferred1.resolve(ok(makeReviewOutput('s1')));
+    deferred1.resolve(ok(makeReviewOutput(fixtureSession1Id)));
 
     // Resolve s2
-    deferred2.resolve(ok(makeReviewOutput('s2')));
+    deferred2.resolve(ok(makeReviewOutput(fixtureSession2Id)));
 
     // Should show s2's review, not s1's
     await expect
       .element(screen.getByTestId('review-session-id'))
-      .toMatchTextContent('s2');
+      .toMatchTextContent(fixtureSession2Id);
     await expect
       .element(screen.getByTestId('load-status'))
       .toMatchTextContent('ready');

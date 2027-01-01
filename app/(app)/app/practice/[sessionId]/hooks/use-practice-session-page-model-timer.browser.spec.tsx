@@ -19,10 +19,10 @@ import {
   CHOICE_3,
   errorResult,
   finalizeExamAnswersMock,
-  getNextQuestionMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
+  getSessionQuestionMock,
   mockBookmarksAndReview,
   mockCompletedTutorSession,
   PracticeSessionPageModelNavigationProbe,
@@ -43,10 +43,7 @@ function mockActiveTimedExam(deadlineAt: string) {
       remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
     }),
   );
-  getPracticeSessionSummaryMock.mockResolvedValue(
-    errorResult('CONFLICT', 'Practice session has not ended'),
-  );
-  getNextQuestionMock.mockResolvedValue(
+  getSessionQuestionMock.mockResolvedValue(
     ok(
       createQuestionResponse({
         questionId: BROWSER_QUESTION_1_ID,
@@ -306,20 +303,23 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
     const deadlineAt = '2026-05-22T12:00:01.000Z';
     mockActiveTimedExam(deadlineAt);
-    getNextQuestionMock.mockResolvedValue(
+    getSessionQuestionMock.mockResolvedValue(
       ok({
-        unavailable: true,
-        availability: 'retired',
-        countsIfEndedNow: false,
-        questionId: BROWSER_QUESTION_1_ID,
-        session: {
-          sessionId: BROWSER_SESSION_ID,
-          mode: 'exam',
-          index: 0,
-          total: 1,
-          deadlineAt,
-          remainingMs: 1_000,
-          isMarkedForReview: false,
+        stage: 'question',
+        item: {
+          unavailable: true,
+          availability: 'retired',
+          countsIfEndedNow: false,
+          questionId: BROWSER_QUESTION_1_ID,
+          session: {
+            sessionId: BROWSER_SESSION_ID,
+            mode: 'exam',
+            index: 0,
+            total: 1,
+            deadlineAt,
+            remainingMs: 1_000,
+            isMarkedForReview: false,
+          },
         },
       }),
     );
@@ -755,7 +755,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
         }),
       }),
     );
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
   });
 
   it('explicit navigation trusts a server-expired draft save when the browser clock is behind', async () => {
@@ -790,6 +790,6 @@ describe('usePracticeSessionPageModel timer expiry', () => {
         }),
       }),
     );
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+    expect(getSessionQuestionMock).toHaveBeenCalledTimes(1);
   });
 });

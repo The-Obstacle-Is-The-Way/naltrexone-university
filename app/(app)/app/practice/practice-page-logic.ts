@@ -99,7 +99,16 @@ export async function loadNextQuestion(input: {
 
   return runLoadQuestionFlow({
     requestInput: { filters: serverFilters },
-    getQuestionFn: input.getNextQuestionFn,
+    getQuestionFn: async (request) => {
+      const result = await input.getNextQuestionFn(request);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        data: result.data
+          ? { stage: 'question', item: result.data }
+          : { stage: 'empty' },
+      };
+    },
     nowMs: input.nowMs,
     setLoadState: input.setLoadState,
     setSelectedChoiceId: input.setSelectedChoiceId,

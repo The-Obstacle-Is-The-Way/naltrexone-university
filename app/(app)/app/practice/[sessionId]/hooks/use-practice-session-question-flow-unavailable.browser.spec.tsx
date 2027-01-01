@@ -4,11 +4,11 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
 import type {
-  GetNextQuestionOutput,
+  SessionQuestionReply,
   UnavailableSessionQuestion,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
-import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 import { usePracticeSessionQuestionFlow } from './use-practice-session-question-flow';
 
 const fixtureSessionId = crypto.randomUUID();
@@ -42,9 +42,9 @@ function withdrawnItem(questionId: string): UnavailableSessionQuestion {
 }
 
 function renderFlow(input: {
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     request: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn?: (
     request: unknown,
   ) => Promise<ActionResult<SubmitAnswerOutput>>;
@@ -53,7 +53,7 @@ function renderFlow(input: {
     usePracticeSessionQuestionFlow({
       sessionId: fixtureSessionId,
       isMounted: () => true,
-      getNextQuestionFn: input.getNextQuestionFn,
+      getSessionQuestionFn: input.getSessionQuestionFn,
       submitAnswerFn:
         input.submitAnswerFn ??
         vi.fn<
@@ -77,7 +77,9 @@ describe('usePracticeSessionQuestionFlow with an unavailable item (browser)', ()
 
   it('records an unavailable item and its state on load, with no question', async () => {
     const harness = await renderFlow({
-      getNextQuestionFn: vi.fn(async () => ok(withdrawnItem(fixtureQ1Id))),
+      getSessionQuestionFn: vi.fn(async () =>
+        sessionQuestionResult(withdrawnItem(fixtureQ1Id)),
+      ),
     });
 
     await expect
@@ -93,10 +95,10 @@ describe('usePracticeSessionQuestionFlow with an unavailable item (browser)', ()
   });
 
   it('reloads the item, not an error, when a tutor answer finds its question withdrawn', async () => {
-    const getNextQuestionFn = vi
-      .fn<(request: unknown) => Promise<ActionResult<GetNextQuestionOutput>>>()
+    const getSessionQuestionFn = vi
+      .fn<(request: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
       .mockResolvedValueOnce(
-        ok(
+        sessionQuestionResult(
           createNextQuestion({
             questionId: fixtureQ1Id,
             choices: [
@@ -114,9 +116,9 @@ describe('usePracticeSessionQuestionFlow with an unavailable item (browser)', ()
           }),
         ),
       )
-      .mockResolvedValue(ok(withdrawnItem(fixtureQ1Id)));
+      .mockResolvedValue(sessionQuestionResult(withdrawnItem(fixtureQ1Id)));
     const harness = await renderFlow({
-      getNextQuestionFn,
+      getSessionQuestionFn,
       submitAnswerFn: vi.fn(async () => notFound),
     });
     await expect
@@ -132,7 +134,7 @@ describe('usePracticeSessionQuestionFlow with an unavailable item (browser)', ()
         availability: 'withdrawn',
         countsIfEndedNow: false,
       });
-    expect(getNextQuestionFn).toHaveBeenLastCalledWith({
+    expect(getSessionQuestionFn).toHaveBeenLastCalledWith({
       sessionId: fixtureSessionId,
       questionId: fixtureQ1Id,
     });
@@ -155,7 +157,7 @@ describe('usePracticeSessionQuestionFlow with an unavailable item (browser)', ()
       },
     });
     const harness = await renderFlow({
-      getNextQuestionFn: vi.fn(async () => ok(question)),
+      getSessionQuestionFn: vi.fn(async () => sessionQuestionResult(question)),
       submitAnswerFn: vi.fn(async () => choiceNotFound),
     });
     await expect

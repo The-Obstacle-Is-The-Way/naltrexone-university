@@ -28,8 +28,8 @@ import { reportClientError } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import type {
-  GetNextQuestionOutput,
   NextQuestion,
+  SessionQuestionReply,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
@@ -37,9 +37,9 @@ export type UsePracticeSessionQuestionFlowInput = {
   sessionId: string;
   autoload?: boolean;
   isMounted: () => boolean;
-  getNextQuestionFn: (
+  getSessionQuestionFn: (
     input: unknown,
-  ) => Promise<ActionResult<GetNextQuestionOutput>>;
+  ) => Promise<ActionResult<SessionQuestionReply>>;
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   saveExamDraftAnswerFn: (
     input: unknown,
@@ -127,6 +127,7 @@ export function usePracticeSessionQuestionFlow(
   // choice from another tab or device.
   const unsavedChoiceIdRef = useRef<string | null>(null);
   const currentExamDraftEnteredAtRef = useRef<number | null>(null);
+  const leftAtRef = useRef<number | null>(null);
   const commitInFlightRef = useRef(false);
 
   const applySessionInfo = useCallback<
@@ -147,7 +148,7 @@ export function usePracticeSessionQuestionFlow(
     () => ({
       sessionId: input.sessionId,
       isExamExpiring: input.isExamExpiring,
-      getNextQuestionFn: input.getNextQuestionFn,
+      getSessionQuestionFn: input.getSessionQuestionFn,
       nowMs: Date.now,
       setLoadState,
       setSelectedChoiceId: (choiceId: string | null) => {
@@ -168,7 +169,7 @@ export function usePracticeSessionQuestionFlow(
     [
       input.sessionId,
       input.isExamExpiring,
-      input.getNextQuestionFn,
+      input.getSessionQuestionFn,
       input.recoverSession,
       applySessionInfo,
       createRequestSequenceId,
@@ -201,10 +202,10 @@ export function usePracticeSessionQuestionFlow(
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionId changes must clear session-scoped draft refs.
   useEffect(() => {
     savedExamDraftMsRef.current.clear();
-    // The next session can show a summary without issuing a new question
-    // request. Invalidate this session's outstanding reads on departure.
+    // Invalidate this session's outstanding reads on departure.
     return () => {
       createRequestSequenceId();
+      leftAtRef.current = Date.now();
     };
   }, [input.sessionId, createRequestSequenceId]);
 
@@ -230,7 +231,16 @@ export function usePracticeSessionQuestionFlow(
         : (savedExamDraftMsRef.current.get(examQuestion.questionId) ?? 0);
 
     savedExamDraftMsRef.current.set(examQuestion.questionId, draftCumulativeMs);
-    currentExamDraftEnteredAtRef.current = Date.now();
+    // Next keeps a page the learner leaves. A question still on it goes on
+    // timing on return, without the time away.
+    const nowMs = Date.now();
+    const enteredAtMs = currentExamDraftEnteredAtRef.current;
+    const leftAtMs = leftAtRef.current;
+    leftAtRef.current = null;
+    currentExamDraftEnteredAtRef.current =
+      enteredAtMs !== null && leftAtMs !== null
+        ? enteredAtMs + (nowMs - leftAtMs)
+        : nowMs;
   }, [
     examQuestion?.questionId,
     examQuestion?.session?.sessionId,

@@ -20,8 +20,8 @@ import type {
 import type { Logger } from '@/src/application/ports/logger';
 import type { IdempotencyKeyRepository } from '@/src/application/ports/repositories';
 import type {
-  GetNextQuestionInput,
-  GetNextQuestionOutput,
+  GetNextQuestionUseCase,
+  GetSessionQuestionInput,
 } from '@/src/application/use-cases/get-next-question';
 import type {
   SubmitAnswerInput,
@@ -58,15 +58,16 @@ const QuestionFiltersSchema = z
   })
   .strict();
 
+const GetSessionQuestionInputSchema = z
+  .object({
+    sessionId: zUuid,
+    questionId: zUuid.optional(),
+    fromIndex: z.number().int().min(0).optional(),
+  })
+  .strict();
+
 const GetNextQuestionInputSchema = z.union([
-  z
-    .object({
-      sessionId: zUuid,
-      questionId: zUuid.optional(),
-      fromIndex: z.number().int().min(0).optional(),
-      filters: z.undefined().optional(),
-    })
-    .strict(),
+  GetSessionQuestionInputSchema.extend({ filters: z.undefined().optional() }),
   z
     .object({
       sessionId: z.undefined().optional(),
@@ -161,10 +162,6 @@ const SubmitAnswerOutputSchema = z
   })
   .strict();
 
-type GetNextQuestionUseCase = {
-  execute: (input: GetNextQuestionInput) => Promise<GetNextQuestionOutput>;
-};
-
 type SubmitAnswerUseCase = {
   execute: (input: SubmitAnswerInput) => Promise<SubmitAnswerOutput>;
 };
@@ -176,7 +173,7 @@ export type QuestionControllerDeps = {
   idempotencyKeyRepository: IdempotencyKeyRepository;
   now: () => Date;
   checkEntitlementUseCase: CheckEntitlementUseCase;
-  getNextQuestionUseCase: GetNextQuestionUseCase;
+  getNextQuestionUseCase: Pick<GetNextQuestionUseCase, 'execute'>;
   submitAnswerUseCase: SubmitAnswerUseCase;
 };
 
@@ -189,6 +186,30 @@ const getDeps = createDepsResolver<
   QuestionControllerContainer
 >((container) => container.createQuestionControllerDeps(), loadAppContainer);
 
+function sessionQuestionInput(
+  userId: string,
+  input: z.infer<typeof GetSessionQuestionInputSchema>,
+): GetSessionQuestionInput {
+  return {
+    userId,
+    sessionId: input.sessionId,
+    ...(input.questionId !== undefined ? { questionId: input.questionId } : {}),
+    ...(input.fromIndex !== undefined ? { fromIndex: input.fromIndex } : {}),
+  };
+}
+
+export const getSessionQuestion = createAction({
+  schema: GetSessionQuestionInputSchema,
+  getDeps,
+  execute: async (input, d, meta) => {
+    const userId = await requireEntitledUserId(d, meta);
+    return d.getNextQuestionUseCase.execute(
+      sessionQuestionInput(userId, input),
+      'stage',
+    );
+  },
+});
+
 export const getNextQuestion = createAction({
   schema: GetNextQuestionInputSchema,
   getDeps,
@@ -196,16 +217,9 @@ export const getNextQuestion = createAction({
     const userId = await requireEntitledUserId(d, meta);
 
     if (typeof input.sessionId === 'string') {
-      return d.getNextQuestionUseCase.execute({
-        userId,
-        sessionId: input.sessionId,
-        ...(input.questionId !== undefined
-          ? { questionId: input.questionId }
-          : {}),
-        ...(input.fromIndex !== undefined
-          ? { fromIndex: input.fromIndex }
-          : {}),
-      });
+      return d.getNextQuestionUseCase.execute(
+        sessionQuestionInput(userId, input),
+      );
     }
 
     return d.getNextQuestionUseCase.execute({

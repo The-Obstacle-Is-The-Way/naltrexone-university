@@ -2,9 +2,10 @@
 
 Open bugs and debt that a change to this repository can fix. Each has one file, `bug-NNN-slug.md` or `debt-NNN-slug.md`. Closing deletes the file and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2026-12-30.
+**Now** — 2026-12-31.
 - **Next.** DEBT-540’s first mutation wave.
-- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. Follow up on DEBT-556 on 2027-01-04. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report, BUG-398’s production check and BUG-399’s release check are due 2027-01-12. DEBT-511’s count is due 2027-02-12.
+- **Practice.** Verify steps 1 and 2 of DEBT-557 through promotion by 2027-01-12. Fix older-question retries (BUG-400) and mixed review revisions (BUG-401) separately.
+- **Dated checks.** Ship DEBT-555’s driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. Check DEBT-554’s v4 release on 2027-01-12. Follow up on DEBT-556 on 2027-01-04. BUG-391’s 100 CI runs, DEBT-414 F21’s first tagged report, and BUG-398’s production check are due 2027-01-12. DEBT-511’s count is due 2027-02-12. Pin BUG-402’s test clock by 2027-05-31.
 - **Launch review.** Review the Vercel project pause before the first live sale (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, an expected crowd (DEBT-525), Clerk’s reply to the 2026-10-05 report, a decision on the uptime monitor (DEBT-556) and any Neon warning or spend alert.
@@ -16,8 +17,10 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
-|[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — after promotion, verify practice traffic and check runtime logs and Sentry; due 2027-01-12|
-|[BUG-399](./bug-399-answered-exam-reopens-as-an-empty-tutor-session.md)|A fully answered exam reopens as an empty tutor session|P2|Verifying — check reload, resume, a second tab and submission on the dev preview, then verify promotion; due 2027-01-12|
+|[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12|
+|[BUG-400](./bug-400-retry-submits-an-old-choice.md)|Practice Again submits a choice from an older revision|P2|Open — offer a retry on the current revision|
+|[BUG-401](./bug-401-review-mixes-question-revisions.md)|Review can pair an older question with a newer explanation|P2|Open — bind both review reads to the same answer|
+|[BUG-402](./bug-402-subscription-sync-test-expires.md)|The subscription sync test expires on June 1, 2027|P3|Open — give the fake a fixed clock before the fixture expires; due 2027-05-31|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12|
@@ -27,6 +30,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 |[DEBT-556](./debt-556-monitor-database-availability.md)|Monitor database availability|P3|Blocked — await the owner’s decision on recurring database checks, follow-up due 2027-01-04|
+|[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P2|Verifying — check both modes, expiry and a second tab on the dev preview, then verify promotion; due 2027-01-12|
 
 ## Waiting
 
@@ -34,6 +38,8 @@ Each trigger names its source ID. A split record may still be Active. Find close
 
 |ID|What waits|Priority|Revive when|
 |----|------------|----------|-------------|
+|DEBT-557|Replace page flags with a reducer. Test every event at every stage. Keep request guards and browser checks.|P3|The next PR after this fix changes practice session page behavior.|
+|DEBT-557|Retire the session input of `getNextQuestion`. Keep Quick Practice.|P3|A later release shows in a deployment test that old pages cannot reach the session branch.|
 |DEBT-539|Remove `scripts/seed-production.ts` and `pnpm db:seed:prod` (DEBT-532), their callers and obsolete tests and instructions. Retain the managed seed and shared `scripts/seed-environment-targets.ts` guards. Test the remaining entry points.|P3|The [pre-sale checklist](../business/README.md#before-the-first-live-sale) records the production bootstrap date and release. Open a code PR then. Recheck DEBT-483 separately.|
 |DEBT-483|Once a database has an active release, the managed seed refuses it rather than staging a release.|P3|A release is bootstrapped on any database the managed seed serves.|
 |DEBT-483|Build ADR-021 phase 5’s read-only release-zero inventory export. This is separate from the production bootstrap.|P3|The [owner confirms](../business/README.md#dated-and-recurring-checks) that the content repository’s SPEC-005 and SPEC-007 implement `stored-fields-json-v1`.|

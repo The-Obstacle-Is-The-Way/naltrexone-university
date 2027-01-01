@@ -11,7 +11,7 @@ import {
 import type { GetNextQuestionOutput } from '@/src/application/use-cases/get-next-question';
 import { createUser } from '@/src/domain/test-helpers';
 import type { QuestionControllerDeps } from './question-controller';
-import { getNextQuestion } from './question-controller';
+import { getNextQuestion, getSessionQuestion } from './question-controller';
 
 const sessionId = '11111111-1111-1111-1111-111111111111';
 
@@ -118,5 +118,69 @@ describe('question-controller exam timer payloads', () => {
         },
       },
     });
+  });
+});
+
+describe('getSessionQuestion', () => {
+  it('forwards only the signed-in learner and session target to the staged read', async () => {
+    const user = createUser();
+    const reader = new FakeGetNextQuestionUseCase(null);
+    const deps = {
+      ...createDeps(null),
+      authGateway: new FakeAuthGateway(user),
+      getNextQuestionUseCase: reader,
+    };
+    const request = {
+      sessionId: crypto.randomUUID(),
+      questionId: crypto.randomUUID(),
+      fromIndex: 0,
+    };
+    const result = await getSessionQuestion(request, deps);
+    expect(result).toEqual({
+      ok: true,
+      data: { stage: 'over', mode: 'exam' },
+    });
+    expect(deps.getNextQuestionUseCase.session.inputs).toEqual([
+      { userId: user.id, ...request },
+    ]);
+    expect(deps.getNextQuestionUseCase.inputs).toEqual([]);
+  });
+
+  it('requires a session and the same entitlement as the original question read', async () => {
+    const reader = new FakeGetNextQuestionUseCase(null);
+    const deps = { ...createDeps(null), getNextQuestionUseCase: reader };
+    for (const invalid of [
+      { filters: {} },
+      { sessionId, filters: {} },
+      { sessionId, fromIndex: -1 },
+      { sessionId, userId: crypto.randomUUID() },
+    ]) {
+      await expect(getSessionQuestion(invalid, deps)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR' },
+      });
+    }
+    await expect(
+      getSessionQuestion(
+        { sessionId },
+        { ...deps, authGateway: new FakeAuthGateway(null) },
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+    await expect(
+      getSessionQuestion(
+        { sessionId },
+        {
+          ...deps,
+          checkEntitlementUseCase: new FakeCheckEntitlementUseCase({
+            isEntitled: false,
+            reason: 'subscription_required',
+            subscriptionStatus: null,
+            hasActiveSubscriptionPeriod: false,
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'UNSUBSCRIBED' } });
+    expect(reader.session.inputs).toEqual([]);
+    expect(reader.inputs).toEqual([]);
   });
 });

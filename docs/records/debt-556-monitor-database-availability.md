@@ -33,7 +33,7 @@ The owner chose option 2 in DEBT-548. Keep the current monitor until the owner [
 
 ## Verification
 
-- [ ] Record the date and result of an authorized production `GET /api/health`. Require HTTP 200 with both `ok` and `db` true. Leave a failed or unavailable check open.
+- [x] On 2026-12-31 after promotion #1930, the production `GET /api/health` returned HTTP 200 with `ok` and `db` both true. This verifies one request. The recurring monitor still checks the home page.
 - [ ] Record the owner's decision. If deferred, record the trigger and return the work to Waiting. If declined, record that decision.
 - [ ] If approved, first verify health again. Coordinate the Sentry change with a failing test and a change to `EXPECTED_UPTIME_MONITOR`. Retain `WATCHED.siteUrl` for diagnosis. Update the uptime instructions and verify the scheduled watcher against the new settings.
 

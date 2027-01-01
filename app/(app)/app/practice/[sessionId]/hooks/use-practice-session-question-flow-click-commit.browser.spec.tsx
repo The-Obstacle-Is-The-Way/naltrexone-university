@@ -3,10 +3,14 @@ import { renderHook } from 'vitest-browser-react';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
-import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
+import type {
+  NextQuestion,
+  SessionQuestionReply,
+} from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
+import { sessionQuestionResult } from '../session-question-test-helpers';
 import { usePracticeSessionQuestionFlow } from './use-practice-session-question-flow';
 
 const fixtureChoice1Id = crypto.randomUUID();
@@ -57,9 +61,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('commits the clicked tutor choice with the explicit choiceId', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice2Id)));
@@ -72,7 +76,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -95,9 +99,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('does not commit when an exam choice is selected', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('exam')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('exam')));
     const submitAnswerFn =
       vi.fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>();
     const saveExamDraftAnswerFn =
@@ -109,7 +113,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -128,9 +132,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('uses the loaded question mode to block exam click commits when sessionMode drifts', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('exam')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('exam')));
     const submitAnswerFn =
       vi.fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>();
     const saveExamDraftAnswerFn =
@@ -142,7 +146,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -164,9 +168,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('does not programmatically submit an exam choice before review finalization', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('exam')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('exam')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice2Id)));
@@ -179,7 +183,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -202,9 +206,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('programmatically submits an exam choice when review finalization allows the commit', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('exam')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('exam')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice2Id)));
@@ -217,7 +221,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -249,9 +253,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
 
   it('does not double-commit tutor choices selected in the same task', async () => {
     const submitDeferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockImplementation(async () => submitDeferred.promise);
@@ -264,7 +268,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -295,9 +299,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
 
   it('does not double-commit a tutor choice while commit is pending', async () => {
     const submitDeferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockImplementation(async () => submitDeferred.promise);
@@ -310,7 +314,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -334,9 +338,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
 
   it('does not programmatically submit while a tutor choice commit is pending', async () => {
     const submitDeferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockImplementation(async () => submitDeferred.promise);
@@ -349,7 +353,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -382,9 +386,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('does not programmatically submit before a tutor choice is selected', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice1Id)));
@@ -397,7 +401,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -415,9 +419,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('does not commit a tutor choice after submitResult locks the question', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice1Id)));
@@ -430,7 +434,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -452,9 +456,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
   });
 
   it('does not programmatically resubmit after submitResult locks the tutor question', async () => {
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockResolvedValue(ok(createSubmitOutput(fixtureChoice1Id)));
@@ -467,7 +471,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),
@@ -491,9 +495,9 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
 
   it('surfaces submit errors and keeps session programmatic retry single-flight', async () => {
     const submitError = new Error('Session submit exploded');
-    const getNextQuestionFn = vi
-      .fn<(input: unknown) => Promise<ActionResult<NextQuestion | null>>>()
-      .mockResolvedValue(ok(createSessionQuestion('tutor')));
+    const getSessionQuestionFn = vi
+      .fn<(input: unknown) => Promise<ActionResult<SessionQuestionReply>>>()
+      .mockResolvedValue(sessionQuestionResult(createSessionQuestion('tutor')));
     const submitAnswerFn = vi
       .fn<(input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>>()
       .mockRejectedValueOnce(submitError)
@@ -507,7 +511,7 @@ describe('usePracticeSessionQuestionFlow click-to-commit behavior', () => {
       usePracticeSessionQuestionFlow({
         sessionId: fixtureSession1Id,
         isMounted: () => true,
-        getNextQuestionFn,
+        getSessionQuestionFn,
         submitAnswerFn,
         saveExamDraftAnswerFn,
       }),

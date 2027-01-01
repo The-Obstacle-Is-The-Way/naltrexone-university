@@ -5,11 +5,15 @@ import { createContainer } from '@/lib/container';
 import { env } from '@/lib/env';
 import {
   countAvailableQuestionsByStatus,
+  endPracticeSession,
+  finalizeExamAnswers,
   getPracticeSessionReview,
+  getPracticeSessionSummary,
   saveExamDraftAnswer,
 } from '@/src/adapters/controllers/practice-controller';
 import {
   getNextQuestion,
+  getSessionQuestion,
   submitAnswer,
 } from '@/src/adapters/controllers/question-controller';
 import { getQuestionRating } from '@/src/adapters/controllers/question-feedback-controller';
@@ -100,6 +104,8 @@ async function createLearner() {
   cleanup.rateLimitKeys.push(
     `question:submitAnswer:${user.id}`,
     `practice:saveExamDraftAnswer:${user.id}`,
+    `practice:endPracticeSession:${user.id}`,
+    `practice:finalizeExamAnswers:${user.id}`,
   );
   await db.insert(schema.stripeSubscriptions).values({
     userId: user.id,
@@ -163,7 +169,7 @@ async function startSession(
       'retired',
     );
   }
-  return { ...learner, sessionId: session.id, first };
+  return { ...learner, sessionId: session.id, first, items };
 }
 
 type Item = Awaited<ReturnType<typeof createItems>>[number];
@@ -199,6 +205,16 @@ async function tutorActionCosts(questionCount: number, content: Content) {
     getNextQuestion({ sessionId }, question),
   );
   expectQuestion(next.result, first, content === 'mixed');
+  // A page opened before the deployment still uses getNextQuestion.
+  // Both actions select the same item within the same statement budget.
+  const stage = await statementsOf(() =>
+    getSessionQuestion({ sessionId }, question),
+  );
+  if (!next.result.ok) throw new Error('Expected an active session question');
+  expect(stage.result).toEqual({
+    ok: true,
+    data: { stage: 'question', item: next.result.data },
+  });
   const buttons = await statementsOf(() =>
     getPracticeSessionReview({ sessionId }, practice),
   );
@@ -239,6 +255,7 @@ async function tutorActionCosts(questionCount: number, content: Content) {
   expect(rating.result).toEqual({ ok: true, data: { rating: null } });
   return {
     next: next.sent.length,
+    stage: stage.sent.length,
     buttons: buttons.sent.length,
     answer: answer.sent.length,
     rating: rating.sent.length,
@@ -290,6 +307,7 @@ describe('what a practice action costs the database (BUG-398)', () => {
       const long = await tutorActionCosts(12, budget.content);
       expect(long).toEqual(short);
       expect(long.next).toBeLessThanOrEqual(budget.next);
+      expect(long.stage).toBeLessThanOrEqual(budget.next);
       expect(long.buttons).toBeLessThanOrEqual(budget.buttons);
       // Includes pruning expired rate limits on a window's first answer.
       expect(long.answer).toBeLessThanOrEqual(budget.answer);
@@ -444,4 +462,72 @@ describe('what a session question read costs the database (BUG-398)', () => {
       /"choices"|"explanation_md"|"question_tags"|"tags"/,
     );
   });
+});
+
+describe('practice sessions across deployments', () => {
+  it.each(['tutor', 'exam'] as const)(
+    'keeps earlier %s pages working through the last answer and completion',
+    async (mode) => {
+      const { practice, question, sessionId, items } = await startSession(
+        mode,
+        2,
+        'current',
+      );
+      // A tab running the old summary-first loader depends on this refusal.
+      await expect(
+        getPracticeSessionSummary({ sessionId }, practice),
+      ).resolves.toEqual({
+        ok: false,
+        error: { code: 'CONFLICT', message: 'Practice session has not ended' },
+      });
+      for (const item of items) {
+        const result =
+          mode === 'tutor'
+            ? await submitAnswer(
+                {
+                  sessionId,
+                  questionId: item.questionId,
+                  choiceId: item.correctChoiceId,
+                  idempotencyKey: randomUUID(),
+                },
+                question,
+              )
+            : await saveExamDraftAnswer(
+                {
+                  sessionId,
+                  questionId: item.questionId,
+                  selectedChoiceId: item.correctChoiceId,
+                  cumulativeMs: 1000,
+                },
+                practice,
+              );
+        expect(result.ok).toBe(true);
+      }
+      await expect(getNextQuestion({ sessionId }, question)).resolves.toEqual({
+        ok: true,
+        data: null,
+      });
+      await expect(
+        getSessionQuestion({ sessionId }, question),
+      ).resolves.toEqual({ ok: true, data: { stage: 'all-answered', mode } });
+      const finish = mode === 'exam' ? finalizeExamAnswers : endPracticeSession;
+      await expect(
+        finish({ sessionId, idempotencyKey: randomUUID() }, practice),
+      ).resolves.toMatchObject({
+        ok: true,
+        data: { sessionId, mode, totals: { answered: 2 } },
+      });
+      await expect(getNextQuestion({ sessionId }, question)).resolves.toEqual({
+        ok: false,
+        error: {
+          code: 'CONFLICT',
+          message: 'Practice session already ended',
+          details: { reason: 'practice_session_already_ended' },
+        },
+      });
+      await expect(
+        getSessionQuestion({ sessionId }, question),
+      ).resolves.toEqual({ ok: true, data: { stage: 'over', mode } });
+    },
+  );
 });

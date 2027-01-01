@@ -132,12 +132,14 @@ export async function startSession(input: {
     input.setConcurrentExecutionUncertainty?.(true);
     if (!isLatestRequest()) return;
     reportSessionStartError(input.reportError, error, 'startSession');
-    if (!isMounted()) return;
+    if (!isMounted()) {
+      input.setSessionStartStatus('idle');
+      return;
+    }
     input.setSessionStartStatus('error');
     input.setSessionStartError(getThrownErrorMessage(error));
     return;
   }
-  if (!isMounted()) return;
   if (!isLatestRequest()) return;
 
   const concurrentRequestMayStillFinish =
@@ -148,6 +150,26 @@ export async function startSession(input: {
   // outcomes never reach this observation and remain indeterminate.
   input.setConcurrentExecutionUncertainty?.(concurrentRequestMayStillFinish);
 
+  const rotateIdempotencyKey = () =>
+    input.setIdempotencyKey(input.createIdempotencyKey());
+
+  if (!isMounted()) {
+    // Next keeps this page's state while it is hidden. Leaving cancels the
+    // error and the navigation, but the starter must work on return, and its
+    // next start must not replay this finished one.
+    if (res.ok) {
+      rotateIdempotencyKey();
+    } else {
+      rotateIdempotencyKeyAfterDeterminateError(
+        IdempotentActionNames.StartPracticeSession,
+        res.error,
+        rotateIdempotencyKey,
+      );
+    }
+    input.setSessionStartStatus('idle');
+    return;
+  }
+
   if (!res.ok) {
     input.setSessionStartStatus('error');
     input.setSessionStartError(getActionResultErrorMessage(res));
@@ -155,7 +177,7 @@ export async function startSession(input: {
       rotateIdempotencyKeyAfterDeterminateError(
         IdempotentActionNames.StartPracticeSession,
         res.error,
-        () => input.setIdempotencyKey(input.createIdempotencyKey()),
+        rotateIdempotencyKey,
       );
     // Refresh on EVERY failed result, not just the typed conflict: a start
     // whose session committed but whose outcome-store write failed replays a
