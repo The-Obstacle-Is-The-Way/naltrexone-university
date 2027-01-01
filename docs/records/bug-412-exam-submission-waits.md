@@ -1,0 +1,64 @@
+# BUG-412: A Slow Request Can Hold Back an Exam's Last Answer
+
+**Status:** Verifying — promotion remains; due 2027-01-12
+**Priority:** P3
+**Date:** 2027-01-01
+
+---
+
+## Summary
+
+If another request was still on its way when an exam's time ran out, the final submission waited for it. When that request took too long, the server dropped the learner's last choice.
+
+## Evidence
+
+Found on 2027-01-01 by the independent review of BUG-407's fix, in a production build with Next's real queue and fake data.
+
+1. The learner picks an answer 5 seconds before zero. It is not saved yet.
+2. They return to the tab 2 seconds before zero, and the page asks for the time. That request takes 20 seconds.
+3. At zero the page says it is submitting the exam. The submission reaches the server 18 seconds after zero. The server takes the last choice for 15 seconds (R7), so it drops it.
+
+Without step 2 the submission arrives within a second of zero, and the choice counts.
+
+Next sends a page's server actions one at a time, so any earlier request could hold the submission back: a clock read, the navigator's read, a bookmark or a save. In 3,000 random exams on a deliberately bad network, 847 lost a choice, and 163 of those submissions had waited for one of the four.
+
+BUG-407's fix covers only requests that would start after zero.
+
+## Impact
+
+One answer at most: the last choice, if it was not saved yet. It needed a request that took more than 15 seconds plus the time left, so a bad connection in the last seconds of an exam. Earlier answers were saved already.
+
+## Options
+
+1. Send the final submission with `fetch` to a route handler. Nothing in Next's queue can hold it back.
+2. Skip the clock read on a return in the last 15 seconds if the device has not slept. This covers clock reads only.
+3. Move the reads to route handlers, which Next recommends for reads. Saves and bookmarks could still hold the submission back.
+4. Make the grace period longer. Everyone would get more time after zero.
+
+## Resolution (decided)
+
+Option 1. The page sends the submission to `POST /api/practice/exam-submission`, which calls the same controller as the server action did. ADR-011 now says when a request needs a route of its own, and what such a route must check.
+
+- **Same release.** The request names the release its page came from, as Next's own requests do, so Skew Protection covers it.
+- **Same site.** Next checks that a server action comes from this site. A route does not get that check, so the handler makes it.
+- **A new order of replies.** The submission's answer can now come before the reply to an earlier save. The server refuses that save, because the exam is over. That used to make the page read the results again over the ones it had just received. It now ignores such a refusal.
+
+**What stays.**
+
+- A page loaded before this release still calls the old server action, which therefore stays for now.
+- A learner who comes back more than 15 seconds after zero still loses an unsaved choice, by R7.
+- The question list under the scores is still a server action. If the stuck request outlasts the list's own 10 seconds, the list says that it is taking too long. **Review Answers** works once the connection does.
+
+## Verification
+
+- [ ] `tests/e2e/exam-timing.spec.ts` holds a clock read forever before zero. The last choice still counts.
+- [x] `use-practice-session-page-model-late-answers.browser.spec.tsx`: a save, a question or a mark refused after the submission leaves the results alone.
+- [x] `exam-submission.test.ts` and `app/api/practice/exam-submission/route.test.ts`: the request, its failures, and a request from another site.
+- [x] The case under Evidence again, in a production build with the fix: the submission reaches the server 0.8 seconds after zero, and the last choice counts.
+- [x] The same 3,000 random exams with the fix: 813 lose a choice instead of 847, and none of them waited for another request. In the rest, the learner came back too late or the submission itself was too slow.
+- [ ] Verify promotion. On the dev preview, the request carries `x-deployment-id`, and a signed-out one goes to sign-in.
+- [ ] In a release at least a day after that one, delete `finalizeExamAnswers` from `src/adapters/controllers/practice-actions.ts`.
+
+## Related
+
+BUG-407 (the clock after a sleep), R7 in `docs/product/business-rules.md`.
