@@ -46,13 +46,10 @@ export function useQuestionPagePreviousAttempt(
   const activePreviousAttemptRequestId = useRef<number | null>(null);
   const latestQuestionIdRef = useRef(input.question?.questionId ?? null);
   latestQuestionIdRef.current = input.question?.questionId ?? null;
-  const previousModeRef = useRef(input.mode);
   const isMountedRef = useRef(input.isMounted);
   isMountedRef.current = input.isMounted;
   const startTransitionRef = useRef(input.startTransition);
   startTransitionRef.current = input.startTransition;
-  const didModeChange = previousModeRef.current !== input.mode;
-  previousModeRef.current = input.mode;
 
   useEffect(() => {
     const isMounted = () => isMountedRef.current();
@@ -69,19 +66,9 @@ export function useQuestionPagePreviousAttempt(
       }
     };
 
-    if (input.mode !== 'review') {
-      clearPreviousAttemptLoadingIfActive();
-      return;
-    }
+    if (input.mode !== 'review') return;
     if (input.loadState.status !== 'ready') {
       clearPreviousAttemptLoadingIfActive();
-      return;
-    }
-    if (question?.review === null) {
-      // Loaded before the page entered this review, whose own question is on
-      // its way.
-      setIsLoadingPreviousAttempt(true);
-      setReviewHydrationState('no_prior_attempt');
       return;
     }
     // When the address names no session or attempt, the question's own read
@@ -95,7 +82,6 @@ export function useQuestionPagePreviousAttempt(
       if (isMounted()) {
         setIsLoadingPreviousAttempt(false);
         setReviewHydrationState('no_prior_attempt');
-        setReviewSessionMode(null);
       }
       return;
     }
@@ -139,24 +125,6 @@ export function useQuestionPagePreviousAttempt(
     input.setSessionUnansweredReveal,
   ]);
 
-  const effectiveIsLoadingPreviousAttempt = didModeChange
-    ? input.mode === 'review'
-    : input.mode === 'review'
-      ? isLoadingPreviousAttempt
-      : false;
-  const effectiveReviewHydrationState = didModeChange
-    ? input.mode === 'review'
-      ? 'no_prior_attempt'
-      : null
-    : input.mode === 'review'
-      ? reviewHydrationState
-      : null;
-  const effectiveReviewSessionMode = didModeChange
-    ? null
-    : input.mode === 'review'
-      ? reviewSessionMode
-      : null;
-
   const resetReviewHydrationState = useMemo(() => {
     return () => {
       latestPreviousAttemptRequestId.current += 1;
@@ -167,10 +135,11 @@ export function useQuestionPagePreviousAttempt(
     };
   }, []);
 
+  const isReview = input.mode === 'review';
   return {
-    isLoadingPreviousAttempt: effectiveIsLoadingPreviousAttempt,
-    reviewHydrationState: effectiveReviewHydrationState,
-    reviewSessionMode: effectiveReviewSessionMode,
+    isLoadingPreviousAttempt: isReview && isLoadingPreviousAttempt,
+    reviewHydrationState: isReview ? reviewHydrationState : null,
+    reviewSessionMode: isReview ? reviewSessionMode : null,
     resetReviewHydrationState,
   };
 }

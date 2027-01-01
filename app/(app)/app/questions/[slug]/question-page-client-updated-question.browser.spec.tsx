@@ -1,4 +1,8 @@
-import type { ComponentPropsWithoutRef, PropsWithChildren } from 'react';
+import {
+  type ComponentPropsWithoutRef,
+  type PropsWithChildren,
+  startTransition,
+} from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { toQuestionRoute } from '@/lib/routes';
@@ -21,15 +25,17 @@ import {
   GetQuestionForViewUseCase,
   SubmitAnswerUseCase,
 } from '@/src/application/use-cases';
-import type { Question } from '@/src/domain/entities';
+import type { PracticeSession, Question } from '@/src/domain/entities';
 import {
   createAttempt,
   createChoice,
+  createPracticeSession,
   createQuestion,
   createSubscription,
   createUser,
 } from '@/src/domain/test-helpers';
 import { answeredOutcome } from '@/src/domain/value-objects';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
   getPreviousAttempt,
   getQuestionBySlug,
@@ -106,10 +112,11 @@ function wrongAnswerTo(question: Question, answeredAt: string) {
 function connectPageToServer(
   questions: FakeQuestionRepository,
   attempts: FakeAttemptRepository,
+  ended: readonly PracticeSession[] = [],
 ) {
   const now = () => new Date('2026-12-31T12:00:00.000Z');
   const logger = new FakeLogger();
-  const sessions = new FakePracticeSessionRepository([]);
+  const sessions = new FakePracticeSessionRepository(ended);
   const shared = {
     authGateway: new FakeAuthGateway(user),
     logger,
@@ -262,6 +269,49 @@ describe('a question updated after the learner answered it', () => {
     await expect
       .element(screen.getByText('Newer stem'))
       .not.toBeInTheDocument();
+    // Once for each time the review opened, and never for the current version.
+    expect(getPreviousAttempt).toHaveBeenCalledTimes(2);
+  });
+
+  // Next.js keeps one page for every address of a question.
+  it('shows nothing of a session review in the review from Bookmarks', async () => {
+    const session = createPracticeSession({
+      userId: user.id,
+      mode: 'tutor',
+      questionIds: [older.id],
+      endedAt: new Date('2026-12-01T01:00:00.000Z'),
+      questionStates: [
+        {
+          questionId: older.id,
+          questionRevisionId: older.revisionId,
+          markedForReview: false,
+          latestSelectedChoiceId: null,
+          latestIsCorrect: null,
+          latestAnsweredAt: null,
+        },
+      ],
+    });
+    connectPageToServer(questions, new FakeAttemptRepository([]), [session]);
+    const screen = await render(
+      <QuestionPageClient slug={SLUG} mode="review" sessionId={session.id} />,
+    );
+    await expect.element(screen.getByText('Older explanation')).toBeVisible();
+
+    // While Next.js has more reads to send, React holds a transition back.
+    const otherReads = createDeferred<void>();
+    startTransition(() => otherReads.promise);
+    await screen.rerender(
+      <QuestionPageClient slug={SLUG} mode="review" from="bookmarks" />,
+    );
+
+    await expect.element(screen.getByText('Newer stem')).toBeVisible();
+    await expect
+      .element(screen.getByText('Older explanation'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('button', { name: 'Submit', exact: true }))
+      .toBeVisible();
+    otherReads.resolve();
   });
 
   // BUG-401: the page reads the question first, then the learner's answer.

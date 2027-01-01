@@ -72,6 +72,8 @@ So: session review UX is entered from multiple surfaces, but retry execution is 
 | Bookmarks standalone review | `/app/questions/[slug]?from=bookmarks&mode=review` | Latest attempt (or none) | Yes | Yes (if prior attempt exists) | Standalone attempt + provenance (`retryOrigin=bookmarks`) |
 | Quick Practice | `/app/practice/quick` | None | Yes | No | Standalone attempt |
 
+In the four review rows, a version since replaced has no submit and no retry ([§6](#6-session-review-inline-retry-contract)).
+
 ---
 
 ## 5. Provenance Contract (Implemented)
@@ -126,7 +128,7 @@ If the submit fails, the new answer stays on the page. Sending it again shows th
 
 ### Retry indicator source (important)
 
-`wasRetried` is tracked in question-page client state (`sessionQuestionsBySessionIdRef` + `sessionNavigation`) and rendered in `ReviewQuestionNavigator`.
+`wasRetried` is kept in client memory outside the question page (`retriedSlugsBySessionId` in `use-question-page-session-navigation.ts`), because Next.js gives each question its own page (BUG-408). `ReviewQuestionNavigator` renders it.
 
 - It persists while navigating within the same review visit.
 - It is not currently persisted server-side, so it resets on hard refresh/new visit.

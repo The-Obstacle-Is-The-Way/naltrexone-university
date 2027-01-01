@@ -236,14 +236,16 @@ QuestionPage (server)
 **State management:**
 - `useQuestionPageModel` loads question via `getQuestionBySlug()`
 - The question's load and the submit keep separate statuses, which the page shows as one. The reviewed answer loads only when the question does, so a submit never brings it back
-- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`), and classifies one of four hydration outcomes:
+- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`). With none of them the learner has no answer to show, and the page asks for nothing. It classifies one of four hydration outcomes:
   - `attempt`
   - `session_unanswered`
   - `no_prior_attempt`
   - `hydration_error`
-- Session navigation loaded via `getPracticeSessionReview({ sessionId })` — cached per sessionId
+- Each review has its own state, by mode, session and attempt, because Next.js keeps one page per question whatever the rest of its address (BUG-401)
+- Session navigation loaded via `getPracticeSessionReview({ sessionId })`, once for each question, because Next.js gives each question its own page
+- Next.js sends the page's reads one at a time, so the saved answer is asked for before the bookmark and the rating
 - Inline retry in this context submits standalone attempts with provenance (`retryOrigin=session_review`) when the review source is allowed to reattempt
-- Retry marker (`wasRetried`) is maintained in session-scoped client navigation state for the current visit
+- Retry marker (`wasRetried`) is kept in memory outside the page, for the current visit (BUG-408)
 - Navigation is URL-driven (`<Link>` elements) — fully supports browser back/forward
 
 ### Context F: History Individual Review
@@ -259,7 +261,7 @@ Route:     /app/questions/[slug]?from=history&mode=review&historyHref={encoded}
 - `sessionNavigation` is `null` (no sessionId → no sibling questions)
 - `ReviewQuestionNavigator` NOT rendered (`app/(app)/app/questions/[slug]/question-page-client.tsx:155` — `if (props.sessionNavigation)`)
 - No sequential navigation (no `sessionId` → no sibling questions)
-- Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]
+- Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]. A version since replaced offers neither, and links to the current version
 - Review-mode bookmark action appears once bookmark hydration resolves
 
 ### Context G: Quick Practice (Ad-hoc, No Session)
@@ -289,6 +291,8 @@ QuickPracticePage (server)
 ## 5. Comparison Matrix
 
 ### 5.1 Feature Presence
+
+On a version since replaced, E and F offer no retry or [Submit]. They link to the current version.
 
 | Feature | A: Tutor | B: Exam | C: Exam Review | D: Post-Exam Review | E: Session Review | F: Individual Review | G: Quick Practice |
 |---------|:--------:|:-------:|:--------------:|:-------------------:|:-----------------:|:--------------------:|:----------------:|

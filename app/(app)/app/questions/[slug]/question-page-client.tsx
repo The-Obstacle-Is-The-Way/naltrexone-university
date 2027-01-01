@@ -594,16 +594,7 @@ export function QuestionView(props: QuestionViewProps) {
   );
 }
 
-export default function QuestionPageClient({
-  slug,
-  from,
-  mode,
-  sessionId,
-  attemptId,
-  historyHref,
-  historySeq,
-  historyIndex,
-}: {
+type QuestionPageClientProps = {
   slug: string;
   from?: string | undefined;
   mode?: string | undefined;
@@ -612,7 +603,32 @@ export default function QuestionPageClient({
   historyHref?: string | undefined;
   historySeq?: string | undefined;
   historyIndex?: string | undefined;
-}) {
+};
+
+/**
+ * Next.js keeps one page per question, whatever the rest of its address. Each
+ * review shows its own version and answer, so each starts with its own state.
+ */
+export default function QuestionPageClient(props: QuestionPageClientProps) {
+  const { mode, sessionId, attemptId } = props;
+  return (
+    <QuestionPageWithModel
+      key={JSON.stringify([mode, sessionId, attemptId])}
+      {...props}
+    />
+  );
+}
+
+function QuestionPageWithModel({
+  slug,
+  from,
+  mode,
+  sessionId,
+  attemptId,
+  historyHref,
+  historySeq,
+  historyIndex,
+}: QuestionPageClientProps) {
   const origin = parseQuestionOrigin(from);
   const parsedMode = parseQuestionMode(mode);
   const parsedHistorySequence = useMemo(
