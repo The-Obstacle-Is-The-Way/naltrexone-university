@@ -1,7 +1,7 @@
 import '@/app/globals.css';
 import { beforeEach, describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
+import { type RenderResult, render } from 'vitest-browser-react';
 import { QuestionReportDialog } from '@/components/question/question-report-dialog';
 import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 
@@ -11,12 +11,21 @@ const COMMON_SCREENS = [
   { screen: 'a small laptop', width: 1366, height: 650 },
 ];
 
-function openForm(report: Parameters<typeof createQuestionReportControls>[0]) {
-  return render(
-    <QuestionReportDialog
-      report={createQuestionReportControls({ isOpen: true, ...report })}
-    />,
-  );
+type Report = Parameters<typeof createQuestionReportControls>[0];
+
+function form(report: Report) {
+  return <QuestionReportDialog report={createQuestionReportControls(report)} />;
+}
+
+function openForm(report: Report) {
+  return render(form({ isOpen: true, ...report }));
+}
+
+/** The card of a reason. Its radio is only a point in it. */
+function cardOf(screen: RenderResult, reason: string) {
+  const card = screen.getByText(reason).element().closest('label');
+  if (!card) throw new Error(`No card for ${reason}`);
+  return card;
 }
 
 test.each(COMMON_SCREENS)(
@@ -43,34 +52,77 @@ test('shows on an iPhone that details can be added further down', async () => {
     .toBeInViewport({ ratio: 1 });
 });
 
+test('keeps both buttons whole on a phone zoomed to 200%', async () => {
+  await page.viewport(195, 332);
+  const screen = await openForm({});
+
+  for (const name of ['Cancel', 'Submit feedback'])
+    await expect
+      .element(screen.getByRole('button', { name }))
+      .toBeInViewport({ ratio: 1 });
+});
+
+test('Tab goes round from the last button to the chosen reason, in view', async () => {
+  // An iPhone SE on its side.
+  await page.viewport(667, 375);
+  const screen = await openForm({ category: 'ambiguous_wording' });
+  await screen.getByRole('textbox').click();
+  const card = cardOf(screen, 'Ambiguous wording');
+  await expect.element(card).not.toBeInViewport({ ratio: 1 });
+
+  for (const name of ['Cancel', 'Submit feedback']) {
+    await userEvent.tab();
+    await expect.element(screen.getByRole('button', { name })).toHaveFocus();
+  }
+  await userEvent.tab();
+
+  await expect
+    .element(screen.getByRole('radio', { name: 'Ambiguous wording' }))
+    .toHaveFocus();
+  await expect.element(card).toBeInViewport({ ratio: 1 });
+});
+
 describe('on a small phone', () => {
   beforeEach(() => page.viewport(375, 553));
 
-  test('comes back with the failure and the chosen reason in view', async () => {
-    const screen = await openForm({ category: 'other', status: 'failed' });
+  test.each([
+    { category: 'outdated_reference', reason: 'Outdated reference' },
+    { category: 'other', reason: 'Other' },
+  ] as const)(
+    'comes back with the failure and the chosen reason in view: $reason',
+    async ({ category, reason }) => {
+      const report = { category, status: 'failed' } as const;
+      const screen = await render(form(report));
+      // After a press, a focus that the form moves is not :focus-visible.
+      await screen.getByRole('button', { name: 'Give feedback' }).click();
+      await screen.rerender(form({ isOpen: true, ...report }));
 
-    await expect
-      .element(screen.getByRole('radio', { name: 'Other' }))
-      .toHaveFocus();
-    for (const part of [
-      screen.getByText('Other'),
-      screen.getByRole('alert'),
-      screen.getByRole('button', { name: 'Submit feedback' }),
-    ])
-      await expect.element(part).toBeInViewport({ ratio: 1 });
-  });
+      await expect
+        .element(screen.getByRole('radio', { name: reason }))
+        .toHaveFocus();
+      for (const part of [
+        cardOf(screen, reason),
+        screen.getByRole('alert'),
+        screen.getByRole('button', { name: 'Submit feedback' }),
+      ])
+        await expect.element(part).toBeInViewport({ ratio: 1 });
+    },
+  );
 
-  test('says next to the button that a reason is missing', async () => {
+  test('says next to the button that a reason is missing, and shows the first', async () => {
     const screen = await openForm({});
+    await screen.getByRole('textbox').click();
 
     await screen.getByRole('button', { name: 'Submit feedback' }).click();
 
     await expect
       .element(screen.getByRole('radio', { name: 'Incorrect answer' }))
       .toHaveFocus();
-    await expect
-      .element(screen.getByRole('alert'))
-      .toBeInViewport({ ratio: 1 });
+    for (const part of [
+      screen.getByRole('alert'),
+      cardOf(screen, 'Incorrect answer'),
+    ])
+      await expect.element(part).toBeInViewport({ ratio: 1 });
   });
 
   test('scrolls to its title and its text field', async () => {

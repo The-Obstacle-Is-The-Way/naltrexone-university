@@ -132,12 +132,13 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
     const { openId } = latestRef.current;
     if (wasSent && openId === questionId) update({ openId: null });
 
-    // The learner has gone to another page. They only need to know a failure.
-    if (!isMounted()) return wasSent ? null : 'failed';
-    if (openId === questionId) return wasSent ? 'sent' : null;
-    // Over the form of another question, the news would seem to be about it.
-    if (openId !== null) return null;
-    return wasSent ? 'sent' : 'failed';
+    const isOnScreen = isMounted();
+    if (!wasSent) return isOnScreen && openId === questionId ? null : 'failed';
+    // On another page, or over the form of another question, the thanks would
+    // seem to be for something else.
+    return isOnScreen && (openId === null || openId === questionId)
+      ? 'sent'
+      : null;
   }, [questionId, submit, isMounted, setReport, update]);
 
   const report = questionId ? reports.byQuestion.get(questionId) : undefined;

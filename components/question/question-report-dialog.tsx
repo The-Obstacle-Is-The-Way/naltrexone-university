@@ -1,7 +1,7 @@
 'use client';
 
 import type * as React from 'react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { QuestionReportControls } from '@/components/question/use-question-report';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,9 +34,17 @@ const CATEGORY_VALIDATION_MESSAGE = 'Choose a category to send your feedback.';
 const SENT_MESSAGE = 'Thanks — our editors will take a look.';
 const FAILED_MESSAGE =
   "Couldn't send your feedback. Check your connection and try again.";
+// For a learner who has moved on, and may be writing another report.
+const LATE_FAILED_MESSAGE =
+  "Your last feedback wasn't sent. Check your connection and try again.";
 const NEAR_LIMIT_REMAINING_COUNT = 100;
 // PointerEvent.button of a mouse's Back button. Forward is the next number.
 const MOUSE_BACK_BUTTON = 3;
+
+/** A radio is only a point in its card, and the browser shows no more of it. */
+function showCard(radio: Element) {
+  radio.closest('label')?.scrollIntoView({ block: 'nearest' });
+}
 
 export type QuestionReportDialogProps = {
   report: QuestionReportControls;
@@ -57,6 +65,7 @@ export type QuestionReportDialogFormProps = {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** The chosen category, or the first one. */
   currentCategoryInputRef?: React.Ref<HTMLInputElement>;
+  submitButtonRef?: React.Ref<HTMLButtonElement>;
 };
 
 export function QuestionReportDialogForm({
@@ -72,6 +81,7 @@ export function QuestionReportDialogForm({
   onCommentChange,
   onSubmit,
   currentCategoryInputRef,
+  submitButtonRef,
 }: QuestionReportDialogFormProps) {
   // A page the learner left stays in the document, and can have this form open.
   const commentId = useId();
@@ -96,6 +106,11 @@ export function QuestionReportDialogForm({
         <fieldset
           className="space-y-2"
           aria-describedby={validationError ? errorId : undefined}
+          onFocus={({ target }) => {
+            // For the keyboard only: a card that moves during a press of the
+            // mouse would lose the click.
+            if (target.matches(':focus-visible')) showCard(target);
+          }}
         >
           <legend className="text-sm font-medium text-foreground">
             What's this about?
@@ -109,7 +124,7 @@ export function QuestionReportDialogForm({
                 <label
                   key={option}
                   className={cn(
-                    'block w-full rounded-xl border border-foreground/50 bg-background/50 p-4 text-left shadow-sm transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] dark:border-foreground/40 dark:bg-background/50',
+                    'block w-full scroll-my-2 rounded-xl border border-foreground/50 bg-background/50 p-4 text-left shadow-sm transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] dark:border-foreground/40 dark:bg-background/50',
                     !selected &&
                       !isSubmitting &&
                       'cursor-pointer hover:border-foreground/55 hover:bg-foreground/[0.06] dark:hover:border-foreground/50 dark:hover:bg-foreground/[0.05]',
@@ -124,6 +139,9 @@ export function QuestionReportDialogForm({
                     name="category"
                     value={option}
                     checked={selected}
+                    // Tab stops at one radio of a group. The dialog's own Tab
+                    // handling does not know that.
+                    tabIndex={isCurrent ? 0 : -1}
                     disabled={isSubmitting}
                     onChange={() => onCategoryChange(option)}
                     className="sr-only"
@@ -179,7 +197,7 @@ export function QuestionReportDialogForm({
         </p>
       ) : null}
 
-      <DialogFooter className="flex-row">
+      <DialogFooter className="flex-row flex-wrap">
         <Button
           type="button"
           variant="outline"
@@ -190,6 +208,7 @@ export function QuestionReportDialogForm({
           Cancel
         </Button>
         <Button
+          ref={submitButtonRef}
           type="submit"
           className="flex-1 sm:flex-none"
           disabled={isSubmitting}
@@ -208,10 +227,27 @@ export function QuestionReportDialog({
   const { notify } = useNotification();
   const [validationError, setValidationError] = useState<string | null>(null);
   const currentCategoryInputRef = useRef<HTMLInputElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const failureId = useId();
   const isSending = report.status === 'sending';
   const hasFailed = report.status === 'failed';
+
+  // The button is off while the report is sent, which takes the focus from it.
+  useEffect(() => {
+    if (!isSending) return;
+    return () => {
+      if (document.activeElement === document.body)
+        submitButtonRef.current?.focus();
+    };
+  }, [isSending]);
+
+  function focusCurrentCategory() {
+    const radio = currentCategoryInputRef.current;
+    if (!radio) return;
+    radio.focus();
+    showCard(radio);
+  }
 
   function setOpen(open: boolean) {
     setValidationError(null);
@@ -223,13 +259,14 @@ export function QuestionReportDialog({
 
     if (!report.category) {
       setValidationError(CATEGORY_VALIDATION_MESSAGE);
-      currentCategoryInputRef.current?.focus();
+      focusCurrentCategory();
       return;
     }
 
     const news = await report.send();
     if (news === 'sent') notify({ message: SENT_MESSAGE, tone: 'success' });
-    if (news === 'failed') notify({ message: FAILED_MESSAGE, tone: 'error' });
+    if (news === 'failed')
+      notify({ message: LATE_FAILED_MESSAGE, tone: 'error' });
   }
 
   return (
@@ -256,7 +293,7 @@ export function QuestionReportDialog({
           // back with another one chosen, Space would then change it.
           if (isSending) return;
           event.preventDefault();
-          currentCategoryInputRef.current?.focus();
+          focusCurrentCategory();
         }}
         onPointerDownOutside={(event) => {
           // The learner is leaving the page, not the form.
@@ -280,6 +317,7 @@ export function QuestionReportDialog({
           onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
           currentCategoryInputRef={currentCategoryInputRef}
+          submitButtonRef={submitButtonRef}
         />
       </DialogContent>
     </Dialog>

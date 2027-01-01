@@ -14,6 +14,9 @@ import { createDeferred } from '@/tests/test-helpers/create-deferred';
 const REPORT_SUCCESS_MESSAGE = 'Thanks — our editors will take a look.';
 const REPORT_FAILURE_MESSAGE =
   "Couldn't send your feedback. Check your connection and try again.";
+// The learner can be writing about something else by then.
+const LATE_FAILURE_MESSAGE =
+  "Your last feedback wasn't sent. Check your connection and try again.";
 
 // PointerEvent.button
 const MAIN_BUTTON = 0;
@@ -159,7 +162,7 @@ test('says that a report failed while its page was hidden, and keeps it in the f
   // The learner is on another page, and may not come back to this one.
   await expect
     .element(screen.getByTestId('app-toast'))
-    .toHaveTextContent(REPORT_FAILURE_MESSAGE);
+    .toHaveTextContent(LATE_FAILURE_MESSAGE);
   await expect
     .element(screen.getByRole('dialog').getByRole('alert'))
     .toHaveTextContent(REPORT_FAILURE_MESSAGE);
@@ -283,11 +286,12 @@ test("keeps the text when a mouse's Back or Forward button is pressed beside the
 });
 
 test.each([
-  { reply: 'success', wasSent: true },
-  { reply: 'failure', wasSent: false },
+  // Thanks would seem to be for the report they are writing.
+  { reply: 'success', wasSent: true, news: [] },
+  { reply: 'failure', wasSent: false, news: [LATE_FAILURE_MESSAGE] },
 ])(
   'leaves the open form of another question alone on a $reply',
-  async ({ wasSent }) => {
+  async ({ wasSent, news }) => {
     const submission = createDeferred<boolean>();
     const submitReport = vi
       .fn()
@@ -309,6 +313,9 @@ test.each([
     submission.resolve(wasSent);
     await afterReply();
 
+    expect(messages(screen).map((message) => message.textContent)).toEqual(
+      news,
+    );
     expect(form.getByRole('alert').elements()).toHaveLength(0);
     await form.getByRole('radio', { name: 'Other' }).click();
     await form.getByRole('button', { name: 'Submit feedback' }).click();
@@ -316,15 +323,16 @@ test.each([
       category: 'other',
       comment: 'About the second question',
     });
+    await expect
+      .element(screen.getByText(REPORT_SUCCESS_MESSAGE))
+      .toBeVisible();
     await expect.element(form).not.toBeInTheDocument();
-    // The thanks for this report, and nothing about the other one.
-    expect(messages(screen)).toHaveLength(1);
   },
 );
 
 test.each([
   { reply: 'success', wasSent: true, message: REPORT_SUCCESS_MESSAGE },
-  { reply: 'failure', wasSent: false, message: REPORT_FAILURE_MESSAGE },
+  { reply: 'failure', wasSent: false, message: LATE_FAILURE_MESSAGE },
 ])(
   'tells a learner who is on another question about a $reply',
   async ({ wasSent, message }) => {
@@ -400,7 +408,7 @@ test.each([
 
     await expect
       .element(screen.getByTestId('app-toast'))
-      .toHaveTextContent(REPORT_FAILURE_MESSAGE);
+      .toHaveTextContent(LATE_FAILURE_MESSAGE);
     await screen.getByRole('button', { name: 'Give feedback' }).click();
     const form = screen.getByRole('dialog');
     await expect
@@ -482,6 +490,22 @@ test('cancels, resets the form, and returns focus to the trigger', async () => {
   await trigger.click();
   await expect.element(screen.getByRole('dialog')).toBeVisible();
   await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+test('gives the focus back to its button when a report fails', async () => {
+  const submission = createDeferred<boolean>();
+  const screen = await render(
+    <DialogProbe submitReport={() => submission.promise} />,
+  );
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await screen.getByRole('radio', { name: 'Other' }).click();
+  const submit = screen.getByRole('button', { name: 'Submit feedback' });
+  await submit.click();
+  await expect.element(submit).toBeDisabled();
+
+  submission.resolve(false);
+
+  await expect.element(submit).toHaveFocus();
 });
 
 test('keeps the dialog open when submit throws', async () => {
