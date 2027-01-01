@@ -316,7 +316,8 @@ which would copy the scope's user past `scrubEvent`.
     incidents. To move it:
     1. Estimate the extra compute hours from recent idle time, at Neon's
        current rate. Confirm the cost and how often to check with the owner.
-    2. Check that production `/api/health` passes.
+    2. Check that production `/api/health` passes. If it fails, stop and treat
+       it as an incident.
     3. Change `EXPECTED_UPTIME_MONITOR` in
        `scripts/watchers/operational-alert-watcher.ts`, with a failing test
        first. Include the interval if it changes. Keep `WATCHED.siteUrl` for
@@ -326,7 +327,12 @@ which would copy the scope's user past `scrubEvent`.
        then reports the change until step 3 reaches `main`.
     5. Confirm that Sentry records passing checks. `app/robots.ts` disallows
        `/api/` for every crawler, and Sentry's documentation does not say
-       whether its checker obeys that.
+       whether its checker obeys that. If they do not pass while step 2 still
+       does, point the monitor back at the home page at once, so the site keeps
+       an uptime check. Return `EXPECTED_UPTIME_MONITOR` to the home-page
+       settings if step 3 has reached `main`, and drop that change if it has
+       not. Go back to checking `/api/health` by hand, tell the owner that the
+       database check is still off, and leave DEBT-556 open in Waiting.
     6. Run the watcher. Update this section, including what a failure now
        means, and the monitor lines in [Security](./security.md) and
        [Capacity](./capacity.md).
