@@ -1,7 +1,9 @@
+import { Activity } from 'react';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { type RenderResult, render } from 'vitest-browser-react';
 import { QuestionReportDialog } from '@/components/question/question-report-dialog';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import {
   type QuestionReportSubmitInput,
   useQuestionReport,
@@ -206,6 +208,33 @@ test('closes without its question, and keeps what was entered for a return', asy
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await trigger.click();
   await expect.element(details).toHaveValue('About the first question');
+});
+
+test('names its text field while a hidden page still has its own form open', async () => {
+  const details = { name: 'Add details (optional)' };
+  const pages = (isSecondPage: boolean) => (
+    <>
+      <Activity mode={isSecondPage ? 'hidden' : 'visible'}>
+        <QuestionReportDialog
+          report={createQuestionReportControls({ isOpen: true })}
+        />
+      </Activity>
+      {isSecondPage ? (
+        <QuestionReportDialog
+          report={createQuestionReportControls({ isOpen: true })}
+        />
+      ) : null}
+    </>
+  );
+  const screen = await render(pages(false));
+  await expect.element(screen.getByRole('textbox', details)).toBeVisible();
+
+  await screen.rerender(pages(true));
+  // Next keeps the page the learner left in the document, form and all.
+  expect(document.querySelectorAll('textarea')).toHaveLength(2);
+
+  await screen.getByText(details.name).last().click();
+  await expect.element(screen.getByRole('textbox', details)).toHaveFocus();
 });
 
 test('comes back with the focus on the reason the learner chose', async () => {

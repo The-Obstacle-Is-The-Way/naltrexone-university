@@ -1,39 +1,87 @@
 import '@/app/globals.css';
-import { expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { QuestionReportDialog } from '@/components/question/question-report-dialog';
 import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 
-// An iPhone SE in Safari, with the browser's own bars on the screen.
-const SMALL_PHONE = { width: 375, height: 553 };
+const COMMON_SCREENS = [
+  { screen: 'an iPhone 12 to 15 in Safari', width: 390, height: 664 },
+  { screen: 'an iPhone SE in Safari', width: 375, height: 553 },
+  { screen: 'a small laptop', width: 1366, height: 650 },
+];
 
-test('the whole form can be reached on a small phone', async () => {
-  await page.viewport(SMALL_PHONE.width, SMALL_PHONE.height);
-  const screen = await render(
+function openForm(report: Parameters<typeof createQuestionReportControls>[0]) {
+  return render(
     <QuestionReportDialog
-      report={createQuestionReportControls({
-        isOpen: true,
-        category: 'other',
-        status: 'failed',
-      })}
+      report={createQuestionReportControls({ isOpen: true, ...report })}
     />,
   );
-  const form = screen.getByRole('dialog');
-  await expect.element(form).toBeVisible();
-  // It opens at its top, which would leave the failure out of sight.
-  await expect.element(form.getByRole('alert')).toBeInViewport({ ratio: 1 });
-  await expect
-    .element(form.getByRole('button', { name: 'Submit feedback' }))
-    .toHaveFocus();
+}
 
-  for (const part of [
-    form.getByRole('heading', { name: 'Give feedback' }),
-    form.getByRole('alert'),
-    form.getByRole('button', { name: 'Submit feedback' }),
-    form.getByRole('button', { name: 'Cancel' }),
-  ]) {
-    part.element().scrollIntoView();
-    await expect.element(part).toBeInViewport({ ratio: 1 });
-  }
+test.each(COMMON_SCREENS)(
+  'opens at its top, with both buttons in view, on $screen',
+  async ({ width, height }) => {
+    await page.viewport(width, height);
+    const screen = await openForm({});
+
+    for (const part of [
+      screen.getByRole('heading', { name: 'Give feedback' }),
+      screen.getByRole('button', { name: 'Submit feedback' }),
+      screen.getByRole('button', { name: 'Cancel' }),
+    ])
+      await expect.element(part).toBeInViewport({ ratio: 1 });
+  },
+);
+
+test('shows on an iPhone that details can be added further down', async () => {
+  await page.viewport(390, 664);
+  const screen = await openForm({});
+
+  await expect
+    .element(screen.getByText('Add details (optional)'))
+    .toBeInViewport({ ratio: 1 });
+});
+
+describe('on a small phone', () => {
+  beforeEach(() => page.viewport(375, 553));
+
+  test('comes back with the failure and the chosen reason in view', async () => {
+    const screen = await openForm({ category: 'other', status: 'failed' });
+
+    await expect
+      .element(screen.getByRole('radio', { name: 'Other' }))
+      .toHaveFocus();
+    for (const part of [
+      screen.getByText('Other'),
+      screen.getByRole('alert'),
+      screen.getByRole('button', { name: 'Submit feedback' }),
+    ])
+      await expect.element(part).toBeInViewport({ ratio: 1 });
+  });
+
+  test('says next to the button that a reason is missing', async () => {
+    const screen = await openForm({});
+
+    await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+    await expect
+      .element(screen.getByRole('radio', { name: 'Incorrect answer' }))
+      .toHaveFocus();
+    await expect
+      .element(screen.getByRole('alert'))
+      .toBeInViewport({ ratio: 1 });
+  });
+
+  test('scrolls to its title and its text field', async () => {
+    const screen = await openForm({ category: 'other', status: 'failed' });
+
+    for (const part of [
+      screen.getByRole('heading', { name: 'Give feedback' }),
+      screen.getByRole('textbox', { name: 'Add details (optional)' }),
+    ]) {
+      part.element().scrollIntoView();
+      await expect.element(part).toBeInViewport({ ratio: 1 });
+    }
+  });
 });

@@ -57,7 +57,6 @@ export type QuestionReportDialogFormProps = {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** The chosen category, or the first one. */
   currentCategoryInputRef?: React.Ref<HTMLInputElement>;
-  submitButtonRef?: React.Ref<HTMLButtonElement>;
 };
 
 export function QuestionReportDialogForm({
@@ -73,8 +72,9 @@ export function QuestionReportDialogForm({
   onCommentChange,
   onSubmit,
   currentCategoryInputRef,
-  submitButtonRef,
 }: QuestionReportDialogFormProps) {
+  // A page the learner left stays in the document, and can have this form open.
+  const commentId = useId();
   const errorId = useId();
   const counterId = useId();
   const remainingCharacters =
@@ -82,15 +82,17 @@ export function QuestionReportDialogForm({
   const isNearLimit = remainingCharacters <= NEAR_LIMIT_REMAINING_COUNT;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Give feedback</DialogTitle>
-        <DialogDescription id={descriptionId}>
-          Spotted an issue or have a suggestion? This goes to our medical
-          editors and won't affect your score.
-        </DialogDescription>
-      </DialogHeader>
-      <form className="space-y-4" onSubmit={onSubmit}>
+    <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
+      {/* Only this part scrolls, so the message and the buttons stay in view.
+          It is `relative` for the sr-only radios, to move with their cards. */}
+      <div className="relative -mx-6 -mt-6 space-y-4 overflow-y-auto border-border border-b px-6 pt-6 pb-4">
+        <DialogHeader>
+          <DialogTitle>Give feedback</DialogTitle>
+          <DialogDescription id={descriptionId}>
+            Spotted an issue or have a suggestion? This goes to our medical
+            editors and won't affect your score.
+          </DialogDescription>
+        </DialogHeader>
         <fieldset
           className="space-y-2"
           aria-describedby={validationError ? errorId : undefined}
@@ -133,22 +135,17 @@ export function QuestionReportDialogForm({
               );
             })}
           </div>
-          {validationError ? (
-            <p id={errorId} role="alert" className="text-sm text-destructive">
-              {validationError}
-            </p>
-          ) : null}
         </fieldset>
 
         <div className="space-y-2">
           <label
-            htmlFor="question-report-comment"
+            htmlFor={commentId}
             className="text-sm font-medium text-foreground"
           >
             Add details (optional)
           </label>
           <Textarea
-            id="question-report-comment"
+            id={commentId}
             name="comment"
             autoComplete="off"
             maxLength={MAX_QUESTION_FEEDBACK_COMMENT_LENGTH}
@@ -169,28 +166,38 @@ export function QuestionReportDialogForm({
             {comment.length} / {MAX_QUESTION_FEEDBACK_COMMENT_LENGTH}
           </p>
         </div>
+      </div>
 
-        {hasFailed ? (
-          <p id={failureId} role="alert" className="text-sm text-destructive">
-            {FAILED_MESSAGE}
-          </p>
-        ) : null}
+      {validationError ? (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {validationError}
+        </p>
+      ) : null}
+      {hasFailed ? (
+        <p id={failureId} role="alert" className="text-sm text-destructive">
+          {FAILED_MESSAGE}
+        </p>
+      ) : null}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-          <Button ref={submitButtonRef} type="submit" disabled={isSubmitting}>
-            Submit feedback
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      <DialogFooter className="flex-row">
+        <Button
+          type="button"
+          variant="outline"
+          className="flex-1 sm:flex-none"
+          disabled={isSubmitting}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          className="flex-1 sm:flex-none"
+          disabled={isSubmitting}
+        >
+          Submit feedback
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -201,7 +208,6 @@ export function QuestionReportDialog({
   const { notify } = useNotification();
   const [validationError, setValidationError] = useState<string | null>(null);
   const currentCategoryInputRef = useRef<HTMLInputElement>(null);
-  const submitButtonRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const failureId = useId();
   const isSending = report.status === 'sending';
@@ -239,7 +245,7 @@ export function QuestionReportDialog({
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col"
         // Opening moves the focus, which can cut off the failure's alert, so
         // the description includes it.
         aria-describedby={
@@ -247,12 +253,10 @@ export function QuestionReportDialog({
         }
         onOpenAutoFocus={(event) => {
           // By default the first category gets the focus. If the form comes
-          // back with another one chosen, Space would then change it. After a
-          // failure, the button brings the message above it into view.
+          // back with another one chosen, Space would then change it.
           if (isSending) return;
           event.preventDefault();
-          const target = hasFailed ? submitButtonRef : currentCategoryInputRef;
-          target.current?.focus();
+          currentCategoryInputRef.current?.focus();
         }}
         onPointerDownOutside={(event) => {
           // The learner is leaving the page, not the form.
@@ -276,7 +280,6 @@ export function QuestionReportDialog({
           onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
           currentCategoryInputRef={currentCategoryInputRef}
-          submitButtonRef={submitButtonRef}
         />
       </DialogContent>
     </Dialog>
