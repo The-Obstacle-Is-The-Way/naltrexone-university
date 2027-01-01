@@ -243,9 +243,10 @@ test.describe('bookmarks', () => {
     async function expectPersistentFailure() {
       // Reuse the original key even if the router remounts the form.
       const failure = await failRemoval(page, originalKey);
-      // Elapsed time is the assertion: outlast the 2.5-second toast without
-      // replacing the page clock used by Clerk during authentication.
-      const beyondToastLifetimeMs = 3_000;
+      // Elapsed time is the assertion: outlast a toast, which would show this
+      // text for 4.6 seconds, without replacing the page clock used by Clerk
+      // during authentication.
+      const beyondToastLifetimeMs = 5_500;
       await page.waitForTimeout(beyondToastLifetimeMs);
       await expect(failure).toBeVisible();
       return failure;

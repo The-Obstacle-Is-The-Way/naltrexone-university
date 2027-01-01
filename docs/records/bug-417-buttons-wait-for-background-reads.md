@@ -32,7 +32,7 @@ The code is older than #1932. The page tests could not show it, because their re
 
 ## Impact
 
-On a good connection, a press in the first quarter of a second did nothing. On a slow one, each exam question lost seconds. A read that was never answered kept the buttons off until the page was loaded again.
+On a good connection, a press in the first 0.2 to 0.4 seconds did nothing. On a slow one, each exam question lost seconds. A read that was never answered kept the buttons off until the page was loaded again.
 
 ## Options
 

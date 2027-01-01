@@ -258,7 +258,7 @@ The `renderHook` helper (not `renderLiveHook`) stays. It uses `renderToStaticMar
 
 ### Browser Mode Mocking Note (Controller Boundaries)
 
-In Browser Mode hook specs, controller modules are often Node-only and cannot execute in Chromium runtime. The repository pattern is top-level `vi.mock(modulePath, { spy: true })` for controller boundaries such as `practice-controller`, `question-controller`, and `bookmark-controller`, followed by `vi.mocked(...)` configuration in the test.
+A server action cannot run in a browser. `vitest.browser.setup.ts` therefore replaces the action modules that the signed-in pages call, with top-level `vi.mock(modulePath, { spy: true })`. In the test, connect the page to the in-memory server, or make up a reply with `vi.mocked(...)`. `.claude/rules/testing-browser.md` says when to use which.
 
 `{ spy: true }` preserves unstubbed real exports while making sealed ESM exports configurable. Factory-form `vi.mock(modulePath, () => ({ ... }))` for own-code paths is not the current pattern; existing sites are a DEBT-472 ratchet floor and cannot grow.
 
@@ -337,7 +337,7 @@ Use `.claude/rules/testing.md` → “Test-Double Fidelity: Shape vs. Behavior�
 - [ ] Use `await expect.element(locator)` for assertions (built-in retry)
 - [ ] Run with `pnpm test:browser`
 - [ ] Use fakes for DI where the code under test supports injection
-- [ ] For Node-only controller modules in Browser Mode, use top-level `vi.mock(modulePath, { spy: true })`, then configure the wrapped export with `vi.mocked(...)` in the test
+- [ ] For what a page sends to the server, connect it to the in-memory server (`.claude/rules/testing-browser.md`). Make up a reply with `vi.mocked(...)` only for an error, or an order of replies, that this server cannot give
 
 ---
 

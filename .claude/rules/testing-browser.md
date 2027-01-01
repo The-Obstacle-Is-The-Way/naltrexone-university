@@ -57,10 +57,10 @@ await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 ```
 
 - Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
-- `PageShell` stands in for Next's router. Requests are answered one at a time, and never in the same turn of the browser. That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`. From then on Next no longer waits for the request on its way, so a later one can overtake it.
+- `PageShell` stands in for Next's router. Server actions are answered one at a time, and never in the same turn of the browser. (The submission of an exam at zero is no server action, and waits for none.) That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`. From then on Next no longer waits for the request on its way, so a later one can overtake it.
 - `server.hold('getBookmarkQuestionIds')` keeps this request on its way until you call the function it returns. What is still on its way when the test ends is done then, so its refusal fails the test too.
 - A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`. To wait for one first, poll `server.refusals`, which takes nothing.
-- This server never refuses for too many requests or a lapsed subscription, never undoes the first half of a change whose second half fails, and ignores a question's status in every filter and count.
+- This server never refuses for too many requests or a lapsed subscription, never undoes the first half of a change whose second half fails, and ignores the learner's status filter (Unanswered, Incorrect, Bookmarked) in every list and count.
 - `app/(app)/app/learner-paths.browser.spec.tsx` carries each action of these modules, and the submission of an exam at zero, to this server. A new one needs a path there. A path proves that the server takes the request, not that the page understands the reply.
 
 **A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.

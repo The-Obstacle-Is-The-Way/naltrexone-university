@@ -56,9 +56,9 @@ Options 1, 2 and 3, with a few end-to-end tests.
 
 - [x] The check fails a test whose page sends what the server refuses, also when the test clears its replies before the check runs.
 - [x] With BUG-403, BUG-406 or BUG-415 put back, a test on the in-memory server fails.
-- [x] On the code before BUG-417's fix, both end-to-end tests fail, and so do that record's page tests on this server.
+- [x] On the code before BUG-417's fix, both end-to-end tests fail, and so do nine of that record's first ten page tests on this server.
 - [x] The 22 mistakes, planted again: 18 are noticed before an end-to-end run. Seven others, planted to check that the tests do not only fit the first 22: all seven, where three were before.
-- [x] A second reviewer planted 11 more, and nothing noticed three. Two of those now fail a test: a reply that Next would not send, and a route that answers a refusal with an error status. The third still passes: counts of two statuses swapped on the server, because the fakes ignore a question's status.
+- [x] A second reviewer planted 11 more, and nothing noticed three. Two of those now fail a test: a reply that Next would not send, and a route that answers a refusal with an error status. The third still passes: the counts of two statuses (Unanswered, Incorrect) swapped on the server, because the fakes ignore that filter.
 - [x] A refusal fails the test also when its reply is held back, or comes after the test's last step.
 - [ ] Step 4. The last four are noticed too: an order that History offers and the server no longer takes, and three in paying.
 

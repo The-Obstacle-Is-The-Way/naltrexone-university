@@ -75,7 +75,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent('2');
   });
 
-  it('does not set transition pending state when toggling bookmarks', async () => {
+  it('keeps the buttons on while a bookmark is being saved', async () => {
     const deferred = createDeferred<ActionResult<{ bookmarked: boolean }>>();
 
     getSessionQuestionMock.mockResolvedValue(

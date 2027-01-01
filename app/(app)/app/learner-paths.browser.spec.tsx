@@ -6,6 +6,7 @@ import {
   createUser,
 } from '@/src/domain/test-helpers';
 import { answeredOutcome } from '@/src/domain/value-objects';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import PracticeSessionPageClient from './practice/[sessionId]/practice-session-page-client';
 import { navigateTo } from './practice/client-navigation';
 import PracticePageClient from './practice/practice-page-client';
@@ -59,6 +60,13 @@ function examAlmostOver(): PracticeSession {
       Date.now() - (EXAM_SECONDS_PER_QUESTION - SECONDS_LEFT) * 1_000,
     ),
   });
+}
+
+/** The countdown ticks once a second, so it reaches zero up to a second late. */
+async function runOutOfTime({ startedAt }: PracticeSession): Promise<void> {
+  await advanceClockTo(
+    startedAt.getTime() + (EXAM_SECONDS_PER_QUESTION + 1) * 1_000,
+  );
 }
 
 function wrongAnswer() {
@@ -214,7 +222,7 @@ const paths: Path[] = [
       );
       await rightChoice.click();
 
-      await vi.advanceTimersByTimeAsync(SECONDS_LEFT * 1_000);
+      await runOutOfTime(session);
 
       await expect.element(screen.getByText('100%')).toBeVisible();
       return server;
@@ -411,7 +419,7 @@ describe('a refusal that the page understands', () => {
     await rightChoice.click();
     serverIsBehindMs = 2_000;
 
-    await vi.advanceTimersByTimeAsync(SECONDS_LEFT * 1_000);
+    await runOutOfTime(session);
     await expect.poll(() => server.refusals).toHaveLength(1);
     expect(server.takeRefusals()).toEqual([
       { request: 'submitExpiredExam', code: 'CONFLICT' },

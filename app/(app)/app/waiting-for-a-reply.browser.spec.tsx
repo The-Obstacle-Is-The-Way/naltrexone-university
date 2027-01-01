@@ -108,7 +108,8 @@ async function leaveAndReturn(
   await button('Dashboard link').click();
   await expect.element(screen.getByText('The dashboard')).toBeVisible();
 
-  // The page asks for the bookmarks again, and for its question before them.
+  // The page asks for the bookmarks again. If it did not wait for the answer,
+  // it would ask for its question first.
   const sentBefore = received.length;
   await button('Link back').click();
   await expect
