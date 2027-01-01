@@ -44,6 +44,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
+        reportRefusal: async () => {},
         createSessionFn: async () =>
           handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
             logger: serialized.logger,
@@ -94,6 +95,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
+        reportRefusal: async () => {},
         createSessionFn: async () =>
           handleError(new ApplicationError('NOT_FOUND', 'private'), {
             logger: serialized.logger,
@@ -125,7 +127,7 @@ describe('billing result diagnostics', () => {
     });
     expect(logger.errorCalls).toHaveLength(1);
     expect(logger.errorCalls[0]?.context).toMatchObject({
-      action: 'billing:createPortalSession',
+      action: 'createPortalSession',
       err: { code: 'STRIPE_ERROR' },
     });
     expect(JSON.stringify(logger.errorCalls)).not.toContain('private detail');

@@ -2,8 +2,14 @@
 // cannot reach its test seams: an exported server action takes only its form
 // data, because a client can call one with any arguments.
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import { runSubscribeAction } from '@/app/pricing/subscribe-action';
 import { logger } from '@/lib/logger';
+import {
+  incompleteForm,
+  type ReportRefusal,
+  reportRefusedRequest,
+} from '@/lib/report-refused-request';
 import { toPricingRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
@@ -18,6 +24,7 @@ type CreateCheckoutSessionFn = (
 export type SubscribeActionsDeps = {
   createCheckoutSessionFn: CreateCheckoutSessionFn;
   redirectFn: (url: string) => never;
+  reportRefusal: ReportRefusal;
   logError?: (context: Record<string, unknown>, msg: string) => void;
   logWarn?: (context: Record<string, unknown>, msg: string) => void;
 };
@@ -39,6 +46,7 @@ async function getDeps(
   return {
     createCheckoutSessionFn,
     redirectFn: deps?.redirectFn ?? redirect,
+    reportRefusal: deps?.reportRefusal ?? reportRefusedRequest,
     logError:
       deps?.logError ??
       ((context: Record<string, unknown>, msg: string) =>
@@ -49,6 +57,14 @@ async function getDeps(
         logger.warn(context, msg)),
   };
 }
+
+const SubscribeFormSchema = z.object({
+  disclosureVersion: z.string().min(1),
+  hasTrial: z.enum(['true', 'false']),
+  // DEBT-414 F03: the separate renewal opt-in, required here as well as by
+  // the browser.
+  renewalOptIn: z.literal('yes'),
+});
 
 // DEBT-414 F19b: the displayed trial end and the server's signature of it.
 // Without both, the use case refuses a trial as a changed offer.
@@ -68,27 +84,31 @@ export async function subscribeToPlan(
   deps?: Partial<SubscribeActionsDeps>,
 ): Promise<void> {
   const d = await getDeps(deps);
-  const disclosureVersion = formData.get('disclosureVersion');
-  const hasTrial = formData.get('hasTrial');
-  // DEBT-414 F03: the separate renewal opt-in, required here as well as by
-  // the browser.
-  const renewalOptIn = formData.get('renewalOptIn');
-  if (
-    typeof disclosureVersion !== 'string' ||
-    !disclosureVersion ||
-    (hasTrial !== 'true' && hasTrial !== 'false') ||
-    renewalOptIn !== 'yes'
-  ) {
+  const form = SubscribeFormSchema.safeParse({
+    disclosureVersion: formData.get('disclosureVersion'),
+    hasTrial: formData.get('hasTrial'),
+    renewalOptIn: formData.get('renewalOptIn'),
+  });
+  if (!form.success) {
+    await d.reportRefusal(incompleteForm('createCheckoutSession', form.error));
     return d.redirectFn(toPricingRoute({ checkout: 'error', plan }));
   }
 
+  const hasTrial = form.data.hasTrial === 'true';
   const trialOffer = readTrialOffer(formData);
+  if (hasTrial && !trialOffer) {
+    await d.reportRefusal({
+      request: 'createCheckoutSession',
+      message: 'The trial came without its end or signature',
+      fields: ['trialEndsAt', 'trialOfferSignature'],
+    });
+  }
   return runSubscribeAction(
     {
       plan,
       expectedOffer: {
-        disclosureVersion,
-        hasTrial: hasTrial === 'true',
+        disclosureVersion: form.data.disclosureVersion,
+        hasTrial,
         ...(trialOffer ? { trialOffer } : {}),
       },
       renewalOptIn: true,

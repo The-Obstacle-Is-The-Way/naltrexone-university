@@ -98,6 +98,7 @@ const getDeps = createDepsResolver<
 >((container) => container.createBookmarkControllerDeps(), loadAppContainer);
 
 export const setBookmark = createAction({
+  action: 'setBookmark',
   schema: SetBookmarkInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -140,6 +141,7 @@ export const setBookmark = createAction({
 });
 
 export const getBookmarks = createAction({
+  action: null,
   schema: GetBookmarksInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {
@@ -165,6 +167,7 @@ export const getBookmarks = createAction({
 });
 
 export const getBookmarkQuestionIds = createAction({
+  action: 'getBookmarkQuestionIds',
   schema: GetBookmarkQuestionIdsInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {
@@ -174,6 +177,7 @@ export const getBookmarkQuestionIds = createAction({
 });
 
 export const getBookmarkStatus = createAction({
+  action: 'getBookmarkStatus',
   schema: GetBookmarkStatusInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

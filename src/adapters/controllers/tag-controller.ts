@@ -39,6 +39,7 @@ const getDeps = createDepsResolver<TagControllerDeps, TagControllerContainer>(
 );
 
 export const getTags = createAction({
+  action: 'getTags',
   schema: GetTagsInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {

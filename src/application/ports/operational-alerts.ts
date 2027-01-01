@@ -70,7 +70,49 @@ export const OPERATIONAL_ALERT_KINDS = [
   'operational_alert_drill',
 ] as const;
 
-export type OperationalAlertKind = (typeof OPERATIONAL_ALERT_KINDS)[number];
+/**
+ * The requests that our pages and forms send. Each list that the server draws
+ * from an address is missing here: a visitor types the address.
+ */
+export type PageRequest =
+  | 'countAvailableQuestions'
+  | 'countAvailableQuestionsByStatus'
+  | 'createCheckoutSession'
+  | 'createPortalSession'
+  | 'createTrialPaymentMethodSetupSession'
+  | 'discardPracticeSession'
+  | 'endPracticeSession'
+  | 'finalizeExamAnswers'
+  | 'getBookmarkQuestionIds'
+  | 'getBookmarkStatus'
+  | 'getCompletedSessionQuestionsWithFeedback'
+  | 'getIncompletePracticeSession'
+  | 'getNextQuestion'
+  | 'getPracticeSessionReview'
+  | 'getPracticeSessionSummary'
+  | 'getPracticeSessionTiming'
+  | 'getPreviousAttempt'
+  | 'getQuestionBySlug'
+  | 'getQuestionRating'
+  | 'getSessionQuestion'
+  | 'getTags'
+  | 'rateQuestion'
+  | 'saveExamDraftAnswer'
+  | 'setBookmark'
+  | 'setPracticeSessionQuestionMark'
+  | 'startPracticeSession'
+  | 'submitAnswer'
+  | 'submitQuestionReport';
+
+/**
+ * DEBT-559: the server refused what this request sent, so the page that sends
+ * it is broken. The request is part of the kind, so each has its own cooldown
+ * and its own email.
+ */
+export type RefusedPageRequestKind = `page_request_refused.${PageRequest}`;
+
+export type OperationalAlertKind =
+  (typeof OPERATIONAL_ALERT_KINDS)[number] | RefusedPageRequestKind;
 
 export type OperationalAlert = {
   kind: OperationalAlertKind;

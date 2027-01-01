@@ -1,3 +1,4 @@
+import type { ReportRefusal } from '@/lib/report-refused-request';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import {
   HTTP_BAD_REQUEST,
@@ -14,10 +15,17 @@ function isFromThisSite({ headers }: Request): boolean {
 
 export function createExamSubmissionHandler<TOutput>(
   finalizeExamAnswers: (input: unknown) => Promise<ActionResult<TOutput>>,
+  reportRefusal: ReportRefusal,
 ) {
   return async function submitExam(request: Request): Promise<Response> {
-    if (!isFromThisSite(request))
+    if (!isFromThisSite(request)) {
+      await reportRefusal({
+        request: 'finalizeExamAnswers',
+        message: 'The submission seems to come from another site',
+        fields: [],
+      });
       return Response.json({ error: 'Forbidden' }, { status: HTTP_FORBIDDEN });
+    }
 
     let input: unknown;
     try {

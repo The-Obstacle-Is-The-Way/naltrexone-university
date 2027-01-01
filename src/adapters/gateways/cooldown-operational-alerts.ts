@@ -11,6 +11,10 @@ import { projectSafeErrorDiagnostics } from '../shared/safe-error-diagnostics';
 
 export const OPERATIONAL_ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 export const OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX = 'operational-alert:';
+// DEBT-559: any account can set off an alert about a refused request, so these
+// share a second limit. Five name the requests to start with; the log has all.
+const REFUSED_REQUESTS = 'page_request_refused';
+const REFUSED_REQUEST_ALERTS_PER_WINDOW = 5;
 // The caller may be answering a user, and the limiter's database may be what
 // is failing: past this, the shared cooldown counts as unavailable.
 export const SHARED_COOLDOWN_TIMEOUT_MS = 1_000;
@@ -109,15 +113,11 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
     kind: OperationalAlertKind,
   ): Promise<'held' | 'taken' | 'unavailable'> {
     try {
-      const result = await withinTimeout(
-        this.deps.rateLimiter.limit({
-          key: `${this.deps.keyPrefix}${kind}`,
-          limit: 1,
-          windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
-        }),
+      const held = await withinTimeout(
+        this.holdSharedLimits(kind),
         SHARED_COOLDOWN_TIMEOUT_MS,
       );
-      return result.success ? 'held' : 'taken';
+      return held ? 'held' : 'taken';
     } catch (error) {
       this.deps.logger.warn(
         { alertKind: kind, error: projectSafeErrorDiagnostics(error) },
@@ -125,5 +125,22 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
       );
       return 'unavailable';
     }
+  }
+
+  private async holdSharedLimits(kind: OperationalAlertKind): Promise<boolean> {
+    if (!(await this.holdSharedLimit(kind, 1))) return false;
+    return (
+      !kind.startsWith(`${REFUSED_REQUESTS}.`) ||
+      this.holdSharedLimit(REFUSED_REQUESTS, REFUSED_REQUEST_ALERTS_PER_WINDOW)
+    );
+  }
+
+  private async holdSharedLimit(key: string, limit: number): Promise<boolean> {
+    const result = await this.deps.rateLimiter.limit({
+      key: `${this.deps.keyPrefix}${key}`,
+      limit,
+      windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+    });
+    return result.success;
   }
 }

@@ -89,4 +89,44 @@ describe('operational alert cooldown on Postgres', () => {
 
     expect(sent).toHaveLength(1);
   });
+
+  // DEBT-559: one account can send a made-up request of every kind.
+  it('sends five alerts about refused requests in a window, and no sixth', async () => {
+    const keyPrefix = `operational-alert-test-${randomUUID()}:`;
+    const requests = [
+      'setBookmark',
+      'rateQuestion',
+      'submitAnswer',
+      'getNextQuestion',
+      'startPracticeSession',
+      'createCheckoutSession',
+    ] as const;
+    cleanup.rateLimitKeys.push(
+      `${keyPrefix}page_request_refused`,
+      ...requests.map((name) => `${keyPrefix}page_request_refused.${name}`),
+    );
+    const sent: OperationalAlertEvent[] = [];
+
+    const outcomes: string[] = [];
+    for (const name of [...requests.slice(0, 1), ...requests]) {
+      outcomes.push(
+        await serverInstance(keyPrefix, sent).raise({
+          kind: `page_request_refused.${name}`,
+          count: 1,
+        }),
+      );
+    }
+
+    // The first is raised twice: a repeat does not use up the five.
+    expect(outcomes).toEqual([
+      'sent',
+      'suppressed',
+      'sent',
+      'sent',
+      'sent',
+      'sent',
+      'suppressed',
+    ]);
+    expect(sent).toHaveLength(5);
+  });
 });

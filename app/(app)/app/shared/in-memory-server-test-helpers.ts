@@ -294,13 +294,17 @@ export function connectPageTo(server: InMemoryServer) {
 
   // The one request that is not a server action. Next does not queue it: the
   // page posts it to a route. All of that runs here, except the network.
-  const submitExam = createExamSubmissionHandler((input) =>
-    server.answer('submitExpiredExam', () =>
-      practiceController.finalizeExamAnswers(
-        input,
-        controllers.createPracticeControllerDeps(),
+  const submitExam = createExamSubmissionHandler(
+    (input) =>
+      server.answer('submitExpiredExam', () =>
+        practiceController.finalizeExamAnswers(
+          input,
+          controllers.createPracticeControllerDeps(),
+        ),
       ),
-    ),
+    async ({ message }) => {
+      throw new Error(message);
+    },
   );
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (url !== ROUTES.EXAM_SUBMISSION) return fetch(url, init);

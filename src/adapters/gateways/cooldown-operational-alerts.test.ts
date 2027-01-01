@@ -119,6 +119,30 @@ describe('CooldownOperationalAlerts', () => {
     ]);
   });
 
+  // DEBT-559: any account can set these off, and each request has a kind of
+  // its own. Together they get five in a window.
+  it('sends no alert about a refused request once five others have gone out', async () => {
+    const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
+
+    await expect(
+      alerts.raise({ kind: 'page_request_refused.setBookmark', count: 1 }),
+    ).resolves.toBe('suppressed');
+
+    expect(sent).toEqual([]);
+    expect(rateLimiter.inputs).toEqual([
+      {
+        key: 'operational-alert:page_request_refused.setBookmark',
+        limit: 1,
+        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+      },
+      {
+        key: 'operational-alert:page_request_refused',
+        limit: 5,
+        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+      },
+    ]);
+  });
+
   // BUG-323's alert reports the same database failing, so suppressing the
   // event when the limiter fails would silence it.
   it('still sends, tagged, when the shared cooldown is unavailable, and only once per instance in six hours', async () => {

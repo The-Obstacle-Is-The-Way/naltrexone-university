@@ -1,0 +1,78 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import * as schema from '@/db/schema';
+import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
+import { OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX } from '@/src/adapters/gateways/cooldown-operational-alerts';
+import {
+  restoreProcessEnv,
+  snapshotProcessEnv,
+} from '@/tests/shared/process-env';
+import {
+  cleanupAfterEach,
+  closeConnection,
+  createCleanupState,
+  createIntegrationDb,
+} from './helpers';
+
+// Neither can be injected into the app's own report: Clerk says here that a
+// learner is signed in, and Next keeps what is to run after the reply.
+const { afterReply } = vi.hoisted(() => ({
+  afterReply: [] as Array<() => Promise<void>>,
+}));
+vi.mock('@clerk/nextjs/server', () => ({
+  auth: async () => ({ userId: 'user_signed_in' }),
+}));
+vi.mock('next/server', () => ({
+  after: (work: () => Promise<void>) => {
+    afterReply.push(work);
+  },
+}));
+
+const { db, sql } = createIntegrationDb();
+const cleanup = createCleanupState();
+const ORIGINAL_ENV = snapshotProcessEnv();
+
+afterEach(async () => {
+  restoreProcessEnv(ORIGINAL_ENV);
+  await cleanupAfterEach(db, cleanup);
+});
+
+afterAll(async () => {
+  await closeConnection(sql);
+});
+
+async function alertsCounted(key: string): Promise<number> {
+  const rows = await db
+    .select({ count: schema.rateLimits.count })
+    .from(schema.rateLimits)
+    .where(eq(schema.rateLimits.key, key));
+  return rows.reduce((total, row) => total + row.count, 0);
+}
+
+// DEBT-559: every other test hands in a report of its own. This one proves
+// that the app's own reaches the alerts that email the owner.
+describe('a request that the server refuses', () => {
+  it("counts one alert of its own in the app's shared cooldown, after the reply", async () => {
+    // .env.test skips Clerk; this report must ask who is signed in.
+    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
+    const key = `${OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX}page_request_refused.setBookmark`;
+    cleanup.rateLimitKeys.push(
+      key,
+      `${OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX}page_request_refused`,
+    );
+
+    await expect(
+      setBookmark({ questionId: 'not-a-uuid', bookmarked: true }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        fieldErrors: { questionId: expect.any(Array) },
+      },
+    });
+    expect(await alertsCounted(key)).toBe(0);
+
+    await Promise.all(afterReply.splice(0).map((work) => work()));
+    expect(await alertsCounted(key)).toBe(1);
+  });
+});

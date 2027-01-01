@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { RefusedRequest } from '@/lib/report-refused-request';
 import { ROUTES, toQuestionRoute } from '@/lib/routes';
 import {
   type ActionResult,
@@ -571,6 +572,7 @@ describe('app/(app)/app/bookmarks', () => {
         await expect(
           removeBookmark(formData, {
             setBookmarkFn: (input) => setBookmark(input, deps),
+            reportRefusal: async () => {},
             redirectFn: (target) => {
               const url = new URL(target, 'https://example.org');
               expect(url.pathname).toBe(ROUTES.APP_BOOKMARKS);
@@ -587,6 +589,31 @@ describe('app/(app)/app/bookmarks', () => {
       expect(signals.size).toBe(2);
     },
   );
+
+  // DEBT-559: the form refuses before any request exists, so nothing else can
+  // tell the owner that removing a bookmark is broken.
+  it('reports a form that came without its question', async () => {
+    const reported: RefusedRequest[] = [];
+
+    await expect(
+      removeBookmark(new FormData(), {
+        redirectFn: () => {
+          throw new Error('redirect');
+        },
+        reportRefusal: async (refused) => {
+          reported.push(refused);
+        },
+      }),
+    ).rejects.toThrow('redirect');
+
+    expect(reported).toEqual([
+      {
+        request: 'setBookmark',
+        message: 'The form is incomplete',
+        fields: ['questionId'],
+      },
+    ]);
+  });
 
   it('redirects when removeBookmark cannot remove bookmark', async () => {
     const formData = new FormData();

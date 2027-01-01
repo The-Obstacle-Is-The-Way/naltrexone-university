@@ -270,6 +270,46 @@ describe('sendOperationalAlertEvent', () => {
       tags: { 'alert.shared_cooldown': 'unavailable' },
     });
   });
+
+  // DEBT-559: a refused bookmark must not hide a refused payment.
+  it('opens an issue for each refused request, and names the request', async () => {
+    sent = [];
+    const window = '2026-10-08T00:00:00.000Z';
+
+    for (const request of ['setBookmark', 'createCheckoutSession'] as const) {
+      await sendOperationalAlertEvent({
+        kind: `page_request_refused.${request}`,
+        count: 1,
+        sharedCooldown: 'held',
+        window,
+      });
+    }
+
+    expect(
+      sentEvents().map(({ message, fingerprint }) => ({
+        message,
+        fingerprint,
+      })),
+    ).toEqual([
+      {
+        message: 'Operational alert: page_request_refused.setBookmark',
+        fingerprint: [
+          'operational-alert',
+          'page_request_refused.setBookmark',
+          window,
+        ],
+      },
+      {
+        message:
+          'Operational alert: page_request_refused.createCheckoutSession',
+        fingerprint: [
+          'operational-alert',
+          'page_request_refused.createCheckoutSession',
+          window,
+        ],
+      },
+    ]);
+  });
 });
 
 // Last, since it closes the client: with Sentry off nothing can be sent.

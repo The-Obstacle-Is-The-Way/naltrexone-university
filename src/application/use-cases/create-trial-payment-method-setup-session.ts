@@ -1,4 +1,7 @@
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  subscriptionOfferChangedError,
+} from '@/src/application/errors';
 import type {
   PaymentGateway,
   TrialPaymentMethodSetupSessionInput,
@@ -105,10 +108,7 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
       input.expectedDisclosureVersion !== terms.disclosureVersion ||
       input.expectedTrialEndsAt.getTime() !== trialEndsAt.getTime()
     ) {
-      throw new ApplicationError(
-        'VALIDATION_ERROR',
-        'The displayed add-card terms have changed. Review the current terms before continuing.',
-      );
+      throw subscriptionOfferChangedError();
     }
 
     // DEBT-414 F19b: a card converts the trial to a paid plan, so the consent

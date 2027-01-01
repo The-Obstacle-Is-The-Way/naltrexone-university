@@ -131,6 +131,7 @@ const getDeps = createDepsResolver<
 );
 
 export const rateQuestion = createAction({
+  action: 'rateQuestion',
   schema: RateQuestionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -176,6 +177,7 @@ export const rateQuestion = createAction({
 });
 
 export const getQuestionRating = createAction({
+  action: 'getQuestionRating',
   schema: GetQuestionRatingInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -189,6 +191,7 @@ export const getQuestionRating = createAction({
 });
 
 export const submitQuestionReport = createAction({
+  action: 'submitQuestionReport',
   schema: SubmitQuestionReportInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
