@@ -1,6 +1,6 @@
 # BUG-411: The Pricing Page Keeps One Person's Opt-In for the Next
 
-**Status:** Verifying — promotion remains; due 2027-01-15
+**Status:** Verifying — promotion, then requiring the field in both forms; due 2027-01-15
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -30,7 +30,7 @@ With a trial offer the first way shows the dialog with the box clear, because th
 
 The add-card form of a running trial had the same gap in one rare case. It named the plan, the trial's end and the text version, but no person. Ends are whole minutes, so two people whose trials were offered in the same minute can share all three. Then a tab that slept could open Stripe's card page for person 2 on person 1's tick. The signed-in layout's key covers the other ways, because the form is under `/app`.
 
-The reviews of this fix found a second fault in that form, older than it. After a refusal, Billing says to review the terms in the trial banner. That banner is in the shared layout, and an open page keeps its layout when an action redirects. So it went on offering what had just been refused. A learner who had cancelled their trial in another tab read "cancellation is scheduled" on the page and "Add a card to keep access" above it. Person 2 could keep person 1's form, and then every try was refused until they loaded the page again.
+The reviews of this fix found a second fault in that form, older than it. After a refusal, Billing says to review the terms in the trial banner. That banner is in the shared layout, which keeps what the server last sent when an action redirects. So it went on offering what had just been refused. A learner who had canceled their trial in another tab read "cancellation is scheduled" on the page and "Add a card to keep access" above it. Person 2 could keep person 1's form, and then every try was refused until they loaded the page again.
 
 ## Impact
 

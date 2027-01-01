@@ -355,8 +355,8 @@ export async function DeferredPricingView({
   return (
     <PricingView
       // Next.js keeps the page a person left, and what they entered, through a
-      // sign-out. The key drops it when someone else signs in from the same
-      // tab: the terms they accept must be their own (BUG-411).
+      // sign-out. The key drops it when someone else signs in, in this tab or
+      // another: the terms they accept must be their own (BUG-411).
       key={pricingData.userId}
       userId={pricingData.userId}
       isEntitled={pricingData.isEntitled}

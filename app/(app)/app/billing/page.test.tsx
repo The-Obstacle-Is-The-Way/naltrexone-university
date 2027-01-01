@@ -207,9 +207,9 @@ describe('app/(app)/app/billing/page', () => {
       expect(html).toContain('Manage in Stripe');
     });
 
-    // DEBT-414 F03b: the add-card action returns here when it cannot open
+    // DEBT-414 F03b: the add-card dialog opens this page when it cannot open
     // Stripe, including when the terms changed after they were displayed.
-    it('renders the add-card error when redirected back with trial_payment_method_failed', async () => {
+    it('renders the add-card error when opened with trial_payment_method_failed', async () => {
       const user = createUser({ id: fixtureUser1Id });
 
       const authGateway = new FakeAuthGateway(user);

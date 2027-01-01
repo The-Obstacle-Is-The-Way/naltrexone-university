@@ -21,7 +21,7 @@ type CreateSessionFn = (
   input: RequestOf<typeof createTrialPaymentMethodSetupSession>,
 ) => Promise<ActionResult<{ url: string }>>;
 
-/** A refusal, for the page to act on. Every other outcome leaves the app. */
+/** A refusal, for the page to act on. Every other outcome is a redirect. */
 export type TrialPaymentMethodOutcome = { refused: true } | undefined;
 
 export type TrialPaymentMethodActionDeps = {

@@ -101,7 +101,7 @@ function signIn(user: User): string[] {
 }
 
 // Next.js keeps the pages a person left, and what they hold, when they sign
-// out and someone else signs in from the same tab (BUG-411).
+// out and someone else signs in, in the same tab or another (BUG-411).
 test('keeps the terms a person accepted for them alone', async () => {
   const person = createUser();
   const screen = await render(await pricingFor(person));

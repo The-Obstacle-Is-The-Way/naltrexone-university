@@ -139,9 +139,9 @@ function getBillingBanner(
         tone: 'error',
         message: "Couldn't open the billing portal. Please try again.",
       };
-    // DEBT-414 F03b: the add-card action returns here when it cannot start,
-    // including when the terms changed after they were displayed, which is
-    // refused before Stripe is contacted, so the message names no cause.
+    // DEBT-414 F03b: the add-card dialog opens this page when adding a card
+    // cannot start, including when the terms changed after they were displayed,
+    // which is refused before Stripe is contacted, so the message names no cause.
     case 'trial_payment_method_failed':
       // BUG-364: the add-card action refuses a trial whose cancellation is
       // scheduled, and the trial banner then offers no terms to review.
