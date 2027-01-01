@@ -11,6 +11,12 @@ const COMMON_SCREENS = [
   { screen: 'a small laptop', width: 1366, height: 650 },
 ];
 
+/**
+ * In view to within a pixel. Vitest shrinks the page to fit a visible browser
+ * window, and the browser's rounding then gives a whole part just under 1.
+ */
+const WHOLE = { ratio: 0.99 };
+
 type Report = Parameters<typeof createQuestionReportControls>[0];
 
 function form(report: Report) {
@@ -39,7 +45,7 @@ test.each(COMMON_SCREENS)(
       screen.getByRole('button', { name: 'Submit feedback' }),
       screen.getByRole('button', { name: 'Cancel' }),
     ])
-      await expect.element(part).toBeInViewport({ ratio: 1 });
+      await expect.element(part).toBeInViewport(WHOLE);
   },
 );
 
@@ -49,7 +55,7 @@ test('shows on an iPhone that details can be added further down', async () => {
 
   await expect
     .element(screen.getByText('Add details (optional)'))
-    .toBeInViewport({ ratio: 1 });
+    .toBeInViewport(WHOLE);
 });
 
 test('keeps both buttons whole on a phone zoomed to 200%', async () => {
@@ -59,7 +65,7 @@ test('keeps both buttons whole on a phone zoomed to 200%', async () => {
   for (const name of ['Cancel', 'Submit feedback'])
     await expect
       .element(screen.getByRole('button', { name }))
-      .toBeInViewport({ ratio: 1 });
+      .toBeInViewport(WHOLE);
 });
 
 test('Tab goes round from the last button to the chosen reason, in view', async () => {
@@ -68,7 +74,7 @@ test('Tab goes round from the last button to the chosen reason, in view', async 
   const screen = await openForm({ category: 'ambiguous_wording' });
   await screen.getByRole('textbox').click();
   const card = cardOf(screen, 'Ambiguous wording');
-  await expect.element(card).not.toBeInViewport({ ratio: 1 });
+  await expect.element(card).not.toBeInViewport(WHOLE);
 
   for (const name of ['Cancel', 'Submit feedback']) {
     await userEvent.tab();
@@ -79,7 +85,7 @@ test('Tab goes round from the last button to the chosen reason, in view', async 
   await expect
     .element(screen.getByRole('radio', { name: 'Ambiguous wording' }))
     .toHaveFocus();
-  await expect.element(card).toBeInViewport({ ratio: 1 });
+  await expect.element(card).toBeInViewport(WHOLE);
 });
 
 test.each([
@@ -101,7 +107,7 @@ test.each([
       screen.getByRole('alert'),
       cardOf(screen, 'Incorrect answer'),
     ])
-      await expect.element(part).toBeInViewport({ ratio: 1 });
+      await expect.element(part).toBeInViewport(WHOLE);
   },
 );
 
@@ -151,7 +157,7 @@ describe('on a small phone', () => {
         screen.getByRole('alert'),
         screen.getByRole('button', { name: 'Submit feedback' }),
       ])
-        await expect.element(part).toBeInViewport({ ratio: 1 });
+        await expect.element(part).toBeInViewport(WHOLE);
     },
   );
 
@@ -163,7 +169,7 @@ describe('on a small phone', () => {
       screen.getByRole('textbox', { name: 'Add details (optional)' }),
     ]) {
       part.element().scrollIntoView();
-      await expect.element(part).toBeInViewport({ ratio: 1 });
+      await expect.element(part).toBeInViewport(WHOLE);
     }
   });
 });
