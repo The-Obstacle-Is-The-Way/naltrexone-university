@@ -4,6 +4,7 @@ Generic test primitives reused across test layers.
 
 Scope:
 - Async orchestration utilities (for example `createDeferred`)
+- A faked clock (`advanceClockTo`)
 - Generic result/test helpers (for example `ok`)
 
 Rules:

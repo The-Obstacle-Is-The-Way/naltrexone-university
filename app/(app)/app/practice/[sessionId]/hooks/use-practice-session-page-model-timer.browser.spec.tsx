@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 
@@ -103,7 +104,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('question');
     await screen.getByRole('button', { name: 'select-choice-1' }).click();
 
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo('2026-05-22T12:00:05.000Z');
 
     await expect
       .element(screen.getByTestId('active-view'))
@@ -218,7 +219,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     mockActiveTimedExam(deadlineAt);
     getPracticeSessionTimingMock
       .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 5_000 }))
-      .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 2_000 }));
+      .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 10_000 }));
     saveExamDraftAnswerMock.mockResolvedValue(
       errorResult('INTERNAL_ERROR', 'Save failed'),
     );
@@ -234,7 +235,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toHaveTextContent('question');
     await screen.getByRole('button', { name: 'select-choice-1' }).click();
     const summaryReadCount = getPracticeSessionSummaryMock.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo(deadlineAt);
     await expect
       .element(screen.getByTestId('load-status'))
       .toHaveTextContent('ready');
@@ -245,9 +246,9 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     expect(finalizeExamAnswersMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ onlyIfExpired: true }),
     );
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:14.000Z');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:15.000Z');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
       .toHaveTextContent('1');
@@ -310,7 +311,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     const second = screen.getByRole('radio', { name: 'Option B' });
     await first.click();
     await expect.element(second).toBeEnabled();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo('2026-05-22T12:00:05.000Z');
     await expect
       .element(screen.getByRole('alert'))
       .toMatchTextContent('Finalize failed');
@@ -349,7 +350,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
     expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo(deadlineAt);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
 
     oldTiming.resolve(ok({ deadlineAt, remainingMs: 5_000 }));
@@ -392,7 +393,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
           return failure;
         })
         .mockResolvedValueOnce(failure);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await advanceClockTo('2026-05-22T12:00:05.000Z');
       await expect
         .element(screen.getByRole('alert'))
         .toMatchTextContent(
@@ -479,7 +480,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     );
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo(deadlineAt);
     await expect
       .poll(() => getPracticeSessionTimingMock.mock.calls.length)
       .toBe(2);
@@ -488,7 +489,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     await expect.element(second).toBeChecked();
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     mockFinalizeSummary({ answered: 1 });
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo('2026-05-22T12:00:10.000Z');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toMatchObject({
       finalDraftAnswer: { selectedChoiceId: BROWSER_CHOICE_2_ID },
@@ -523,7 +524,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('question');
 
-    await vi.advanceTimersByTimeAsync(5_000);
+    await advanceClockTo('2026-05-22T12:00:05.000Z');
     await expect
       .element(screen.getByTestId('load-status'))
       .toMatchTextContent('error');
@@ -558,9 +559,13 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .element(screen.getByTestId('active-view'))
       .toMatchTextContent('question');
     await screen.getByRole('button', { name: 'select-choice-1' }).click();
+    const review = screen.getByRole('button', { name: 'review-answers' });
+    const reviewButton = review.element();
+    if (!(reviewButton instanceof HTMLElement)) throw new Error('No button');
     vi.setSystemTime(new Date('2026-05-22T12:00:06.000Z'));
 
-    await screen.getByRole('button', { name: 'review-answers' }).click();
+    // At once: while a click waits, the clock runs on and submits the exam.
+    reviewButton.click();
 
     await expect
       .element(screen.getByTestId('active-view'))
@@ -644,11 +649,15 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     mockActiveTimedExam(deadlineAt);
     mockExpiredDraftSave();
     mockFinalizeSummary({ answered: 1 });
+    let correctedZero = 0;
     finalizeExamAnswersMock.mockImplementationOnce(async () => {
       getPracticeSessionReviewMock.mockClear();
       getPracticeSessionTimingMock
         .mockClear()
-        .mockResolvedValueOnce(ok({ deadlineAt, remainingMs: 2_000 }))
+        .mockImplementationOnce(async () => {
+          correctedZero = Date.now() + 10_000;
+          return ok({ deadlineAt, remainingMs: 10_000 });
+        })
         .mockResolvedValue(errorResult('INTERNAL_ERROR', 'Timing unavailable'));
       return errorResult('CONFLICT', 'Exam time has not expired', {
         reason: 'exam_not_expired',
@@ -656,7 +665,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     });
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
-    await vi.advanceTimersByTimeAsync(70_000);
+    await advanceClockTo('2026-05-22T12:01:05.000Z');
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
     await vi.advanceTimersByTimeAsync(0);
@@ -671,12 +680,16 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(2);
     // A retrying text assertion could pass as the wrong countdown ticks down.
-    expect(timer.element().textContent).toContain('0:02');
+    const secondsLeft = Math.ceil((correctedZero - Date.now()) / 1_000);
+    expect(timer.element().textContent).toContain(
+      `0:${String(secondsLeft).padStart(2, '0')}`,
+    );
     await second.click();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await expect.element(timer).toMatchTextContent('0:01');
+    await advanceClockTo(correctedZero - 1);
+    expect(timer.element().textContent).toContain('0:01');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    // The countdown ticks once a second, from when the page opened.
+    await advanceClockTo(correctedZero + 1_000);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toMatchObject({
       finalDraftAnswer: { selectedChoiceId: BROWSER_CHOICE_2_ID },
