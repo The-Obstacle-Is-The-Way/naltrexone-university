@@ -50,7 +50,7 @@ Options 1, 2 and 3, with a few end-to-end tests.
 2. Done here: `createInMemoryServer` and `PageShell`, in `app/(app)/app/shared/`. A request that the server refuses fails the test, unless the test expects it. `app/(app)/app/learner-paths.browser.spec.tsx` carries each of the 25 actions, and the submission of an exam at zero, to the real controller. It fails when a new one has no path. It shows that the server takes the request, not that the page understands the reply. The form on Bookmarks has its own test. `.claude/rules/testing-browser.md` says when a test should use this server, and what it never does.
 3. Done here: two end-to-end tests that Next really does what `PageShell` imitates (`tests/e2e/exam-timing.spec.ts`). It sends one request at a time, and after a link it no longer waits for the one on its way.
 4. Next, by 2027-01-15, in a pull request of its own: the types of option 3, and tests that carry the forms for paying and for managing billing to the real code.
-5. An alert on production for what the tests still miss is a change of its own.
+5. DEBT-559's alert reports what the tests still miss.
 
 ## Verification
 
