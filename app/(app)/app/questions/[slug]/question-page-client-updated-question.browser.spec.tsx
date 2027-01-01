@@ -218,6 +218,28 @@ describe('a question updated after the learner answered it', () => {
     await expect.element(screen.getByText('Newer explanation')).toBeVisible();
   });
 
+  // The page holds the older choices, so this refusal stays. Trying again must
+  // be a way out of it.
+  it('recovers when the question is updated while its page is open', async () => {
+    connectPageToServer(
+      new FakeQuestionRepository([older]),
+      new FakeAttemptRepository([]),
+    );
+    const screen = await render(<QuestionPageClient slug={SLUG} />);
+    await screen.getByText('Older distractor').click();
+    connectPageToServer(questions, new FakeAttemptRepository([]));
+
+    await screen.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect.element(screen.getByText('Choice not found')).toBeVisible();
+    await screen
+      .getByRole('button', { name: 'Try again', exact: true })
+      .click();
+
+    await screen.getByText('Newer distractor').click();
+    await screen.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect.element(screen.getByText('Newer explanation')).toBeVisible();
+  });
+
   it('shows the reviewed version again on the way back from the current one', async () => {
     connectPageToServer(
       questions,

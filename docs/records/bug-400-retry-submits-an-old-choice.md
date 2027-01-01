@@ -34,10 +34,12 @@ The question page offers no retry and no **Submit** on a version since replaced.
 
 An answer given through the link is a fresh one, with no record that it follows the old attempt. That matches what it is: an answer to a different version.
 
+**What stays.** When a question is updated while its page is open outside a review, the page holds the older choices, and its next answer still fails with "Choice not found". **Try again** then loads the current version, which the learner can answer.
+
 ## Verification
 
 - [x] The tests failed first. `question-page-client-replaced-version.test.tsx` covers a correct answer, an incorrect one, an item left unanswered, a review with no answer and a saved answer that failed to load. Removing each condition from the fix makes one of them fail.
-- [x] `question-page-client-updated-question.browser.spec.tsx` runs the page over the real controllers and use cases: it follows the link and the server grades the choice. The existing tests of current-version retries, provenance, withdrawn questions and exam reviews pass unchanged.
+- [x] `question-page-client-updated-question.browser.spec.tsx` runs the page over the real controllers and use cases: it follows the link and the server grades the choice. It also recovers from an update that arrives while the page is open. The existing tests of current-version retries, provenance, withdrawn questions and exam reviews pass unchanged.
 - [ ] `tests/e2e/content-change-notices.spec.ts` does the same on the real stack.
 - [ ] Record the promotion and the live check.
 
