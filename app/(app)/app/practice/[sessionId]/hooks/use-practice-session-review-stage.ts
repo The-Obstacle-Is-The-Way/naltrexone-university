@@ -49,6 +49,7 @@ export type UsePracticeSessionReviewStageInput = {
   isMounted: () => boolean;
   canUpdateExam?: () => boolean;
   onExamEnded?: () => void;
+  onExamSubmitted?: () => void;
   onResultsUnavailable?: () => void;
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
@@ -138,6 +139,7 @@ export function usePracticeSessionReviewStage(
       // read. Let the timer retry only if that same session's request fails.
       const pending = pendingSubmission.current;
       if (pending?.sessionId === input.sessionId) return pending.result;
+      const setSummary = options?.review?.setSummary ?? examResults.setSummary;
       const result = endSession({
         sessionId: input.sessionId,
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
@@ -147,7 +149,10 @@ export function usePracticeSessionReviewStage(
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
         setLoadState: options?.review?.setLoadState ?? input.setLoadState,
-        setSummary: options?.review?.setSummary ?? examResults.setSummary,
+        setSummary: (nextSummary) => {
+          input.onExamSubmitted?.();
+          setSummary(nextSummary);
+        },
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
@@ -164,6 +169,7 @@ export function usePracticeSessionReviewStage(
       examResults.setSummary,
       input.canUpdateExam,
       input.onExamEnded,
+      input.onExamSubmitted,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,
       input.isMounted,

@@ -14,6 +14,8 @@ export const ROUTES = {
   APP_BOOKMARKS: '/app/bookmarks',
   APP_BILLING: '/app/billing',
   APP_QUESTIONS: '/app/questions',
+
+  EXAM_SUBMISSION: '/api/practice/exam-submission',
 } as const;
 
 export const AUTH_REDIRECT_QUERY_PARAM = 'redirect_url';

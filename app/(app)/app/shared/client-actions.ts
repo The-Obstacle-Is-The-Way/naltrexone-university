@@ -4,6 +4,7 @@ import * as questionActions from '@/src/adapters/controllers/question-actions';
 import * as questionFeedbackActions from '@/src/adapters/controllers/question-feedback-actions';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import * as tagActions from '@/src/adapters/controllers/tag-actions';
+import * as examSubmission from './exam-submission';
 import { redirectOnUnsubscribed } from './redirect-on-unsubscribed';
 
 // BUG-365: the server actions app pages call. Each leaves for Pricing when it
@@ -33,7 +34,7 @@ export const discardPracticeSession = redirectOnUnsubscribed((input) =>
   practiceActions.discardPracticeSession(input),
 );
 export const finalizeExamAnswers = redirectOnUnsubscribed((input) =>
-  practiceActions.finalizeExamAnswers(input),
+  examSubmission.finalizeExamAnswers(input),
 );
 export const getPracticeSessionReview = redirectOnUnsubscribed((input) =>
   practiceActions.getPracticeSessionReview(input),

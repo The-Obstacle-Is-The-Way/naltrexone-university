@@ -39,7 +39,7 @@ These repeats wait while an earlier read hangs. Next sends a page's server actio
 
 When the page finds no time left, it sends the learner's last choice before it asks for the time again. That rule now sits where every clock read starts (`resync` in `use-exam-timer.ts`). The reads themselves moved to `exam-timing-reads.ts`.
 
-**What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back. If the exam ended while the device slept, the page learns that from the same answer, so the last choice waits for it too. A request already on its way when the time runs out still goes first, whether it reads the clock or saves a bookmark. One that takes more than 15 seconds can cost the last choice. That is older than this fix and needs its own.
+**What stays.** The clock shows the old time until the server answers, normally within seconds of the network coming back. If the exam ended while the device slept, the page learns that from the same answer, so the last choice waits for it too. A request already on its way when the time runs out still goes first, whether it reads the clock or saves a bookmark. One that takes more than 15 seconds can cost the last choice. That is older than this fix, and BUG-412 covers it.
 
 ## Verification
 

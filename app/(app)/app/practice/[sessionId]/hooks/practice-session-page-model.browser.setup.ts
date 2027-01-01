@@ -1,8 +1,10 @@
 import { vi } from 'vitest';
+import * as examSubmission from '@/app/(app)/app/shared/exam-submission';
 import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 
+vi.mock('@/app/(app)/app/shared/exam-submission', { spy: true });
 vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
 vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
 vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
@@ -26,7 +28,7 @@ const practiceSessionPageModelBrowserMocks = {
     practiceActions.getPracticeSessionSummary,
   ),
   endPracticeSessionMock: vi.mocked(practiceActions.endPracticeSession),
-  finalizeExamAnswersMock: vi.mocked(practiceActions.finalizeExamAnswers),
+  finalizeExamAnswersMock: vi.mocked(examSubmission.finalizeExamAnswers),
   saveExamDraftAnswerMock: vi.mocked(practiceActions.saveExamDraftAnswer),
   setPracticeSessionQuestionMarkMock: vi.mocked(
     practiceActions.setPracticeSessionQuestionMark,

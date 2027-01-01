@@ -311,6 +311,7 @@ These routes have no section of their own; their handlers are the contract.
 
 * `GET`/`POST /api/cron/reconcile-stripe-subscriptions` and `GET`/`POST /api/cron/send-renewal-notices`: the two Vercel crons in `vercel.json`. Each requires `CRON_SECRET` as a bearer token and returns 401 while it is unset (§10).
 * `POST /api/webhooks/resend`: Resend's delivery and bounce reports for the emails the app sends, verified by signature (`app/api/webhooks/resend/`).
+* `POST /api/practice/exam-submission`: an exam's final submission from the exam page. It takes the input of `finalizeExamAnswers` (§4.5.18), calls that controller and returns its `ActionResult` with status 200. Clerk's middleware sends a signed-out request to sign-in, so the page gets no JSON and says that the exam could not be submitted. The handler answers 403 to a request from another site and 400 to a body that is not JSON. It is not a server action, because Next.js sends a page's server actions one at a time and a slow one could hold the submission back (BUG-412, ADR-011).
 
 ---
 
@@ -1600,7 +1601,7 @@ These exported controller actions have no section of their own. Each is `server-
 | `countAvailableQuestionsByStatus` | How many questions match in each status, for Quick Practice's three badges | `practice-actions.ts` |
 | `discardPracticeSession` | Abandons an unfinished session from the starter | `practice-actions.ts` |
 | `saveExamDraftAnswer` | Saves an active exam's draft answer and its time at a navigation boundary, without grading | `practice-actions.ts` |
-| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`, so before the server's deadline it returns `CONFLICT` (`exam_not_expired`) and changes nothing | `practice-actions.ts` |
+| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`, so before the server's deadline it returns `CONFLICT` (`exam_not_expired`) and changes nothing | `app/api/practice/exam-submission/route.ts`, and `practice-actions.ts` for pages loaded before BUG-412's fix |
 | `getPracticeSessionTiming` | An active exam's deadline and server-measured time left, read without writing, for the countdown (BUG-347) | `practice-actions.ts` |
 | `getPracticeSessionSummary` | An ended session's summary | `practice-actions.ts` |
 | `getCompletedSessionQuestionsWithFeedback` | An ended session's questions with their feedback, for post-exam review | `practice-actions.ts` |

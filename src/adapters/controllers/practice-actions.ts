@@ -33,6 +33,8 @@ export async function discardPracticeSession(input: unknown) {
   return controller.discardPracticeSession(input);
 }
 
+// Only for pages loaded before BUG-412's fix. Later ones submit an exam to
+// app/api/practice/exam-submission/route.ts.
 export async function finalizeExamAnswers(input: unknown) {
   return controller.finalizeExamAnswers(input);
 }

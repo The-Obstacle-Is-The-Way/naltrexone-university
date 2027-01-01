@@ -82,6 +82,13 @@ export function usePracticeSessionPageModel(
   // A response from before zero cannot reopen editing or submit again.
   // Confirmed completion also takes precedence over a pending submission.
   const completedSessionId = useRef<string | null>(null);
+  // The submission's answer holds the results, and React shows them a moment
+  // later. The server can refuse a save in between, which must not read them
+  // again.
+  const submittedSessionId = useRef<string | null>(null);
+  const onExamSubmitted = useCallback(() => {
+    submittedSessionId.current = sessionId;
+  }, [sessionId]);
   const canUpdateExam = useCallback(
     () => isMounted() && completedSessionId.current !== sessionId,
     [isMounted, sessionId],
@@ -170,6 +177,7 @@ export function usePracticeSessionPageModel(
     canUpdateExam,
     isExamExpiring,
     onExamEnded,
+    onExamSubmitted,
     isMounted,
     sessionInfo: questionFlow.sessionInfo,
     questionId: questionFlow.question?.questionId ?? null,
@@ -380,7 +388,12 @@ export function usePracticeSessionPageModel(
 
   const recoverSessionView = useCallback<SessionRecovery>(
     async (destination) => {
-      if (reviewStage.summary || reviewStage.postExamSummary) return true;
+      if (
+        submittedSessionId.current === sessionId ||
+        reviewStage.summary ||
+        reviewStage.postExamSummary
+      )
+        return true;
       const { reason, canCommit } = destination;
       if (reason === 'all-answered' && destination.mode === 'tutor') {
         questionFlow.setSessionMode(destination.mode);
@@ -506,6 +519,7 @@ export function usePracticeSessionPageModel(
     summaryRecoveryRef.current = null;
     const wasClosed = completedSessionId.current === leftSessionId;
     completedSessionId.current = null;
+    submittedSessionId.current = null;
     // The page can also be moving on to another session.
     const canReturn = currentSessionIdRef.current === leftSessionId;
     const unsavedChoiceId =

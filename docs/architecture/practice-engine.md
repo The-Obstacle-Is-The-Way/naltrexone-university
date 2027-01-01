@@ -163,6 +163,8 @@ Every practice-related server action:
 | `review-controller` | `getAttemptedQuestions` | no | no |
 | `stats-controller` | `getUserStats` | no | no |
 
+The page sends `finalizeExamAnswers` to `app/api/practice/exam-submission/route.ts`, not as a server action. Next.js sends a page's server actions one at a time, and a slow one could hold the submission back until the server drops the last choice (BUG-412).
+
 ### 3.3 Database Schema
 
 Practice-related tables in `db/schema.ts`:

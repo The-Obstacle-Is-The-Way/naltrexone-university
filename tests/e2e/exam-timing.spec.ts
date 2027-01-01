@@ -131,7 +131,7 @@ function followServerActions(page: Page) {
   };
 }
 
-test('a fast browser clock preserves the answer until server exam expiry', async ({
+test('a fast browser clock and a stuck request preserve the answer until server exam expiry', async ({
   page,
 }) => {
   // One real question lasts 72 seconds. A long multi-step flow (the guide's
@@ -238,6 +238,17 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   await expect(timer).toBeVisible();
   expect(before - seconds(await remaining.textContent())).toBeLessThan(10);
   await expect(page.getByRole('radio').first()).toBeChecked();
+
+  // BUG-412: the next return's timing read never gets an answer. Next sends a
+  // page's server actions one at a time, so the submission must not be one.
+  await page.route('**/app/practice/**', async (route) => {
+    if (!actions.isTimingRequest(route.request())) await route.fallback();
+  });
+  const stuckRead = page.waitForRequest(actions.isTimingRequest);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await stuckRead;
 
   // The summary appears only after the exam reaches the server's deadline and
   // the timer's flush finalizes it.

@@ -95,8 +95,11 @@ export function mockBookmarksAndReview(
   getPracticeSessionReviewMock.mockResolvedValue(ok(review));
 }
 
-/** An exam of one question, whose clock reads the time left right now. */
-export function mockActiveTimedExam(deadlineAt: string) {
+/** An exam on its first question, whose clock reads the time left right now. */
+export function mockActiveTimedExam(
+  deadlineAt: string,
+  questionIds = [BROWSER_QUESTION_1_ID],
+) {
   getPracticeSessionTimingMock.mockImplementation(async () =>
     ok({
       deadlineAt,
@@ -113,7 +116,7 @@ export function mockActiveTimedExam(deadlineAt: string) {
           deadlineAt,
           remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
           index: 0,
-          total: 1,
+          total: questionIds.length,
           isMarkedForReview: false,
         },
       }),
@@ -122,10 +125,12 @@ export function mockActiveTimedExam(deadlineAt: string) {
   mockBookmarksAndReview(
     createReviewResponse({
       mode: 'exam',
-      totalCount: 1,
+      totalCount: questionIds.length,
       answeredCount: 0,
       markedCount: 0,
-      rows: [createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 })],
+      rows: questionIds.map((questionId, index) =>
+        createReviewRow({ questionId, order: index + 1 }),
+      ),
     }),
   );
 }
