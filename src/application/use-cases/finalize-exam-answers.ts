@@ -141,7 +141,12 @@ export class FinalizeExamAnswersUseCase {
       }
 
       if (loadedSession.endedAt) {
-        throw practiceSessionAlreadyEndedError();
+        return this.answerForEndedExam(
+          input,
+          tx.questions,
+          loadedSession,
+          loadedSession.endedAt,
+        );
       }
 
       if (
@@ -285,25 +290,46 @@ export class FinalizeExamAnswersUseCase {
       // a failed read rolls the finalization back rather than failing after
       // it commits.
       return summarizePracticeSession(tx.questions, endedSession, endedAt);
-    }).catch(async (error: unknown) => {
-      await this.throwAlreadyEndedForDoubleFinalizeLoser(input, error);
-      throw error;
-    });
+    }).catch((error: unknown) =>
+      this.answerForDoubleFinalizeLoser(input, error),
+    );
   }
 
-  private async throwAlreadyEndedForDoubleFinalizeLoser(
+  private async answerForDoubleFinalizeLoser(
     input: FinalizeExamAnswersInput,
     error: unknown,
-  ): Promise<void> {
-    if (!isAttemptAlreadyAnsweredConflict(error)) return;
+  ): Promise<FinalizeExamAnswersOutput> {
+    if (!isAttemptAlreadyAnsweredConflict(error)) throw error;
 
     const freshSession = await this.sessions.findByIdAndUserId(
       input.sessionId,
       input.userId,
     );
-    if (!freshSession?.endedAt) return;
+    if (!freshSession?.endedAt) throw error;
 
-    throw practiceSessionAlreadyEndedError({ cause: error });
+    return this.answerForEndedExam(
+      input,
+      this.questions,
+      freshSession,
+      freshSession.endedAt,
+      error,
+    );
+  }
+
+  /**
+   * The exam page submits with `onlyIfExpired` at zero and then needs the
+   * results, whoever ended the exam. It gets them here, because asking for them
+   * separately can wait behind another of its requests (BUG-412).
+   */
+  private async answerForEndedExam(
+    input: FinalizeExamAnswersInput,
+    questions: QuestionRepository,
+    session: PracticeSession,
+    endedAt: Date,
+    cause?: unknown,
+  ): Promise<FinalizeExamAnswersOutput> {
+    if (!input.onlyIfExpired) throw practiceSessionAlreadyEndedError({ cause });
+    return summarizePracticeSession(questions, session, endedAt);
   }
 
   private async applyFinalDraftAnswer(

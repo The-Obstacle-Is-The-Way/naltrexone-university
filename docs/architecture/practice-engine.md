@@ -163,7 +163,7 @@ Every practice-related server action:
 | `review-controller` | `getAttemptedQuestions` | no | no |
 | `stats-controller` | `getUserStats` | no | no |
 
-At zero the page sends `finalizeExamAnswers` to `app/api/practice/exam-submission/route.ts`, not as a server action. Next.js sends a page's server actions one at a time, and a slow one could hold the submission back until the server drops the last choice (BUG-412). The learner's own **Submit exam** is a server action.
+At zero the page sends `finalizeExamAnswers` to `app/api/practice/exam-submission/route.ts`, not as a server action. Next.js sends a page's server actions one at a time, and a slow one could hold the submission back until the server drops the last choice (BUG-412). If something else has already ended the exam, such as another tab, this submission gets the results instead of a refusal. The learner's own **Submit exam** is a server action.
 
 ### 3.3 Database Schema
 

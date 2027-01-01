@@ -59,6 +59,81 @@ describe('FinalizeExamAnswersUseCase', () => {
     });
   });
 
+  // BUG-412: the exam page would otherwise have to ask for them, and that
+  // request can wait behind another one.
+  it.each([
+    {
+      ending: 'had ended before it came',
+      writeTransaction: undefined,
+    },
+    {
+      ending: 'is ended by another request while it runs',
+      writeTransaction: async () => {
+        throw new ApplicationError(
+          'CONFLICT',
+          AttemptConflictMessages.AlreadyAnsweredInSession,
+        );
+      },
+    },
+  ])(
+    'gives the submission at zero the results of an exam that $ending',
+    async ({ writeTransaction }) => {
+      const endedAt = new Date('2026-03-17T12:00:00.000Z');
+      const questions = new FakeQuestionRepository([
+        createFinalizeQuestion('q1', 'q1-correct', 'q1-wrong'),
+      ]);
+      const attempts = new FakeAttemptRepository();
+      const sessions = new FakePracticeSessionRepository([
+        createPracticeSession({
+          id: 'session-1',
+          userId: 'user-1',
+          mode: 'exam',
+          questionIds: ['q1'],
+          questionStates: [
+            {
+              questionId: 'q1',
+              markedForReview: false,
+              latestSelectedChoiceId: 'q1-correct',
+              latestIsCorrect: true,
+              latestAnsweredAt: endedAt,
+              draftSelectedChoiceId: null,
+              draftSavedAt: null,
+              draftCumulativeMs: 0,
+            },
+          ],
+          endedAt,
+        }),
+      ]);
+      const useCase = new FinalizeExamAnswersUseCase(
+        questions,
+        attempts,
+        sessions,
+        writeTransaction ??
+          passthroughTransaction(questions, attempts, sessions),
+      );
+
+      await expect(
+        useCase.execute({
+          userId: 'user-1',
+          sessionId: 'session-1',
+          onlyIfExpired: true,
+          finalDraftAnswer: {
+            questionId: 'q1',
+            selectedChoiceId: 'q1-wrong',
+            cumulativeMs: 1_000,
+          },
+        }),
+      ).resolves.toMatchObject({
+        sessionId: 'session-1',
+        endedAt: endedAt.toISOString(),
+        totals: { answered: 1, correct: 1 },
+      });
+      await expect(
+        attempts.findBySessionId('session-1', 'user-1'),
+      ).resolves.toEqual([]);
+    },
+  );
+
   it('maps a double-finalize already-answered loser to AlreadyEnded after a fresh re-read', async () => {
     const activeSession = createPracticeSession({
       id: 'session-1',

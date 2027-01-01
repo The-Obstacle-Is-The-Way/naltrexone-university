@@ -1601,7 +1601,7 @@ These exported controller actions have no section of their own. Each is `server-
 | `countAvailableQuestionsByStatus` | How many questions match in each status, for Quick Practice's three badges | `practice-actions.ts` |
 | `discardPracticeSession` | Abandons an unfinished session from the starter | `practice-actions.ts` |
 | `saveExamDraftAnswer` | Saves an active exam's draft answer and its time at a navigation boundary, without grading | `practice-actions.ts` |
-| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`, so before the server's deadline it returns `CONFLICT` (`exam_not_expired`) and changes nothing | `practice-actions.ts` for "Submit exam", and `app/api/practice/exam-submission/route.ts` at zero (BUG-412) |
+| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`. Before the server's deadline it then returns `CONFLICT` (`exam_not_expired`) and changes nothing, and for an exam that has already ended it returns the results | `practice-actions.ts` for "Submit exam", and `app/api/practice/exam-submission/route.ts` at zero (BUG-412) |
 | `getPracticeSessionTiming` | An active exam's deadline and server-measured time left, read without writing, for the countdown (BUG-347) | `practice-actions.ts` |
 | `getPracticeSessionSummary` | An ended session's summary | `practice-actions.ts` |
 | `getCompletedSessionQuestionsWithFeedback` | An ended session's questions with their feedback, for post-exam review | `practice-actions.ts` |
