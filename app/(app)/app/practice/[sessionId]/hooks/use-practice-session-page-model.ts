@@ -317,6 +317,9 @@ export function usePracticeSessionPageModel(
     });
     const result = await withTimeout(read, STANDARD_READ_TIMEOUT_MS);
     if (result.ok) return result.data;
+    // The server's own failure can pass, like a lost request. A refusal stays.
+    if (result.error.code === 'INTERNAL_ERROR')
+      throw new Error(getActionResultErrorMessage(result));
     // BUG-405: this read asks only about the session, so NOT_FOUND means the
     // learner no longer has this exam, most likely because they abandoned it.
     // Close it here too, or the timer would submit it every few seconds until

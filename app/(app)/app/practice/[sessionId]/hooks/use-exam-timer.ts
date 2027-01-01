@@ -15,6 +15,7 @@ export type UseExamTimerInput = {
   deadlineAt: string | null;
   remainingMs: number | null;
   serverExpired?: boolean;
+  /** Null if the server refuses to say. Throws if asking again can help. */
   readTiming: () => Promise<PracticeSessionTimingSnapshot | null>;
   isExamActive: boolean;
   onTimeRemaining?: () => void;

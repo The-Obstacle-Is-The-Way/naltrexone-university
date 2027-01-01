@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
+  errorResult,
   getPracticeSessionTimingMock,
   mockActiveTimedExam,
   PracticeSessionPageModelViewProbe,
@@ -21,6 +22,31 @@ describe('an exam page after a sleep (BUG-407)', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  it.each([
+    { code: 'INTERNAL_ERROR' as const, readsAfterSleep: 2, left: '9:' },
+    { code: 'RATE_LIMITED' as const, readsAfterSleep: 1, left: '29:' },
+  ])(
+    'asks $readsAfterSleep time(s) after a sleep when the first answer is $code',
+    async ({ code, readsAfterSleep, left }) => {
+      mockActiveTimedExam('2026-05-22T12:30:00.000Z');
+      const screen = await render(<PracticeSessionPageModelViewProbe />);
+      const timer = screen.getByRole('timer');
+      await expect.element(timer).toBeVisible();
+      getPracticeSessionTimingMock.mockClear();
+      getPracticeSessionTimingMock.mockResolvedValueOnce(
+        errorResult(code, 'No time for you'),
+      );
+
+      vi.setSystemTime(Date.now() + 20 * MINUTE_MS);
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(
+        readsAfterSleep,
+      );
+      await expect.element(timer).toMatchTextContent(left);
+    },
+  );
 
   // Next sends a page's server actions one at a time. Clock reads queued behind
   // one that hangs would hold back the learner's next save.
