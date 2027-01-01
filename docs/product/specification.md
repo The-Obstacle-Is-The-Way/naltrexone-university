@@ -311,6 +311,7 @@ These routes have no section of their own; their handlers are the contract.
 
 * `GET`/`POST /api/cron/reconcile-stripe-subscriptions` and `GET`/`POST /api/cron/send-renewal-notices`: the two Vercel crons in `vercel.json`. Each requires `CRON_SECRET` as a bearer token and returns 401 while it is unset (§10).
 * `POST /api/webhooks/resend`: Resend's delivery and bounce reports for the emails the app sends, verified by signature (`app/api/webhooks/resend/`).
+* `POST /api/practice/exam-submission`: the exam page's submission when the time runs out. It takes the input of `finalizeExamAnswers` (§4.5.18), calls that controller and returns its `ActionResult` with status 200. Clerk's middleware answers a signed-out request before the handler, with a 404 on Vercel and a redirect to sign-in from `pnpm start`. Either way the page says that the exam could not be submitted. The handler answers 403 to a request from another site and 400 to a body that is not JSON. It is not a server action, because Next.js sends a page's server actions one at a time and a slow one could hold the submission back (BUG-412, ADR-011). The learner's own **Submit exam** calls the server action.
 
 ---
 
@@ -1474,6 +1475,7 @@ export type GetQuestionBySlugOutput = {
   availability: QuestionAvailability; // what the learner is told now (ADR-022 Decision 1)
   superseded: boolean;                // still published, but the revision shown is no longer current
   answerKeyChanged: boolean;          // answered revision's key corrected since (ADR-022 Decision 4)
+  review: { attemptId: string | null } | null; // null outside a review
 };
 ```
 
@@ -1490,6 +1492,7 @@ export type GetQuestionBySlugOutput = {
 1. Enforce entitlement (subscribed user).
 2. Without `review`, load question by slug from published questions only. With `review`, resolve the learner's own item (the attempt, the item of the session, or their latest visible attempt) and load the revision it is bound to, whatever the question's status (ADR-021 §3); an attempt in an exam still in progress, or an unanswered item of a session still active, is no item, and with no item the published question is loaded instead. A question no longer published is returned only to a learner who answered it (ADR-022 Decision 2).
 3. Return public question payload for the question detail page (`/app/questions/[slug]`), excluding correctness flags, with choices in the learner's shuffled order and display labels (`buildShuffledChoiceViews`), plus `availability`, `superseded` and `answerKeyChanged` (set only in a review).
+4. In a review, name in `review.attemptId` the attempt whose revision is returned, or `null` when the learner has none to show. When its address names no session or attempt, the page reads that attempt's result by this ID, so an answer given since, to another revision, cannot supply the explanation (BUG-401).
 
 ---
 
@@ -1565,7 +1568,7 @@ export type GetPreviousAttemptOutput =
 3. Resolve the prior result source in this order:
    * `attemptId` provided: load that exact attempt via `AttemptSingleQuestionReader.findByIdAndUserId`.
    * Else `sessionId` provided: load the attempt for that session/question pair via `AttemptSingleQuestionReader.findBySessionIdAndQuestionId`.
-   * Else: load the user's most recent visible attempt for the question via `AttemptSingleQuestionReader.findLatestByUserAndQuestion`, which applies active-exam visibility before choosing a row, so active-exam attempts do not hide older visible attempts in this implicit path.
+   * Else: load the user's most recent visible attempt for the question via `AttemptSingleQuestionReader.findLatestByUserAndQuestion`, which applies active-exam visibility before choosing a row, so active-exam attempts do not hide older visible attempts in this implicit path. The question page uses it only when an older release answers its question read, as after a rollback. Otherwise, with no ID in its address, it names `review.attemptId` from `getQuestionBySlug`, and asks for nothing when that is `null` (BUG-401).
 4. If no attempt is found and `sessionId` is absent (or `attemptId` was used), return `null`.
 5. If no attempt is found and `sessionId` is present:
    * Load the session via `PracticeSessionRepository.findByIdAndUserId`.
@@ -1598,7 +1601,7 @@ These exported controller actions have no section of their own. Each is `server-
 | `countAvailableQuestionsByStatus` | How many questions match in each status, for Quick Practice's three badges | `practice-actions.ts` |
 | `discardPracticeSession` | Abandons an unfinished session from the starter | `practice-actions.ts` |
 | `saveExamDraftAnswer` | Saves an active exam's draft answer and its time at a navigation boundary, without grading | `practice-actions.ts` |
-| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`, so before the server's deadline it returns `CONFLICT` (`exam_not_expired`) and changes nothing | `practice-actions.ts` |
+| `finalizeExamAnswers` | "Submit exam": grades the drafts, records the attempts and ends the session in one transaction. The timer's flush passes `onlyIfExpired`. Before the server's deadline it then returns `CONFLICT` (`exam_not_expired`) and changes nothing, and for an exam that has already ended it returns the results | `practice-actions.ts` for "Submit exam", and `app/api/practice/exam-submission/route.ts` at zero (BUG-412) |
 | `getPracticeSessionTiming` | An active exam's deadline and server-measured time left, read without writing, for the countdown (BUG-347) | `practice-actions.ts` |
 | `getPracticeSessionSummary` | An ended session's summary | `practice-actions.ts` |
 | `getCompletedSessionQuestionsWithFeedback` | An ended session's questions with their feedback, for post-exam review | `practice-actions.ts` |

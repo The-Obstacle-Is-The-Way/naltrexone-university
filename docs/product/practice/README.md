@@ -21,4 +21,4 @@ These documents state the invariants practice keeps. A document that disagrees w
 - **Review links return to where they came from.** The session summary's review links carry `from=summary`, and History's session drill-down carries `from=history`.
 - **Retry belongs to the question page.** An ended session's question is retried at `/app/questions/[slug]?mode=review&sessionId=…`, while an active session stays in its runner.
 - **A retry never changes the session.** It is a standalone attempt, with no session ID, so a session's score and question states never change after it ends.
-- **The "retried" marker lasts one visit.** A session review shows it only during the visit in which the retry happened.
+- **The "retried" marker lasts until the app is loaded again.** A session review shows it in the tab where the retry happened. The server does not store it.

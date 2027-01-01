@@ -300,6 +300,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: null },
           choices: [
             { id: 'c1', label: 'A', textMd: 'Choice A' },
             { id: 'c2', label: 'B', textMd: 'Choice B' },
@@ -349,6 +350,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: null },
           choices: [
             { id: 'c1', label: 'A', textMd: 'Choice A' },
             { id: 'c2', label: 'B', textMd: 'Choice B' },
@@ -394,6 +396,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: null },
           choices: [
             { id: 'c1', label: 'A', textMd: 'Choice A' },
             { id: 'c2', label: 'B', textMd: 'Choice B' },

@@ -34,6 +34,7 @@ describe('useQuestionPageModel (browser)', () => {
           availability: 'available';
           superseded: boolean;
           answerKeyChanged: boolean;
+          review: { attemptId: string | null } | null;
           choices: Array<{ id: string; label: string; textMd: string }>;
         }>
       >();
@@ -47,6 +48,7 @@ describe('useQuestionPageModel (browser)', () => {
           availability: 'available';
           superseded: boolean;
           answerKeyChanged: boolean;
+          review: { attemptId: string | null } | null;
           choices: Array<{ id: string; label: string; textMd: string }>;
         }>
       >();
@@ -89,6 +91,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: null,
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -107,6 +110,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: null,
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -129,6 +133,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_2_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -255,6 +260,7 @@ describe('useQuestionPageModel (browser)', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
           choices: [
             { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           ],
@@ -347,6 +353,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: null,
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -427,6 +434,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: null,
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],

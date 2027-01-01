@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { toQuestionRoute } from '@/lib/routes';
 import type { QuestionAvailability } from '@/src/domain/value-objects';
 import {
@@ -249,6 +250,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -291,6 +293,7 @@ describe('QuestionView', () => {
           availability: 'withdrawn',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -345,6 +348,7 @@ describe('QuestionView', () => {
             stemMd: 'Question stem',
             difficulty: 'easy',
             answerKeyChanged: false,
+            review: { attemptId: fixtureAttempt1Id },
             ...marks,
             choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
           }}
@@ -357,9 +361,7 @@ describe('QuestionView', () => {
             rating: null,
             feedbackStatus: 'idle',
             onRate: () => undefined,
-            isReportOpen: false,
-            openReport: () => undefined,
-            submitReport: async () => true,
+            report: createQuestionReportControls(),
           }}
           submitResult={{
             attemptId: fixtureAttempt1Id,
@@ -515,6 +517,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -554,6 +557,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -594,6 +598,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -611,9 +616,7 @@ describe('QuestionView', () => {
           rating: null,
           feedbackStatus: 'idle',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
         onToggleBookmark={() => undefined}
       />,
@@ -638,6 +641,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -652,9 +656,7 @@ describe('QuestionView', () => {
           rating: 'helpful',
           feedbackStatus: 'saved',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
       />,
     );
@@ -686,6 +688,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: null,
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -700,9 +703,7 @@ describe('QuestionView', () => {
           rating: 'helpful',
           feedbackStatus: 'saved',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport: () => undefined,
-          submitReport: async () => true,
+          report: createQuestionReportControls(),
         }}
       />,
     );
@@ -726,6 +727,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -761,6 +763,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{

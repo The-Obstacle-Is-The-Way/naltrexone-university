@@ -1,4 +1,4 @@
-import { expect, type Request } from '@playwright/test';
+import { expect, type Page, type Request, type Route } from '@playwright/test';
 import {
   E2E_CLERK_AUTH_STATE_PATH,
   signInWithClerkPassword,
@@ -18,22 +18,22 @@ const TIMING_ACTION = 'getPracticeSessionTiming';
 // Quiet time before the return: CI's bursts of reported action aborts on a
 // new session ended within 600 ms (BUG-337); their causes remain unproven.
 const QUIET_MS = 1_000;
+const SLEPT_MS = 60_000;
 
-test('a fast browser clock preserves the answer until server exam expiry', async ({
-  page,
-}) => {
-  // One real question lasts 72 seconds. A long multi-step flow (the guide's
-  // 180_000 tier): sign-in, the full exam, its expiry and finalization.
-  test.setTimeout(180_000);
-  await runE2EUserStateReset();
-  await signInWithClerkPassword(page);
-  await ensureSubscribed(page);
+/** The seconds in a countdown such as "4:59". */
+function seconds(value: string | null): number {
+  const match = /^(\d+):(\d{2})$/.exec(value ?? '');
+  if (!match) throw new Error('Expected a minute-and-second countdown');
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Follows a page's server actions, so a test can wait until they are done. */
+function followServerActions(page: Page) {
   // A server action posts to the page that calls it, with a Next-Action ID
-  // that Next.js salts per build; the build's manifest names it. Every action
-  // that fails on the practice pages is logged by name as BUG-337 evidence.
+  // that Next.js salts per build; the build's manifest names it.
   const actionNames = readServerActionNames();
   expect([...actionNames.values()]).toContain(TIMING_ACTION);
-  const actionOf = (request: Request) => {
+  const nameOf = (request: Request) => {
     const id = request.headers()['next-action'] ?? 'no action';
     return actionNames.get(id) ?? id;
   };
@@ -44,25 +44,21 @@ test('a fast browser clock preserves the answer until server exam expiry', async
     request.method() === 'POST' &&
     request.headers()['next-action'] !== undefined;
   const isTimingRequest = (request: Request) =>
-    isServerAction(request) && actionOf(request) === TIMING_ACTION;
-  // The return is signaled only once the page is quiet. CI reported bursts
-  // of action aborts lasting under a second (BUG-337); BUG-376 can explain
-  // them, but their causes were not captured. Keep the existing readiness
-  // boundary between activation and return while upgrading the browser.
-  // The test tracks the page's server actions in flight, when
-  // the last session-page action settled, and how many timing reads settled.
-  // Server actions post to the page that calls them. Only the session page's
-  // own actions keep it busy: a starter-page action has been seen in flight
-  // more than 5 seconds after the session page loaded (BUG-337).
+    isServerAction(request) && nameOf(request) === TIMING_ACTION;
+  // This tracks the page's server actions in flight, when the last
+  // session-page action settled, and how many timing reads settled. Server
+  // actions post to the page that calls them. Only the session page's own
+  // actions keep it busy: a starter-page action has been seen in flight more
+  // than 5 seconds after the session page loaded (BUG-337).
   let sessionPath: string | undefined;
   const onSessionPage = (request: Request) =>
     new URL(request.url()).pathname === sessionPath;
-  const actionsInFlight = new Set<Request>();
+  const inFlight = new Set<Request>();
   let lastActionSettledAt = Date.now();
   let timingReadsSettled = 0;
   let timingReadsSucceeded = 0;
   const settle = (request: Request) => {
-    if (!actionsInFlight.delete(request)) return false;
+    if (!inFlight.delete(request)) return false;
     if (onSessionPage(request)) lastActionSettledAt = Date.now();
     return true;
   };
@@ -85,13 +81,13 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   /** True when the request settled a timing read. */
   const settleAction = (request: Request) => {
     const root = rootOf(request);
-    if (!settle(root) || actionOf(root) !== TIMING_ACTION) return false;
+    if (!settle(root) || nameOf(root) !== TIMING_ACTION) return false;
     timingReadsSettled += 1;
     return true;
   };
   page.on('request', (request) => {
     const root = rootOf(request);
-    if (isServerAction(root)) actionsInFlight.add(root);
+    if (isServerAction(root)) inFlight.add(root);
   });
   page.on('requestfinished', async (request) => {
     if (await isRedirect(request)) return;
@@ -100,13 +96,61 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   });
   page.on('requestfailed', (request) => {
     settleAction(request);
-    const root = rootOf(request);
+  });
+  return {
+    nameOf,
+    isServerAction,
+    isTimingRequest,
+    isRedirect,
+    rootOf,
+    inFlight,
+    timingReadsSucceeded: () => timingReadsSucceeded,
+    /** Call this once the session page is open. */
+    sessionOpened() {
+      sessionPath = new URL(page.url()).pathname;
+      lastActionSettledAt = Date.now();
+    },
+    /** Waits for the read from when the exam opened, and for a quiet page. */
+    async expectQuiet() {
+      // On a timeout, the poll's last value names what kept the page busy.
+      const pageState = () => {
+        const busy = [...inFlight].filter(onSessionPage).map(nameOf);
+        return timingReadsSettled > 0 &&
+          busy.length === 0 &&
+          Date.now() - lastActionSettledAt >= QUIET_MS
+          ? 'quiet'
+          : `timing reads settled: ${timingReadsSettled}; in flight: ${busy.join(', ') || 'none'}`;
+      };
+      await expect
+        .poll(pageState, {
+          message:
+            'An activation timing read settles, and no server action is in flight for QUIET_MS',
+        })
+        .toBe('quiet');
+    },
+  };
+}
+
+test('a fast browser clock and a stuck request preserve the answer until server exam expiry', async ({
+  page,
+}) => {
+  // One real question lasts 72 seconds. A long multi-step flow (the guide's
+  // 180_000 tier): sign-in, the full exam, its expiry and finalization.
+  test.setTimeout(180_000);
+  await runE2EUserStateReset();
+  await signInWithClerkPassword(page);
+  await ensureSubscribed(page);
+  const actions = followServerActions(page);
+  // Every action that fails on the practice pages is logged by name as BUG-337
+  // evidence.
+  page.on('requestfailed', (request) => {
+    const root = actions.rootOf(request);
     if (
-      isServerAction(root) &&
+      actions.isServerAction(root) &&
       new URL(root.url()).pathname.startsWith('/app/practice')
     )
       console.warn(
-        `BUG-337 evidence: ${actionOf(root)} failed on a practice page: ${request.failure()?.errorText}`,
+        `BUG-337 evidence: ${actions.nameOf(root)} failed on a practice page: ${request.failure()?.errorText}`,
       );
   });
 
@@ -120,17 +164,11 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   await page.goto('about:blank');
   await page.clock.setSystemTime(Date.now() + CLOCK_SKEW_MS);
   await startSession(page, 'exam', 1);
-  sessionPath = new URL(page.url()).pathname;
-  lastActionSettledAt = Date.now();
+  actions.sessionOpened();
   await selectChoiceByLabel(page, 'A');
 
   const timer = page.getByRole('timer', { name: 'Exam time remaining' });
   const remaining = timer.locator('[aria-hidden="true"]');
-  const seconds = (value: string | null) => {
-    const match = /^(\d+):(\d{2})$/.exec(value ?? '');
-    if (!match) throw new Error('Expected a minute-and-second countdown');
-    return Number(match[1]) * 60 + Number(match[2]);
-  };
   // A countdown from the browser's clock would start 20 seconds short.
   const before = seconds(await remaining.textContent());
   expect(before).toBeGreaterThan(EXAM_SECONDS - CLOCK_SKEW_MS / 1_000);
@@ -160,33 +198,26 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   // read its body: this Chromium defect can discard a misreported
   // response's body ("No data found for resource"), and the controller's
   // timing tests cover the payload.
-  // On a timeout, the poll's last value names what kept the page busy.
-  const pageState = () => {
-    const inFlight = [...actionsInFlight].filter(onSessionPage).map(actionOf);
-    return timingReadsSettled > 0 &&
-      inFlight.length === 0 &&
-      Date.now() - lastActionSettledAt >= QUIET_MS
-      ? 'quiet'
-      : `timing reads settled: ${timingReadsSettled}; in flight: ${inFlight.join(', ') || 'none'}`;
-  };
-  await expect
-    .poll(pageState, {
-      message:
-        'An activation timing read settles, and no server action is in flight for QUIET_MS',
-    })
-    .toBe('quiet');
-  let returnRoot = [...actionsInFlight].find(isTimingRequest);
+  // CI reported bursts of action aborts lasting under a second (BUG-337);
+  // BUG-376 can explain them, but their causes were not captured. Keep the
+  // existing readiness boundary between activation and return while upgrading
+  // the browser.
+  await actions.expectQuiet();
+  let returnRoot = [...actions.inFlight].find(actions.isTimingRequest);
   const returnRead = new Promise<Request>((resolve) => {
     page.on('request', (request) => {
-      const root = rootOf(request);
-      if (!returnRoot && isTimingRequest(root)) returnRoot = root;
+      const root = actions.rootOf(request);
+      if (!returnRoot && actions.isTimingRequest(root)) returnRoot = root;
     });
     page.on('requestfinished', async (request) => {
-      if (rootOf(request) === returnRoot && !(await isRedirect(request)))
+      if (
+        actions.rootOf(request) === returnRoot &&
+        !(await actions.isRedirect(request))
+      )
         resolve(request);
     });
     page.on('requestfailed', (request) => {
-      if (rootOf(request) === returnRoot) resolve(request);
+      if (actions.rootOf(request) === returnRoot) resolve(request);
     });
   });
   await page.evaluate(() =>
@@ -200,13 +231,24 @@ test('a fast browser clock preserves the answer until server exam expiry', async
   const read = await returnRead;
   if (read.failure() === null) expect((await read.response())?.ok()).toBe(true);
   await expect
-    .poll(() => timingReadsSucceeded, {
+    .poll(() => actions.timingReadsSucceeded(), {
       message: 'At least one timing read in the session succeeds',
     })
     .toBeGreaterThan(0);
   await expect(timer).toBeVisible();
   expect(before - seconds(await remaining.textContent())).toBeLessThan(10);
   await expect(page.getByRole('radio').first()).toBeChecked();
+
+  // BUG-412: the next return's timing read never gets an answer. Next sends a
+  // page's server actions one at a time, so the submission must not be one.
+  await page.route('**/app/practice/**', async (route) => {
+    if (!actions.isTimingRequest(route.request())) await route.fallback();
+  });
+  const stuckRead = page.waitForRequest(actions.isTimingRequest);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await stuckRead;
 
   // The summary appears only after the exam reaches the server's deadline and
   // the timer's flush finalizes it.
@@ -217,4 +259,48 @@ test('a fast browser clock preserves the answer until server exam expiry', async
     .locator('[data-slot="card"]')
     .filter({ has: page.getByText('Answered', { exact: true }) });
   await expect(answered).toHaveText('Answered1');
+});
+
+// BUG-407. The browser tests cover the cases. This checks that a clock read
+// which finds no network fails in the real app too, so the page can ask again.
+test('the exam clock corrects itself after a sleep, once the network is back', async ({
+  page,
+}) => {
+  // A signed-in flow with a seeded subscription (the guide's 120_000 tier).
+  test.setTimeout(120_000);
+  await runE2EUserStateReset();
+  await signInWithClerkPassword(page);
+  await ensureSubscribed(page);
+  const actions = followServerActions(page);
+  await startSession(page, 'exam', 5);
+  actions.sessionOpened();
+  // The clock also asks for the time as the exam opens. An answer that arrives
+  // after the sleep would correct it at once.
+  await actions.expectQuiet();
+  const remaining = page
+    .getByRole('timer', { name: 'Exam time remaining' })
+    .locator('[aria-hidden="true"]');
+  const shown = async () => seconds(await remaining.textContent());
+  const before = await shown();
+
+  // Only the clock reads lose the network, so Clerk's requests cannot decide
+  // the result. Like a sleep, this leaves performance.now behind.
+  let lostReads = 0;
+  const loseClockReads = (route: Route) => {
+    if (!actions.isTimingRequest(route.request())) return route.fallback();
+    lostReads += 1;
+    return route.abort('internetdisconnected');
+  };
+  await page.route('**/app/practice/**', loseClockReads);
+  await page.evaluate((sleptMs) => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() - sleptMs;
+  }, SLEPT_MS);
+  await expect.poll(shown).toBeGreaterThan(before);
+
+  // The page asks at most every 5 seconds, so two lost reads take about 10.
+  await expect.poll(() => lostReads, { timeout: 20_000 }).toBeGreaterThan(1);
+  await page.unroute('**/app/practice/**', loseClockReads);
+  // The next try, up to 5 seconds later, succeeds.
+  await expect.poll(shown, { timeout: 15_000 }).toBeLessThan(before);
 });

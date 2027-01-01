@@ -172,13 +172,15 @@ Current repo posture:
 | `tests/e2e/subscribe-and-practice.spec.ts` | Subscribe + answer a question |
 | `tests/e2e/practice.spec.ts` | Practice session answering flow |
 | `tests/e2e/session-continuation.spec.ts` | Resume incomplete session |
+| `tests/e2e/exam-timing.spec.ts` | Exam clock against the server's: a fast browser clock, expiry, and the correction after a sleep |
+| `tests/e2e/question-feedback.spec.ts` | Rating and reporting a question; a half-written report after Back and Forward |
 | `tests/e2e/bookmarks.spec.ts` | Bookmarks CRUD flow |
 | `tests/e2e/core-app-pages.spec.ts` | Entitled app pages load |
 | `tests/e2e/cross-page-navigation.spec.ts` | Cross-page navigation flows |
 | `tests/e2e/session-review-navigation.spec.ts` | Session review with prev/next navigation (SPEC-027/028) |
 | `tests/e2e/review-mode-audit.spec.ts` | Review mode read-only audit |
 | `tests/e2e/history.spec.ts` | History page flows |
-| `tests/e2e/content-change-notices.spec.ts` | Bound-revision update and withdrawal notices |
+| `tests/e2e/content-change-notices.spec.ts` | Bound-revision update and withdrawal notices; a new answer on the current version |
 | `tests/e2e/entitlement-loss.spec.ts` | Expired/revoked entitlement behavior |
 | `tests/e2e/legal-pages.spec.ts` | Public legal pages served signed out: status, path, heading and a required clause |
 | `tests/e2e/mobile-layout.spec.ts` | Narrow-viewport horizontal overflow |
@@ -489,7 +491,7 @@ Check the browser installation and the selected session/profile. Close only the 
 **Instead, diagnose the structural root cause:**
 
 1. **Does the failing test mutate server-side state** (sessions, attempts, bookmarks)?
-   - If yes, prefer `runE2EUserStateReset()` in `beforeEach`. See `tests/e2e/helpers/reset-e2e-user-state.ts` for the full reset pattern that clears `idempotency_keys`, `attempts`, `bookmarks`, and `practice_sessions`, then reseeds the deterministic baseline.
+   - If yes, prefer `runE2EUserStateReset()` in `beforeEach`. See `tests/e2e/helpers/reset-e2e-user-state.ts` for the full reset pattern that clears `idempotency_keys`, `question_feedback`, `attempts`, `bookmarks`, and `practice_sessions`, then reseeds the deterministic baseline.
 2. **Does the failure only occur on retries** (passes on attempt 1, fails on retry)?
    - Suspect cascading state corruption: attempt 1 left database artifacts that retry inherits.
 3. **Does the failure occur on CI but not locally?**

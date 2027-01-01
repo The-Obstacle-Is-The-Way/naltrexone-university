@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { ErrorCard } from '@/components/error-card';
 import type { ChoiceSelectionOrigin } from '@/components/question/choice-selection';
 import { questionAvailabilitySessionHeading } from '@/components/question/question-availability-notice';
@@ -22,7 +23,6 @@ import { useNotification } from '@/components/ui/notification-provider';
 import { ROUTES } from '@/lib/routes';
 import { headerActionLinkClasses } from '@/lib/shared-styles';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { ungradedReason } from '@/src/domain/services';
 import type { UnavailableQuestionAvailability } from '@/src/domain/value-objects';
 import type { LoadState } from '../practice-page-logic';
@@ -56,7 +56,7 @@ export type PracticeViewProps = {
     | undefined;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   isPending: boolean;
   canSubmit?: boolean | undefined;
   bookmarkStatus: 'idle' | 'loading' | 'error';
@@ -66,9 +66,7 @@ export type PracticeViewProps = {
   bookmarkMessageVersion?: number | undefined;
   questionFeedback?:
     | (QuestionFeedbackRatingProps & {
-        isReportOpen: boolean;
-        openReport: (open?: boolean) => void;
-        submitReport: QuestionReportDialogProps['submitReport'];
+        report: QuestionReportDialogProps['report'];
       })
     | null
     | undefined;
@@ -117,8 +115,8 @@ export function getBookmarkNotificationTransition(input: {
 }
 
 function hasBooleanCorrectness(
-  submitResult: SubmitAnswerOutput | null,
-): submitResult is SubmitAnswerOutput & { isCorrect: boolean } {
+  submitResult: ShownAnswer | null,
+): submitResult is ShownAnswer & { isCorrect: boolean } {
   return submitResult !== null && typeof submitResult.isCorrect === 'boolean';
 }
 
@@ -238,9 +236,7 @@ function TutorActionBar(props: TutorActionBarProps) {
       </Button>
       {props.questionFeedback ? (
         <QuestionReportDialog
-          open={props.questionFeedback.isReportOpen}
-          onOpenChange={props.questionFeedback.openReport}
-          submitReport={props.questionFeedback.submitReport}
+          report={props.questionFeedback.report}
           disabled={isActionBarDisabled}
         />
       ) : null}

@@ -385,6 +385,8 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-396 · Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced · Resolved · 2026-12-28 · docs/records/bug-396-removing-a-bookmark-drops-focus.md · #1919 · 6372e54cd95c050295227fe521fb5b74fe98a719
 - BUG-397 · CI's PgBouncer Image Lacks 1.26.2's Security Fixes · Resolved · 2026-12-25 · docs/records/bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md · #1909 · db73bb8468db7ef97e6708aee5f727eec03c7b7d
 - BUG-399 · A Fully Answered Exam Reopens as an Empty Tutor Session · Resolved · 2026-12-31 · docs/records/bug-399-answered-exam-reopens-as-an-empty-tutor-session.md · #1931 · 9b2fbf93b1643f94c1f06ea9f0119e106b994566
+- BUG-402 · The Subscription Sync Test Expires on June 1, 2027 · Resolved · 2026-12-31 · docs/records/bug-402-subscription-sync-test-expires.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
+- BUG-404 · Leaving a Page While It Saves Leaves a Control Stuck or Wrong · Resolved · 2026-12-31 · docs/records/bug-404-leaving-a-page-while-it-saves.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
 
 ## Debt
 
@@ -935,6 +937,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-552 · A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment · Resolved · 2026-12-30 · docs/records/debt-552-checkout-can-finish-without-consent-evidence.md · #1928 · a948e15dc1c6c38a12d6958cb9b8fe46ee8e823a
 - DEBT-553 · Commercial Terms Have No Single Owner · Resolved · 2026-12-28 · docs/records/debt-553-commercial-terms-have-no-single-owner.md · #1920 · 02fe7adad75e98ebe3e4a23f9e9d06f8c5aae6b6
 - DEBT-556 · Monitor Database Availability · Reclassified · 2026-12-31 · docs/records/debt-556-monitor-database-availability.md · #1934 · e88333ccc918c412ea4007a348a0eb8dd8a51b19
+- DEBT-557 · The Practice Session Page Has No Named Stage · Resolved · 2026-12-31 · docs/records/debt-557-practice-session-page-has-no-named-stage.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
 
 ## Frontend (FE prefix, retired)
 

@@ -69,6 +69,12 @@ export type GetQuestionBySlugOutput = {
    * since (ADR-022 Decision 4).
    */
   answerKeyChanged: boolean;
+  /**
+   * The review this question was read for, or null outside one. `attemptId` is
+   * the learner's attempt at the revision shown, or null when they have none.
+   * Ask `getPreviousAttempt` for that one, not for the latest (BUG-401).
+   */
+  review: { attemptId: string | null } | null;
 };
 
 export type QuestionViewControllerDeps = {
@@ -152,6 +158,7 @@ export const getQuestionBySlug = createAction({
       availability: question.availability,
       superseded: view.superseded,
       answerKeyChanged: view.answerKeyChanged,
+      review: view.review,
     };
   },
 });

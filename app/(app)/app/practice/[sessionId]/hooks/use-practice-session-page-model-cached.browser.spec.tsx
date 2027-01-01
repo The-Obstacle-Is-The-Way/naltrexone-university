@@ -291,6 +291,23 @@ describe('returning to a cached session', () => {
     expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(reviews + 1);
   });
 
+  it("keeps a half-written report in an exam's review", async () => {
+    completedExam();
+    const screen = await render(sessionPage('visible'));
+    const review = screen.getByRole('button', { name: 'Review Answers' });
+    const giveFeedback = screen.getByRole('button', { name: 'Give feedback' });
+    const details = screen.getByRole('textbox', { name: /Add details/ });
+    await review.click();
+    await giveFeedback.click();
+    await details.fill('The stem does not say');
+
+    await screen.rerender(sessionPage('hidden'));
+    await screen.rerender(sessionPage('visible'));
+    await review.click();
+    await giveFeedback.click();
+    await expect.element(details).toHaveValue('The stem does not say');
+  });
+
   it('ignores a results failure from the previous visit after reopening an ended exam', async () => {
     completedExam();
     const summary =
@@ -475,6 +492,25 @@ describe('returning to a cached session', () => {
     await expect.element(screen.getByRole('timer')).toMatchTextContent('0:4');
   });
 
+  it('closes an exam that the learner abandoned while away (BUG-405)', async () => {
+    vi.useFakeTimers();
+    const screen = await openExam();
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await screen.rerender(sessionPage('hidden'));
+    const missing = errorResult('NOT_FOUND', 'Practice session not found');
+    getPracticeSessionTimingMock.mockResolvedValue(missing);
+    finalizeExamAnswersMock.mockResolvedValue(missing);
+
+    await screen.rerender(sessionPage('visible'));
+
+    await expect
+      .element(screen.getByText('Practice session not found'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('timer')).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
+
   it.each(['before', 'during', 'after'])(
     'submits the choice first on return when the learner leaves %s the submission at zero',
     {
@@ -516,8 +552,7 @@ describe('returning to a cached session', () => {
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
-      // Next sends requests one at a time, and the server accepts the choice
-      // for a few seconds only.
+      // The server accepts the choice for a few seconds only.
       expect(finalizeExamAnswersMock).toHaveBeenCalledBefore(
         getBookmarkQuestionIdsMock,
       );

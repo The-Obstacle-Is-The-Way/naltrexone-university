@@ -33,6 +33,7 @@ import {
   saveExamDraftAnswer,
   setPracticeSessionQuestionMark,
   submitAnswer,
+  submitExpiredExam,
 } from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
@@ -82,6 +83,9 @@ export function usePracticeSessionPageModel(
   // A response from before zero cannot reopen editing or submit again.
   // Confirmed completion also takes precedence over a pending submission.
   const completedSessionId = useRef<string | null>(null);
+  // The session whose results have arrived. React shows them a moment later,
+  // and the first ones stay.
+  const resultsSessionId = useRef<string | null>(null);
   const canUpdateExam = useCallback(
     () => isMounted() && completedSessionId.current !== sessionId,
     [isMounted, sessionId],
@@ -144,6 +148,14 @@ export function usePracticeSessionPageModel(
     questionFlow.resetQuestionState();
     questionFlow.setSessionMode(null);
   }, [sessionId, questionFlow.resetQuestionState, questionFlow.setSessionMode]);
+
+  const showReadError = useCallback(
+    (message: string) => {
+      questionFlow.resetQuestionState();
+      questionFlow.setLoadState({ status: 'error', message });
+    },
+    [questionFlow.resetQuestionState, questionFlow.setLoadState],
+  );
 
   const onReviewEnded = useCallback(
     (canCommit: () => boolean) => {
@@ -244,6 +256,26 @@ export function usePracticeSessionPageModel(
     isMounted,
   });
 
+  // The results can come from the submission or from a read of their own, if
+  // another reply said first that the exam had ended (BUG-412).
+  const showSummary = useCallback(
+    (summary: GetPracticeSessionSummaryOutput) => {
+      if (resultsSessionId.current === sessionId) return;
+      resultsSessionId.current = sessionId;
+      reviewStage.setSummary(summary);
+      questionFlow.setSessionMode(summary.mode);
+      questionFlow.resetQuestionState();
+      questionFlow.setLoadState({ status: 'ready' });
+    },
+    [
+      questionFlow.resetQuestionState,
+      questionFlow.setLoadState,
+      questionFlow.setSessionMode,
+      reviewStage.setSummary,
+      sessionId,
+    ],
+  );
+
   const deadlineAt = questionFlow.sessionInfo?.deadlineAt ?? null;
   const finalizeExpiredExam = useCallback(async (): Promise<boolean> => {
     if (!canUpdateExam()) return true;
@@ -264,6 +296,9 @@ export function usePracticeSessionPageModel(
       // BUG-254, BUG-347: send the draft directly within the grace window.
       return await reviewStage.finalizeExamSession(attempt.draft, {
         onlyIfExpired: true,
+        finalizeSessionFn: submitExpiredExam,
+        canShowResults: isMounted,
+        setSummary: showSummary,
       });
     } catch (error) {
       if (canUpdateExam()) {
@@ -282,10 +317,12 @@ export function usePracticeSessionPageModel(
     cutoff,
     deadlineAt,
     canUpdateExam,
+    isMounted,
     questionFlow.getCurrentExamDraft,
     questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
     sessionId,
+    showSummary,
   ]);
 
   const isTimerActive =
@@ -297,12 +334,27 @@ export function usePracticeSessionPageModel(
     !reviewStage.postExamSummary &&
     !reviewStage.postExamReview;
   const readExamTiming = useCallback(async () => {
-    const result = await withTimeout(
-      getPracticeSessionTiming({ sessionId }),
-      STANDARD_READ_TIMEOUT_MS,
-    );
-    return result.ok ? result.data : null;
-  }, [sessionId]);
+    const result = await getPracticeSessionTiming({ sessionId });
+    if (result.ok) return result.data;
+    if (result.error.code !== 'NOT_FOUND')
+      throw new Error(getActionResultErrorMessage(result));
+    // BUG-405: this read asks only about the session, so NOT_FOUND means the
+    // learner no longer has this exam, most likely because they abandoned it.
+    // Close it here too, or the timer would submit it every few seconds until
+    // the tab closes.
+    if (canUpdateExam()) {
+      lockCompletedSession();
+      reviewStage.resetReview();
+      showReadError(getActionResultErrorMessage(result));
+    }
+    return null;
+  }, [
+    canUpdateExam,
+    lockCompletedSession,
+    reviewStage.resetReview,
+    sessionId,
+    showReadError,
+  ]);
   const timerState = useExamTimer({
     deadlineAt,
     remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
@@ -325,29 +377,6 @@ export function usePracticeSessionPageModel(
       })
     : undefined;
 
-  const showSummary = useCallback(
-    (summary: GetPracticeSessionSummaryOutput) => {
-      reviewStage.setSummary(summary);
-      questionFlow.setSessionMode(summary.mode);
-      questionFlow.resetQuestionState();
-      questionFlow.setLoadState({ status: 'ready' });
-    },
-    [
-      questionFlow.resetQuestionState,
-      questionFlow.setLoadState,
-      questionFlow.setSessionMode,
-      reviewStage.setSummary,
-    ],
-  );
-
-  const showReadError = useCallback(
-    (message: string) => {
-      questionFlow.resetQuestionState();
-      questionFlow.setLoadState({ status: 'error', message });
-    },
-    [questionFlow.resetQuestionState, questionFlow.setLoadState],
-  );
-
   const readRecoverySummary = useCallback(() => {
     const current = summaryRecoveryRef.current;
     if (current?.sessionId === sessionId) return current.promise;
@@ -365,7 +394,12 @@ export function usePracticeSessionPageModel(
 
   const recoverSessionView = useCallback<SessionRecovery>(
     async (destination) => {
-      if (reviewStage.summary || reviewStage.postExamSummary) return true;
+      if (
+        resultsSessionId.current === sessionId ||
+        reviewStage.summary ||
+        reviewStage.postExamSummary
+      )
+        return true;
       const { reason, canCommit } = destination;
       if (reason === 'all-answered' && destination.mode === 'tutor') {
         questionFlow.setSessionMode(destination.mode);
@@ -489,7 +523,9 @@ export function usePracticeSessionPageModel(
   function endVisit(leftSessionId: string) {
     sessionGenerationRef.current += 1;
     summaryRecoveryRef.current = null;
+    const wasClosed = completedSessionId.current === leftSessionId;
     completedSessionId.current = null;
+    resultsSessionId.current = null;
     // The page can also be moving on to another session.
     const canReturn = currentSessionIdRef.current === leftSessionId;
     const unsavedChoiceId =
@@ -508,7 +544,9 @@ export function usePracticeSessionPageModel(
     questionFlow.resetQuestionState();
     // Without a question, ready would read as "No more questions found."
     questionFlow.setLoadState({ status: 'loading' });
-    if (canReturn && reviewStage.keepReview()) {
+    // A closed page has no review to return to, even while a submission it
+    // sent is unanswered (BUG-405).
+    if (canReturn && !wasClosed && reviewStage.keepReview()) {
       keptRef.current = 'review';
       return;
     }

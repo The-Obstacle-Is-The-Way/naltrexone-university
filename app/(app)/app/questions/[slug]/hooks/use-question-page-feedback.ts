@@ -1,14 +1,11 @@
 import { useMemo } from 'react';
 import {
   type PracticeQuestionFeedbackStatus,
+  type UsePracticeQuestionFeedbackOutput,
   usePracticeQuestionFeedback,
 } from '@/app/(app)/app/practice/hooks/use-practice-question-feedback';
 import type { QuestionMode } from '@/lib/routes';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
-import type {
-  QuestionFeedbackCategory,
-  QuestionFeedbackRating,
-} from '@/src/domain/value-objects';
 
 export type QuestionPageFeedbackStatus = PracticeQuestionFeedbackStatus;
 
@@ -20,17 +17,7 @@ export type UseQuestionPageFeedbackInput = {
   isMounted: () => boolean;
 };
 
-export type UseQuestionPageFeedbackOutput = {
-  rating: QuestionFeedbackRating | null;
-  feedbackStatus: QuestionPageFeedbackStatus;
-  onRate: (rating: QuestionFeedbackRating | null) => void;
-  isReportOpen: boolean;
-  openReport: (open?: boolean) => void;
-  submitReport: (input: {
-    category: QuestionFeedbackCategory;
-    comment: string | null;
-  }) => Promise<boolean>;
-};
+export type UseQuestionPageFeedbackOutput = UsePracticeQuestionFeedbackOutput;
 
 export function useQuestionPageFeedback(
   input: UseQuestionPageFeedbackInput,

@@ -23,6 +23,7 @@ import {
   CHOICE_2,
   CHOICE_3,
   endPracticeSessionMock,
+  examSubmissionRouteMock,
   finalizeExamAnswersMock,
   getBookmarkQuestionIdsMock,
   getCompletedSessionQuestionsWithFeedbackMock,
@@ -157,7 +158,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
 
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
 
     await screen.getByRole('button', { name: 'finalize-review' }).click();
 
@@ -169,6 +170,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent(BROWSER_QUESTION_1_ID);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
+    // Before zero it waits its turn in Next's queue. A learner who goes back to
+    // a question after it timed out must not be overtaken by it (BUG-412).
+    expect(examSubmissionRouteMock).not.toHaveBeenCalled();
 
     await screen.getByRole('button', { name: 'view-summary' }).click();
 
@@ -195,7 +199,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent('ready');
     await expect
       .element(screen.getByTestId('navigator-question-count'))
-      .toMatchTextContent('3');
+      .toHaveTextContent('3');
     await expect.element(screen.getByText('Question navigator')).toBeVisible();
     await expect
       .element(screen.getByRole('button', { name: 'Previous' }))
@@ -238,7 +242,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'Review & Submit' }).click();
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
     await expect
       .element(screen.getByRole('heading', { name: 'Review & Submit' }))
       .toBeVisible();
@@ -314,10 +318,10 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'review-answers' }).click();
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
     await expect
       .element(screen.getByTestId('review-answered-count'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
 
     await screen
       .getByRole('button', { name: 'open-review-question-1' })
@@ -338,10 +342,10 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'review-answers' }).click();
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
     await expect
       .element(screen.getByTestId('review-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     await expect
       .element(screen.getByTestId('review-row-answered'))
       .toMatchTextContent('true');
@@ -427,7 +431,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     await screen.getByRole('button', { name: 'review-answers' }).click();
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(/^$/);
@@ -445,7 +449,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
 
     await expect
       .element(screen.getByTestId('active-view'))
-      .toMatchTextContent('review');
+      .toHaveTextContent('review');
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(/^$/);

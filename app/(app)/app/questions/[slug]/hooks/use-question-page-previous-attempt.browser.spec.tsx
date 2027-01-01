@@ -9,6 +9,7 @@ import * as reportClientError from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
+import type { GetPreviousAttemptOutput } from '@/src/application/use-cases/get-previous-attempt';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
@@ -34,10 +35,25 @@ const defaultQuestion: GetQuestionBySlugOutput = {
   availability: 'available',
   superseded: false,
   answerKeyChanged: false,
+  review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
   choices: [
     { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
     { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
   ],
+};
+
+const savedAnswer: GetPreviousAttemptOutput = {
+  kind: 'attempt',
+  sessionMode: null,
+  attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+  selectedChoiceId: QUESTION_PAGE_CHOICE_2_ID,
+  isOmitted: false,
+  isCorrect: true,
+  correctChoiceId: QUESTION_PAGE_CHOICE_2_ID,
+  explanationMd: 'Because.',
+  referenceMd: null,
+  choiceExplanations: [],
+  answeredAt: '2026-02-01T00:00:00.000Z',
 };
 
 function Probe({
@@ -102,6 +118,9 @@ function Probe({
       <div data-testid="review-hydration-state">
         {output.reviewHydrationState ?? ''}
       </div>
+      <div data-testid="review-session-mode">
+        {output.reviewSessionMode ?? ''}
+      </div>
       <button
         type="button"
         data-testid="reset-review-hydration-state"
@@ -123,21 +142,7 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
   });
 
   it('loads previous attempt and pre-populates state in review mode', async () => {
-    getPreviousAttempt.mockResolvedValue(
-      ok({
-        kind: 'attempt',
-        sessionMode: null,
-        attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
-        selectedChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        isOmitted: false,
-        isCorrect: true,
-        correctChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        explanationMd: 'Because.',
-        referenceMd: null,
-        choiceExplanations: [],
-        answeredAt: '2026-02-01T00:00:00.000Z',
-      }),
-    );
+    getPreviousAttempt.mockResolvedValue(ok(savedAnswer));
 
     const screen = await render(<Probe mode="review" />);
 
@@ -149,95 +154,77 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
       .toMatchTextContent(QUESTION_PAGE_ATTEMPT_1_ID);
     await expect
       .element(screen.getByTestId('review-hydration-state'))
-      .toMatchTextContent('attempt');
+      .toHaveTextContent('attempt');
 
-    expect(getPreviousAttempt).toHaveBeenCalledWith({
+    // BUG-401: the attempt the question was read for. The latest may be newer.
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
+      questionId: QUESTION_PAGE_QUESTION_1_ID,
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+    });
+  });
+
+  it('reads the named session, whose unanswered item has no attempt', async () => {
+    const sessionId = crypto.randomUUID();
+    getPreviousAttempt.mockResolvedValue(
+      ok({
+        kind: 'session_unanswered',
+        sessionMode: 'tutor',
+        correctChoiceId: QUESTION_PAGE_CHOICE_1_ID,
+        explanationMd: 'Because.',
+        referenceMd: null,
+        choiceExplanations: [],
+      }),
+    );
+
+    const screen = await render(
+      <Probe
+        mode="review"
+        sessionId={sessionId}
+        question={{ ...defaultQuestion, review: { attemptId: null } }}
+      />,
+    );
+
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toMatchTextContent('session_unanswered');
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
+      questionId: QUESTION_PAGE_QUESTION_1_ID,
+      sessionId,
+    });
+  });
+
+  // A page can outlive a rollback to a release that does not name the attempt.
+  it('asks for the latest answer when the server names no attempt', async () => {
+    getPreviousAttempt.mockResolvedValue(ok(savedAnswer));
+    const { review: _review, ...olderReply } = defaultQuestion;
+
+    const screen = await render(
+      <Probe mode="review" question={olderReply as GetQuestionBySlugOutput} />,
+    );
+
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toHaveTextContent('attempt');
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
       questionId: QUESTION_PAGE_QUESTION_1_ID,
     });
   });
 
-  it('shows review loading state on the first render after mode changes to review', async () => {
-    const deferred =
-      createDeferred<
-        ActionResult<{
-          kind: 'attempt';
-          sessionMode: 'tutor' | 'exam' | null;
-          attemptId: string;
-          selectedChoiceId: string;
-          isOmitted: boolean;
-          isCorrect: boolean;
-          correctChoiceId: string;
-          explanationMd: string | null;
-          referenceMd: string | null;
-          choiceExplanations: [];
-          answeredAt: string;
-        }>
-      >();
-    getPreviousAttempt.mockReturnValue(deferred.promise);
-
-    const reviewSnapshots: Array<{
-      mode?: 'review' | null | undefined;
-      isLoadingPreviousAttempt: boolean;
-      reviewHydrationState: string | null;
-    }> = [];
-
-    function Wrapper() {
-      const [mode, setMode] = useState<'review' | null>(null);
-
-      return (
-        <>
-          <Probe
-            mode={mode}
-            onRender={(snapshot) => {
-              if (snapshot.mode === 'review') {
-                reviewSnapshots.push(snapshot);
-              }
-            }}
-          />
-          <button
-            type="button"
-            data-testid="set-review-mode"
-            onClick={() => setMode('review')}
-          >
-            Set review mode
-          </button>
-        </>
-      );
-    }
-
-    const screen = await render(<Wrapper />);
+  it('reads nothing when the learner had no attempt to review', async () => {
+    const screen = await render(
+      <Probe
+        mode="review"
+        question={{ ...defaultQuestion, review: { attemptId: null } }}
+      />,
+    );
 
     await expect
       .element(screen.getByTestId('is-loading-previous-attempt'))
       .toMatchTextContent('false');
     await expect
       .element(screen.getByTestId('review-hydration-state'))
-      .toMatchTextContent(/^$/);
-
-    await screen.getByTestId('set-review-mode').click();
-
-    expect(reviewSnapshots[0]).toEqual({
-      mode: 'review',
-      isLoadingPreviousAttempt: true,
-      reviewHydrationState: 'no_prior_attempt',
-    });
-
-    deferred.resolve(
-      ok({
-        kind: 'attempt',
-        sessionMode: null,
-        attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
-        selectedChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        isOmitted: false,
-        isCorrect: true,
-        correctChoiceId: QUESTION_PAGE_CHOICE_2_ID,
-        explanationMd: 'Because.',
-        referenceMd: null,
-        choiceExplanations: [],
-        answeredAt: '2026-02-01T00:00:00.000Z',
-      }),
-    );
-    await deferred.promise;
+      .toMatchTextContent('no_prior_attempt');
+    expect(getPreviousAttempt).not.toHaveBeenCalled();
   });
 
   it('ignores an in-flight previous-attempt response after reset', async () => {

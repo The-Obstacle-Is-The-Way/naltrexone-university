@@ -29,6 +29,25 @@ export type UseQuestionPageSessionNavigationOutput = {
   markCurrentQuestionRetried: () => void;
 };
 
+/**
+ * The questions retried from each session's review. Next.js gives every
+ * question its own page, so a mark kept in one is missing on the next
+ * (BUG-408). These last until the app is loaded again.
+ */
+const retriedSlugsBySessionId = new Map<string, Set<string>>();
+
+function withRetriedMarks(
+  sessionId: string,
+  questions: SessionNavigation['questions'],
+): SessionNavigation['questions'] {
+  const retriedSlugs = retriedSlugsBySessionId.get(sessionId);
+  if (!retriedSlugs) return questions;
+  return questions.map((question) => ({
+    ...question,
+    wasRetried: retriedSlugs.has(question.slug),
+  }));
+}
+
 export function useQuestionPageSessionNavigation(
   input: UseQuestionPageSessionNavigationInput,
 ): UseQuestionPageSessionNavigationOutput {
@@ -96,7 +115,7 @@ export function useQuestionPageSessionNavigation(
       }
 
       setSessionNavigation({
-        questions: cachedQuestions,
+        questions: withRetriedMarks(sessionId, cachedQuestions),
         currentIndex,
         sessionId,
         from: input.from ?? 'practice',
@@ -136,7 +155,7 @@ export function useQuestionPageSessionNavigation(
 
           sessionQuestionsBySessionIdRef.current.set(sessionId, questions);
           setSessionNavigation({
-            questions,
+            questions: withRetriedMarks(sessionId, questions),
             currentIndex,
             sessionId,
             from: input.from ?? 'practice',
@@ -164,34 +183,22 @@ export function useQuestionPageSessionNavigation(
     input.historyIndex,
   ]);
 
+  const { sessionId, slug } = input;
   const markCurrentQuestionRetried = useMemo(() => {
     return () => {
-      setSessionNavigation((current) => {
-        if (!current) return current;
-        if (
-          current.currentIndex < 0 ||
-          current.currentIndex >= current.questions.length
-        ) {
-          return current;
-        }
+      if (!sessionId) return;
 
-        const questions = current.questions.map((question, index) =>
-          index === current.currentIndex
-            ? { ...question, wasRetried: true }
-            : question,
-        );
-
-        if (current.sessionId) {
-          sessionQuestionsBySessionIdRef.current.set(
-            current.sessionId,
-            questions,
-          );
-        }
-
-        return { ...current, questions };
-      });
+      const retriedSlugs = retriedSlugsBySessionId.get(sessionId) ?? new Set();
+      retriedSlugsBySessionId.set(sessionId, retriedSlugs.add(slug));
+      setSessionNavigation(
+        (current) =>
+          current && {
+            ...current,
+            questions: withRetriedMarks(sessionId, current.questions),
+          },
+      );
     };
-  }, []);
+  }, [sessionId, slug]);
 
   return {
     sessionNavigation,

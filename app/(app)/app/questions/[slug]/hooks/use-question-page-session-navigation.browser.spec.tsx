@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import * as reportClientError from '@/lib/report-client-error';
 import type { QuestionOrigin } from '@/lib/routes';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
+import type { GetPracticeSessionReviewOutput } from '@/src/application/use-cases/get-practice-session-review';
 import { ok } from '@/tests/test-helpers/ok';
 import { installReportClientErrorMocks } from '@/tests/test-helpers/report-client-error-mocks';
 import {
@@ -55,6 +56,13 @@ function Probe({
     <>
       <div data-testid="session-nav-total">{total ?? ''}</div>
       <div data-testid="session-nav-index">{index ?? ''}</div>
+      <ul aria-label="Retried">
+        {output.sessionNavigation?.questions
+          .filter((question) => question.wasRetried)
+          .map((question) => (
+            <li key={question.slug}>{question.slug}</li>
+          ))}
+      </ul>
       <div data-testid="session-nav-current-was-retried">
         {currentWasRetried === null ? '' : currentWasRetried ? 'true' : 'false'}
       </div>
@@ -69,60 +77,50 @@ function Probe({
   );
 }
 
+/** The server's review of a finished session with the questions q-1 and q-2. */
+function reviewOf(sessionId: string): GetPracticeSessionReviewOutput {
+  const row = (order: number, questionId: string) => ({
+    isAvailable: true as const,
+    availability: 'available' as const,
+    questionId,
+    slug: `q-${order}`,
+    stemMd: 'Stem',
+    difficulty: 'easy' as const,
+    order,
+    isAnswered: true,
+    isCorrect: false,
+    isOmitted: false,
+    markedForReview: false,
+    answerKeyChanged: false,
+  });
+  return {
+    sessionId,
+    mode: 'exam',
+    totalCount: 2,
+    answeredCount: 2,
+    scoredUnansweredCount: 0,
+    markedCount: 0,
+    rows: [
+      row(1, QUESTION_PAGE_QUESTION_1_ID),
+      row(2, QUESTION_PAGE_QUESTION_2_ID),
+    ],
+  };
+}
+
 describe('useQuestionPageSessionNavigation (browser)', () => {
   afterEach(() => {
     vi.resetAllMocks();
   });
 
   it('fetches session review and marks the current question as retried', async () => {
-    const sessionId = '00000000-0000-4000-8000-000000000001';
-
-    getPracticeSessionReview.mockResolvedValue(
-      ok({
-        sessionId,
-        mode: 'exam',
-        totalCount: 2,
-        answeredCount: 2,
-        scoredUnansweredCount: 0,
-        markedCount: 0,
-        rows: [
-          {
-            isAvailable: true,
-            availability: 'available',
-            questionId: QUESTION_PAGE_QUESTION_1_ID,
-            slug: 'q-1',
-            stemMd: 'Stem',
-            difficulty: 'easy',
-            order: 1,
-            isAnswered: true,
-            isCorrect: true,
-            isOmitted: false,
-            markedForReview: false,
-            answerKeyChanged: false,
-          },
-          {
-            isAvailable: true,
-            availability: 'available',
-            questionId: QUESTION_PAGE_QUESTION_2_ID,
-            slug: 'q-2',
-            stemMd: 'Stem 2',
-            difficulty: 'easy',
-            order: 2,
-            isAnswered: true,
-            isCorrect: false,
-            isOmitted: false,
-            markedForReview: false,
-            answerKeyChanged: false,
-          },
-        ],
-      }),
-    );
+    const sessionId = crypto.randomUUID();
+    getPracticeSessionReview.mockResolvedValue(ok(reviewOf(sessionId)));
 
     const screen = await render(<Probe slug="q-1" sessionId={sessionId} />);
 
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
     await expect
       .element(screen.getByTestId('session-nav-current-was-retried'))
       .toMatchTextContent('false');
@@ -134,79 +132,68 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
       .toMatchTextContent('true');
   });
 
-  it('reuses cached session questions when slug changes within the same session', async () => {
-    const sessionId = '00000000-0000-4000-8000-000000000002';
+  // BUG-408: Next.js gives each question its own page, as the keys do here.
+  it('still marks a retried question on the next one, and only in its session', async () => {
+    const sessionId = crypto.randomUUID();
+    const otherSessionId = crypto.randomUUID();
+    getPracticeSessionReview
+      .mockResolvedValueOnce(ok(reviewOf(sessionId)))
+      .mockResolvedValueOnce(ok(reviewOf(sessionId)))
+      .mockResolvedValueOnce(ok(reviewOf(otherSessionId)));
+    const screen = await render(
+      <Probe key="q-1" slug="q-1" sessionId={sessionId} />,
+    );
+    await expect
+      .element(screen.getByTestId('session-nav-index'))
+      .toHaveTextContent('0');
+    await screen.getByTestId('mark-current-retried').click();
+    await expect.element(screen.getByRole('listitem')).toHaveTextContent('q-1');
 
-    getPracticeSessionReview.mockResolvedValue(
-      ok({
-        sessionId,
-        mode: 'exam',
-        totalCount: 2,
-        answeredCount: 2,
-        scoredUnansweredCount: 0,
-        markedCount: 0,
-        rows: [
-          {
-            isAvailable: true,
-            availability: 'available',
-            questionId: QUESTION_PAGE_QUESTION_1_ID,
-            slug: 'q-1',
-            stemMd: 'Stem',
-            difficulty: 'easy',
-            order: 1,
-            isAnswered: true,
-            isCorrect: true,
-            isOmitted: false,
-            markedForReview: false,
-            answerKeyChanged: false,
-          },
-          {
-            isAvailable: true,
-            availability: 'available',
-            questionId: QUESTION_PAGE_QUESTION_2_ID,
-            slug: 'q-2',
-            stemMd: 'Stem 2',
-            difficulty: 'easy',
-            order: 2,
-            isAnswered: true,
-            isCorrect: false,
-            isOmitted: false,
-            markedForReview: false,
-            answerKeyChanged: false,
-          },
-        ],
-      }),
+    await screen.rerender(<Probe key="q-2" slug="q-2" sessionId={sessionId} />);
+
+    await expect
+      .element(screen.getByTestId('session-nav-index'))
+      .toHaveTextContent('1');
+    await expect.element(screen.getByRole('listitem')).toHaveTextContent('q-1');
+
+    await screen.rerender(
+      <Probe key="other" slug="q-2" sessionId={otherSessionId} />,
     );
 
-    function Wrapper() {
-      const [slug, setSlug] = useState('q-1');
-
-      return (
-        <>
-          <Probe slug={slug} sessionId={sessionId} />
-          <button
-            type="button"
-            data-testid="set-slug-q-2"
-            onClick={() => setSlug('q-2')}
-          >
-            Set slug q-2
-          </button>
-        </>
-      );
-    }
-
-    const screen = await render(<Wrapper />);
-
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('0');
-    await expect.poll(() => getPracticeSessionReview.mock.calls.length).toBe(1);
+      .toHaveTextContent('1');
+    await expect.element(screen.getByRole('listitem')).not.toBeInTheDocument();
+  });
 
-    await screen.getByTestId('set-slug-q-2').click();
+  // Next.js hides a page the learner leaves, and shows the same one again.
+  it('adds a new mark to a page shown again, without another read', async () => {
+    const sessionId = crypto.randomUUID();
+    getPracticeSessionReview.mockResolvedValue(ok(reviewOf(sessionId)));
+    const pages = (shown: 'q-1' | 'q-2') =>
+      (['q-1', 'q-2'] as const).map((slug) => (
+        <Activity key={slug} mode={slug === shown ? 'visible' : 'hidden'}>
+          <section aria-label={slug}>
+            <Probe slug={slug} sessionId={sessionId} />
+          </section>
+        </Activity>
+      ));
+    const screen = await render(pages('q-2'));
+    await expect.poll(() => getPracticeSessionReview.mock.calls.length).toBe(1);
+    await screen.rerender(pages('q-1'));
+    await expect.poll(() => getPracticeSessionReview.mock.calls.length).toBe(2);
+    await screen
+      .getByRole('region', { name: 'q-1' })
+      .getByTestId('mark-current-retried')
+      .click();
+
+    await screen.rerender(pages('q-2'));
 
     await expect
-      .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
-    await expect.poll(() => getPracticeSessionReview.mock.calls.length).toBe(1);
+      .element(
+        screen.getByRole('region', { name: 'q-2' }).getByRole('listitem'),
+      )
+      .toHaveTextContent('q-1');
+    expect(getPracticeSessionReview).toHaveBeenCalledTimes(2);
   });
 });

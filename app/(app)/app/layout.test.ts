@@ -159,6 +159,7 @@ describe('app/(app)/app/layout', () => {
     );
 
     expect(result).toEqual({
+      userId: fixtureUser1Id,
       subscriptionStatus: 'active',
       plan: 'monthly',
       trialEndsAt: null,
@@ -203,6 +204,7 @@ describe('app/(app)/app/layout', () => {
     );
 
     expect(result).toEqual({
+      userId: fixtureUser1Id,
       subscriptionStatus: 'inTrial',
       plan: 'annual',
       trialEndsAt,
@@ -282,6 +284,7 @@ describe('app/(app)/app/layout', () => {
     );
 
     expect(result).toEqual({
+      userId: fixtureUser1Id,
       subscriptionStatus: 'pastDue',
       plan: 'monthly',
       trialEndsAt: null,
