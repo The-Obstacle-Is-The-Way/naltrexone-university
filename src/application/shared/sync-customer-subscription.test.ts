@@ -125,9 +125,12 @@ describe('syncCustomerSubscriptionFromProvider', () => {
       status: 'active',
       currentPeriodEnd: new Date('2027-06-01T00:00:00Z'),
     });
-    const subscriptions = new FakeSubscriptionRepository([
-      { subscription: current, externalSubscriptionId: 'sub_current' },
-    ]);
+    // The guard keeps a row only while its paid period runs, so the time is
+    // fixed inside that period.
+    const subscriptions = new FakeSubscriptionRepository(
+      [{ subscription: current, externalSubscriptionId: 'sub_current' }],
+      () => new Date('2026-10-15T00:00:00Z'),
+    );
 
     await sync(
       gatewayListing([

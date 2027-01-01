@@ -1,6 +1,6 @@
 # BUG-402: The Subscription Sync Test Expires on June 1, 2027
 
-**Status:** Open — give the fake a fixed clock before the fixture expires; due 2027-05-31
+**Status:** Resolved — the test gives the fake a fixed clock
 **Priority:** P3
 **Date:** 2026-12-30
 
@@ -18,7 +18,7 @@ Run that test with only `Date` faked. It passed at `2027-05-31T23:59:59.999Z`. A
 
 ## Impact
 
-The unit gate will fail on unchanged code.
+The unit gate would have failed on unchanged code, blocking every push and merge.
 
 ## Options
 
@@ -30,8 +30,8 @@ Pass the fake a fixed time inside the stored period. Keep the production guard a
 
 ## Verification
 
-- [ ] Reproduce the failure at the boundary, then pass the same test with the outside clock before, at and after it.
-- [ ] Link the subscription test fix PR, separate from the DEBT-557 audit. Record the unit gate.
+- [x] Before the fix, the test passed at `2027-05-31T23:59:59.999Z` and failed at `2027-06-01T00:00:00.000Z`. With the fix it passes there and with the outside clock in 2026 and 2031.
+- [x] With the clock 400 days ahead, no other unit, browser or database test expires. Ten database tests failed only because Postgres kept the real time. `tests/security-txt.test.ts` fails there on purpose: that file expires on 2027-06-13, and a scheduled watcher warns first.
 
 ## Related
 
