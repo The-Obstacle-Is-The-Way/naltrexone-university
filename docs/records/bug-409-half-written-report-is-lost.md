@@ -12,12 +12,12 @@ A learner who is writing under **Give feedback** and goes Back, then Forward, fi
 
 ## Evidence
 
-Found on 2027-01-01 by the independent review of BUG-401's fix, in production builds of the question page before and after that fix. Then checked on the real app and in a Chromium test of each page that has the form: open it, choose a reason, type some details, go Back, then Forward.
+Found on 2027-01-01 by the independent review of BUG-401's fix, in production builds of the question page before and after that fix. A Chromium test then did this on each page that has the form: open it, choose a reason, type some details, leave and come back. The first row was also checked on the real app, with Back and Forward.
 
 | Page | After coming back |
 |---|---|
 | A reviewed question | The form is open and empty. |
-| A resumed tutor session | The form is closed and its text is gone. |
+| A tutor session | The form is closed and its text is gone. |
 | An exam's review | The same. |
 | Quick Practice | The same, and the page asks a new question. |
 
@@ -50,14 +50,14 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 **What stays.**
 
 - Cancel, Escape and a click outside the form still drop the text.
-- Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`practice/client-navigation.ts`). A resumed session keeps the text.
+- Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`app/(app)/app/practice/client-navigation.ts`). A resumed session keeps the text.
 - Opening the question from another place is a different review, with its own form.
 - Quick Practice asks a new question on return, and its old one rarely comes back.
 
 ## Verification
 
 - [x] Page tests type half a report, leave and return on a reviewed question, in a tutor session and in an exam's review. A fourth sends one and returns before the reply. All four failed first.
-- [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first.
+- [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first. One-off runs also found the text again in a resumed tutor session and in an exam's review.
 - [x] The form's own tests now run with the real state behind it. Removing any part of the fix fails at least one test.
 - [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first. A one-off run of the real app signed a second learner in from the same tab, with and without the key.
 - [ ] On the dev preview, write half a report, go Back and Forward, and send it. Then verify promotion.
