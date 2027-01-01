@@ -20,6 +20,7 @@ const expectedOffer = {
 } as const;
 
 const displayedSetupTerms = {
+  termsShownTo: crypto.randomUUID(),
   expectedPlan: 'monthly',
   expectedDisclosureVersion: '2026-12-24',
   expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),

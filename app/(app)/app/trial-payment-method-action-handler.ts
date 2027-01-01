@@ -23,12 +23,13 @@ export type TrialPaymentMethodActionDeps = {
   reportRefusal: ReportRefusal;
 };
 
-// DEBT-414 F03b: the add-card dialog posts the displayed terms' version, the
-// trial end they name (F19b) and the separate renewal opt-in; all are required
-// before Stripe.
+// DEBT-414 F03b: the add-card dialog posts whom it was shown to (BUG-411), the
+// displayed terms' version, the trial end they name (F19b) and the separate
+// renewal opt-in; all are required before Stripe.
 const TrialPaymentMethodActionInputSchema = z
   .object({
     idempotencyKey: zUuid.optional(),
+    shownTo: zUuid,
     plan: z.enum(['monthly', 'annual']),
     disclosureVersion: zDisclosureVersion,
     trialEndsAt: z.iso.datetime().transform((value) => new Date(value)),
@@ -50,6 +51,7 @@ export async function executeCreateTrialPaymentMethodAction(
   const parsed = TrialPaymentMethodActionInputSchema.safeParse({
     idempotencyKey:
       typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : undefined,
+    shownTo: formData.get('shownTo'),
     plan: formData.get('plan'),
     disclosureVersion: formData.get('disclosureVersion'),
     trialEndsAt: formData.get('trialEndsAt'),
@@ -68,6 +70,7 @@ export async function executeCreateTrialPaymentMethodAction(
     ...(parsed.data.idempotencyKey
       ? { idempotencyKey: parsed.data.idempotencyKey }
       : {}),
+    termsShownTo: parsed.data.shownTo,
     expectedPlan: parsed.data.plan,
     expectedDisclosureVersion: parsed.data.disclosureVersion,
     expectedTrialEndsAt: parsed.data.trialEndsAt,

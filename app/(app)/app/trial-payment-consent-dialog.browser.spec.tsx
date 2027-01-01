@@ -26,6 +26,7 @@ test.each(['monthly', 'annual'] as const)(
     const terms = termsFor(plan);
     const screen = await render(
       <TrialPaymentConsentDialog
+        shownTo="user-1"
         terms={terms}
         createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
       />,
@@ -56,6 +57,7 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
   const submit = vi.fn(async (_formData: FormData) => undefined);
   const screen = await render(
     <TrialPaymentConsentDialog
+      shownTo="user-1"
       terms={termsFor('monthly')}
       createTrialPaymentMethodActionFn={submit}
     />,
@@ -76,6 +78,7 @@ test('does not open Stripe until the renewal opt-in is checked, then posts the d
   await dialog.getByRole('button', { name: 'Add a card', exact: true }).click();
   await expect.poll(() => submit.mock.calls.length).toBe(1);
   const posted = submit.mock.calls[0]?.[0];
+  expect(posted?.get('shownTo')).toBe('user-1');
   expect(posted?.get('plan')).toBe('monthly');
   expect(posted?.get('renewalOptIn')).toBe('yes');
   expect(posted?.get('disclosureVersion')).toBe(
@@ -96,6 +99,7 @@ test.each([
   async (_field, nextTerms) => {
     const dialogFor = (terms: ReturnType<typeof termsFor>) => (
       <TrialPaymentConsentDialog
+        shownTo="user-1"
         terms={terms}
         createTrialPaymentMethodActionFn={vi.fn(async () => undefined)}
       />

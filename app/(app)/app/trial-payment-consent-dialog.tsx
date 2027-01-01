@@ -36,9 +36,12 @@ export type TrialPaymentTerms = {
 // before Stripe. They need no signature, unlike a new trial's offer: the
 // trial already exists, so its end is on record to compare with.
 export function TrialPaymentConsentDialog({
+  shownTo,
   terms,
   createTrialPaymentMethodActionFn,
 }: {
+  /** The user who reads these terms, as in the checkout dialog (BUG-411). */
+  shownTo: string;
   terms: TrialPaymentTerms;
   createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
 }) {
@@ -83,6 +86,7 @@ export function TrialPaymentConsentDialog({
           className="space-y-4"
         >
           <IdempotencyKeyField />
+          <input type="hidden" name="shownTo" value={shownTo} />
           <input type="hidden" name="plan" value={plan} />
           <input
             type="hidden"

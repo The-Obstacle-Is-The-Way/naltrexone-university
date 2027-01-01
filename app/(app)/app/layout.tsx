@@ -190,12 +190,14 @@ function ManageBillingLink() {
 }
 
 export function TrialCountdownBanner({
+  userId,
   now,
   plan,
   trialEndsAt,
   ending,
   createTrialPaymentMethodActionFn,
 }: {
+  userId: string;
   now: Date;
   plan: SubscriptionPlan;
   trialEndsAt: Date;
@@ -235,6 +237,7 @@ export function TrialCountdownBanner({
             </span>
             {/* DEBT-414 F03b: the add-card terms and opt-in live in this dialog. */}
             <TrialPaymentConsentDialog
+              shownTo={userId}
               terms={{
                 plan,
                 consent: createTrialPaymentConsent(plan, trialEndsAt),
@@ -297,6 +300,7 @@ export async function renderAppLayout(input: {
       trialEndsAt &&
       trialEnding ? (
       <TrialCountdownBanner
+        userId={userId}
         now={nowFn()}
         plan={plan}
         trialEndsAt={trialEndsAt}

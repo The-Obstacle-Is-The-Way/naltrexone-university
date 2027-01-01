@@ -8,8 +8,11 @@ import { err, ok } from '@/src/adapters/controllers/action-result';
 
 // DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
 // the separate renewal opt-in.
+const shownTo = crypto.randomUUID();
+
 function createConsentForm(): FormData {
   const formData = new FormData();
+  formData.set('shownTo', shownTo);
   formData.set('plan', 'annual');
   formData.set('disclosureVersion', '2026-12-24');
   formData.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
@@ -56,6 +59,7 @@ describe('trial-payment-method-actions', () => {
 
     expect(createSessionFn).toHaveBeenCalledWith({
       idempotencyKey: '11111111-1111-1111-1111-111111111111',
+      termsShownTo: shownTo,
       expectedPlan: 'annual',
       expectedDisclosureVersion: '2026-12-24',
       expectedTrialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
@@ -99,6 +103,8 @@ describe('trial-payment-method-actions', () => {
   it.each([
     ['the renewal opt-in is missing', 'renewalOptIn', null],
     ['the renewal opt-in is not affirmative', 'renewalOptIn', 'no'],
+    ['whom the terms were shown to is missing', 'shownTo', null],
+    ['whom the terms were shown to is malformed', 'shownTo', 'someone'],
     ['the displayed plan is missing', 'plan', null],
     ['the displayed plan is invalid', 'plan', 'weekly'],
     ['the displayed version is missing', 'disclosureVersion', null],

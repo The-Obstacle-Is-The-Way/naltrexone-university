@@ -279,10 +279,12 @@ The first sourced stage names that verified baseline and initializes the waterma
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `does not pass a trial to the gateway for a user with an existing subscription row`
 - `src/application/use-cases/create-checkout-session.test.ts`: `returns ALREADY_SUBSCRIBED when a subscription is still current`
 
-### R44. A checkout starts only on the current offer, and only for the person it was shown to. Anything else starts nothing, and the page shows the signed-in person the current offer, with its opt-in unticked.
+### R44. Nobody is held to terms that someone else accepted. A checkout, or a card for a trial, starts only on the current terms, and only for the person they were shown to. Anything else starts nothing. After a refused checkout, the page shows the signed-in person the current offer, with its opt-in unticked.
 
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `refuses %s before any provider effect`
 - `app/pricing/page.browser.spec.tsx`: `sells nothing on terms that someone else accepted, and asks again`
+- `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses terms that someone else was shown, even with the same plan and end`
+- `app/payment-forms.browser.spec.tsx`: `adds a card to the trial that the banner names`
 
 ### R11. A scheduled cancellation keeps access until the trial or paid period ends, stops renewal notices and replaces the direct action on Billing with a scheduled notice. In the app, a trial with a scheduled cancellation promises no renewal and offers no card, and a card added through a setup records no renewal consent if the app recorded the cancellation first, even when the setup began before it. Billing and email state the cutoff in UTC, Eastern and Pacific time, naming a different local date or year.
 

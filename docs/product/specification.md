@@ -439,7 +439,7 @@ export type CreateCheckoutSessionOutput = {
 
 * `UNAUTHENTICATED` if no Clerk session
 * `ALREADY_SUBSCRIBED` if the user's recorded subscription, or Stripe, already has a blocking subscription for the customer
-* `VALIDATION_ERROR` if input invalid (including a missing renewal opt-in), or if the displayed offer (`expectedOffer`) no longer matches the current one
+* `VALIDATION_ERROR` if input invalid (including a missing renewal opt-in), or if the displayed offer (`expectedOffer`) is not the current one, or was shown to someone else
 * `CONFLICT` if the signed-in account changed during the request
 * `RATE_LIMITED` if checkout session creation limit is exceeded
 * `STRIPE_ERROR` on Stripe API failure
@@ -483,7 +483,7 @@ export type CreateCheckoutSessionOutput = {
    * `subscription_data.metadata.user_id = <users.id>`
    * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_end: <the exact end the buyer agreed to, in Unix seconds>`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`, `metadata.renewal_trial_end` and `subscription_data.metadata.offered_trial_end`
 8. Return `{ url: session.url }` (must be non-null; if null => STRIPE_ERROR)
-9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again. The pricing form sends no key, because a replayed URL can lead to a page that a later checkout expired; the gateway gives repeated submits of one offer the same live page ([ADR-015](../adr/adr-015-idempotency-strategy.md)).
+9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, whom the offer was shown to, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again. The pricing form sends no key, because a replayed URL can lead to a page that a later checkout expired; the gateway gives repeated submits of one offer the same live page ([ADR-015](../adr/adr-015-idempotency-strategy.md)).
 
 ---
 

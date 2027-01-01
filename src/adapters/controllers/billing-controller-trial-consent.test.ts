@@ -7,6 +7,7 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 // opt-in as checkout, and the disclosure version the learner was shown.
 describe('createTrialPaymentMethodSetupSession consent', () => {
   const displayed = {
+    termsShownTo: crypto.randomUUID(),
     expectedPlan: 'monthly',
     expectedDisclosureVersion: '2026-12-24',
     expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
@@ -40,6 +41,9 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   );
 
   it.each([
+    // BUG-411: the use case refuses terms that someone else was shown.
+    ['an omitted reader', 'termsShownTo', undefined],
+    ['a reader that is not a user ID', 'termsShownTo', 'someone'],
     ['an omitted version', 'expectedDisclosureVersion', undefined],
     ['an omitted plan', 'expectedPlan', undefined],
     ['an invalid plan', 'expectedPlan', 'weekly'],
@@ -76,6 +80,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   it.each([
     ['disclosure version', { expectedDisclosureVersion: '2026-12-25' }],
     ['plan', { expectedPlan: 'annual' as const }],
+    ['reader', { termsShownTo: crypto.randomUUID() }],
     [
       'trial end',
       { expectedTrialEndsAt: new Date('2027-01-02T03:04:06.000Z') },
