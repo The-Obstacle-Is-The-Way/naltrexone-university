@@ -59,12 +59,12 @@ Option 1, in two steps. Each is a pull request of its own.
 8. **It is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after` or the alert fails, the reply stays as it was.
 9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored.
 
-**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error: today the learner reads "Invalid input" for it, though their request may have been carried out. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
+**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error: today the learner reads "Invalid input" for it, though their request may have been carried out. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
 
 **Limits.**
 
 - Anyone with an account can set off or silence an alert by sending a made-up request. [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken button. Rule 5 bounds it.
-- Pages already open call the new code at once when a release replaces one that is more than 12 hours old (Skew Protection counts from a release's creation). If the new code asks for more than those pages send, it refuses them. So a stricter check accepts what the previous release's pages send until the release after it.
+- Pages already open call the new code at once when a release replaces one that is more than 12 hours old (Skew Protection counts from a release's creation). If the new code asks for more than those pages send, it refuses them. So a stricter check must handle what older pages send for at least a day ([input compatibility](../guides/release/promote-to-production.md#input-compatibility)).
 - A request that reaches no code of ours, such as one Next itself refuses, is not seen. Neither is a page that asks for something that is not there (`NOT_FOUND`): a learner can meet that on a page that works.
 
 ## Verification
@@ -74,7 +74,7 @@ Option 1, in two steps. Each is a pull request of its own.
 - [ ] Step 1. A test sends each of the 32 requests something wrong, and expects its own name, or none for the four lists. Another lets the sign-in check, `after` and the alert fail, and expects the same reply.
 - [ ] Step 1. In a full E2E run, the server log shows `page_request_refused` only for the three tests that send a bad ID on purpose, all from removing a bookmark.
 - [ ] Step 1. On the dev preview, signed in, two different requests with a made-up ID write two warnings and raise two alerts, and a repeat raises none. After promotion, one on production, and the owner has the email.
-- [ ] Step 2. Tests that fail first: none for the first failure of a request, one for the second, and one without a name when the counter cannot be read.
+- [ ] Step 2. Tests that fail first: none for the first failure of a request, one for the second, and one without a name when the counter cannot be read. The same for changed terms.
 
 ## Related
 

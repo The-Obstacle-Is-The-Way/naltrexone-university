@@ -30,6 +30,11 @@ app/, lib/, db/    -> Outermost layer. Next.js framework code.
 - **ApplicationError** with typed error codes for all error handling
 - **Fakes over mocks** in tests (in-memory implementations of ports)
 
+## What a page sends
+
+- The owner is alerted when a request refuses what a page sent with `VALIDATION_ERROR`: it means that the page is broken. If a correct page can meet the refusal, give the error a `details.reason`.
+- Asking a page for more, or for something else? Pages already open still send the old shape: see [input compatibility](../../docs/guides/release/promote-to-production.md#input-compatibility).
+
 ## SDK method extraction
 
 When extracting SDK methods into variables (Stripe, Clerk, etc.), always `.bind()` to preserve `this` context. SDK internals use `this._makeRequest()` — detaching loses it.
