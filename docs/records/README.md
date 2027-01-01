@@ -29,7 +29,6 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
-|[DEBT-556](./debt-556-monitor-database-availability.md)|Monitor database availability|P3|Open — return the deferred check to Waiting|
 |[DEBT-557](./debt-557-practice-session-page-has-no-named-stage.md)|The practice session page has no named stage|P2|Verifying — check both modes, expiry and a second tab on the dev preview, then verify promotion; due 2027-01-12|
 
 ## Waiting
@@ -40,6 +39,7 @@ Each trigger names its source ID. A split record may still be Active. Find close
 |----|------------|----------|-------------|
 |DEBT-557|Replace page flags with a reducer. Test every event at every stage. Keep request guards and browser checks.|P3|The next PR after this fix changes practice session page behavior.|
 |DEBT-557|Retire the session input of `getNextQuestion`. Keep Quick Practice.|P3|A later release shows in a deployment test that old pages cannot reach the session branch.|
+|DEBT-556|Move the uptime monitor to `/api/health`, as the [pre-sale checklist](../business/README.md#before-the-first-live-sale) says.|P3|The owner is ready to sell, or a live subscription appears first.|
 |DEBT-539|Remove `scripts/seed-production.ts` and `pnpm db:seed:prod` (DEBT-532), their callers and obsolete tests and instructions. Retain the managed seed and shared `scripts/seed-environment-targets.ts` guards. Test the remaining entry points.|P3|The [pre-sale checklist](../business/README.md#before-the-first-live-sale) records the production bootstrap date and release. Open a code PR then. Recheck DEBT-483 separately.|
 |DEBT-483|Once a database has an active release, the managed seed refuses it rather than staging a release.|P3|A release is bootstrapped on any database the managed seed serves.|
 |DEBT-483|Build ADR-021 phase 5’s read-only release-zero inventory export. This is separate from the production bootstrap.|P3|The [owner confirms](../business/README.md#dated-and-recurring-checks) that the content repository’s SPEC-005 and SPEC-007 implement `stored-fields-json-v1`.|

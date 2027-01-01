@@ -934,6 +934,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-549 · Billing Opens a General Portal for Cancellation · Resolved · 2026-12-29 · docs/records/debt-549-billing-opens-a-general-portal-for-cancellation.md · #1923 · e3da2caed495f3df93a3769c01de1f51c6e363e3
 - DEBT-552 · A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment · Resolved · 2026-12-30 · docs/records/debt-552-checkout-can-finish-without-consent-evidence.md · #1928 · a948e15dc1c6c38a12d6958cb9b8fe46ee8e823a
 - DEBT-553 · Commercial Terms Have No Single Owner · Resolved · 2026-12-28 · docs/records/debt-553-commercial-terms-have-no-single-owner.md · #1920 · 02fe7adad75e98ebe3e4a23f9e9d06f8c5aae6b6
+- DEBT-556 · Monitor Database Availability · Reclassified · 2026-12-31 · docs/records/debt-556-monitor-database-availability.md · #1934 · e88333ccc918c412ea4007a348a0eb8dd8a51b19
 
 ## Frontend (FE prefix, retired)
 
