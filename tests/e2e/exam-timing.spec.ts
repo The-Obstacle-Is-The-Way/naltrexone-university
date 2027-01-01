@@ -1,4 +1,4 @@
-import { expect, type Request } from '@playwright/test';
+import { expect, type Request, type Route } from '@playwright/test';
 import {
   E2E_CLERK_AUTH_STATE_PATH,
   signInWithClerkPassword,
@@ -18,6 +18,14 @@ const TIMING_ACTION = 'getPracticeSessionTiming';
 // Quiet time before the return: CI's bursts of reported action aborts on a
 // new session ended within 600 ms (BUG-337); their causes remain unproven.
 const QUIET_MS = 1_000;
+const SLEPT_MS = 60_000;
+
+/** The seconds in a countdown such as "4:59". */
+function seconds(value: string | null): number {
+  const match = /^(\d+):(\d{2})$/.exec(value ?? '');
+  if (!match) throw new Error('Expected a minute-and-second countdown');
+  return Number(match[1]) * 60 + Number(match[2]);
+}
 
 test('a fast browser clock preserves the answer until server exam expiry', async ({
   page,
@@ -126,11 +134,6 @@ test('a fast browser clock preserves the answer until server exam expiry', async
 
   const timer = page.getByRole('timer', { name: 'Exam time remaining' });
   const remaining = timer.locator('[aria-hidden="true"]');
-  const seconds = (value: string | null) => {
-    const match = /^(\d+):(\d{2})$/.exec(value ?? '');
-    if (!match) throw new Error('Expected a minute-and-second countdown');
-    return Number(match[1]) * 60 + Number(match[2]);
-  };
   // A countdown from the browser's clock would start 20 seconds short.
   const before = seconds(await remaining.textContent());
   expect(before).toBeGreaterThan(EXAM_SECONDS - CLOCK_SKEW_MS / 1_000);
@@ -217,4 +220,46 @@ test('a fast browser clock preserves the answer until server exam expiry', async
     .locator('[data-slot="card"]')
     .filter({ has: page.getByText('Answered', { exact: true }) });
   await expect(answered).toHaveText('Answered1');
+});
+
+// BUG-407. The browser tests cover the cases. This checks that a clock read
+// which finds no network fails in the real app too, so the page can ask again.
+test('the exam clock corrects itself after a sleep, once the network is back', async ({
+  page,
+}) => {
+  // A signed-in flow with a seeded subscription (the guide's 120_000 tier).
+  test.setTimeout(120_000);
+  await runE2EUserStateReset();
+  await signInWithClerkPassword(page);
+  await ensureSubscribed(page);
+  const actionNames = readServerActionNames();
+  expect([...actionNames.values()]).toContain(TIMING_ACTION);
+  await startSession(page, 'exam', 5);
+  const remaining = page
+    .getByRole('timer', { name: 'Exam time remaining' })
+    .locator('[aria-hidden="true"]');
+  const shown = async () => seconds(await remaining.textContent());
+  const before = await shown();
+
+  // Only the clock reads lose the network, so Clerk's requests cannot decide
+  // the result. Like a sleep, this leaves performance.now behind.
+  let lostReads = 0;
+  const loseClockReads = (route: Route) => {
+    const id = route.request().headers()['next-action'] ?? '';
+    if (actionNames.get(id) !== TIMING_ACTION) return route.fallback();
+    lostReads += 1;
+    return route.abort('internetdisconnected');
+  };
+  await page.route('**/app/practice/**', loseClockReads);
+  await page.evaluate((sleptMs) => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() - sleptMs;
+  }, SLEPT_MS);
+  await expect.poll(shown).toBeGreaterThan(before);
+
+  // The page asks at most every 5 seconds: one pause, then two lost reads.
+  await expect.poll(() => lostReads, { timeout: 20_000 }).toBeGreaterThan(1);
+  await page.unroute('**/app/practice/**', loseClockReads);
+  // The next try succeeds.
+  await expect.poll(shown, { timeout: 15_000 }).toBeLessThan(before);
 });
