@@ -145,6 +145,14 @@ export function usePracticeSessionPageModel(
     questionFlow.setSessionMode(null);
   }, [sessionId, questionFlow.resetQuestionState, questionFlow.setSessionMode]);
 
+  const showReadError = useCallback(
+    (message: string) => {
+      questionFlow.resetQuestionState();
+      questionFlow.setLoadState({ status: 'error', message });
+    },
+    [questionFlow.resetQuestionState, questionFlow.setLoadState],
+  );
+
   const onReviewEnded = useCallback(
     (canCommit: () => boolean) => {
       fireAndForget(
@@ -301,8 +309,23 @@ export function usePracticeSessionPageModel(
       getPracticeSessionTiming({ sessionId }),
       STANDARD_READ_TIMEOUT_MS,
     );
-    return result.ok ? result.data : null;
-  }, [sessionId]);
+    if (result.ok) return result.data;
+    // BUG-405: this read asks only about the session, so NOT_FOUND means the
+    // exam was abandoned in another tab. Close it here too, or the timer would
+    // submit it every few seconds until the tab closes.
+    if (result.error.code === 'NOT_FOUND' && canUpdateExam()) {
+      lockCompletedSession();
+      reviewStage.resetReview();
+      showReadError(getActionResultErrorMessage(result));
+    }
+    return null;
+  }, [
+    canUpdateExam,
+    lockCompletedSession,
+    reviewStage.resetReview,
+    sessionId,
+    showReadError,
+  ]);
   const timerState = useExamTimer({
     deadlineAt,
     remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
@@ -338,14 +361,6 @@ export function usePracticeSessionPageModel(
       questionFlow.setSessionMode,
       reviewStage.setSummary,
     ],
-  );
-
-  const showReadError = useCallback(
-    (message: string) => {
-      questionFlow.resetQuestionState();
-      questionFlow.setLoadState({ status: 'error', message });
-    },
-    [questionFlow.resetQuestionState, questionFlow.setLoadState],
   );
 
   const readRecoverySummary = useCallback(() => {

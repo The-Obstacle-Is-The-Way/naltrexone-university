@@ -475,6 +475,25 @@ describe('returning to a cached session', () => {
     await expect.element(screen.getByRole('timer')).toMatchTextContent('0:4');
   });
 
+  it('closes an exam that the learner abandoned while away (BUG-405)', async () => {
+    vi.useFakeTimers();
+    const screen = await openExam();
+    await screen.getByRole('radio', { name: 'Option A' }).click();
+    await screen.rerender(sessionPage('hidden'));
+    const missing = errorResult('NOT_FOUND', 'Practice session not found');
+    getPracticeSessionTimingMock.mockResolvedValue(missing);
+    finalizeExamAnswersMock.mockResolvedValue(missing);
+
+    await screen.rerender(sessionPage('visible'));
+
+    await expect
+      .element(screen.getByText('Practice session not found'))
+      .toBeVisible();
+    await expect.element(screen.getByRole('timer')).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
+  });
+
   it.each(['before', 'during', 'after'])(
     'submits the choice first on return when the learner leaves %s the submission at zero',
     {
