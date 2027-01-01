@@ -37,27 +37,31 @@ One answer at most: the last choice, if it was not saved yet. It needed a reques
 
 ## Resolution (decided)
 
-Option 1. The page sends the submission to `POST /api/practice/exam-submission`, which calls the same controller as the server action did. ADR-011 now says when a request needs a route of its own, and what such a route must check.
+Option 1, for the submission at zero. The page sends it to `POST /api/practice/exam-submission`, which calls the same controller as the server action. ADR-011 now says when a request needs a route of its own, and what such a route must check.
 
 - **Same release.** The request names the release its page came from, as Next's own requests do, so Skew Protection covers it.
 - **Same site.** Next checks that a server action comes from this site. A route does not get that check, so the handler makes it.
-- **A new order of replies.** The submission's answer can now come before the reply to an earlier save. The server refuses that save, because the exam is over. That used to make the page read the results again over the ones it had just received. It now ignores such a refusal.
+- **A retry does not wait either.** It used to follow a clock read, which Next's queue can also hold back. It now comes 5 seconds after a failed submission, whether or not the clock has answered.
+- **A new order of replies.** The server can now refuse an earlier save because the exam is over, before or after the submission's own answer arrives. The page shows the first results it gets and leaves them alone.
+
+The learner's own **Submit exam** stays a server action. Their choices are saved by then, and in Next's queue nothing they do next can overtake it. The first version of this fix moved it too, and its independent review found two faults. A page opened before the release could no longer submit, because Next leaves an unused action out of the build. And a submission that had timed out could still arrive, and end an exam the learner had gone back to.
 
 **What stays.**
 
-- A page loaded before this release still calls the old server action, which therefore stays for now.
 - A learner who comes back more than 15 seconds after zero still loses an unsaved choice, by R7.
 - The question list under the scores is still a server action. If the stuck request outlasts the list's own 10 seconds, the list says that it is taking too long. **Review Answers** works once the connection does.
 
 ## Verification
 
 - [x] `tests/e2e/exam-timing.spec.ts` holds a clock read forever before zero. Without the fix the exam never submits. With it the last choice counts.
-- [x] `use-practice-session-page-model-late-answers.browser.spec.tsx`: a save, a question or a mark refused after the submission leaves the results alone.
+- [x] `use-practice-session-page-model-late-answers.browser.spec.tsx`: a save, a question or a mark refused before or after the results arrive does not lose or replace them.
+- [x] `use-exam-timer.browser.spec.tsx`: a retry comes after 5 seconds while the clock read hangs.
+- [x] `use-practice-session-page-model-review-stage.browser.spec.tsx`: the learner's own submission does not use the route.
 - [x] `exam-submission.test.ts` and `app/api/practice/exam-submission/route.test.ts`: the request, its failures, and a request from another site.
 - [x] The case under Evidence again, in a production build with the fix: the submission reaches the server 0.8 seconds after zero, and the last choice counts.
 - [x] The same 3,000 random exams with the fix: 813 lose a choice instead of 847, and none of them waited for another request. In the rest, the learner came back too late or the submission itself was too slow.
-- [ ] Verify promotion. On the dev preview, the request carries `x-deployment-id`, and a signed-out one goes to sign-in.
-- [ ] In a release at least a day after that one, delete `finalizeExamAnswers` from `src/adapters/controllers/practice-actions.ts`.
+- [x] 360 exams on a real Postgres. Each got its submission together with either a save and a mark, or a second submission. Every stored choice was graded, the last choice won over an earlier save, and each exam ended once.
+- [ ] Verify promotion. On the dev preview, the request at zero carries `x-deployment-id`, and a signed-out one goes to sign-in.
 
 ## Related
 

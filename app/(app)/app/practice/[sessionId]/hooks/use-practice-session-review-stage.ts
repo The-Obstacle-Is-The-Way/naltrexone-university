@@ -132,7 +132,11 @@ export function usePracticeSessionReviewStage(
       options?: Partial<
         Pick<
           EndSessionInput,
-          'finalizeSessionFn' | 'onlyIfExpired' | 'setLoadState' | 'setSummary'
+          | 'canShowResults'
+          | 'finalizeSessionFn'
+          | 'onlyIfExpired'
+          | 'setLoadState'
+          | 'setSummary'
         >
       >,
     ) => {
@@ -154,7 +158,6 @@ export function usePracticeSessionReviewStage(
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
         },
         isMounted: input.canUpdateExam ?? input.isMounted,
-        canShowResults: input.isMounted,
         ...options,
       }).finally(() => {
         if (pendingSubmission.current?.result === result)

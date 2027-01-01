@@ -73,6 +73,20 @@ async function runOutDuring(action: 'save' | 'question' | 'mark') {
   return { screen, submission, results, save, question, mark };
 }
 
+/** What the server answers to an earlier request once the exam is over. */
+function refuse({
+  save,
+  question,
+  mark,
+}: Pick<
+  Awaited<ReturnType<typeof runOutDuring>>,
+  'save' | 'question' | 'mark'
+>) {
+  save.resolve(alreadyEnded);
+  question.resolve(ok({ stage: 'over', mode: 'exam' }));
+  mark.resolve(alreadyEnded);
+}
+
 // The submission at zero does not wait for the page's other requests (BUG-412),
 // so they can be answered after it, and refused before it is answered.
 describe('an answer that comes after the results of an exam', () => {
@@ -88,9 +102,7 @@ describe('an answer that comes after the results of an exam', () => {
       submission.resolve(finishedExam);
       await expect.element(results).toBeVisible();
 
-      pending.save.resolve(alreadyEnded);
-      pending.question.resolve(ok({ stage: 'over', mode: 'exam' }));
-      pending.mark.resolve(alreadyEnded);
+      refuse(pending);
       await vi.advanceTimersByTimeAsync(6_000);
 
       await expect.element(results).toBeVisible();
@@ -137,7 +149,7 @@ describe('a refusal that comes before the results of an exam', () => {
   });
 
   /** The page then reads the results itself, as if another tab ended the exam. */
-  async function refuseFirst(action: 'save' | 'mark') {
+  async function refuseFirst(action: 'save' | 'question' | 'mark') {
     const read =
       createDeferred<
         Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
@@ -145,13 +157,13 @@ describe('a refusal that comes before the results of an exam', () => {
     getPracticeSessionSummaryMock.mockReturnValue(read.promise);
     const { screen, submission, results, ...pending } =
       await runOutDuring(action);
-    pending[action].resolve(alreadyEnded);
+    refuse(pending);
     await vi.advanceTimersByTimeAsync(0);
     expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
     return { screen, submission, results, read };
   }
 
-  it.each(['save', 'mark'] as const)(
+  it.each(['save', 'question', 'mark'] as const)(
     'shows the results the submission brings when it refuses a %s and the page cannot read them',
     async (action) => {
       const { screen, submission, results } = await refuseFirst(action);

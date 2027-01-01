@@ -297,6 +297,7 @@ export function usePracticeSessionPageModel(
       return await reviewStage.finalizeExamSession(attempt.draft, {
         onlyIfExpired: true,
         finalizeSessionFn: submitExpiredExam,
+        canShowResults: isMounted,
         setSummary: showSummary,
       });
     } catch (error) {
@@ -316,6 +317,7 @@ export function usePracticeSessionPageModel(
     cutoff,
     deadlineAt,
     canUpdateExam,
+    isMounted,
     questionFlow.getCurrentExamDraft,
     questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
