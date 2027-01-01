@@ -24,6 +24,9 @@ function QuestionFlowCoreProbe() {
       <div data-testid="has-submit-result">
         {String(core.submitResult !== null)}
       </div>
+      <div data-testid="submit-result-attempt-id">
+        {core.submitResult ? String(core.submitResult.attemptId) : ''}
+      </div>
       <div data-testid="submit-result-is-correct">
         {core.submitResult ? String(core.submitResult.isCorrect) : ''}
       </div>
@@ -482,6 +485,11 @@ test('restores submitResult when previousSubmission exists in session data', asy
   await expect
     .element(screen.getByTestId('has-submit-result'))
     .toMatchTextContent('true');
+  // The server sends no attempt ID with a reopened answer. A made-up one made
+  // it refuse every rating of that question (BUG-403).
+  await expect
+    .element(screen.getByTestId('submit-result-attempt-id'))
+    .toHaveTextContent('null');
   await expect
     .element(screen.getByTestId('submit-result-is-correct'))
     .toMatchTextContent('false');

@@ -311,8 +311,9 @@ export function usePracticeSessionPageModel(
     );
     if (result.ok) return result.data;
     // BUG-405: this read asks only about the session, so NOT_FOUND means the
-    // exam was abandoned in another tab. Close it here too, or the timer would
-    // submit it every few seconds until the tab closes.
+    // learner no longer has this exam, most likely because they abandoned it.
+    // Close it here too, or the timer would submit it every few seconds until
+    // the tab closes.
     if (result.error.code === 'NOT_FOUND' && canUpdateExam()) {
       lockCompletedSession();
       reviewStage.resetReview();
