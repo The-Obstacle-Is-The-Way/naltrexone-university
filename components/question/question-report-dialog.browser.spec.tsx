@@ -16,6 +16,7 @@ const REPORT_FAILURE_MESSAGE =
 // PointerEvent.button
 const MAIN_BUTTON = 0;
 const BACK_BUTTON = 3;
+const FORWARD_BUTTON = 4;
 
 type SubmitReport = (input: QuestionReportSubmitInput) => Promise<boolean>;
 
@@ -223,7 +224,7 @@ test('comes back with the focus on the reason the learner chose', async () => {
   await expect.element(reason).toBeChecked();
 });
 
-test("keeps the text when a mouse's Back button is pressed beside the form", async () => {
+test("keeps the text when a mouse's Back or Forward button is pressed beside the form", async () => {
   const screen = await render(<DialogProbe />);
   await screen.getByRole('button', { name: 'Give feedback' }).click();
   const details = screen.getByRole('textbox', { name: /Add details/ });
@@ -241,6 +242,8 @@ test("keeps the text when a mouse's Back button is pressed beside the form", asy
   };
 
   await pressBesideForm(BACK_BUTTON);
+  await expect.element(details).toHaveValue('The stem does not say');
+  await pressBesideForm(FORWARD_BUTTON);
   await expect.element(details).toHaveValue('The stem does not say');
 
   await pressBesideForm(MAIN_BUTTON);

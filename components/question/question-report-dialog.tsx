@@ -57,6 +57,7 @@ export type QuestionReportDialogFormProps = {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** The chosen category, or the first one. */
   currentCategoryInputRef?: React.Ref<HTMLInputElement>;
+  submitButtonRef?: React.Ref<HTMLButtonElement>;
 };
 
 export function QuestionReportDialogForm({
@@ -72,6 +73,7 @@ export function QuestionReportDialogForm({
   onCommentChange,
   onSubmit,
   currentCategoryInputRef,
+  submitButtonRef,
 }: QuestionReportDialogFormProps) {
   const errorId = useId();
   const counterId = useId();
@@ -183,7 +185,7 @@ export function QuestionReportDialogForm({
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button ref={submitButtonRef} type="submit" disabled={isSubmitting}>
             Submit feedback
           </Button>
         </DialogFooter>
@@ -199,6 +201,7 @@ export function QuestionReportDialog({
   const { notify } = useNotification();
   const [validationError, setValidationError] = useState<string | null>(null);
   const currentCategoryInputRef = useRef<HTMLInputElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const failureId = useId();
   const isSending = report.status === 'sending';
@@ -244,10 +247,12 @@ export function QuestionReportDialog({
         }
         onOpenAutoFocus={(event) => {
           // By default the first category gets the focus. If the form comes
-          // back with another one chosen, Space would then change it.
-          if (!report.category || isSending) return;
+          // back with another one chosen, Space would then change it. After a
+          // failure, the button brings the message above it into view.
+          if (isSending) return;
           event.preventDefault();
-          currentCategoryInputRef.current?.focus();
+          const target = hasFailed ? submitButtonRef : currentCategoryInputRef;
+          target.current?.focus();
         }}
         onPointerDownOutside={(event) => {
           // The learner is leaving the page, not the form.
@@ -271,6 +276,7 @@ export function QuestionReportDialog({
           onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
           currentCategoryInputRef={currentCategoryInputRef}
+          submitButtonRef={submitButtonRef}
         />
       </DialogContent>
     </Dialog>

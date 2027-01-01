@@ -166,9 +166,6 @@ export function Probe({
       <div data-testid="question-rating">
         {output.questionFeedback.rating ?? 'none'}
       </div>
-      <div data-testid="is-report-open">
-        {output.questionFeedback.report.isOpen ? 'true' : 'false'}
-      </div>
       <button
         type="button"
         data-testid="select-choice-1"
@@ -210,13 +207,6 @@ export function Probe({
         onClick={() => void output.questionFeedback.onRate('helpful')}
       >
         Trigger rate good
-      </button>
-      <button
-        type="button"
-        data-testid="trigger-open-report"
-        onClick={() => output.questionFeedback.report.setOpen(true)}
-      >
-        Trigger open report
       </button>
       <button
         type="button"

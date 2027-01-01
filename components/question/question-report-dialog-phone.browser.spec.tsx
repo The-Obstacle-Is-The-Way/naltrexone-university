@@ -21,6 +21,11 @@ test('the whole form can be reached on a small phone', async () => {
   );
   const form = screen.getByRole('dialog');
   await expect.element(form).toBeVisible();
+  // It opens at its top, which would leave the failure out of sight.
+  await expect.element(form.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect
+    .element(form.getByRole('button', { name: 'Submit feedback' }))
+    .toHaveFocus();
 
   for (const part of [
     form.getByRole('heading', { name: 'Give feedback' }),

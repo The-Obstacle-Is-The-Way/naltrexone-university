@@ -35,13 +35,13 @@ A learner whose report failed saw only that the form could be used again, and co
 
 ## Resolution (decided)
 
-Option 1. The page keeps the failure with the report (BUG-409), so a learner who was away finds it in the form when they return. It stays until they send the report again. A toast still tells a learner who is on another question by then, unless that question's form is open.
+Option 1. The page keeps the failure with the report (BUG-409), and the form opens with it in view. On a reviewed question the form is open when a learner comes back. Elsewhere it is closed, as before, and shows the failure once they open it. It stays until they send the report again. A toast still tells a learner who is on another question by then, unless that question's form is open.
 
 ## Verification
 
 - [x] `question-report-dialog.browser.spec.tsx`: the message is in the form and nowhere else, clears while the report is sent again, and waits for a learner who was away.
-- [x] `question-report-dialog-phone.browser.spec.tsx` loads the app's styles on a 375 × 553 screen and reaches the title, the message and both buttons. Both tests failed first, and removing any part of the fix fails one.
-- [ ] On the dev preview, fail a report with the network off, at desktop and phone size. Then verify promotion.
+- [x] `question-report-dialog-phone.browser.spec.tsx` loads the app's styles on a 375 × 553 screen and shows the message and reaches the title and both buttons. Both tests failed first, and removing any part of the fix fails one.
+- [ ] Verify promotion. Its check on the dev preview: fail a report with the network off, at desktop and phone size.
 
 ## Related
 
