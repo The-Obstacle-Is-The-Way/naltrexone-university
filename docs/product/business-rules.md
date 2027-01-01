@@ -185,11 +185,14 @@ A hold blocks its exact revision from activation. A published replacement remain
 
 An item the learner left unanswered has no answer of theirs to show. Its review shows the version their session asked.
 
+If that version's answer was corrected since, the review leaves its explanation out and says why, because it was written for the old answer ([F-5's ungraded form](../design-system/pattern-registry.md#f-5-feedback-answer-card)).
+
 - `src/application/use-cases/get-question-for-view.test.ts`: `shows the revision the learner answered for a question still published`
 - `src/application/use-cases/get-question-for-view.test.ts`: `shows an unanswered item of a finished session as its bound revision while the question is published`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `explains the version it shows when the learner answers the newer one between its two reads`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `shows nothing of a session review in the review from Bookmarks`
 - `app/(app)/app/questions/[slug]/question-page-client-updated-question.browser.spec.tsx`: `takes a new answer on the current version only`
+- `components/question/feedback-ungraded.test.tsx`: `says why the explanation is not shown`
 
 ### R26. A release built from unchanged content keeps the question's current revision, even when the same content was stored in an earlier revision.
 
