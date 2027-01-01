@@ -25,6 +25,12 @@ import { createSubscription, createUser } from '@/src/domain/test-helpers';
 
 vi.mock('server-only', () => ({}));
 
+// The trial banner's dialog needs Next's router, which no test mounts.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
 const user = createUser({ id: crypto.randomUUID() });
 const active = createSubscription({ userId: user.id });
 const inTrial = createSubscription({

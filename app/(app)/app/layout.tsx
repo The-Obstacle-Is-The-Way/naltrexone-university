@@ -202,7 +202,7 @@ export function TrialCountdownBanner({
   plan: SubscriptionPlan;
   trialEndsAt: Date;
   ending: TrialEnding;
-  createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
+  createTrialPaymentMethodActionFn: typeof createTrialPaymentMethodAction;
 }) {
   const pricing = PRICING_DATA[plan];
   return (
@@ -276,7 +276,7 @@ export async function renderAppLayout(input: {
   enforceEntitledAppUserFn?: () => Promise<EntitledAppUser>;
   authNavFn?: () => Promise<React.ReactNode>;
   mobileNav?: React.ReactNode;
-  createTrialPaymentMethodActionFn?: (formData: FormData) => Promise<void>;
+  createTrialPaymentMethodActionFn?: typeof createTrialPaymentMethodAction;
   nowFn?: () => Date;
 }): Promise<React.ReactElement> {
   const enforceEntitledAppUserFn =

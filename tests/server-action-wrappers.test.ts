@@ -59,17 +59,19 @@ describe('exported server action wrappers', () => {
       subscribeAnnualAction,
       toPricingRoute({ checkout: 'error', plan: 'annual' }),
     ],
-    [
-      'createTrialPaymentMethodAction',
-      createTrialPaymentMethodAction,
-      `${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
-    ],
   ])(
     '%s rejects an empty form at its own page',
     async (_name, action, target) => {
       expect(await redirectTarget(action)).toBe(target);
     },
   );
+
+  // Its form is in the layout: a redirect would build every page there again.
+  it('createTrialPaymentMethodAction answers an empty form, and the page moves', async () => {
+    await expect(
+      createTrialPaymentMethodAction(new FormData()),
+    ).resolves.toEqual({ refused: true });
+  });
 
   // The unit environment has no app configuration, so the billing controller
   // cannot load its dependencies. The actions share one logic module, and
@@ -103,7 +105,8 @@ describe('exported server action wrappers', () => {
   ])('an empty form is reported as a refused %s', async (request, action) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
-    await redirectTarget(action);
+    // Three of them end in a redirect, which Next throws.
+    await action(new FormData()).catch(() => {});
 
     expect(warn.mock.calls).toEqual([
       [expect.objectContaining({ request }), 'page_request_refused'],

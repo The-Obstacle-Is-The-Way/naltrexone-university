@@ -61,7 +61,7 @@ describe('billing result diagnostics', () => {
           throw new Error('redirect');
         },
       }),
-    ).rejects.toThrow('redirect');
+    ).resolves.toEqual({ refused: true });
     expect(serialized.lines).toHaveLength(1);
     expect(log).not.toHaveBeenCalled();
   });
@@ -110,7 +110,7 @@ describe('billing result diagnostics', () => {
           throw new Error('redirect');
         },
       }),
-    ).rejects.toThrow('redirect');
+    ).resolves.toEqual({ refused: true });
     expect(serialized.lines).toHaveLength(0);
     expect(log).toHaveBeenCalledExactlyOnceWith(
       { errorCode: 'NOT_FOUND' },

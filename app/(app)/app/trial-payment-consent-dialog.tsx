@@ -1,6 +1,8 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import type { TrialPaymentMethodOutcome } from '@/app/(app)/app/trial-payment-method-action-handler';
 import { ConsentSubmitButton } from '@/components/consent-submit-button';
 import { ConsentTerms } from '@/components/consent-terms';
 import { IdempotencyKeyField } from '@/components/idempotency-key-field';
@@ -15,7 +17,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { useNotification } from '@/components/ui/notification-provider';
 import type { CheckoutConsent } from '@/lib/pricing-data';
+import { TRIAL_CARD_REFUSED_ROUTE } from '@/lib/routes';
 import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 /**
@@ -43,12 +47,47 @@ export function TrialPaymentConsentDialog({
   /** The user who reads these terms, as in the checkout dialog (BUG-411). */
   shownTo: string;
   terms: TrialPaymentTerms;
-  createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
+  createTrialPaymentMethodActionFn: (
+    formData: FormData,
+  ) => Promise<TrialPaymentMethodOutcome>;
 }) {
+  const router = useRouter();
+  const { notify } = useNotification();
+  const [isOpen, setIsOpen] = useState(false);
+  // Which opening of the dialog is on screen, or null while it is closed.
+  const openingRef = useRef<symbol | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { plan, consent, disclosureVersion, trialEndsAt } = terms;
+
+  // The move to Billing is made here and not by a redirect from the action.
+  // Next answers a form's redirect by building everything around the form
+  // again. This form is in the layout around every signed-in page, so the
+  // pages the learner left would lose what was not saved there.
+  async function addCard(formData: FormData): Promise<void> {
+    const opening = openingRef.current;
+    const outcome = await createTrialPaymentMethodActionFn(formData);
+    if (!outcome?.refused) return;
+    if (openingRef.current === opening) {
+      setDialogOpen(false);
+      router.push(TRIAL_CARD_REFUSED_ROUTE);
+    } else if (openingRef.current === null) {
+      // Someone who closed the dialog meanwhile stays where they are.
+      notify({ message: "We couldn't start adding your card.", tone: 'error' });
+    }
+    // The banner is in the layout, which an open page would keep as it was,
+    // with the terms just refused, perhaps another person's (BUG-411). Ask
+    // after the move: a refresh from the action raced it on a page from an
+    // older release, and the message in Billing could be lost.
+    router.refresh();
+  }
+
+  function setDialogOpen(open: boolean): void {
+    openingRef.current = open ? Symbol('opening') : null;
+    setIsOpen(open);
+  }
+
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={setDialogOpen}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -81,7 +120,7 @@ export function TrialPaymentConsentDialog({
         <form
           // An opt-in accepts one exact text: other terms start unchecked.
           key={`${plan}:${disclosureVersion}:${trialEndsAt}`}
-          action={createTrialPaymentMethodActionFn}
+          action={addCard}
           aria-label="Add a card"
           className="space-y-4"
         >

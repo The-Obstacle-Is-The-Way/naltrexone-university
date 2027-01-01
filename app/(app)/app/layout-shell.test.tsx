@@ -16,6 +16,12 @@ vi.mock('next/link', () => ({
   default: (props: Record<string, unknown>) => <a {...props} />,
 }));
 
+// The trial banner's dialog needs Next's router, which no test mounts.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
 const userId = crypto.randomUUID();
 
 type AppLayoutModule = typeof import('@/app/(app)/app/layout');

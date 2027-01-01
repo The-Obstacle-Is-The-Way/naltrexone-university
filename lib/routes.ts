@@ -18,6 +18,9 @@ export const ROUTES = {
   EXAM_SUBMISSION: '/api/practice/exam-submission',
 } as const;
 
+/** Billing says there that a trial's card was refused. */
+export const TRIAL_CARD_REFUSED_ROUTE = `${ROUTES.APP_BILLING}?error=trial_payment_method_failed`;
+
 export const AUTH_REDIRECT_QUERY_PARAM = 'redirect_url';
 
 // Clerk's sign-in and sign-up pages, for the proxy and the browser alike.
