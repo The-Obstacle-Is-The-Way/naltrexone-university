@@ -23,6 +23,8 @@ beforeAll(async () => {
   ({ QuestionView } = await import('./question-page-client'));
 });
 
+const choiceId = crypto.randomUUID();
+
 const question = {
   questionId: crypto.randomUUID(),
   slug: 'q2',
@@ -32,7 +34,7 @@ const question = {
   superseded: false,
   answerKeyChanged: false,
   review: { attemptId: crypto.randomUUID() },
-  choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
+  choices: [{ id: choiceId, label: 'A', textMd: 'Choice A' }],
 } satisfies QuestionViewProps['question'];
 
 const replacedQuestion = { ...question, superseded: true };
@@ -40,7 +42,7 @@ const replacedQuestion = { ...question, superseded: true };
 const answer = {
   attemptId: question.review.attemptId,
   isCorrect: true,
-  correctChoiceId: 'c1',
+  correctChoiceId: choiceId,
   explanationMd: 'Explanation',
   referenceMd: null,
   choiceExplanations: [],
