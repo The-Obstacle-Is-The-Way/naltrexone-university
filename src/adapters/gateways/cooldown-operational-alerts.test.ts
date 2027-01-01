@@ -143,6 +143,65 @@ describe('CooldownOperationalAlerts', () => {
     ]);
   });
 
+  it.each([
+    'page_request_refused.createCheckoutSession',
+    'page_request_refused.createPortalSession',
+    'page_request_refused.createTrialPaymentMethodSetupSession',
+  ] as const)('gives %s no limit but its own', async (kind) => {
+    const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
+
+    await expect(alerts.raise({ kind, count: 1 })).resolves.toBe('sent');
+
+    expect(sent.map((event) => event.kind)).toEqual([kind]);
+    expect(rateLimiter.inputs).toHaveLength(1);
+  });
+
+  it('holds the limit of five by itself when the shared one is unavailable', async () => {
+    const requests = [
+      'setBookmark',
+      'submitAnswer',
+      'getNextQuestion',
+      'rateQuestion',
+      'getTags',
+      'startPracticeSession',
+    ] as const;
+    const { alerts, advance } = setup(
+      [...requests, 'again'].map(() => new Error('connection refused')),
+    );
+    const raise = (request: (typeof requests)[number]) =>
+      alerts.raise({ kind: `page_request_refused.${request}`, count: 1 });
+
+    const outcomes: string[] = [];
+    for (const request of requests) outcomes.push(await raise(request));
+    expect(outcomes).toEqual([
+      ...Array.from({ length: 5 }, () => 'sent'),
+      'suppressed',
+    ]);
+
+    advance(OPERATIONAL_ALERT_COOLDOWN_MS);
+    await expect(raise('startPracticeSession')).resolves.toBe('sent');
+  });
+
+  it('sends in the next window what the limits held back in this one', async () => {
+    const { alerts, advance } = setup([
+      allowed(),
+      taken(),
+      allowed(),
+      allowed(),
+    ]);
+    const refused = {
+      kind: 'page_request_refused.setBookmark',
+      count: 1,
+    } as const;
+    // One minute before the window ends, and one minute after.
+    advance(5 * 60 * 60 * 1000 - 60_000);
+    await expect(alerts.raise(refused)).resolves.toBe('suppressed');
+    await expect(alerts.raise(refused)).resolves.toBe('suppressed');
+
+    advance(2 * 60_000);
+    await expect(alerts.raise(refused)).resolves.toBe('sent');
+  });
+
   // BUG-323's alert reports the same database failing, so suppressing the
   // event when the limiter fails would silence it.
   it('still sends, tagged, when the shared cooldown is unavailable, and only once per instance in six hours', async () => {

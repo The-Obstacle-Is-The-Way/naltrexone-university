@@ -70,10 +70,7 @@ export const OPERATIONAL_ALERT_KINDS = [
   'operational_alert_drill',
 ] as const;
 
-/**
- * The requests that our pages and forms send. Each list that the server draws
- * from an address is missing here: a visitor types the address.
- */
+/** The requests that our pages and forms send. */
 export type PageRequest =
   | 'countAvailableQuestions'
   | 'countAvailableQuestionsByStatus'
@@ -83,7 +80,9 @@ export type PageRequest =
   | 'discardPracticeSession'
   | 'endPracticeSession'
   | 'finalizeExamAnswers'
+  | 'getAttemptedQuestions'
   | 'getBookmarkQuestionIds'
+  | 'getBookmarks'
   | 'getBookmarkStatus'
   | 'getCompletedSessionQuestionsWithFeedback'
   | 'getIncompletePracticeSession'
@@ -94,8 +93,10 @@ export type PageRequest =
   | 'getPreviousAttempt'
   | 'getQuestionBySlug'
   | 'getQuestionRating'
+  | 'getSessionHistory'
   | 'getSessionQuestion'
   | 'getTags'
+  | 'getUserStats'
   | 'rateQuestion'
   | 'saveExamDraftAnswer'
   | 'setBookmark'

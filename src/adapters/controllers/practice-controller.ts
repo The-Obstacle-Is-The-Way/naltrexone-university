@@ -517,7 +517,7 @@ export const getPracticeSessionTiming = createAction({
 });
 
 export const getSessionHistory = createAction({
-  action: null,
+  action: 'getSessionHistory',
   schema: GetSessionHistoryInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

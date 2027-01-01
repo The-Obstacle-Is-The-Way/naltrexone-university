@@ -141,7 +141,7 @@ export const setBookmark = createAction({
 });
 
 export const getBookmarks = createAction({
-  action: null,
+  action: 'getBookmarks',
   schema: GetBookmarksInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {

@@ -8,6 +8,7 @@ import {
   ApplicationError,
 } from '@/src/application/errors';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
 describe('createAction', () => {
   it('returns VALIDATION_ERROR when input fails schema', async () => {
@@ -15,7 +16,7 @@ describe('createAction', () => {
     const execute = vi.fn(async () => ({ ok: true }) as const);
 
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({ id: z.string().uuid() }).strict(),
       getDeps,
       execute,
@@ -48,7 +49,7 @@ describe('createAction', () => {
     });
 
     const action = createAction<{ name: string }, { message: string }, Deps>({
-      action: null,
+      action: 'getTags',
       schema: z.object({ name: z.string().min(1) }).strict(),
       getDeps,
       execute,
@@ -72,7 +73,7 @@ describe('createAction', () => {
     const execute = vi.fn(async () => ({ ok: true }) as const);
 
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({}).strict(),
       getDeps,
       execute,
@@ -94,7 +95,7 @@ describe('createAction', () => {
     const logger = new FakeLogger();
 
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({}).strict(),
       getDeps,
       execute,
@@ -118,7 +119,7 @@ describe('createAction', () => {
 
   it('maps ApplicationError via handleError', async () => {
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({}).strict(),
       getDeps: async () => ({}),
       execute: async () => {
@@ -134,7 +135,7 @@ describe('createAction', () => {
 
   it('maps unknown errors to INTERNAL_ERROR via handleError', async () => {
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({}).strict(),
       getDeps: async () => ({}),
       execute: async () => {
@@ -151,7 +152,7 @@ describe('createAction', () => {
   it('uses options.logger when mapping unknown errors', async () => {
     const fakeLogger = new FakeLogger();
     const action = createAction({
-      action: null,
+      action: 'getTags',
       schema: z.object({}).strict(),
       getDeps: async () => ({}),
       execute: async () => {
@@ -176,14 +177,12 @@ describe('createAction', () => {
     const input = { id: '11111111-1111-4111-8111-111111111111' };
 
     async function refusalsReported(
-      config: {
-        action: 'setBookmark' | null;
-        execute?: () => Promise<never>;
-      },
+      config: { execute?: () => Promise<never> },
       sent: unknown,
     ) {
       const reported: RefusedRequest[] = [];
       const action = createAction({
+        action: 'setBookmark',
         schema,
         getDeps: async () => ({}),
         execute: async () => ({}),
@@ -203,11 +202,9 @@ describe('createAction', () => {
     }
 
     it('is reported with its name and the fields that the input check refused', async () => {
-      await expect(
-        refusalsReported({ action: 'setBookmark' }, { id: 'not-a-uuid' }),
-      ).resolves.toEqual([
-        { request: 'setBookmark', message: 'Invalid input', fields: ['id'] },
-      ]);
+      await expect(refusalsReported({}, { id: 'not-a-uuid' })).resolves.toEqual(
+        [{ request: 'setBookmark', message: 'Invalid input', fields: ['id'] }],
+      );
     });
 
     it('is reported when a use case refused it', async () => {
@@ -215,9 +212,7 @@ describe('createAction', () => {
         throw new ApplicationError('VALIDATION_ERROR', 'Not in this session');
       };
 
-      await expect(
-        refusalsReported({ action: 'setBookmark', execute }, input),
-      ).resolves.toEqual([
+      await expect(refusalsReported({ execute }, input)).resolves.toEqual([
         { request: 'setBookmark', message: 'Not in this session', fields: [] },
       ]);
     });
@@ -239,15 +234,28 @@ describe('createAction', () => {
         throw error;
       };
 
-      await expect(
-        refusalsReported({ action: 'setBookmark', execute }, input),
-      ).resolves.toEqual([]);
+      await expect(refusalsReported({ execute }, input)).resolves.toEqual([]);
     });
 
-    it('is not one that the server sent itself, from an address', async () => {
-      await expect(
-        refusalsReported({ action: null }, { id: 'not-a-uuid' }),
-      ).resolves.toEqual([]);
+    it('is reported before the visitor has their reply', async () => {
+      const report = createDeferred<void>();
+      let replied = false;
+      const action = createAction({
+        action: 'setBookmark',
+        schema,
+        getDeps: async () => ({}),
+        execute: async () => ({}),
+      });
+      const reply = action({}, {}, { reportRefusal: () => report.promise });
+      void reply.then(() => {
+        replied = true;
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(replied).toBe(false);
+
+      report.resolve();
+      await expect(reply).resolves.toMatchObject({ ok: false });
     });
   });
 
@@ -266,7 +274,7 @@ describe('createAction', () => {
         async (deps?: { value: string }) => deps ?? { value: 'container' },
       );
       const action = createAction({
-        action: null,
+        action: 'getTags',
         schema: z.object({}).strict(),
         getDeps,
         execute: async () => {

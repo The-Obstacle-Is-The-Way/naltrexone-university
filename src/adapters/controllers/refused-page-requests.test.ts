@@ -29,14 +29,6 @@ const requests: Record<string, Request> = {
   ...tag,
 };
 
-// The server draws these from an address, and a visitor can type that.
-const DRAWN_FROM_AN_ADDRESS = [
-  'getAttemptedQuestions',
-  'getBookmarks',
-  'getSessionHistory',
-  'getUserStats',
-];
-
 // DEBT-559: the alert names the broken button, so each request must report
 // under its own name.
 describe('the name under which a refused request is reported', () => {
@@ -50,8 +42,6 @@ describe('the name under which a refused request is reported', () => {
     });
 
     expect(reply).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
-    expect(reported).toEqual(
-      DRAWN_FROM_AN_ADDRESS.includes(name) ? [] : [name],
-    );
+    expect(reported).toEqual([name]);
   });
 });

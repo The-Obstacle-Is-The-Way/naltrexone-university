@@ -7,6 +7,7 @@ import {
   parseHistoryTab,
   parseLimit,
   parseNonNegativeInt,
+  parseOffset,
   parseQuestionsSort,
   parseResultFilter,
   parseSessionModeFilter,
@@ -51,6 +52,15 @@ describe('app/(app)/app/history/history-search-params', () => {
 
     it('returns fallback when offset param is an empty array', () => {
       expect(parseNonNegativeInt([], 5)).toBe(5);
+    });
+  });
+
+  describe('parseOffset', () => {
+    it('starts at 0, and stops at the last offset that the server takes', () => {
+      expect(parseOffset(undefined)).toBe(0);
+      expect(parseOffset('40')).toBe(40);
+      expect(parseOffset('10000')).toBe(10_000);
+      expect(parseOffset('10001')).toBe(10_000);
     });
   });
 

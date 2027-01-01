@@ -16,11 +16,12 @@ import {
 
 // Neither can be injected into the app's own report: Clerk says here that a
 // learner is signed in, and Next keeps what is to run after the reply.
-const { afterReply } = vi.hoisted(() => ({
+const { afterReply, visitor } = vi.hoisted(() => ({
   afterReply: [] as Array<() => Promise<void>>,
+  visitor: { userId: 'user_signed_in' as string | null },
 }));
 vi.mock('@clerk/nextjs/server', () => ({
-  auth: async () => ({ userId: 'user_signed_in' }),
+  auth: async () => visitor,
 }));
 vi.mock('next/server', () => ({
   after: (work: () => Promise<void>) => {
@@ -33,6 +34,7 @@ const cleanup = createCleanupState();
 const ORIGINAL_ENV = snapshotProcessEnv();
 
 afterEach(async () => {
+  visitor.userId = 'user_signed_in';
   restoreProcessEnv(ORIGINAL_ENV);
   await cleanupAfterEach(db, cleanup);
 });
@@ -74,5 +76,17 @@ describe('a request that the server refuses', () => {
 
     await Promise.all(afterReply.splice(0).map((work) => work()));
     expect(await alertsCounted(key)).toBe(1);
+  });
+
+  // Anyone can send a made-up request to a public page.
+  it('alerts nobody when the visitor is not signed in', async () => {
+    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
+    visitor.userId = null;
+
+    await expect(
+      setBookmark({ questionId: 'not-a-uuid', bookmarked: true }),
+    ).resolves.toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+
+    expect(afterReply).toEqual([]);
   });
 });

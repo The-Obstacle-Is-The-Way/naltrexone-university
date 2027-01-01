@@ -1,6 +1,9 @@
 import { ROUTES } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
-import { MAX_PAGINATION_LIMIT } from '@/src/adapters/shared/validation-limits';
+import {
+  MAX_PAGINATION_LIMIT,
+  MAX_PAGINATION_OFFSET,
+} from '@/src/adapters/shared/validation-limits';
 import {
   isValidDifficulty,
   type QuestionDifficulty,
@@ -43,6 +46,10 @@ export function parseNonNegativeInt(
   if (!Number.isInteger(n)) return fallback;
   if (n < 0) return fallback;
   return n;
+}
+
+export function parseOffset(value: string | string[] | undefined): number {
+  return Math.min(parseNonNegativeInt(value, 0), MAX_PAGINATION_OFFSET);
 }
 
 export function parseLimit(value: string | string[] | undefined): number {

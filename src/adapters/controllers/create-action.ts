@@ -49,11 +49,8 @@ export function createAction<
   TDeps,
   TContainer = unknown,
 >(config: {
-  /**
-   * The request's name in logs and alerts. Null for a list that the server
-   * draws: its input is the address, and a visitor can type that.
-   */
-  action: PageRequest | null;
+  /** The request's name in logs and alerts. */
+  action: PageRequest;
   schema: ZodType<TInput, unknown>;
   getDeps: GetDepsFn<TDeps, TContainer>;
   execute: (
@@ -80,10 +77,10 @@ export function createAction<
 
     async function fail(error: unknown): Promise<ActionResult<never>> {
       const reply = handleError(error, {
+        action,
         ...(options?.logger ? { logger: options.logger } : {}),
-        ...(action ? { action } : {}),
       });
-      const fault = action && pageFault(action, reply);
+      const fault = pageFault(action, reply);
       if (fault) await reportRefusal?.(fault);
       return reply;
     }

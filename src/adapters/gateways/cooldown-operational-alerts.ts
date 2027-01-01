@@ -15,6 +15,13 @@ export const OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX = 'operational-alert:';
 // share a second limit. Five name the requests to start with; the log has all.
 const REFUSED_REQUESTS = 'page_request_refused';
 const REFUSED_REQUEST_ALERTS_PER_WINDOW = 5;
+// These have no limit but their own, so that no other alert can hide that
+// nobody can subscribe, add a card or manage billing.
+const PAYMENT_REQUESTS: ReadonlySet<OperationalAlertKind> = new Set([
+  'page_request_refused.createCheckoutSession',
+  'page_request_refused.createPortalSession',
+  'page_request_refused.createTrialPaymentMethodSetupSession',
+]);
 // The caller may be answering a user, and the limiter's database may be what
 // is failing: past this, the shared cooldown counts as unavailable.
 export const SHARED_COOLDOWN_TIMEOUT_MS = 1_000;
@@ -38,12 +45,23 @@ async function withinTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+function sharesTheLimit(kind: OperationalAlertKind): boolean {
+  return kind.startsWith(`${REFUSED_REQUESTS}.`) && !PAYMENT_REQUESTS.has(kind);
+}
+
+// The limiter's fixed windows start at multiples of their length since the
+// epoch.
+function windowStart(nowMs: number): number {
+  return nowMs - (nowMs % OPERATIONAL_ALERT_COOLDOWN_MS);
+}
+
 /**
  * The in-process cooldown. Containers are built per request, so production
  * shares one instance per server process.
  */
 export class LocalAlertCooldown {
   private readonly lastAdmittedAt = new Map<OperationalAlertKind, number>();
+  private refusedRequests = { window: 0, admitted: 0 };
 
   admit(kind: OperationalAlertKind, nowMs: number): boolean {
     const last = this.lastAdmittedAt.get(kind);
@@ -53,14 +71,23 @@ export class LocalAlertCooldown {
     this.lastAdmittedAt.set(kind, nowMs);
     return true;
   }
-}
 
-// The limiter's fixed windows start at multiples of their length since the
-// epoch; the event names the same window the shared cooldown counted it in.
-function cooldownWindowStart(nowMs: number): string {
-  return new Date(
-    nowMs - (nowMs % OPERATIONAL_ALERT_COOLDOWN_MS),
-  ).toISOString();
+  /** An alert that was held back may go out in the next window. */
+  holdForThisWindow(kind: OperationalAlertKind, nowMs: number): void {
+    this.lastAdmittedAt.set(kind, windowStart(nowMs));
+  }
+
+  admitRefusedRequest(nowMs: number): boolean {
+    const window = windowStart(nowMs);
+    if (this.refusedRequests.window !== window) {
+      this.refusedRequests = { window, admitted: 0 };
+    }
+    if (this.refusedRequests.admitted === REFUSED_REQUEST_ALERTS_PER_WINDOW) {
+      return false;
+    }
+    this.refusedRequests.admitted += 1;
+    return true;
+  }
 }
 
 export type CooldownOperationalAlertsDeps = {
@@ -88,12 +115,20 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
         return 'suppressed';
       }
       const sharedCooldown = await this.takeSharedCooldown(alert.kind);
-      if (sharedCooldown === 'taken') return 'suppressed';
+      if (
+        sharedCooldown === 'taken' ||
+        (sharesTheLimit(alert.kind) &&
+          !this.deps.localCooldown.admitRefusedRequest(nowMs))
+      ) {
+        this.deps.localCooldown.holdForThisWindow(alert.kind, nowMs);
+        return 'suppressed';
+      }
       await this.deps.send({
         kind: alert.kind,
         count: alert.count,
         sharedCooldown,
-        window: cooldownWindowStart(nowMs),
+        // The same window that the shared cooldown counted it in.
+        window: new Date(windowStart(nowMs)).toISOString(),
       });
       return 'sent';
     } catch (error) {
@@ -130,7 +165,7 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
   private async holdSharedLimits(kind: OperationalAlertKind): Promise<boolean> {
     if (!(await this.holdSharedLimit(kind, 1))) return false;
     return (
-      !kind.startsWith(`${REFUSED_REQUESTS}.`) ||
+      !sharesTheLimit(kind) ||
       this.holdSharedLimit(REFUSED_REQUESTS, REFUSED_REQUEST_ALERTS_PER_WINDOW)
     );
   }

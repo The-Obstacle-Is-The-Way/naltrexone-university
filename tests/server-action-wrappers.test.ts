@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelSubscriptionAction,
   manageBillingAction as manageBillingFromApp,
 } from '@/app/(app)/app/billing/manage-billing-actions';
 import { removeBookmarkAction } from '@/app/(app)/app/bookmarks/bookmarks-actions';
 import { createTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-method-actions';
+import { POST as submitExpiredExam } from '@/app/api/practice/exam-submission/route';
 import { manageBillingAction as manageBillingFromPricing } from '@/app/pricing/manage-billing-actions';
 import {
   subscribeAnnualAction,
   subscribeMonthlyAction,
 } from '@/app/pricing/subscribe-actions';
+import { logger } from '@/lib/logger';
 import { ROUTES, toPricingRoute } from '@/lib/routes';
 
 // Where Next's real redirect sends the browser: its digest reads
@@ -32,6 +34,10 @@ async function redirectTarget(
 // with production dependencies, and their tests inject through that module.
 // Each redirect target below is the one its action's page expects.
 describe('exported server action wrappers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('removeBookmarkAction rejects an empty form with a fresh signal at Bookmarks', async () => {
     const target = new URL(
       await redirectTarget(removeBookmarkAction),
@@ -86,6 +92,42 @@ describe('exported server action wrappers', () => {
       expect(await redirectTarget(action)).toBe(target);
     },
   );
+
+  // DEBT-559: a page that sends an incomplete form is broken, and the owner
+  // must hear of it. Every other test hands in a report of its own.
+  it.each([
+    ['setBookmark', removeBookmarkAction],
+    ['createCheckoutSession', subscribeMonthlyAction],
+    ['createCheckoutSession', subscribeAnnualAction],
+    ['createTrialPaymentMethodSetupSession', createTrialPaymentMethodAction],
+  ])('an empty form is reported as a refused %s', async (request, action) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+    await redirectTarget(action);
+
+    expect(warn.mock.calls).toEqual([
+      [expect.objectContaining({ request }), 'page_request_refused'],
+    ]);
+  });
+
+  it('an exam submission that seems to come from another site is reported', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+    const response = await submitExpiredExam(
+      new Request('https://example.org/api/practice/exam-submission', {
+        method: 'POST',
+        headers: { origin: 'https://elsewhere.example.net' },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(warn.mock.calls).toEqual([
+      [
+        expect.objectContaining({ request: 'finalizeExamAnswers' }),
+        'page_request_refused',
+      ],
+    ]);
+  });
 
   it.each([
     ['removeBookmarkAction', removeBookmarkAction],

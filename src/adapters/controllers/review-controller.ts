@@ -60,7 +60,7 @@ const getDeps = createDepsResolver<
 >((container) => container.createReviewControllerDeps(), loadAppContainer);
 
 export const getAttemptedQuestions = createAction({
-  action: null,
+  action: 'getAttemptedQuestions',
   schema: GetAttemptedQuestionsInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

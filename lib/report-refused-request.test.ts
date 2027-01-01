@@ -65,6 +65,20 @@ describe('reportRefusedRequest', () => {
     expect(logger.warnCalls).toHaveLength(1);
   });
 
+  it('never fails its caller when the log is broken too', async () => {
+    const { deps } = setup();
+    const broken = () => {
+      throw new Error('log stream closed');
+    };
+
+    await expect(
+      reportRefusedRequest(refused, {
+        ...deps,
+        logger: { warn: broken, error: broken },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it.each([
     [
       'the sign-in check fails',

@@ -16,7 +16,7 @@ import {
   parseDifficultyFilter,
   parseHistoryTab,
   parseLimit,
-  parseNonNegativeInt,
+  parseOffset,
   parseQuestionsSort,
   parseResultFilter,
   parseSessionModeFilter,
@@ -77,7 +77,7 @@ export default async function HistoryPage({
   const params = await searchParamsPromise;
   const activeTab = parseHistoryTab(params.tab);
   const limit = parseLimit(params.limit);
-  const offset = parseNonNegativeInt(params.offset, 0);
+  const offset = parseOffset(params.offset);
 
   if (activeTab === 'questions') {
     const sort = parseQuestionsSort(params.sort);

@@ -77,12 +77,16 @@ export async function reportRefusedRequest(
       ),
     );
   } catch (error) {
-    deps.logger.error(
-      {
-        request: refused.request,
-        error: projectSafeErrorDiagnostics(error),
-      },
-      'page_request_refusal_not_reported',
-    );
+    try {
+      deps.logger.error(
+        {
+          request: refused.request,
+          error: projectSafeErrorDiagnostics(error),
+        },
+        'page_request_refusal_not_reported',
+      );
+    } catch {
+      // A report that cannot be made must not change the caller's reply.
+    }
   }
 }
