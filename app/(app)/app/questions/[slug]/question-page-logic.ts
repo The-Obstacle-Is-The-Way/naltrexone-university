@@ -47,6 +47,15 @@ export type QuestionPageSubmitResult = SubmitAnswerOutput & {
   isOmitted?: boolean;
 };
 
+/**
+ * The answer on the page, with the reviewed session it belongs to: as its own
+ * answer, or as a retry from its review. An independent answer has none, and
+ * the server refuses feedback that names a session with it (BUG-415).
+ */
+export type QuestionPageAnswer = QuestionPageSubmitResult & {
+  sessionId: string | null;
+};
+
 export type SessionNavigation = {
   questions: ReadonlyArray<{
     slug: string;
@@ -129,7 +138,7 @@ export async function loadQuestion(input: {
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
   setQuestionLoadedAt: (loadedAtMs: number | null) => void;
   setQuestion: (question: GetQuestionBySlugOutput | null) => void;
@@ -199,7 +208,7 @@ export function createLoadQuestionAction(input: {
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
   setQuestionLoadedAt: (loadedAtMs: number | null) => void;
   setQuestion: (question: GetQuestionBySlugOutput | null) => void;
@@ -229,7 +238,7 @@ export async function submitSelectedAnswer(input: {
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
   isMounted?: (() => boolean) | undefined;
   isStale?: (() => boolean) | undefined;
@@ -333,7 +342,10 @@ export async function submitSelectedAnswer(input: {
   }
 
   input.setSubmitRequestToken(null);
-  input.setSubmitResult(res.data);
+  input.setSubmitResult({
+    ...res.data,
+    sessionId: input.retryProvenance?.retrySessionId ?? null,
+  });
   input.onSuccess?.(res.data);
   input.setLoadState({ status: 'ready' });
 }
@@ -352,7 +364,7 @@ export function createSubmitSelectedAnswerAction(input: {
   submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   onSuccess?: ((result: SubmitAnswerOutput) => void) | undefined;
   onUnhandledError?: ((error: unknown) => void) | undefined;
   isMounted?: (() => boolean) | undefined;
@@ -369,7 +381,7 @@ export function createSubmitSelectedAnswerAction(input: {
 export function reattemptQuestion(input: {
   nowMs: () => number;
   setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
   setQuestionLoadedAt: (loadedAtMs: number) => void;
   setSessionUnansweredReveal?:
@@ -391,7 +403,7 @@ export async function loadPreviousAttempt(input: {
     input: unknown,
   ) => Promise<ActionResult<GetPreviousAttemptOutput | null>>;
   setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: QuestionPageSubmitResult | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setReviewSessionMode?: ((mode: 'tutor' | 'exam' | null) => void) | undefined;
   setSessionUnansweredReveal?:
     | ((reveal: SessionUnansweredReveal | null) => void)
@@ -474,6 +486,7 @@ export async function loadPreviousAttempt(input: {
   setReviewSessionMode(data.sessionMode);
   input.setSelectedChoiceId(data.selectedChoiceId);
   input.setSubmitResult({
+    sessionId: normalizedReviewIds.sessionId ?? null,
     attemptId: data.attemptId,
     isOmitted: data.isOmitted,
     isCorrect: data.isCorrect,

@@ -8,6 +8,7 @@ import {
   createSubmitSelectedAnswerAction,
   type LoadState,
   normalizeReviewIdentifiers,
+  type QuestionPageAnswer,
   type QuestionPageSubmitResult,
   type RetryProvenance,
   type ReviewHydrationState,
@@ -95,8 +96,9 @@ export function useQuestionPageModel(
     null,
   );
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] =
-    useState<QuestionPageSubmitResult | null>(null);
+  const [submitResult, setSubmitResult] = useState<QuestionPageAnswer | null>(
+    null,
+  );
   const [sessionUnansweredReveal, setSessionUnansweredReveal] =
     useState<SessionUnansweredReveal | null>(null);
   const [questionLoadedAt, setQuestionLoadedAt] = useState<number | null>(null);
@@ -230,8 +232,15 @@ export function useQuestionPageModel(
   const questionFeedback = useQuestionPageFeedback({
     mode: input.mode,
     question,
-    attemptId: submitResult?.attemptId ?? normalizedAttemptId ?? null,
-    practiceSessionId: normalizedSessionId ?? null,
+    ...(submitResult
+      ? {
+          attemptId: submitResult.attemptId,
+          practiceSessionId: submitResult.sessionId,
+        }
+      : {
+          attemptId: normalizedAttemptId ?? null,
+          practiceSessionId: normalizedSessionId ?? null,
+        }),
     isMounted,
   });
   const { sessionNavigation, markCurrentQuestionRetried } =

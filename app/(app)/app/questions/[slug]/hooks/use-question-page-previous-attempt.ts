@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type LoadState,
   loadPreviousAttempt,
+  type QuestionPageAnswer,
   type ReviewHydrationState,
   type SessionUnansweredReveal,
 } from '@/app/(app)/app/questions/[slug]/question-page-logic';
 import { getPreviousAttempt } from '@/app/(app)/app/shared/client-actions';
 import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/question-view-controller';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 export type UseQuestionPagePreviousAttemptInput = {
   mode?: 'review' | null | undefined;
@@ -16,7 +16,7 @@ export type UseQuestionPagePreviousAttemptInput = {
   loadState: LoadState;
   question: GetQuestionBySlugOutput | null;
   setSelectedChoiceId: (choiceId: string | null) => void;
-  setSubmitResult: (result: SubmitAnswerOutput | null) => void;
+  setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setSessionUnansweredReveal: (reveal: SessionUnansweredReveal | null) => void;
   isMounted: () => boolean;
   startTransition: (fn: () => void) => void;

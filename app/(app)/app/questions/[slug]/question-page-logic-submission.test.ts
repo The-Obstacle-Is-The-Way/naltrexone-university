@@ -170,7 +170,10 @@ describe('question-page-logic', () => {
 
       expect(startTransition).toHaveBeenCalledTimes(1);
       expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
-      expect(setSubmitResult).toHaveBeenCalledWith(submitResult);
+      expect(setSubmitResult).toHaveBeenCalledWith({
+        ...submitResult,
+        sessionId: null,
+      });
       expect(setLoadState).toHaveBeenCalledWith({ status: 'ready' });
     });
 
