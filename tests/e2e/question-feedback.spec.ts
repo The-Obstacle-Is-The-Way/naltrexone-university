@@ -75,4 +75,36 @@ test.describe('question feedback', () => {
     await reopenFirstQuestion(page);
     await expect(helpful).toHaveAttribute('aria-pressed', 'true');
   });
+
+  // BUG-409: Next.js keeps a page the learner leaves, and the form used to come
+  // back empty.
+  test('a half-written report survives Back and Forward', async ({ page }) => {
+    await signInWithClerkPassword(page);
+    await ensureSubscribed(page);
+    await page.goto('/app/bookmarks');
+    await page
+      .getByRole('main')
+      .getByRole('listitem')
+      .getByRole('link')
+      .first()
+      .click();
+
+    await page.getByRole('button', { name: 'Give feedback' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByText('Typo or formatting').click();
+    const details = form.getByRole('textbox');
+    await details.fill('The stem repeats a word');
+    await page.goBack();
+    await expect(
+      page.getByRole('heading', { name: 'Bookmarks', exact: true }),
+    ).toBeVisible();
+    await expect(form).toBeHidden();
+
+    await page.goForward();
+    await expect(details).toHaveValue('The stem repeats a word');
+    await form.getByRole('button', { name: 'Submit feedback' }).click();
+    await expect(
+      page.getByText('Thanks — our editors will take a look.'),
+    ).toBeVisible({ timeout: 10_000 });
+  });
 });

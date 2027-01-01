@@ -12,12 +12,12 @@ A learner who is writing under **Give feedback** and goes Back, then Forward, fi
 
 ## Evidence
 
-Found on 2027-01-01 by the independent review of BUG-401's fix, in production builds of the question page before and after that fix. A Chromium test then opened the form on each page that has it, chose a reason, typed some details, hid the page as Next.js does when the learner leaves, and showed it again:
+Found on 2027-01-01 by the independent review of BUG-401's fix, in production builds of the question page before and after that fix. Then checked on the real app and in a Chromium test of each page that has the form: open it, choose a reason, type some details, go Back, then Forward.
 
 | Page | After coming back |
 |---|---|
 | A reviewed question | The form is open and empty. |
-| A tutor session, just answered or reopened | The form is closed and its text is gone. |
+| A resumed tutor session | The form is closed and its text is gone. |
 | An exam's review | The same. |
 | Quick Practice | The same, and the page asks a new question. |
 
@@ -45,15 +45,21 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 - **A tutor session** moves on to the next unanswered question when the learner returns, and an exam opens on its results. The form closes, and the text is there when they give feedback on that question again.
 - **A report keeps the answer it was started on,** so a tutor report still names its attempt after the page has read the question again. Sending the same text twice is then one report, as before (the request key is tied to the answer and the text).
 - **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time.
-- **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`): someone else who signs in from the same tab starts afresh. The same learner keeps their work.
+- **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. In the real app, a second learner who signed in from the same tab already found the first one's practice settings. With this fix alone they would have found the report too. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`), and the second learner finds neither. The same learner keeps their work.
 
-**What stays.** Cancel, Escape and a click outside the form still drop the text. Loading the app again does too, and so does opening the question from another place, which is a different review. Quick Practice asks a new question on return, and its old one rarely comes back.
+**What stays.**
+
+- Cancel, Escape and a click outside the form still drop the text.
+- Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`practice/client-navigation.ts`). A resumed session keeps the text.
+- Opening the question from another place is a different review, with its own form.
+- Quick Practice asks a new question on return, and its old one rarely comes back.
 
 ## Verification
 
 - [x] Page tests type half a report, leave and return on a reviewed question, in a tutor session and in an exam's review. A fourth sends one and returns before the reply. All four failed first.
-- [x] The form's own tests now run with the real state behind it.
-- [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first.
+- [x] `tests/e2e/question-feedback.spec.ts` does it on the real app: open a question from Bookmarks, write, go Back and Forward, and send. It failed first.
+- [x] The form's own tests now run with the real state behind it. Removing any part of the fix fails at least one test.
+- [x] `layout-shell.browser.spec.tsx` renders the layout for a learner, for the same learner again, and for another one. It failed first. A one-off run of the real app signed a second learner in from the same tab, with and without the key.
 - [ ] On the dev preview, write half a report, go Back and Forward, and send it. Then verify promotion.
 
 ## Related
