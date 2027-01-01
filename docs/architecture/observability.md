@@ -315,24 +315,30 @@ which would copy the scope's user past `scrubEvent`.
     recurring cost. Until then, check `/api/health` by hand during releases and
     incidents. To move it:
     1. Estimate the extra compute hours from recent idle time, at Neon's
-       current rate. Confirm the cost and how often to check with the owner.
-    2. Check that production `/api/health` passes. If it fails, stop and treat
-       it as an incident.
+       current rate. Confirm the cost and how often to check with the owner. A
+       slower check also delays the alert that the site is down. If the owner
+       declines, stop here: keep the home-page check, and give the
+       [checklist item](../business/README.md#before-the-first-live-sale) a
+       `due` date to ask again.
+    2. Check that production `/api/health` passes. If it fails, that is an
+       outage: fix it before going on.
     3. Change `EXPECTED_UPTIME_MONITOR` in
        `scripts/watchers/operational-alert-watcher.ts`, with a failing test
        first. Include the interval if it changes. Keep `WATCHED.siteUrl` for
        diagnosis.
-    4. Change the monitor in Sentry when that release goes live. If a customer
-       has already paid, change it straight after step 2 instead. The watcher
-       then reports the change until step 3 reaches `main`.
-    5. Confirm that Sentry records passing checks. `app/robots.ts` disallows
-       `/api/` for every crawler, and Sentry's documentation does not say
-       whether its checker obeys that. If they do not pass while step 2 still
-       does, point the monitor back at the home page at once, so the site keeps
-       an uptime check. Return `EXPECTED_UPTIME_MONITOR` to the home-page
-       settings if step 3 has reached `main`, and drop that change if it has
-       not. Go back to checking `/api/health` by hand, tell the owner that the
-       database check is still off, and leave DEBT-556 open in Waiting.
+    4. Change the monitor in Sentry when that release goes live. Tell the owner
+       first, since failed checks send a real outage email. If a customer has
+       already paid, change it straight after step 2 instead. The watcher then
+       reports the change until step 3 reaches `main`.
+    5. Allow several checks, then confirm that Sentry records passes.
+       `app/robots.ts` disallows `/api/` for every crawler, which may block
+       Sentry's checker. If Sentry's checks fail or never arrive while step 2
+       still passes, go back at once, so the site keeps an uptime check:
+       - Point the monitor at the home page again, at its old interval, and
+         undo step 3, on `dev` too.
+       - Tell the owner that the database check is still off, and give the
+         checklist item a `due` date.
+       - Open a record for the cause, citing DEBT-556.
     6. Run the watcher. Update this section, including what a failure now
        means, and the monitor lines in [Security](./security.md) and
        [Capacity](./capacity.md).
