@@ -36,7 +36,14 @@ const NotificationContext = createContext<NotificationContextValue>({
 });
 
 const MAX_NOTIFICATIONS = 50;
-const DEFAULT_NOTIFICATION_DURATION_MS = 2500;
+// A message goes away by itself, so the time it stays follows its length: a
+// moment to notice it, then about 14 characters a second.
+const TIME_TO_NOTICE_MS = 1_500;
+const READING_MS_PER_CHARACTER = 70;
+
+function timeToRead(message: string): number {
+  return TIME_TO_NOTICE_MS + message.length * READING_MS_PER_CHARACTER;
+}
 
 function createNotificationId(): string {
   return (
@@ -46,15 +53,17 @@ function createNotificationId(): string {
 }
 
 export function getToastClasses(tone: NotificationTone): string {
-  if (tone === 'success') {
-    return 'border-success/60 bg-success/10 text-foreground';
-  }
+  if (tone === 'success') return 'border-success/60';
+  if (tone === 'error') return 'border-destructive';
+  return 'border-border dark:border-foreground/40';
+}
 
-  if (tone === 'error') {
-    return 'border-destructive bg-destructive/10 text-foreground';
-  }
-
-  return 'border-border bg-card text-foreground dark:border-foreground/40';
+// A tint lets through what is under it, so it lies on the message's solid
+// card, never on the page.
+function getToastTintClass(tone: NotificationTone): string | undefined {
+  if (tone === 'success') return 'bg-success/10';
+  if (tone === 'error') return 'bg-destructive/10';
+  return undefined;
 }
 
 export function NotificationProvider({
@@ -82,7 +91,7 @@ export function NotificationProvider({
     ({
       message,
       tone = 'info',
-      durationMs = DEFAULT_NOTIFICATION_DURATION_MS,
+      durationMs = timeToRead(message),
     }: NotifyInput) => {
       const id = createNotificationId();
       setNotifications((prev) => {
@@ -138,11 +147,18 @@ export function NotificationProvider({
               data-testid="app-toast"
               role={notification.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'block rounded-xl border px-4 py-3 text-sm shadow-sm',
+                'block overflow-hidden rounded-xl border bg-card text-foreground text-sm shadow-sm',
                 getToastClasses(notification.tone),
               )}
             >
-              {notification.message}
+              <span
+                className={cn(
+                  'block px-4 py-3',
+                  getToastTintClass(notification.tone),
+                )}
+              >
+                {notification.message}
+              </span>
             </output>
           ))}
         </div>
