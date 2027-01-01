@@ -1,5 +1,5 @@
 import '@/app/globals.css';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { type RenderResult, render } from 'vitest-browser-react';
 import { QuestionReportDialog } from '@/components/question/question-report-dialog';
@@ -82,6 +82,52 @@ test('Tab goes round from the last button to the chosen reason, in view', async 
   await expect.element(card).toBeInViewport({ ratio: 1 });
 });
 
+test.each([
+  { from: 'its top', screen: 'a phone on its side', width: 683, height: 325 },
+  { from: 'its text field', screen: 'an iPhone SE', width: 375, height: 553 },
+])(
+  'says next to the button that a reason is missing, and shows the first, from $from on $screen',
+  async ({ from, width, height }) => {
+    await page.viewport(width, height);
+    const screen = await openForm({});
+    if (from === 'its text field') await screen.getByRole('textbox').click();
+
+    await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+    await expect
+      .element(screen.getByRole('radio', { name: 'Incorrect answer' }))
+      .toHaveFocus();
+    for (const part of [
+      screen.getByRole('alert'),
+      cardOf(screen, 'Incorrect answer'),
+    ])
+      await expect.element(part).toBeInViewport({ ratio: 1 });
+  },
+);
+
+test('asks for nothing when Submit is pressed again while the form closes', async () => {
+  // The form fades out. The tests' setup switches that off.
+  const fade = document.createElement('style');
+  fade.textContent = `
+    @keyframes fade { to { opacity: 0.5; } }
+    [data-slot='dialog-content'][data-state='closed'] {
+      animation: fade 60s !important;
+    }`;
+  document.head.append(fade);
+  onTestFinished(() => fade.remove());
+  const screen = await openForm({ category: 'other', status: 'sending' });
+  const submit = screen.getByRole('button', { name: 'Submit feedback' });
+
+  // A stored report leaves its form empty.
+  await screen.rerender(form({ isOpen: false }));
+  await expect.element(submit).toBeEnabled();
+  await expect.element(submit).not.toHaveFocus();
+  await submit.click();
+
+  await expect.element(submit).toBeVisible();
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
 describe('on a small phone', () => {
   beforeEach(() => page.viewport(375, 553));
 
@@ -108,22 +154,6 @@ describe('on a small phone', () => {
         await expect.element(part).toBeInViewport({ ratio: 1 });
     },
   );
-
-  test('says next to the button that a reason is missing, and shows the first', async () => {
-    const screen = await openForm({});
-    await screen.getByRole('textbox').click();
-
-    await screen.getByRole('button', { name: 'Submit feedback' }).click();
-
-    await expect
-      .element(screen.getByRole('radio', { name: 'Incorrect answer' }))
-      .toHaveFocus();
-    for (const part of [
-      screen.getByRole('alert'),
-      cardOf(screen, 'Incorrect answer'),
-    ])
-      await expect.element(part).toBeInViewport({ ratio: 1 });
-  });
 
   test('scrolls to its title and its text field', async () => {
     const screen = await openForm({ category: 'other', status: 'failed' });

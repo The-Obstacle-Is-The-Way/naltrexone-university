@@ -2,6 +2,7 @@
 
 import type * as React from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { QuestionReportControls } from '@/components/question/use-question-report';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,9 +35,9 @@ const CATEGORY_VALIDATION_MESSAGE = 'Choose a category to send your feedback.';
 const SENT_MESSAGE = 'Thanks — our editors will take a look.';
 const FAILED_MESSAGE =
   "Couldn't send your feedback. Check your connection and try again.";
-// For a learner who has moved on, and may be writing another report.
+// For a learner who has moved on, and may have sent another report since.
 const LATE_FAILED_MESSAGE =
-  "Your last feedback wasn't sent. Check your connection and try again.";
+  "Your earlier feedback wasn't sent. Check your connection and try again.";
 const NEAR_LIMIT_REMAINING_COUNT = 100;
 // PointerEvent.button of a mouse's Back button. Forward is the next number.
 const MOUSE_BACK_BUTTON = 3;
@@ -63,6 +64,7 @@ export type QuestionReportDialogFormProps = {
   onCategoryChange: (category: QuestionFeedbackCategory) => void;
   onCommentChange: (comment: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  formRef?: React.Ref<HTMLFormElement>;
   /** The chosen category, or the first one. */
   currentCategoryInputRef?: React.Ref<HTMLInputElement>;
   submitButtonRef?: React.Ref<HTMLButtonElement>;
@@ -80,6 +82,7 @@ export function QuestionReportDialogForm({
   onCategoryChange,
   onCommentChange,
   onSubmit,
+  formRef,
   currentCategoryInputRef,
   submitButtonRef,
 }: QuestionReportDialogFormProps) {
@@ -92,7 +95,11 @@ export function QuestionReportDialogForm({
   const isNearLimit = remainingCharacters <= NEAR_LIMIT_REMAINING_COUNT;
 
   return (
-    <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
+    <form
+      ref={formRef}
+      className="flex min-h-0 flex-col gap-4"
+      onSubmit={onSubmit}
+    >
       {/* Only this part scrolls, so the message and the buttons stay in view.
           It is `relative` for the sr-only radios, to move with their cards. */}
       <div className="relative -mx-6 -mt-6 space-y-4 overflow-y-auto border-border border-b px-6 pt-6 pb-4">
@@ -107,8 +114,7 @@ export function QuestionReportDialogForm({
           className="space-y-2"
           aria-describedby={validationError ? errorId : undefined}
           onFocus={({ target }) => {
-            // For the keyboard only: a card that moves during a press of the
-            // mouse would lose the click.
+            // For the keyboard only: a card should not move under the pointer.
             if (target.matches(':focus-visible')) showCard(target);
           }}
         >
@@ -234,11 +240,12 @@ export function QuestionReportDialog({
   const hasFailed = report.status === 'failed';
 
   // The button is off while the report is sent, which takes the focus from it.
+  const statusRef = useRef(report.status);
+  statusRef.current = report.status;
   useEffect(() => {
     if (!isSending) return;
     return () => {
-      if (document.activeElement === document.body)
-        submitButtonRef.current?.focus();
+      if (statusRef.current === 'failed') submitButtonRef.current?.focus();
     };
   }, [isSending]);
 
@@ -256,9 +263,12 @@ export function QuestionReportDialog({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // A stored report leaves its form empty, and the form then fades out.
+    if (!report.isOpen) return;
 
     if (!report.category) {
-      setValidationError(CATEGORY_VALIDATION_MESSAGE);
+      // The message must take its room before the category comes into view.
+      flushSync(() => setValidationError(CATEGORY_VALIDATION_MESSAGE));
       focusCurrentCategory();
       return;
     }
@@ -316,6 +326,7 @@ export function QuestionReportDialog({
           }}
           onCommentChange={(comment) => report.edit({ comment })}
           onSubmit={handleSubmit}
+          formRef={report.formRef}
           currentCategoryInputRef={currentCategoryInputRef}
           submitButtonRef={submitButtonRef}
         />

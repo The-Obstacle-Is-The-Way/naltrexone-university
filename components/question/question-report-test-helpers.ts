@@ -8,6 +8,7 @@ export function createQuestionReportControls(
 ): QuestionReportControls {
   return {
     isOpen: false,
+    formRef: { current: null },
     category: null,
     comment: '',
     status: 'writing',

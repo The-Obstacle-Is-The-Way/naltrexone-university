@@ -391,7 +391,7 @@ test('says on the next page that a report was not stored', async () => {
   await expect
     .element(screen.getByTestId('app-toast'))
     .toHaveTextContent(
-      "Your last feedback wasn't sent. Check your connection and try again.",
+      "Your earlier feedback wasn't sent. Check your connection and try again.",
     );
 });
 

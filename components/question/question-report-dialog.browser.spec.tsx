@@ -16,7 +16,7 @@ const REPORT_FAILURE_MESSAGE =
   "Couldn't send your feedback. Check your connection and try again.";
 // The learner can be writing about something else by then.
 const LATE_FAILURE_MESSAGE =
-  "Your last feedback wasn't sent. Check your connection and try again.";
+  "Your earlier feedback wasn't sent. Check your connection and try again.";
 
 // PointerEvent.button
 const MAIN_BUTTON = 0;
@@ -172,6 +172,23 @@ test('says that a report failed while its page was hidden, and keeps it in the f
   isVisible = true;
   await submit.click();
   await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
+});
+
+test('says that a report failed while its page had no form to show it in', async () => {
+  const submission = createDeferred<boolean>();
+  const submitReport = () => submission.promise;
+  const screen = await render(<DialogProbe submitReport={submitReport} />);
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await screen.getByRole('radio', { name: 'Other' }).click();
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+  await screen.rerender(<DialogProbe submitReport={submitReport} isReading />);
+  submission.resolve(false);
+
+  // What stopped the report can stop that read too, and the form stays away.
+  await expect
+    .element(screen.getByTestId('app-toast'))
+    .toHaveTextContent(LATE_FAILURE_MESSAGE);
 });
 
 test('cannot send a report again while the first is still being sent', async () => {
@@ -492,21 +509,25 @@ test('cancels, resets the form, and returns focus to the trigger', async () => {
   await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
 });
 
-test('gives the focus back to its button when a report fails', async () => {
-  const submission = createDeferred<boolean>();
-  const screen = await render(
-    <DialogProbe submitReport={() => submission.promise} />,
-  );
-  await screen.getByRole('button', { name: 'Give feedback' }).click();
-  await screen.getByRole('radio', { name: 'Other' }).click();
-  const submit = screen.getByRole('button', { name: 'Submit feedback' });
-  await submit.click();
-  await expect.element(submit).toBeDisabled();
+test.each([{ tabs: 0 }, { tabs: 1 }, { tabs: 2 }])(
+  'gives the focus back to its button when a report fails after Tab × $tabs',
+  async ({ tabs }) => {
+    const submission = createDeferred<boolean>();
+    const screen = await render(
+      <DialogProbe submitReport={() => submission.promise} />,
+    );
+    await screen.getByRole('button', { name: 'Give feedback' }).click();
+    await screen.getByRole('radio', { name: 'Other' }).click();
+    const submit = screen.getByRole('button', { name: 'Submit feedback' });
+    await submit.click();
+    await expect.element(submit).toBeDisabled();
+    for (let pressed = 0; pressed < tabs; pressed += 1) await userEvent.tab();
 
-  submission.resolve(false);
+    submission.resolve(false);
 
-  await expect.element(submit).toHaveFocus();
-});
+    await expect.element(submit).toHaveFocus();
+  },
+);
 
 test('keeps the dialog open when submit throws', async () => {
   const submitReport = vi.fn().mockRejectedValue(new Error('Network down'));

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { QuestionFeedbackCategory } from '@/src/domain/value-objects';
 
 export type QuestionReportSubmitInput = {
@@ -35,6 +41,7 @@ export type UseQuestionReportInput<TQuestion> = {
 
 export type QuestionReportControls = {
   isOpen: boolean;
+  formRef: RefObject<HTMLFormElement | null>;
   category: QuestionFeedbackCategory | null;
   comment: string;
   status: QuestionReport<unknown>['status'];
@@ -44,7 +51,7 @@ export type QuestionReportControls = {
    */
   setOpen: (open: boolean) => void;
   edit: (change: QuestionReportEdit) => void;
-  /** The news to tell the learner, or null. An open form shows a failure. */
+  /** The news to tell the learner, or null. The form itself shows a failure. */
   send: () => Promise<'sent' | 'failed' | null>;
 };
 
@@ -63,6 +70,8 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
     openId: null,
     byQuestion: new Map(),
   }));
+  // Null while the page has taken its form away.
+  const formRef = useRef<HTMLFormElement>(null);
   // A reply needs the latest reports, whatever React has shown.
   const latestRef = useRef(reports);
   const update = useCallback((change: Partial<QuestionReports<TQuestion>>) => {
@@ -133,7 +142,10 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
     if (wasSent && openId === questionId) update({ openId: null });
 
     const isOnScreen = isMounted();
-    if (!wasSent) return isOnScreen && openId === questionId ? null : 'failed';
+    if (!wasSent)
+      return isOnScreen && openId === questionId && formRef.current
+        ? null
+        : 'failed';
     // On another page, or over the form of another question, the thanks would
     // seem to be for something else.
     return isOnScreen && (openId === null || openId === questionId)
@@ -144,6 +156,7 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
   const report = questionId ? reports.byQuestion.get(questionId) : undefined;
   return {
     isOpen: questionId !== null && reports.openId === questionId,
+    formRef,
     category: report?.category ?? null,
     comment: report?.comment ?? '',
     status: report?.status ?? 'writing',
