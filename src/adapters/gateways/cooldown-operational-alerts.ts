@@ -79,7 +79,7 @@ export class LocalAlertCooldown {
 
   admitRefusedRequest(nowMs: number): boolean {
     const window = windowStart(nowMs);
-    if (this.refusedRequests.window !== window) {
+    if (window > this.refusedRequests.window) {
       this.refusedRequests = { window, admitted: 0 };
     }
     if (this.refusedRequests.admitted === REFUSED_REQUEST_ALERTS_PER_WINDOW) {

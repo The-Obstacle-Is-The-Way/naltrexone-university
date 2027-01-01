@@ -182,6 +182,19 @@ describe('CooldownOperationalAlerts', () => {
     await expect(raise('startPracticeSession')).resolves.toBe('sent');
   });
 
+  // The shared limiter can take a second to fail, and a window can end in it.
+  it('goes on counting when an alert from the last window comes in late', () => {
+    const cooldown = new LocalAlertCooldown();
+    const lastWindow = Date.parse('2026-10-08T05:59:59Z');
+    const thisWindow = Date.parse('2026-10-08T06:00:01Z');
+    for (let sent = 0; sent < 5; sent += 1)
+      cooldown.admitRefusedRequest(thisWindow);
+
+    cooldown.admitRefusedRequest(lastWindow);
+
+    expect(cooldown.admitRefusedRequest(thisWindow)).toBe(false);
+  });
+
   it('sends in the next window what the limits held back in this one', async () => {
     const { alerts, advance } = setup([
       allowed(),
