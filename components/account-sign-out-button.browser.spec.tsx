@@ -1,6 +1,8 @@
+import { Activity } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { AccountSignOutButton } from '@/components/account-sign-out-button';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 
 const signOut = vi.hoisted(() =>
   vi.fn<(options: { redirectUrl: string }) => Promise<void>>(
@@ -55,4 +57,32 @@ describe('AccountSignOutButton (browser)', () => {
     await screen.getByRole('button', { name: 'Sign out' }).click();
     expect(signOut).toHaveBeenCalledTimes(2);
   });
+
+  // BUG-413: Next.js hides the page this leaves, and shows the same one to
+  // whoever opens it again soon.
+  it.each(['before', 'after'] as const)(
+    'works again when the sign-out ends %s someone opens the page again',
+    async (when) => {
+      signOut.mockClear();
+      const signedOut = createDeferred<void>();
+      signOut.mockReturnValueOnce(signedOut.promise);
+      const page = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <AccountSignOutButton redirectUrl="/sign-in">
+            Sign out
+          </AccountSignOutButton>
+        </Activity>
+      );
+      const screen = await render(page('visible'));
+      await screen.getByRole('button', { name: 'Sign out' }).click();
+
+      await screen.rerender(page('hidden'));
+      if (when === 'before') signedOut.resolve();
+      await screen.rerender(page('visible'));
+      if (when === 'after') signedOut.resolve();
+
+      await screen.getByRole('button', { name: 'Sign out' }).click();
+      expect(signOut).toHaveBeenCalledTimes(2);
+    },
+  );
 });
