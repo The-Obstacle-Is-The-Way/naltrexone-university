@@ -3,27 +3,19 @@ import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 
-import {
-  createQuestionResponse,
-  createReviewResponse,
-  createReviewRow,
-} from './practice-session-page-model.browser.fixtures';
 import { createSummary } from './use-practice-session-exam-results-continuity.fixtures';
 import {
   BROWSER_CHOICE_1_ID,
   BROWSER_CHOICE_2_ID,
   BROWSER_QUESTION_1_ID,
   BROWSER_SESSION_ID,
-  CHOICE_1,
-  CHOICE_2,
-  CHOICE_3,
   errorResult,
   finalizeExamAnswersMock,
   getPracticeSessionReviewMock,
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   getSessionQuestionMock,
-  mockBookmarksAndReview,
+  mockActiveTimedExam,
   mockCompletedTutorSession,
   PracticeSessionPageModelNavigationProbe,
   PracticeSessionPageModelReviewProbe,
@@ -35,40 +27,6 @@ import {
 } from './use-practice-session-page-model-test-helpers';
 
 setupPracticeSessionPageModelBrowserSpec();
-
-function mockActiveTimedExam(deadlineAt: string) {
-  getPracticeSessionTimingMock.mockImplementation(async () =>
-    ok({
-      deadlineAt,
-      remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
-    }),
-  );
-  getSessionQuestionMock.mockResolvedValue(
-    ok(
-      createQuestionResponse({
-        questionId: BROWSER_QUESTION_1_ID,
-        choices: [CHOICE_1, CHOICE_2, CHOICE_3],
-        session: {
-          mode: 'exam',
-          deadlineAt,
-          remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
-          index: 0,
-          total: 1,
-          isMarkedForReview: false,
-        },
-      }),
-    ),
-  );
-  mockBookmarksAndReview(
-    createReviewResponse({
-      mode: 'exam',
-      totalCount: 1,
-      answeredCount: 0,
-      markedCount: 0,
-      rows: [createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 })],
-    }),
-  );
-}
 
 function mockExpiredDraftSave() {
   saveExamDraftAnswerMock.mockResolvedValue(

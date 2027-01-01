@@ -95,6 +95,41 @@ export function mockBookmarksAndReview(
   getPracticeSessionReviewMock.mockResolvedValue(ok(review));
 }
 
+/** An exam of one question, whose clock reads the time left right now. */
+export function mockActiveTimedExam(deadlineAt: string) {
+  getPracticeSessionTimingMock.mockImplementation(async () =>
+    ok({
+      deadlineAt,
+      remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
+    }),
+  );
+  getSessionQuestionMock.mockResolvedValue(
+    ok(
+      createQuestionResponse({
+        questionId: BROWSER_QUESTION_1_ID,
+        choices: [CHOICE_1, CHOICE_2, CHOICE_3],
+        session: {
+          mode: 'exam',
+          deadlineAt,
+          remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
+          index: 0,
+          total: 1,
+          isMarkedForReview: false,
+        },
+      }),
+    ),
+  );
+  mockBookmarksAndReview(
+    createReviewResponse({
+      mode: 'exam',
+      totalCount: 1,
+      answeredCount: 0,
+      markedCount: 0,
+      rows: [createReviewRow({ questionId: BROWSER_QUESTION_1_ID, order: 1 })],
+    }),
+  );
+}
+
 export async function renderSessionPageModel() {
   const { usePracticeSessionPageModel } = await import(
     './use-practice-session-page-model'

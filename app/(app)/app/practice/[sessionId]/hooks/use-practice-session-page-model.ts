@@ -41,7 +41,7 @@ import {
 import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import { reportClientError } from '@/lib/report-client-error';
 import { useIsMounted } from '@/lib/use-is-mounted';
-import { withTimeout } from '@/lib/with-timeout';
+import { TimeoutError, withTimeout } from '@/lib/with-timeout';
 import type { GetPracticeSessionSummaryOutput } from '@/src/adapters/controllers/practice-controller';
 
 type SummaryRecovery = {
@@ -79,6 +79,7 @@ export function usePracticeSessionPageModel(
     deadlineAt: string | null;
     draft: ExamDraftAnswer | undefined;
   } | null>(null);
+  const timingReadInFlightRef = useRef(false);
   // A response from before zero cannot reopen editing or submit again.
   // Confirmed completion also takes precedence over a pending submission.
   const completedSessionId = useRef<string | null>(null);
@@ -305,10 +306,16 @@ export function usePracticeSessionPageModel(
     !reviewStage.postExamSummary &&
     !reviewStage.postExamReview;
   const readExamTiming = useCallback(async () => {
-    const result = await withTimeout(
-      getPracticeSessionTiming({ sessionId }),
-      STANDARD_READ_TIMEOUT_MS,
-    );
+    // Next sends a page's server actions one at a time. A read that hangs
+    // there outlives its limit, and another behind it would hold back the
+    // learner's next save for longer (BUG-407).
+    if (timingReadInFlightRef.current)
+      throw new TimeoutError(STANDARD_READ_TIMEOUT_MS);
+    timingReadInFlightRef.current = true;
+    const read = getPracticeSessionTiming({ sessionId }).finally(() => {
+      timingReadInFlightRef.current = false;
+    });
+    const result = await withTimeout(read, STANDARD_READ_TIMEOUT_MS);
     if (result.ok) return result.data;
     // BUG-405: this read asks only about the session, so NOT_FOUND means the
     // learner no longer has this exam, most likely because they abandoned it.
