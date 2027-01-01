@@ -77,11 +77,24 @@ export function useQuestionPagePreviousAttempt(
       clearPreviousAttemptLoadingIfActive();
       return;
     }
-    if (!question) {
+    if (question && !question.review) {
+      // Loaded before the page entered this review, whose own question is on
+      // its way.
+      setIsLoadingPreviousAttempt(true);
+      setReviewHydrationState('no_prior_attempt');
+      return;
+    }
+    // When the address names no session or attempt, the question's own read
+    // chose the attempt, so name that one. The latest may be newer by now,
+    // given in another tab on another revision (BUG-401).
+    const attemptId =
+      input.attemptId ?? question?.review?.attemptId ?? undefined;
+    if (!question || !(attemptId || input.sessionId)) {
       clearPreviousAttemptLoadingIfActive();
       if (isMounted()) {
         setIsLoadingPreviousAttempt(false);
         setReviewHydrationState('no_prior_attempt');
+        setReviewSessionMode(null);
       }
       return;
     }
@@ -93,7 +106,7 @@ export function useQuestionPagePreviousAttempt(
     startTransitionRef.current(() => {
       void loadPreviousAttempt({
         questionId: question.questionId,
-        attemptId: input.attemptId,
+        attemptId,
         sessionId: input.sessionId,
         getPreviousAttemptFn: getPreviousAttempt,
         setSelectedChoiceId: input.setSelectedChoiceId,

@@ -28,6 +28,7 @@ function createQuestion(): GetQuestionBySlugOutput {
     availability: 'available',
     superseded: false,
     answerKeyChanged: false,
+    review: { attemptId },
     choices: [],
   };
 }

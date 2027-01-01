@@ -32,6 +32,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -143,6 +144,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: null },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -214,6 +216,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },

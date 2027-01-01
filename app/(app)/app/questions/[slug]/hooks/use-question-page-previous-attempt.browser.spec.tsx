@@ -34,6 +34,7 @@ const defaultQuestion: GetQuestionBySlugOutput = {
   availability: 'available',
   superseded: false,
   answerKeyChanged: false,
+  review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
   choices: [
     { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
     { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -102,6 +103,9 @@ function Probe({
       <div data-testid="review-hydration-state">
         {output.reviewHydrationState ?? ''}
       </div>
+      <div data-testid="review-session-mode">
+        {output.reviewSessionMode ?? ''}
+      </div>
       <button
         type="button"
         data-testid="reset-review-hydration-state"
@@ -151,9 +155,115 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
       .element(screen.getByTestId('review-hydration-state'))
       .toMatchTextContent('attempt');
 
-    expect(getPreviousAttempt).toHaveBeenCalledWith({
+    // BUG-401: the attempt the question was read for. The latest may be newer.
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
       questionId: QUESTION_PAGE_QUESTION_1_ID,
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
     });
+  });
+
+  it('reads the named session, whose unanswered item has no attempt', async () => {
+    const sessionId = crypto.randomUUID();
+    getPreviousAttempt.mockResolvedValue(
+      ok({
+        kind: 'session_unanswered',
+        sessionMode: 'tutor',
+        correctChoiceId: QUESTION_PAGE_CHOICE_1_ID,
+        explanationMd: 'Because.',
+        referenceMd: null,
+        choiceExplanations: [],
+      }),
+    );
+
+    const screen = await render(
+      <Probe
+        mode="review"
+        sessionId={sessionId}
+        question={{ ...defaultQuestion, review: { attemptId: null } }}
+      />,
+    );
+
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toMatchTextContent('session_unanswered');
+    expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
+      questionId: QUESTION_PAGE_QUESTION_1_ID,
+      sessionId,
+    });
+  });
+
+  it('reads nothing when the learner had no attempt to review', async () => {
+    const screen = await render(
+      <Probe
+        mode="review"
+        question={{ ...defaultQuestion, review: { attemptId: null } }}
+      />,
+    );
+
+    await expect
+      .element(screen.getByTestId('is-loading-previous-attempt'))
+      .toMatchTextContent('false');
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toMatchTextContent('no_prior_attempt');
+    expect(getPreviousAttempt).not.toHaveBeenCalled();
+  });
+
+  it('forgets an exam’s review when the next review has no attempt', async () => {
+    getPreviousAttempt.mockResolvedValue(
+      ok({
+        kind: 'session_unanswered',
+        sessionMode: 'exam',
+        correctChoiceId: QUESTION_PAGE_CHOICE_1_ID,
+        explanationMd: 'Because.',
+        referenceMd: null,
+        choiceExplanations: [],
+      }),
+    );
+    const unanswered = { ...defaultQuestion, review: { attemptId: null } };
+    const screen = await render(
+      <Probe
+        mode="review"
+        sessionId={crypto.randomUUID()}
+        question={unanswered}
+      />,
+    );
+    await expect
+      .element(screen.getByTestId('review-session-mode'))
+      .toMatchTextContent('exam');
+
+    await screen.rerender(<Probe mode="review" question={unanswered} />);
+
+    await expect
+      .element(screen.getByTestId('review-hydration-state'))
+      .toMatchTextContent('no_prior_attempt');
+    await expect
+      .element(screen.getByTestId('review-session-mode'))
+      .toMatchTextContent(/^$/);
+  });
+
+  // Back from the current version to its review: until the review's question
+  // arrives, the page still holds the one it loaded outside review.
+  it('waits for the review’s own question after the page enters review', async () => {
+    getPreviousAttempt.mockReturnValue(new Promise(() => undefined));
+    const outsideReview = { ...defaultQuestion, review: null };
+    const screen = await render(<Probe question={outsideReview} />);
+
+    await screen.rerender(<Probe mode="review" question={outsideReview} />);
+    // The first render after the change shows loading whatever the state is.
+    await screen.rerender(<Probe mode="review" question={outsideReview} />);
+
+    await expect
+      .element(screen.getByTestId('is-loading-previous-attempt'))
+      .toMatchTextContent('true');
+    expect(getPreviousAttempt).not.toHaveBeenCalled();
+
+    await screen.rerender(<Probe mode="review" question={defaultQuestion} />);
+
+    await expect.poll(() => getPreviousAttempt.mock.calls.length).toBe(1);
+    await expect
+      .element(screen.getByTestId('is-loading-previous-attempt'))
+      .toMatchTextContent('true');
   });
 
   it('shows review loading state on the first render after mode changes to review', async () => {

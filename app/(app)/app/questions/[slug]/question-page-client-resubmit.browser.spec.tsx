@@ -43,7 +43,7 @@ setupQuestionPageModelBrowserSpec();
 const sessionId = crypto.randomUUID();
 
 // A new object for each call, as a server action returns.
-function loadedQuestion() {
+function loadedQuestion(attemptId: string | null = QUESTION_PAGE_ATTEMPT_1_ID) {
   return ok({
     questionId: QUESTION_PAGE_QUESTION_1_ID,
     slug: 'q-1',
@@ -52,6 +52,7 @@ function loadedQuestion() {
     availability: 'available' as const,
     superseded: false,
     answerKeyChanged: false,
+    review: { attemptId },
     choices: [
       { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
       { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -128,7 +129,7 @@ async function submitWrongAnswerThatFails(screen: Screen) {
   await expect.element(button(screen, 'Try again')).toBeEnabled();
 }
 
-async function expectOnlyTheNewResult(screen: Screen) {
+async function expectOnlyTheNewResult(screen: Screen, savedAnswerReads = 1) {
   await expect.element(screen.getByText('The new explanation.')).toBeVisible();
   // Enabled again means the submit's transition has ended, so anything the
   // submit set off has already run.
@@ -140,7 +141,7 @@ async function expectOnlyTheNewResult(screen: Screen) {
     .element(screen.getByRole('radio', { name: /Choice B/ }))
     .toBeChecked();
   await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
-  expect(getPreviousAttempt).toHaveBeenCalledTimes(1);
+  expect(getPreviousAttempt).toHaveBeenCalledTimes(savedAnswerReads);
 }
 
 // BUG-395: the page once took the end of a second submit for a fresh question
@@ -182,6 +183,7 @@ describe('sending an answer again after it failed, in a review (browser)', () =>
   });
 
   it('shows the new result for a session item left unanswered', async () => {
+    getQuestionBySlug.mockImplementation(async () => loadedQuestion(null));
     getPreviousAttempt.mockResolvedValue(unansweredItem);
     const screen = await renderReview({ sessionId });
     await button(screen, 'Try Again').click();
@@ -194,16 +196,15 @@ describe('sending an answer again after it failed, in a review (browser)', () =>
   });
 
   it('shows the new result when the review had no saved answer', async () => {
-    getPreviousAttempt
-      .mockResolvedValueOnce(ok(null))
-      .mockResolvedValue(failure);
+    getQuestionBySlug.mockImplementation(async () => loadedQuestion(null));
+    getPreviousAttempt.mockResolvedValue(failure);
     const screen = await renderReview({});
     await submitWrongAnswerThatFails(screen);
 
     submitAnswer.mockResolvedValueOnce(newResult);
     await button(screen, 'Submit').click();
 
-    await expectOnlyTheNewResult(screen);
+    await expectOnlyTheNewResult(screen, 0);
   });
 
   it('hides the last error while the next submit runs, and shows a new one if it fails too', async () => {

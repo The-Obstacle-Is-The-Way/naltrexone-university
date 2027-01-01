@@ -249,6 +249,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -291,6 +292,7 @@ describe('QuestionView', () => {
           availability: 'withdrawn',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -345,6 +347,7 @@ describe('QuestionView', () => {
             stemMd: 'Question stem',
             difficulty: 'easy',
             answerKeyChanged: false,
+            review: { attemptId: fixtureAttempt1Id },
             ...marks,
             choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
           }}
@@ -515,6 +518,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         sessionNavigation={sharedSessionNavigation}
@@ -554,6 +558,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -594,6 +599,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -638,6 +644,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -686,6 +693,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: null,
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -726,6 +734,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{
@@ -761,6 +770,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         submitResult={{

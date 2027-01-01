@@ -77,17 +77,21 @@ beforeEach(() => {
   vi.mocked(feedbackActions.getQuestionRating).mockResolvedValue(
     ok({ rating: null }),
   );
-  vi.mocked(questionViewActions.getQuestionBySlug).mockResolvedValue(
-    ok({
-      questionId,
-      slug: 'q-1',
-      stemMd: 'Stem',
-      difficulty: 'easy',
-      choices,
-      availability: 'available',
-      superseded: false,
-      answerKeyChanged: false,
-    }),
+  vi.mocked(questionViewActions.getQuestionBySlug).mockImplementation(
+    async (input) =>
+      ok({
+        questionId,
+        slug: 'q-1',
+        stemMd: 'Stem',
+        difficulty: 'easy',
+        choices,
+        availability: 'available',
+        superseded: false,
+        answerKeyChanged: false,
+        review: (input as { review?: object }).review
+          ? { attemptId: answer.attemptId }
+          : null,
+      }),
   );
   vi.mocked(questionViewActions.getPreviousAttempt).mockResolvedValue(
     ok({

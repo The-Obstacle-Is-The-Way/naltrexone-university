@@ -106,6 +106,84 @@ describe('GetQuestionForViewUseCase', () => {
       question: current,
       superseded: false,
       answerKeyChanged: false,
+      review: null,
+    });
+  });
+
+  // BUG-401: the page reads the reviewed attempt's result separately. Without
+  // its ID, that read could find an answer given since, on another revision.
+  describe('the attempt a review shows', () => {
+    it('is the learner’s latest attempt when the review names none', async () => {
+      const { current, answered } = revisions('published');
+      const earlier = answerOf(answered, {
+        answeredAt: new Date('2026-08-01T00:00:00Z'),
+      });
+      const latest = answerOf(answered, {
+        answeredAt: new Date('2026-09-01T00:00:00Z'),
+      });
+
+      await expect(
+        view([current, answered], { attempts: [latest, earlier] })({}),
+      ).resolves.toMatchObject({
+        question: { stemMd: 'Answered' },
+        review: { attemptId: latest.id },
+      });
+    });
+
+    it('is the named attempt, not the latest', async () => {
+      const { current, answered } = revisions('published');
+      const named = answerOf(answered, {
+        answeredAt: new Date('2026-08-01T00:00:00Z'),
+      });
+      const latest = answerOf(current, {
+        answeredAt: new Date('2026-09-01T00:00:00Z'),
+      });
+
+      await expect(
+        view([current, answered], { attempts: [named, latest] })({
+          attemptId: named.id,
+        }),
+      ).resolves.toMatchObject({ review: { attemptId: named.id } });
+    });
+
+    it('is the attempt made in the named session, not the latest', async () => {
+      const { current, answered } = revisions('published');
+      const session = sessionOver(answered);
+      const inSession = answerOf(answered, {
+        practiceSessionId: session.id,
+        answeredAt: new Date('2026-08-01T00:00:00Z'),
+      });
+      const latest = answerOf(current, {
+        answeredAt: new Date('2026-09-01T00:00:00Z'),
+      });
+
+      await expect(
+        view([current, answered], {
+          attempts: [inSession, latest],
+          sessions: [session],
+        })({ sessionId: session.id }),
+      ).resolves.toMatchObject({ review: { attemptId: inSession.id } });
+    });
+
+    it('is an omitted attempt too', async () => {
+      const { current } = revisions('published');
+      const omitted = answerOf(current, {
+        outcome: omittedOutcome(),
+        isCorrect: false,
+      });
+
+      await expect(
+        view([current], { attempts: [omitted] })({}),
+      ).resolves.toMatchObject({ review: { attemptId: omitted.id } });
+    });
+
+    it('is none for an item the learner left unanswered in the named session', async () => {
+      const { current } = revisions('published');
+      const session = sessionOver(current);
+
+      await expect(
+        view([current], { sessions: [session] })({ sessionId: session.id }),
+      ).resolves.toMatchObject({ review: { attemptId: null } });
     });
   });
 
@@ -413,6 +491,7 @@ describe('GetQuestionForViewUseCase', () => {
         view([current, answered], history)(review),
       ).resolves.toMatchObject({
         question: { stemMd: 'Current' },
+        review: { attemptId: null },
       });
     },
   );
@@ -457,6 +536,7 @@ describe('GetQuestionForViewUseCase', () => {
         view([current, answered], exam)(review(exam)),
       ).resolves.toMatchObject({
         question: { stemMd: 'Current' },
+        review: { attemptId: null },
       });
     },
   );

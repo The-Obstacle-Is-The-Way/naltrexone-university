@@ -120,6 +120,7 @@ const standaloneQuestion = {
   availability: 'available',
   superseded: false,
   answerKeyChanged: false,
+  review: null,
   choices: [
     { id: choiceAId, label: 'A', textMd: 'Choice A' },
     { id: choiceBId, label: 'B', textMd: 'Choice B' },

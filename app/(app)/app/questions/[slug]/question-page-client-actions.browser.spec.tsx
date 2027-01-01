@@ -17,6 +17,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+const attemptId = crypto.randomUUID();
+
 const question = {
   questionId: crypto.randomUUID(),
   slug: 'q1',
@@ -25,6 +27,7 @@ const question = {
   availability: 'available' as const,
   superseded: false,
   answerKeyChanged: false,
+  review: { attemptId },
   choices: [
     { id: 'c1', label: 'A', textMd: 'Choice A' },
     { id: 'c2', label: 'B', textMd: 'Choice B' },
@@ -32,7 +35,7 @@ const question = {
 };
 
 const correctResult = {
-  attemptId: crypto.randomUUID(),
+  attemptId,
   isCorrect: true,
   correctChoiceId: 'c1',
   explanationMd: 'Explanation',

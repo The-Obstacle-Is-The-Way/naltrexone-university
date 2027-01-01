@@ -30,6 +30,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -66,8 +67,10 @@ describe('useQuestionPageModel (browser)', () => {
       .element(screen.getByTestId('attempt-id'))
       .toMatchTextContent(QUESTION_PAGE_ATTEMPT_1_ID);
 
+    // BUG-401: the attempt the question was read for, not the latest again.
     expect(getPreviousAttempt).toHaveBeenCalledWith({
       questionId: QUESTION_PAGE_QUESTION_1_ID,
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
     });
     // ADR-021: a review loads the revision of the learner's own answer.
     expect(getQuestionBySlug).toHaveBeenCalledWith({ slug: 'q-1', review: {} });
@@ -83,6 +86,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'withdrawn',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -115,6 +119,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -153,6 +158,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: null,
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
         ],
@@ -177,6 +183,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -243,6 +250,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId: QUESTION_PAGE_ATTEMPT_1_ID },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
@@ -349,6 +357,7 @@ describe('useQuestionPageModel (browser)', () => {
         availability: 'available',
         superseded: false,
         answerKeyChanged: false,
+        review: { attemptId },
         choices: [
           { id: QUESTION_PAGE_CHOICE_1_ID, label: 'A', textMd: 'Choice A' },
           { id: QUESTION_PAGE_CHOICE_2_ID, label: 'B', textMd: 'Choice B' },
