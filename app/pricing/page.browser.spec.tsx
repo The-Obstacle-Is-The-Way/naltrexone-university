@@ -26,6 +26,7 @@ import type {
 } from '@/src/application/use-cases/check-entitlement';
 import type { User } from '@/src/domain/entities';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
 // The page module reaches server-only helpers, and everything it reads is
 // injected here.
@@ -79,10 +80,11 @@ function signIn(user: User): string[] {
     createCheckoutSessionUseCase: useCase,
   };
   const destinations: string[] = [];
-  vi.mocked(subscribeActions.subscribeMonthlyAction).mockImplementation(
-    async (formData) => {
+  const subscribeTo =
+    (plan: SubscriptionPlan) =>
+    async (formData: FormData): Promise<void> => {
       const left = new Error('The page is left');
-      await subscribeToPlan('monthly', formData, {
+      await subscribeToPlan(plan, formData, {
         createCheckoutSessionFn: (input) => createCheckoutSession(input, deps),
         redirectFn: (url) => {
           destinations.push(url);
@@ -91,8 +93,10 @@ function signIn(user: User): string[] {
       }).catch((error: unknown) => {
         if (error !== left) throw error;
       });
-    },
-  );
+    };
+  const { subscribeMonthlyAction, subscribeAnnualAction } = subscribeActions;
+  vi.mocked(subscribeMonthlyAction).mockImplementation(subscribeTo('monthly'));
+  vi.mocked(subscribeAnnualAction).mockImplementation(subscribeTo('annual'));
   return destinations;
 }
 
@@ -117,30 +121,47 @@ test('keeps the terms a person accepted for them alone', async () => {
 });
 
 // A tab that slept still shows the last person's page.
-test('sells nothing on terms that someone else accepted, and asks again', async () => {
-  const screen = await render(await pricingFor(createUser()));
-  await screen.getByRole('button', { name: 'Subscribe monthly' }).click();
-  const dialog = screen.getByRole('dialog');
-  const optIn = dialog.getByRole('checkbox');
-  const submit = dialog.getByRole('button', { name: 'Subscribe', exact: true });
-  await optIn.click();
+test.each(['monthly', 'annual'] as const)(
+  'sells no %s plan on terms that someone else accepted, and asks again',
+  {
+    meta: {
+      ruleProof: {
+        file: 'app/pricing/page.browser.spec.tsx',
+        title:
+          'sells no %s plan on terms that someone else accepted, and asks again',
+      },
+    },
+  },
+  async (plan) => {
+    const screen = await render(await pricingFor(createUser()));
+    await screen.getByRole('button', { name: `Subscribe ${plan}` }).click();
+    const dialog = screen.getByRole('dialog');
+    const optIn = dialog.getByRole('checkbox');
+    const submit = dialog.getByRole('button', {
+      name: 'Subscribe',
+      exact: true,
+    });
+    await optIn.click();
 
-  const buyer = createUser();
-  const destinations = signIn(buyer);
-  await submit.click();
-  await expect
-    .poll(() => destinations)
-    .toEqual([toPricingRoute({ checkout: 'offer_changed', plan: 'monthly' })]);
+    const buyer = createUser();
+    const destinations = signIn(buyer);
+    await submit.click();
+    await expect
+      .poll(() => destinations)
+      .toEqual([toPricingRoute({ checkout: 'offer_changed', plan })]);
 
-  await screen.rerender(
-    await pricingFor(buyer, { checkout: 'offer_changed', plan: 'monthly' }),
-  );
-  await expect
-    .element(dialog.getByText(/nothing was started\. Review the current terms/))
-    .toBeVisible();
-  await expect.element(optIn).not.toBeChecked();
+    await screen.rerender(
+      await pricingFor(buyer, { checkout: 'offer_changed', plan }),
+    );
+    await expect
+      .element(
+        dialog.getByText(/nothing was started\. Review the current terms/),
+      )
+      .toBeVisible();
+    await expect.element(optIn).not.toBeChecked();
 
-  await optIn.click();
-  await submit.click();
-  await expect.poll(() => destinations[1]).toBe('https://stripe/checkout');
-});
+    await optIn.click();
+    await submit.click();
+    await expect.poll(() => destinations[1]).toBe('https://stripe/checkout');
+  },
+);

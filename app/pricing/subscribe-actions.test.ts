@@ -349,6 +349,27 @@ describe('app/pricing/subscribe-actions', () => {
     expect(reported).toEqual([]);
   });
 
+  // A form from before that release still had its trial's end and signature.
+  it('reports a trial form that lacks both its trial and whom it was shown to', async () => {
+    const form = createConsentForm();
+    form.delete('shownTo');
+    form.delete('trialEndsAt');
+    const { reported, reportRefusal } = createRefusalReport();
+
+    await expect(
+      subscribeToPlan('monthly', form, {
+        createCheckoutSessionFn: async () =>
+          ok({ url: 'https://checkout/unexpected' }),
+        redirectFn: createRedirectFn(),
+        reportRefusal,
+      }),
+    ).rejects.toThrow('redirect:/pricing?checkout=offer_changed&plan=monthly');
+
+    expect(reported).toMatchObject([
+      { fields: ['trialEndsAt', 'trialOfferSignature'] },
+    ]);
+  });
+
   it('rejects a malformed trial identity without creating Checkout', async () => {
     const data = createConsentForm();
     data.set('hasTrial', 'yes');

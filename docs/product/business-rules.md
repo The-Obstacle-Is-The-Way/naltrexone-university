@@ -282,7 +282,7 @@ The first sourced stage names that verified baseline and initializes the waterma
 ### R44. Nobody is held to terms that someone else accepted. A checkout, or a card for a trial, starts only on the current terms, and only for the person they were shown to. Anything else starts nothing. If checkout refuses the terms, the page shows the signed-in person the current offer, with its opt-in unticked.
 
 - `src/application/use-cases/create-checkout-session-offers.test.ts`: `refuses %s before any provider effect`
-- `app/pricing/page.browser.spec.tsx`: `sells nothing on terms that someone else accepted, and asks again`
+- `app/pricing/page.browser.spec.tsx`: `sells no %s plan on terms that someone else accepted, and asks again`
 - `src/application/use-cases/create-trial-payment-method-setup-session.test.ts`: `refuses terms that someone else was shown, even with the same plan and end`
 - `app/payment-forms.browser.spec.tsx`: `adds a card to the trial that the banner names`
 
