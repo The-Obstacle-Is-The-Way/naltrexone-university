@@ -277,8 +277,8 @@ const controls: {
 ];
 
 const cases = controls.flatMap((control) => {
-  // React keeps the page hidden until an answer's reply arrives, so the reply
-  // is always there before the learner returns.
+  // An answer is sent in a transition, and React keeps a hidden page hidden
+  // until that ends. Its reply always arrives before the learner is back.
   const whens: When[] =
     control.request === submitAnswer ? ['before'] : ['before', 'after'];
   return whens.map((when) => ({ ...control, when }));
@@ -305,8 +305,8 @@ test.each(cases)(
       // Let the page finish with the reply.
       await new Promise((resolve) => setTimeout(resolve));
     };
-    // React holds back later updates while an answer waits for its reply, so a
-    // failure here must not leave one waiting for the next test.
+    // That transition also holds back later updates, so a failure here must not
+    // leave an answer waiting for the next test.
     onTestFinished(settle);
     const screen = await render(shown(page, 'visible'));
     await steps?.(screen);

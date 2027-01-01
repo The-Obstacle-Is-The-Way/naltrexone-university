@@ -275,7 +275,7 @@ describe('question-feedback-actions', () => {
   ])(
     'settles its key when $reply arrives after the learner leaves',
     async ({ result }) => {
-      const setRatingToken = vi.fn();
+      const tokens: unknown[] = [];
       const ratings: Array<QuestionFeedbackRating | null> = [];
       const question = { questionId, attemptId: null, practiceSessionId: null };
       const fingerprint = ratingRequestFingerprint({
@@ -289,17 +289,14 @@ describe('question-feedback-actions', () => {
         nextRating: 'helpful',
         ratingRequestToken: { key: firstIdempotencyKey, fingerprint },
         createIdempotencyKey: () => secondIdempotencyKey,
-        setRatingRequestToken: setRatingToken,
-        rateQuestionFn: vi.fn(async () => result),
+        setRatingRequestToken: (token) => tokens.push(token),
+        rateQuestionFn: async () => result,
         setRating: (rating) => ratings.push(rating),
-        setFeedbackStatus: vi.fn(),
+        setFeedbackStatus: () => undefined,
         isMounted: () => false,
       });
 
-      expect(setRatingToken).toHaveBeenCalledWith({
-        key: secondIdempotencyKey,
-        fingerprint,
-      });
+      expect(tokens).toEqual([{ key: secondIdempotencyKey, fingerprint }]);
       expect(ratings).toEqual(['helpful']);
     },
   );

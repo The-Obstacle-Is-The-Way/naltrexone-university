@@ -562,8 +562,8 @@ describe('practice-page-logic session start', () => {
         >();
       let mounted = true;
 
-      const navigateTo = vi.fn();
-      const setConcurrentExecutionUncertainty = vi.fn();
+      const visited: string[] = [];
+      const uncertainty: boolean[] = [];
 
       const promise = startSession({
         sessionMode: 'exam',
@@ -575,13 +575,13 @@ describe('practice-page-logic session start', () => {
         },
         idempotencyKey: 'idem_1',
         createIdempotencyKey: () => 'idem_2',
-        setIdempotencyKey: vi.fn(),
+        setIdempotencyKey: () => undefined,
         tryRetireIdempotencyKeyAfterProvenAbsence: refuseStartKeyRetirement,
         startPracticeSessionFn: async () => deferred.promise,
-        setConcurrentExecutionUncertainty,
-        setSessionStartStatus: vi.fn(),
-        setSessionStartError: vi.fn(),
-        navigateTo,
+        setConcurrentExecutionUncertainty: (value) => uncertainty.push(value),
+        setSessionStartStatus: () => undefined,
+        setSessionStartError: () => undefined,
+        navigateTo: (url) => visited.push(url),
         isMounted: () => mounted,
       });
 
@@ -595,10 +595,8 @@ describe('practice-page-logic session start', () => {
       );
       await promise;
 
-      expect(navigateTo).not.toHaveBeenCalled();
-      expect(setConcurrentExecutionUncertainty).toHaveBeenCalledExactlyOnceWith(
-        false,
-      );
+      expect(visited).toEqual([]);
+      expect(uncertainty).toEqual([false]);
     });
 
     it('reports thrown session start errors after unmount without applying error UI state', async () => {
