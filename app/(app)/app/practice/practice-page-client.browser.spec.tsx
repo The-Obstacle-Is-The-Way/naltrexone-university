@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
@@ -77,3 +78,90 @@ test('disables the real session starter while session start is loading', async (
     .element(screen.getByRole('button', { name: 'Start session', exact: true }))
     .toBeEnabled();
 });
+
+// Next keeps recently visited routes mounted inside a hidden Activity.
+function practicePage(mode: 'visible' | 'hidden') {
+  return (
+    <Activity mode={mode}>
+      <PracticePageClient />
+    </Activity>
+  );
+}
+
+function startKeys(): unknown[] {
+  return startPracticeSession.mock.calls.map(
+    ([input]) => (input as { idempotencyKey?: unknown }).idempotencyKey,
+  );
+}
+
+type StartResult = Awaited<
+  ReturnType<typeof practiceActions.startPracticeSession>
+>;
+
+function refused(code: 'NOT_FOUND' | 'RATE_LIMITED'): StartResult {
+  return { ok: false, error: { code, message: 'Start refused.' } };
+}
+
+const starts: {
+  ending: string;
+  reply: () => Promise<StartResult>;
+  next: 'a new' | 'the same';
+}[] = [
+  {
+    ending: 'opened a session',
+    reply: async () =>
+      ok({
+        sessionId: crypto.randomUUID(),
+        requestedCount: 20,
+        actualCount: 20,
+      }),
+    next: 'a new',
+  },
+  {
+    ending: 'found no questions',
+    reply: async () => refused('NOT_FOUND'),
+    next: 'a new',
+  },
+  {
+    ending: 'was refused for now',
+    reply: async () => refused('RATE_LIMITED'),
+    next: 'the same',
+  },
+  {
+    ending: 'got no reply',
+    reply: async () => {
+      throw new Error('Offline');
+    },
+    next: 'the same',
+  },
+];
+
+test.each(starts)(
+  'sends $next request after leaving a start that $ending',
+  async ({ reply, next }) => {
+    const start = createDeferred<StartResult>();
+    startPracticeSession.mockReturnValueOnce(start.promise);
+    const screen = await render(practicePage('visible'));
+    const button = screen.getByRole('button', { name: 'Start session' });
+    await button.click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Starting…' }))
+      .toBeDisabled();
+
+    await screen.rerender(practicePage('hidden'));
+    await reply().then(start.resolve, start.reject);
+    // Let the page finish with the reply before it is shown again.
+    await new Promise((resolve) => setTimeout(resolve));
+    await screen.rerender(practicePage('visible'));
+
+    await expect.element(button).toBeEnabled();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+    startPracticeSession.mockResolvedValueOnce(refused('RATE_LIMITED'));
+    await button.click();
+    await expect.poll(() => startPracticeSession.mock.calls.length).toBe(2);
+    const [first, second] = startKeys();
+    expect(first).toBeTypeOf('string');
+    if (next === 'the same') expect(second).toBe(first);
+    else expect(second).not.toBe(first);
+  },
+);

@@ -323,6 +323,7 @@ test.describe('feature name', () => {
 - Use `getByRole()`, `getByLabel()`, `getByText()` over CSS selectors
 - Prefer locator/assertion waits over `waitForLoadState('networkidle')`; use `networkidle` only when it is the correct readiness signal for that page
 - Use `expect(locator).toBeVisible()` not `isVisible()`
+- Next keeps recently visited pages in the DOM, hidden. `getByRole()` skips them, but `getByText()`, `getByTestId()` and `locator()` do not. When two pages can show the same text, such as a loading status, use the shared helper or add `.filter({ visible: true })`
 
 ---
 
