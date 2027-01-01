@@ -471,7 +471,12 @@ describe('question-feedback-controller', () => {
       expect(deps.submitQuestionReportUseCase.inputs).toEqual([]);
     });
 
-    it('returns ok and normalizes blank comments to null', async () => {
+    // The form sends null when the learner leaves the details empty.
+    it.each([
+      ['blank', '   '],
+      ['null', null],
+      ['missing', undefined],
+    ])('accepts a report with %s details', async (_name, comment) => {
       const deps = createDeps({
         submitQuestionReportOutput: { feedbackId },
       });
@@ -482,7 +487,7 @@ describe('question-feedback-controller', () => {
           attemptId,
           practiceSessionId,
           category: 'ambiguous_wording',
-          comment: '   ',
+          comment,
         },
         deps,
       );

@@ -42,7 +42,7 @@ const zCategory = z.enum(AllQuestionFeedbackCategories);
 const zOptionalComment = z.preprocess(
   (value) =>
     typeof value === 'string' && value.trim().length === 0 ? undefined : value,
-  z.string().trim().min(1).max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH).optional(),
+  z.string().trim().min(1).max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH).nullish(),
 );
 
 const RateQuestionInputSchema = z

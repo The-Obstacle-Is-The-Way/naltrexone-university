@@ -3,6 +3,7 @@ import {
   resolveRequestKey,
 } from '@/app/(app)/app/shared/idempotency-request-key';
 import type { AsyncLoadStateWithIdle } from '@/app/(app)/app/shared/load-state';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import {
   type SubmitAnswerRequestToken,
   submitAnswerRequestFingerprint,
@@ -65,7 +66,7 @@ export function canSubmitAnswer(input: {
   question: NextQuestion | null;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
 }): boolean {
   if (input.loadState.status === 'loading') return false;
   if (!input.question) return false;

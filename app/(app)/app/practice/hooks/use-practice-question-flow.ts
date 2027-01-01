@@ -15,9 +15,9 @@ import {
   getNextQuestion,
   submitAnswer,
 } from '@/app/(app)/app/shared/client-actions';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { useIsMounted } from '@/lib/use-is-mounted';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 export type UsePracticeQuestionFlowInput = {
   filters: PracticeFilters;
@@ -28,7 +28,7 @@ export type UsePracticeQuestionFlowOutput = {
   question: NextQuestion | null;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   loadState: ReturnType<typeof usePracticeQuestionAnswerFlow>['loadState'];
   isPending: boolean;
   bookmarkStatus: 'idle' | 'loading' | 'error';

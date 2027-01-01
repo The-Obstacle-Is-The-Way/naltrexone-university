@@ -13,11 +13,9 @@ import {
   type LoadState,
 } from '@/app/(app)/app/practice/practice-page-logic';
 import { selectChoiceIfAllowed } from '@/app/(app)/app/shared/question-guards';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import type { SubmitAnswerRequestToken } from '@/app/(app)/app/shared/submit-answer-request-key';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
-
-export const RESTORED_ATTEMPT_ID = 'restored';
 
 export type UseQuestionFlowCoreInput = {
   isMounted: () => boolean;
@@ -36,9 +34,9 @@ export type UseQuestionFlowCoreOutput = {
   setSelectedChoiceId: (choiceId: string | null) => void;
   isAnswered: boolean;
   setIsAnswered: (answered: boolean) => void;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   setSubmitResult: (
-    result: SubmitAnswerOutput | null,
+    result: ShownAnswer | null,
     questionId?: string | null,
   ) => void;
   loadState: LoadState;
@@ -65,12 +63,13 @@ export function useQuestionFlowCore(
     null,
   );
   const [isAnswered, setIsAnsweredState] = useState(false);
-  const [submitResult, setSubmitResultState] =
-    useState<SubmitAnswerOutput | null>(null);
+  const [submitResult, setSubmitResultState] = useState<ShownAnswer | null>(
+    null,
+  );
   const questionRef = useRef<NextQuestion | null>(null);
   const selectedChoiceIdRef = useRef<string | null>(null);
   const isAnsweredRef = useRef(false);
-  const submitResultRef = useRef<SubmitAnswerOutput | null>(null);
+  const submitResultRef = useRef<ShownAnswer | null>(null);
   const lastSynchronizedQuestionIdRef = useRef<string | null>(null);
   const submitResultQuestionIdRef = useRef<string | null>(null);
   const [loadState, setLoadStateState] = useState<LoadState>({
@@ -204,7 +203,7 @@ export function useQuestionFlowCore(
 
           setSubmitResult(
             {
-              attemptId: RESTORED_ATTEMPT_ID,
+              attemptId: null,
               isCorrect,
               correctChoiceId: prev.correctChoiceId,
               explanationMd: prev.explanationMd,

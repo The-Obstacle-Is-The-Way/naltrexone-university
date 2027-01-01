@@ -19,6 +19,7 @@ import type {
   ExamDraftSaveResult,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { getThrownErrorMessage } from '@/app/(app)/app/shared/error-message-helpers';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { reportClientError } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type {
@@ -29,7 +30,6 @@ import type {
   GetPracticeSessionSummaryOutput,
 } from '@/src/adapters/controllers/practice-controller';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 type SessionIdInput = { sessionId: string };
 type EndPracticeSessionActionInput = SessionIdInput & {
@@ -53,7 +53,7 @@ export type UsePracticeSessionReviewStageInput = {
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   sessionMode: 'tutor' | 'exam' | null;
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   setLoadState: (state: LoadState) => void;

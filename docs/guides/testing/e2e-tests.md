@@ -489,7 +489,7 @@ Check the browser installation and the selected session/profile. Close only the 
 **Instead, diagnose the structural root cause:**
 
 1. **Does the failing test mutate server-side state** (sessions, attempts, bookmarks)?
-   - If yes, prefer `runE2EUserStateReset()` in `beforeEach`. See `tests/e2e/helpers/reset-e2e-user-state.ts` for the full reset pattern that clears `idempotency_keys`, `attempts`, `bookmarks`, and `practice_sessions`, then reseeds the deterministic baseline.
+   - If yes, prefer `runE2EUserStateReset()` in `beforeEach`. See `tests/e2e/helpers/reset-e2e-user-state.ts` for the full reset pattern that clears `idempotency_keys`, `question_feedback`, `attempts`, `bookmarks`, and `practice_sessions`, then reseeds the deterministic baseline.
 2. **Does the failure only occur on retries** (passes on attempt 1, fails on retry)?
    - Suspect cascading state corruption: attempt 1 left database artifacts that retry inherits.
 3. **Does the failure occur on CI but not locally?**
