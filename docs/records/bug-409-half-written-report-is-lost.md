@@ -46,12 +46,12 @@ Option 1, in `components/question/use-question-report.ts`. The page holds one re
 - **A reviewed question** shows the form as the learner left it.
 - **A tutor session** moves on to the next unanswered question when the learner returns, and an exam opens on its results. The form closes, and the text is there when they give feedback on that question again.
 - **A report keeps the answer it was started on,** so a tutor report still names its attempt after the page has read the question again. Sending the same text twice is then one report, as before (the request key is tied to the answer and the text).
-- **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time. If it comes while they are away, a stored report is gone from the form, and a failed one waits there with its message (BUG-410). While the form of another question is open, the reply says nothing.
+- **The reply belongs to the report, not to the form on screen.** It closes the form and thanks the learner when they are back in time. If it comes while they are away, a stored report is gone from the form, and a failed one waits there and is announced on the page they are on (BUG-410). While the form of another question is open, the reply says nothing.
 - **What a learner entered is theirs alone.** Next.js also keeps left pages through a sign-out, and its guide asks apps to reset them when the account changes. In the real app, a second learner who signed in from the same tab already found the first one's practice settings. With this fix alone they would have found the report too. So the signed-in layout is keyed by the learner (`app/(app)/app/layout.tsx`), and the second learner finds neither. The same learner keeps their work. Pages outside `/app` are not covered.
 
 **What stays.**
 
-- **Cancel**, Escape and a click outside the form still drop the text.
+- **Cancel**, Escape and a click outside the form still drop the text, unless the report is being sent (BUG-410).
 - Loading the app again does too. That includes Back from a session the learner has just started, because **Start session** loads the whole app (`app/(app)/app/practice/client-navigation.ts`). A resumed session keeps the text.
 - History and Bookmarks open the same review of a question, so text started from one is there from the other. A session's review of it has its own form.
 - Quick Practice asks a new question on return, and its old one rarely comes back.

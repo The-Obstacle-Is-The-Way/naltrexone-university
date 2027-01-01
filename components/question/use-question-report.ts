@@ -38,7 +38,10 @@ export type QuestionReportControls = {
   category: QuestionFeedbackCategory | null;
   comment: string;
   status: QuestionReport<unknown>['status'];
-  /** Closing is the learner's choice, and drops what they entered. */
+  /**
+   * Closing is the learner's choice, and drops what they entered. A report that
+   * is being sent stays until its reply.
+   */
   setOpen: (open: boolean) => void;
   edit: (change: QuestionReportEdit) => void;
   /** The news to tell the learner, or null. An open form shows a failure. */
@@ -85,7 +88,8 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
   const setOpen = useCallback(
     (open: boolean) => {
       if (!questionId) return;
-      if (!open) setReport(questionId, null);
+      const report = latestRef.current.byQuestion.get(questionId);
+      if (!open && report?.status !== 'sending') setReport(questionId, null);
       update({ openId: open ? questionId : null });
     },
     [questionId, setReport, update],
@@ -112,8 +116,7 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
     if (!questionId || !report?.category || report.status === 'sending')
       return null;
 
-    const sending: QuestionReport<TQuestion> = { ...report, status: 'sending' };
-    setReport(questionId, sending);
+    setReport(questionId, { ...report, status: 'sending' });
     let wasSent = false;
     try {
       wasSent = await submit(report.about, {
@@ -125,13 +128,12 @@ export function useQuestionReport<TQuestion extends { questionId: string }>({
       // can send it again.
     }
 
-    const { openId, byQuestion } = latestRef.current;
-    // They closed this report, and perhaps started another.
-    if (byQuestion.get(questionId) !== sending) return null;
     setReport(questionId, wasSent ? null : { ...report, status: 'failed' });
+    const { openId } = latestRef.current;
     if (wasSent && openId === questionId) update({ openId: null });
 
-    if (!isMounted()) return null;
+    // The learner has gone to another page. They only need to know a failure.
+    if (!isMounted()) return wasSent ? null : 'failed';
     if (openId === questionId) return wasSent ? 'sent' : null;
     // Over the form of another question, the news would seem to be about it.
     if (openId !== null) return null;

@@ -21,6 +21,7 @@ const BACK_BUTTON = 3;
 const FORWARD_BUTTON = 4;
 
 type SubmitReport = (input: QuestionReportSubmitInput) => Promise<boolean>;
+type Submission = ReturnType<typeof createDeferred<boolean>>;
 
 const QUESTION = { questionId: crypto.randomUUID() };
 const ANOTHER_QUESTION = { questionId: crypto.randomUUID() };
@@ -135,7 +136,7 @@ test('shows a failure in the form, and clears it while the report is sent again'
   await expect.element(failure).toBeVisible();
 });
 
-test('says in the form, not outside it, that a report failed while the page was hidden', async () => {
+test('says that a report failed while its page was hidden, and keeps it in the form', async () => {
   const submission = createDeferred<boolean>();
   const submitReport = vi
     .fn()
@@ -155,17 +156,19 @@ test('says in the form, not outside it, that a report failed while the page was 
   isVisible = false;
   submission.resolve(false);
 
+  // The learner is on another page, and may not come back to this one.
+  await expect
+    .element(screen.getByTestId('app-toast'))
+    .toHaveTextContent(REPORT_FAILURE_MESSAGE);
   await expect
     .element(screen.getByRole('dialog').getByRole('alert'))
     .toHaveTextContent(REPORT_FAILURE_MESSAGE);
   await expect.element(submit).toBeEnabled();
   await expect.element(details).toHaveValue('Needs a clearer stem.');
-  expect(messages(screen)).toHaveLength(0);
 
   isVisible = true;
   await submit.click();
   await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
-  expect(messages(screen)).toHaveLength(1);
 });
 
 test('cannot send a report again while the first is still being sent', async () => {
@@ -344,182 +347,89 @@ test.each([
   },
 );
 
-test('stale success cannot close or reset a newer report submission', async () => {
-  const firstSubmission = createDeferred<boolean>();
-  const secondSubmission = createDeferred<boolean>();
-  const submitReport = vi
-    .fn()
-    .mockReturnValueOnce(firstSubmission.promise)
-    .mockReturnValueOnce(secondSubmission.promise);
-  const screen = await render(<DialogProbe submitReport={submitReport} />);
-  const trigger = screen.getByRole('button', { name: 'Give feedback' });
-
-  await trigger.click();
+/** Sends a report and closes the form with Escape before the reply. */
+async function sendAndClose(screen: RenderResult) {
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
   await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
   await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Report A');
+    .getByRole('textbox', { name: /Add details/ })
+    .fill('Needs a clearer stem.');
   await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+}
 
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Other' }).click();
-  await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Report B must survive');
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(2);
-
-  firstSubmission.resolve(true);
-  await afterReply();
-
-  expect(messages(screen)).toHaveLength(0);
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
-  await expect
-    .element(screen.getByRole('radio', { name: 'Other' }))
-    .toBeChecked();
-  await expect
-    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
-    .toHaveValue('Report B must survive');
-  await expect
-    .element(screen.getByRole('button', { name: 'Submit feedback' }))
-    .toBeDisabled();
-
-  secondSubmission.resolve(true);
-  await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  expect(messages(screen)).toHaveLength(1);
-});
-
-test('closing the dialog alone supersedes its in-flight submission', async () => {
-  const firstSubmission = createDeferred<boolean>();
-  const secondSubmission = createDeferred<boolean>();
-  const submitReport = vi
-    .fn()
-    .mockReturnValueOnce(firstSubmission.promise)
-    .mockReturnValueOnce(secondSubmission.promise);
-  const screen = await render(<DialogProbe submitReport={submitReport} />);
-  const trigger = screen.getByRole('button', { name: 'Give feedback' });
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Ambiguous wording' }).click();
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-
-  await userEvent.keyboard('{Escape}');
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  firstSubmission.resolve(true);
-  await afterReply();
-
-  expect(messages(screen)).toHaveLength(0);
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Other' }).click();
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(2);
-
-  secondSubmission.resolve(true);
-  await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  expect(messages(screen)).toHaveLength(1);
-});
-
-test('stale failed result cannot notify or re-enable a newer report submission', async () => {
-  const firstSubmission = createDeferred<boolean>();
-  const secondSubmission = createDeferred<boolean>();
-  const submitReport = vi
-    .fn()
-    .mockReturnValueOnce(firstSubmission.promise)
-    .mockReturnValueOnce(secondSubmission.promise);
-  const screen = await render(<DialogProbe submitReport={submitReport} />);
-  const trigger = screen.getByRole('button', { name: 'Give feedback' });
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Incorrect answer' }).click();
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-  await userEvent.keyboard('{Escape}');
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Other' }).click();
-  await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Current report');
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(2);
-
-  firstSubmission.resolve(false);
-  await afterReply();
-
-  expect(messages(screen)).toHaveLength(0);
-  expect(screen.getByRole('alert').elements()).toHaveLength(0);
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
-  await expect
-    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
-    .toHaveValue('Current report');
-  await expect
-    .element(screen.getByRole('button', { name: 'Submit feedback' }))
-    .toBeDisabled();
-
-  secondSubmission.resolve(false);
-  await expect.element(screen.getByText(REPORT_FAILURE_MESSAGE)).toBeVisible();
-  await expect
-    .element(screen.getByRole('button', { name: 'Submit feedback' }))
-    .toBeEnabled();
-});
-
-test('stale thrown failure cannot notify or re-enable a newer report submission', async () => {
-  const firstSubmission = createDeferred<boolean>();
-  const secondSubmission = createDeferred<boolean>();
-  const submitReport = vi
-    .fn()
-    .mockReturnValueOnce(firstSubmission.promise)
-    .mockReturnValueOnce(secondSubmission.promise);
-  const screen = await render(<DialogProbe submitReport={submitReport} />);
-  const trigger = screen.getByRole('button', { name: 'Give feedback' });
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Outdated reference' }).click();
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(1);
-  await userEvent.keyboard('{Escape}');
-  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-
-  await trigger.click();
-  await screen.getByRole('radio', { name: 'Typo or formatting' }).click();
-  await screen
-    .getByRole('textbox', { name: 'Add details (optional)' })
-    .fill('Newer typo report');
-  await screen.getByRole('button', { name: 'Submit feedback' }).click();
-  await expect.poll(() => submitReport.mock.calls.length).toBe(2);
-
-  const obsoleteFailure = new Error('Obsolete network failure');
-  const rejectedSubmission = expect(firstSubmission.promise).rejects.toThrow(
-    obsoleteFailure.message,
+test('confirms a report whose form the learner closed before the reply', async () => {
+  const submission = createDeferred<boolean>();
+  const screen = await render(
+    <DialogProbe submitReport={() => submission.promise} />,
   );
-  firstSubmission.reject(obsoleteFailure);
-  await rejectedSubmission;
-  await afterReply();
+  await sendAndClose(screen);
 
-  expect(messages(screen)).toHaveLength(0);
-  expect(screen.getByRole('alert').elements()).toHaveLength(0);
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
+  submission.resolve(true);
+
   await expect
-    .element(screen.getByRole('textbox', { name: 'Add details (optional)' }))
-    .toHaveValue('Newer typo report');
+    .element(screen.getByTestId('app-toast'))
+    .toHaveTextContent(REPORT_SUCCESS_MESSAGE);
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+  await expect
+    .element(screen.getByRole('textbox', { name: /Add details/ }))
+    .toHaveValue('');
+});
+
+test.each([
+  {
+    failure: 'is refused',
+    fail: (submission: Submission) => submission.resolve(false),
+  },
+  {
+    failure: 'throws',
+    fail: (submission: Submission) =>
+      submission.reject(new Error('Network error')),
+  },
+])(
+  'says that a report $failure after the learner closed its form, and keeps the text',
+  async ({ fail }) => {
+    const submission = createDeferred<boolean>();
+    const screen = await render(
+      <DialogProbe submitReport={() => submission.promise} />,
+    );
+    await sendAndClose(screen);
+
+    fail(submission);
+
+    await expect
+      .element(screen.getByTestId('app-toast'))
+      .toHaveTextContent(REPORT_FAILURE_MESSAGE);
+    await screen.getByRole('button', { name: 'Give feedback' }).click();
+    const form = screen.getByRole('dialog');
+    await expect
+      .element(form.getByRole('alert'))
+      .toHaveTextContent(REPORT_FAILURE_MESSAGE);
+    await expect
+      .element(form.getByRole('textbox', { name: /Add details/ }))
+      .toHaveValue('Needs a clearer stem.');
+  },
+);
+
+test('opens a report that is still being sent as it is, and cannot send it twice', async () => {
+  const submission = createDeferred<boolean>();
+  const submitReport = vi.fn(() => submission.promise);
+  const screen = await render(<DialogProbe submitReport={submitReport} />);
+  await sendAndClose(screen);
+
+  await screen.getByRole('button', { name: 'Give feedback' }).click();
+
+  const details = screen.getByRole('textbox', { name: /Add details/ });
+  await expect.element(details).toHaveValue('Needs a clearer stem.');
+  await expect.element(details).toBeDisabled();
   await expect
     .element(screen.getByRole('button', { name: 'Submit feedback' }))
     .toBeDisabled();
-
-  secondSubmission.resolve(true);
+  submission.resolve(true);
   await expect.element(screen.getByText(REPORT_SUCCESS_MESSAGE)).toBeVisible();
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  expect(messages(screen)).toHaveLength(1);
+  expect(submitReport).toHaveBeenCalledTimes(1);
 });
 
 test('keeps the dialog open on submit failure and closes on Escape with focus return', async () => {

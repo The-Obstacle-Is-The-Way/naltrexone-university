@@ -8,7 +8,7 @@
 
 ## Summary
 
-When a feedback report could not be sent, the message that said so lay behind the open form. On a small phone the form was also taller than the screen and did not scroll, so its **Submit feedback** button could not be reached. Its details field could also lose its label.
+When a feedback report could not be sent, the message that said so lay behind the open form. A learner who had left the page or closed the form by then got no message at all. On a small phone the form was also taller than the screen and did not scroll, so its **Submit feedback** button could not be reached. Its details field could also lose its label.
 
 ## Evidence
 
@@ -23,11 +23,15 @@ Found on 2027-01-01 by the independent review of BUG-409's fix, which saw the hi
 
 `components/question/question-report-dialog.tsx` showed the failure as a toast, which goes away after 2.5 seconds. Toasts and dialogs share one layer, so an open dialog covers a toast (`docs/design-system/pattern-registry.md` § 14.1). The pricing dialog had the same fault (BUG-322). The two consent dialogs scroll when they are taller than the screen. This form never did.
 
-The same review found the lost label. The details field had a fixed ID, and Next.js keeps a page the learner leaves in the document. With the form open on one reviewed question, going Back and opening it on another gave two fields with the same ID. The label then belonged to the hidden one: a click on it did nothing, and a screen reader found no name for the field on the screen.
+Two reviews of this fix found three more faults, all older than it:
+
+- **No message after leaving.** A reply that came while the learner was on another page was dropped. In a session, in an exam's review and in Quick Practice the form is closed when they come back, so nothing said that the report had failed.
+- **No message after closing the form.** If the learner pressed Escape before the reply, they heard nothing either way. Sending the same report again then stored it twice.
+- **A lost label.** The details field had a fixed ID, and Next.js keeps a page the learner leaves in the document. With the form open on one reviewed question, going Back and opening it on another gave two fields with the same ID. The label then belonged to the hidden one: a click on it did nothing, and a screen reader found no name for the field on the screen.
 
 ## Impact
 
-A learner whose report failed saw only that the form could be used again, and could think it was sent. On a small phone they could not send one at all. Without the label, a learner who uses a screen reader was not told what the field is for. Answers, scores and ratings are not affected.
+A learner whose report failed saw only that the form could be used again, and could think it was sent. So could one who had moved on. On a small phone they could not send one at all. Without the label, a learner who uses a screen reader was not told what the field is for. Answers, scores and ratings are not affected.
 
 ## Options
 
@@ -38,13 +42,16 @@ A learner whose report failed saw only that the form could be used again, and co
 
 ## Resolution (decided)
 
-Option 1. The page keeps the failure with the report (BUG-409). On a reviewed question the form is open when a learner comes back. Elsewhere it is closed, as before, and shows the failure once they open it. It stays until they send the report again. A toast still tells a learner who is on another question by then, unless that question's form is open.
+Option 1. The page keeps the failure with the report (BUG-409), and the form shows it right above the buttons, like the message that asks for a category. It stays until the learner sends the report again. On a phone the two buttons are side by side, so that the details field shows below the categories. Each form gives its details field an ID of its own.
 
-The message is right above the buttons, and so is the one that asks for a category. On a phone the two buttons are side by side, so that the details field shows below the categories. Each form gives its details field an ID of its own.
+A learner who does not see the form gets a toast instead: on another question, on another page, or with the form closed. One exception stays. While the form of another question is open, the reply says nothing, and a failed report waits in its own form.
+
+Closing the form no longer drops a report that is being sent. Until the reply, the form shows that report and cannot send another. Then the learner hears whether it was sent, and a failed one keeps its text. Before, closing the form let them start a second report at once (BUG-302).
 
 ## Verification
 
-- [x] `question-report-dialog.browser.spec.tsx`: the message is in the form and nowhere else, clears while the report is sent again, and waits for a learner who was away.
+- [x] `question-report-dialog.browser.spec.tsx`: the message is in the open form and nowhere else, and clears while the report is sent again. A learner who was away or had closed the form hears that it failed and finds their text. One who had closed it hears that it was sent. A report that is still being sent cannot be sent twice.
+- [x] `leaving-a-page.browser.spec.tsx`: a reviewed question's failed report is announced on the next page.
 - [x] `question-report-dialog-phone.browser.spec.tsx` loads the app's styles. At 390 × 664, 375 × 553 and 1366 × 650 the form opens with its title and both buttons in view. On the smallest, a failure and the chosen category are in view together, and the title and the details field can be reached.
 - [x] `question-report-dialog.browser.spec.tsx`: the details field keeps its label while a hidden page has the form open.
 - [x] These tests failed first, and removing any part of the fix fails one.

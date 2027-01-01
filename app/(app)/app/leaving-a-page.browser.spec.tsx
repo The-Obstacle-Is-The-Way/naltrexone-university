@@ -378,6 +378,23 @@ test('closes a report that was stored while the learner was away', async () => {
   expect(screen.getByTestId('app-toast').elements()).toHaveLength(0);
 });
 
+test('says on the next page that a report was not stored', async () => {
+  const reply = createDeferred<ActionResult<never>>();
+  submitQuestionReport.mockReturnValueOnce(reply.promise);
+  const screen = await render(shown(reviewed, 'visible'));
+  await openFeedback(screen);
+  await screen.getByRole('button', { name: 'Submit feedback' }).click();
+
+  await screen.rerender(shown(reviewed, 'hidden'));
+  reply.resolve(refusal());
+
+  await expect
+    .element(screen.getByTestId('app-toast'))
+    .toHaveTextContent(
+      "Couldn't send your feedback. Check your connection and try again.",
+    );
+});
+
 test('confirms a report whose reply arrives after the learner returns', async () => {
   const reply = createDeferred<ActionResult<{ feedbackId: string }>>();
   submitQuestionReport.mockReturnValueOnce(reply.promise);
