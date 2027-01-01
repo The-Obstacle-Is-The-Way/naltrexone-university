@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { awaitRequestBoundary } from '@/app/(app)/app/request-boundary';
 import { normalizeSearchParam } from '@/lib/search-params';
+import { zQuestionSlug, zUuid } from '@/src/adapters/shared/zod-schemas';
 import QuestionPageClient, {
   QuestionView,
   type QuestionViewProps,
@@ -14,6 +16,11 @@ export const metadata: Metadata = {
 
 export type { QuestionViewProps };
 export { QuestionView };
+
+/** An address can hold anything. What is not an ID is left out. */
+function readId(value: string | string[] | undefined): string | undefined {
+  return zUuid.safeParse(normalizeSearchParam(value)).data;
+}
 
 export default async function QuestionPage({
   params,
@@ -40,10 +47,12 @@ export default async function QuestionPage({
     paramsPromise,
     searchParamsPromise,
   ]);
+  if (!zQuestionSlug.safeParse(slug).success) notFound();
+
   const from = normalizeSearchParam(resolvedSearchParams?.from);
   const mode = normalizeSearchParam(resolvedSearchParams?.mode);
-  const sessionId = normalizeSearchParam(resolvedSearchParams?.sessionId);
-  const attemptId = normalizeSearchParam(resolvedSearchParams?.attemptId);
+  const sessionId = readId(resolvedSearchParams?.sessionId);
+  const attemptId = readId(resolvedSearchParams?.attemptId);
   const historyHref = normalizeSearchParam(resolvedSearchParams?.historyHref);
   const historySeq = normalizeSearchParam(resolvedSearchParams?.historySeq);
   const historyIndex = normalizeSearchParam(resolvedSearchParams?.historyIndex);

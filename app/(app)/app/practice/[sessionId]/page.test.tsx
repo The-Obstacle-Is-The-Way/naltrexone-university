@@ -81,6 +81,16 @@ describe('app/(app)/app/practice/[sessionId]', () => {
     expect(element.props.sessionId).toBe(sessionId.toLowerCase());
   });
 
+  // DEBT-559: a visitor can type an address. Sent on unchecked, it looked like
+  // a page that sends something wrong.
+  it('does not exist for an address without a session ID', async () => {
+    await expect(
+      PracticeSessionPage({
+        params: Promise.resolve({ sessionId: 'not-a-session' }),
+      }),
+    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+  });
+
   it('starts searchParams before params resolves', async () => {
     let releaseParams: (() => void) | undefined;
     const params = new Promise<{ sessionId: string }>((resolve) => {
