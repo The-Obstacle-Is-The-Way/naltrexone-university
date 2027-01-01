@@ -23,7 +23,7 @@ const displayedSetupTerms = {
   expectedDisclosureVersion: '2026-12-24',
   expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
   renewalOptIn: true,
-};
+} as const;
 
 function users() {
   const stored = createUser({ email: 'stored@example.com' });
@@ -119,7 +119,7 @@ describe('billing reads the current email before Stripe', () => {
     const input = {
       ...displayedSetupTerms,
       idempotencyKey: '22222222-2222-2222-2222-222222222222',
-    } as const;
+    };
 
     await createTrialPaymentMethodSetupSession(input, deps);
     await createTrialPaymentMethodSetupSession(input, deps);

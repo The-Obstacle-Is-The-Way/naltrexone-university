@@ -48,7 +48,7 @@ describe('createAction', () => {
       return { message: `${input.name}:${d.value}` };
     });
 
-    const action = createAction<{ name: string }, { message: string }, Deps>({
+    const action = createAction({
       action: 'getTags',
       schema: z.object({ name: z.string().min(1) }).strict(),
       getDeps,
@@ -178,7 +178,7 @@ describe('createAction', () => {
 
     async function refusalsReported(
       config: { execute?: () => Promise<never> },
-      sent: unknown,
+      sent: z.input<typeof schema>,
     ) {
       const reported: RefusedRequest[] = [];
       const action = createAction({
@@ -246,7 +246,11 @@ describe('createAction', () => {
         getDeps: async () => ({}),
         execute: async () => ({}),
       });
-      const reply = action({}, {}, { reportRefusal: () => report.promise });
+      const reply = action(
+        { id: 'not-a-uuid' },
+        {},
+        { reportRefusal: () => report.promise },
+      );
       void reply.then(() => {
         replied = true;
       });

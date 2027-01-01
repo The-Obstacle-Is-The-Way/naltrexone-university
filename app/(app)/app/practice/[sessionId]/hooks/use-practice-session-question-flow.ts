@@ -17,6 +17,11 @@ import {
   STATE_CHANGED_CONCURRENTLY_NOTICE,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import type {
+  getSessionQuestion,
+  saveExamDraftAnswer,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import {
@@ -25,25 +30,16 @@ import {
 } from '@/components/question/choice-selection';
 import { useNotification } from '@/components/ui/notification-provider';
 import { reportClientError } from '@/lib/report-client-error';
-import type { ActionResult } from '@/src/adapters/controllers/action-result';
-import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
-import type {
-  NextQuestion,
-  SessionQuestionReply,
-} from '@/src/application/use-cases/get-next-question';
+import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 export type UsePracticeSessionQuestionFlowInput = {
   sessionId: string;
   autoload?: boolean;
   isMounted: () => boolean;
-  getSessionQuestionFn: (
-    input: unknown,
-  ) => Promise<ActionResult<SessionQuestionReply>>;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
-  saveExamDraftAnswerFn: (
-    input: unknown,
-  ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  getSessionQuestionFn: typeof getSessionQuestion;
+  submitAnswerFn: typeof submitAnswer;
+  saveExamDraftAnswerFn: typeof saveExamDraftAnswer;
   isExamExpiring?: () => boolean;
   onExamEnded?: () => void;
   onExamServerExpiry?: (

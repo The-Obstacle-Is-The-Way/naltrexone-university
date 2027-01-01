@@ -17,6 +17,7 @@ import {
 } from '@/app/(app)/app/shared/client-actions';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { useIsMounted } from '@/lib/use-is-mounted';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 
 export type UsePracticeQuestionFlowInput = {
@@ -52,7 +53,7 @@ export { getFocusRecoveryTransition };
 
 // Quick practice reads by filters; a stable reference keeps the flow's
 // effects from re-running on every render.
-function getNextPracticeQuestion(request: unknown) {
+function getNextPracticeQuestion(request: RequestOf<typeof getNextQuestion>) {
   return getNextQuestion(request).then(toPracticeQuestionResult);
 }
 

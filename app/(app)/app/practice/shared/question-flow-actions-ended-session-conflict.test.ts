@@ -110,7 +110,10 @@ describe('question-flow-actions ended-session conflict recovery', () => {
           details: { reason: PracticeSessionConflictReasons.AlreadyEnded },
         },
       }),
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => ({
+        questionId: fixtureQuestion1Id,
+        choiceId: fixtureChoice1Id,
+      }),
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;
@@ -143,7 +146,10 @@ describe('question-flow-actions ended-session conflict recovery', () => {
           message: PracticeSessionConflictMessages.AlreadyEnded,
         },
       }),
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => ({
+        questionId: fixtureQuestion1Id,
+        choiceId: fixtureChoice1Id,
+      }),
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;

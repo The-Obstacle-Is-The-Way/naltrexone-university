@@ -9,6 +9,7 @@ describe('billing-controller createPortalSession', () => {
   it('returns VALIDATION_ERROR when input is invalid', async () => {
     const deps = createBillingControllerDeps();
 
+    // @ts-expect-error A request without an object.
     const result = await createPortalSession(undefined, deps);
 
     expect(result).toMatchObject({
@@ -116,7 +117,10 @@ describe('billing-controller createPortalSession', () => {
     'rejects a caller-selected portal target or unknown intent %#',
     async (input) => {
       const deps = createBillingControllerDeps();
-      await expect(createPortalSession(input, deps)).resolves.toMatchObject({
+      await expect(
+        // @ts-expect-error A browser can still send each of these.
+        createPortalSession(input, deps),
+      ).resolves.toMatchObject({
         ok: false,
         error: { code: 'VALIDATION_ERROR' },
       });

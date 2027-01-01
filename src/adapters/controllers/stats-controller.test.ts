@@ -79,6 +79,7 @@ describe('stats-controller', () => {
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createDeps();
 
+      // @ts-expect-error This request has no fields.
       const result = await getUserStats({ extra: true }, deps);
 
       expect(result).toMatchObject({

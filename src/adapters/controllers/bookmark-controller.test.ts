@@ -441,6 +441,7 @@ describe('bookmark-controller', () => {
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createDeps();
 
+      // @ts-expect-error This request has no fields.
       const result = await getBookmarks({ unexpected: true }, deps);
 
       expect(result).toMatchObject({

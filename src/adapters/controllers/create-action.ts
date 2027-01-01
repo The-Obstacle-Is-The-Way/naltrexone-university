@@ -29,6 +29,13 @@ export type GetDepsFn<TDeps, TContainer> = (
 ) => Promise<TDeps>;
 
 /**
+ * What a page or form must send to this action: the type that its input check
+ * takes. A browser can still send anything, so the check also runs.
+ */
+export type RequestOf<TAction extends (input: never) => unknown> =
+  Parameters<TAction>[0];
+
+/**
  * A refusal that a correct page can meet carries a reason. Any other means that
  * the page sent something wrong (DEBT-559).
  */
@@ -44,6 +51,7 @@ function pageFault(
 }
 
 export function createAction<
+  TRequest,
   TInput,
   TOutput,
   TDeps,
@@ -51,7 +59,7 @@ export function createAction<
 >(config: {
   /** The request's name in logs and alerts. */
   action: PageRequest;
-  schema: ZodType<TInput, unknown>;
+  schema: ZodType<TInput, TRequest>;
   getDeps: GetDepsFn<TDeps, TContainer>;
   execute: (
     input: TInput,
@@ -59,7 +67,7 @@ export function createAction<
     meta: ActionExecutionMeta,
   ) => Promise<TOutput>;
 }): (
-  input: unknown,
+  input: TRequest,
   deps?: TDeps,
   options?: ActionOptions<TContainer>,
 ) => Promise<ActionResult<TOutput>> {

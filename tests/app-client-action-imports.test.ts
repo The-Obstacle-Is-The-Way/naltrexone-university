@@ -40,8 +40,8 @@ function sourceFiles(root: string): string[] {
   );
 }
 
-// Each export must be redirectOnUnsubscribed((input) => <module>.<name>(input)):
-// the redirect, around the controller action of the same name.
+// Each export must be redirectOnUnsubscribed(() => <module>.<name>): the
+// redirect, around the controller action of the same name.
 function wrapsItsAction(name: string, value: ts.Expression | undefined) {
   if (
     !value ||
@@ -50,22 +50,12 @@ function wrapsItsAction(name: string, value: ts.Expression | undefined) {
     value.arguments.length !== 1
   )
     return false;
-  const [action] = value.arguments;
-  if (!action || !ts.isArrowFunction(action)) return false;
-  const [parameter, ...extraParameters] = action.parameters;
-  const call = action.body;
-  if (
-    !parameter ||
-    extraParameters.length > 0 ||
-    !ts.isCallExpression(call) ||
-    !ts.isPropertyAccessExpression(call.expression)
-  )
-    return false;
-  const [argument, ...extraArguments] = call.arguments;
+  const [getAction] = value.arguments;
   return (
-    call.expression.name.text === name &&
-    extraArguments.length === 0 &&
-    argument?.getText() === parameter.name.getText()
+    getAction !== undefined &&
+    ts.isArrowFunction(getAction) &&
+    ts.isPropertyAccessExpression(getAction.body) &&
+    getAction.body.name.text === name
   );
 }
 
@@ -144,9 +134,9 @@ describe('app client action imports', () => {
     expect(
       clientActionExports(
         [
-          'export const getTags = redirectOnUnsubscribed((input) => tagActions.getTags(input));',
+          'export const getTags = redirectOnUnsubscribed(() => tagActions.getTags);',
           'export const submitAnswer = (input: unknown) => questionActions.submitAnswer(input);',
-          'export const setBookmark = redirectOnUnsubscribed((input) => bookmarkActions.getBookmarkStatus(input));',
+          'export const setBookmark = redirectOnUnsubscribed(() => bookmarkActions.getBookmarkStatus);',
           "export { rateQuestion } from './elsewhere';",
         ].join('\n'),
       ),

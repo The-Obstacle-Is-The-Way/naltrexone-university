@@ -7,11 +7,9 @@ import {
   shouldReportClientError,
 } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type { CountAvailableQuestionsByStatusOutput } from '@/src/adapters/controllers/practice-controller';
-import type {
-  QuestionDifficulty,
-  QuestionProgressStatus,
-} from '@/src/domain/value-objects';
+import type { QuestionProgressStatus } from '@/src/domain/value-objects';
 import type { PracticeFilters } from '../practice-page-logic';
 
 export type QuickPracticeStatusCounts = Record<
@@ -19,10 +17,9 @@ export type QuickPracticeStatusCounts = Record<
   number | null
 >;
 
-export type QuickPracticeStatusCountFilters = {
-  tagSlugs: readonly string[];
-  difficulties: readonly QuestionDifficulty[];
-};
+export type QuickPracticeStatusCountFilters = RequestOf<
+  typeof countAvailableQuestionsByStatus
+>;
 
 export function createEmptyQuickPracticeStatusCounts(): QuickPracticeStatusCounts {
   return {

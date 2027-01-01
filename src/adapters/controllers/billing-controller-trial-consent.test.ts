@@ -10,7 +10,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
     expectedPlan: 'monthly',
     expectedDisclosureVersion: '2026-12-24',
     expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
-  };
+  } as const;
 
   it.each([
     ['omitted', {}],
@@ -21,6 +21,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
       const deps = createBillingControllerDeps();
 
       const result = await createTrialPaymentMethodSetupSession(
+        // @ts-expect-error No case here opts in.
         { ...displayed, ...optIn },
         deps,
       );
@@ -74,7 +75,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
   // the use case's current-terms check.
   it.each([
     ['disclosure version', { expectedDisclosureVersion: '2026-12-25' }],
-    ['plan', { expectedPlan: 'annual' }],
+    ['plan', { expectedPlan: 'annual' as const }],
     [
       'trial end',
       { expectedTrialEndsAt: new Date('2027-01-02T03:04:06.000Z') },
@@ -86,7 +87,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
       const input = {
         ...displayed,
         idempotencyKey: crypto.randomUUID(),
-        renewalOptIn: true,
+        renewalOptIn: true as const,
       };
 
       await createTrialPaymentMethodSetupSession(input, deps);
@@ -107,7 +108,7 @@ describe('createTrialPaymentMethodSetupSession consent', () => {
     const input = {
       ...displayed,
       idempotencyKey: crypto.randomUUID(),
-      renewalOptIn: true,
+      renewalOptIn: true as const,
     };
     await expect(
       createTrialPaymentMethodSetupSession(input, deps),

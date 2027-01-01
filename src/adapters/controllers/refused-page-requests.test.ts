@@ -12,7 +12,7 @@ import * as stats from './stats-controller';
 import * as tag from './tag-controller';
 
 type Request = (
-  input: unknown,
+  input: never,
   deps: undefined,
   options: { reportRefusal: (refused: RefusedRequest) => Promise<void> },
 ) => Promise<ActionResult<unknown>>;
@@ -35,7 +35,7 @@ describe('the name under which a refused request is reported', () => {
   it.each(Object.entries(requests))('%s', async (name, request) => {
     const reported: string[] = [];
 
-    const reply = await request('not what any page sends', undefined, {
+    const reply = await request('not what any page sends' as never, undefined, {
       reportRefusal: async (refused) => {
         reported.push(refused.request);
       },

@@ -70,6 +70,7 @@ beforeAll(async () => {
   runSubscribeAction = pageModule.runSubscribeAction;
 });
 
+const expectedOffer = { hasTrial: false, disclosureVersion: '2026-09-16' };
 const pricingTestUser = {
   id: fixtureUser1Id,
   email: 'user@example.com',
@@ -489,7 +490,7 @@ describe('app/pricing', () => {
 
     await expect(
       runSubscribeAction(
-        { plan: 'annual', renewalOptIn: true },
+        { plan: 'annual', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn: async () => ({
             ok: false,
@@ -523,7 +524,7 @@ describe('app/pricing', () => {
 
     const action = async () =>
       runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
+        { plan: 'monthly', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn,
           redirectFn,
@@ -533,6 +534,7 @@ describe('app/pricing', () => {
     await expect(action()).rejects.toThrow('https://stripe.test/checkout');
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
+      expectedOffer,
       renewalOptIn: true,
     });
   });
@@ -551,7 +553,7 @@ describe('app/pricing', () => {
 
     const action = async () =>
       runSubscribeAction(
-        { plan: 'annual', renewalOptIn: true },
+        { plan: 'annual', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn,
           redirectFn,
@@ -563,6 +565,7 @@ describe('app/pricing', () => {
     );
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'annual',
+      expectedOffer,
       renewalOptIn: true,
     });
   });
@@ -583,7 +586,7 @@ describe('app/pricing', () => {
 
     const action = async () =>
       runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
+        { plan: 'monthly', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn,
           redirectFn,
@@ -595,6 +598,7 @@ describe('app/pricing', () => {
     );
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
+      expectedOffer,
       renewalOptIn: true,
     });
   });
@@ -613,7 +617,7 @@ describe('app/pricing', () => {
 
     const action = async () =>
       runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
+        { plan: 'monthly', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn,
           redirectFn,
@@ -623,6 +627,7 @@ describe('app/pricing', () => {
     await expect(action()).rejects.toThrow('/pricing?checkout=rate_limited');
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
+      expectedOffer,
       renewalOptIn: true,
     });
   });
@@ -641,7 +646,7 @@ describe('app/pricing', () => {
 
     const action = async () =>
       runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
+        { plan: 'monthly', expectedOffer, renewalOptIn: true },
         {
           createCheckoutSessionFn,
           redirectFn,
@@ -653,6 +658,7 @@ describe('app/pricing', () => {
     );
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
+      expectedOffer,
       renewalOptIn: true,
     });
   });

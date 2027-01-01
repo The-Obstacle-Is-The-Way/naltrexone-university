@@ -10,6 +10,7 @@ import { ROUTES } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as bookmarkController from '@/src/adapters/controllers/bookmark-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as practiceController from '@/src/adapters/controllers/practice-controller';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
@@ -221,7 +222,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
 
 type Refusal = { request: string; code: string };
 type InMemoryServer = ReturnType<typeof createInMemoryServer>;
-type PageAction = (input: unknown) => Promise<ActionResult<unknown>>;
+type PageAction = (input: never) => Promise<ActionResult<unknown>>;
 type RequestName =
   | keyof typeof examSubmission
   | keyof typeof bookmarkActions
@@ -247,7 +248,7 @@ export function connectPageTo(server: InMemoryServer) {
     actions: TActions,
     controller: {
       [Name in keyof TActions]: (
-        input: unknown,
+        input: Parameters<TActions[Name]>[0],
         deps: TDeps,
       ) => ReturnType<TActions[Name]>;
     },
@@ -298,7 +299,7 @@ export function connectPageTo(server: InMemoryServer) {
     (input) =>
       server.answer('submitExpiredExam', () =>
         practiceController.finalizeExamAnswers(
-          input,
+          input as RequestOf<typeof practiceController.finalizeExamAnswers>,
           controllers.createPracticeControllerDeps(),
         ),
       ),

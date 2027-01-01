@@ -357,7 +357,11 @@ describe('app/pricing/subscribe-actions', () => {
 
       await expect(
         runSubscribeAction(
-          { plan: 'monthly', renewalOptIn: true },
+          {
+            plan: 'monthly',
+            expectedOffer: displayedOffer,
+            renewalOptIn: true,
+          },
           {
             createCheckoutSessionFn,
             redirectFn,
@@ -395,7 +399,11 @@ describe('app/pricing/subscribe-actions', () => {
 
     await expect(
       runSubscribeAction(
-        { plan: 'annual', renewalOptIn: true },
+        {
+          plan: 'annual',
+          expectedOffer: displayedOffer,
+          renewalOptIn: true,
+        },
         {
           createCheckoutSessionFn: async () =>
             err('VALIDATION_ERROR', 'Invalid input'),

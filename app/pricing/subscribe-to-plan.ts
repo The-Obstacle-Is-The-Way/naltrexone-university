@@ -13,12 +13,10 @@ import {
 import { toPricingRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
-import type { CreateCheckoutSessionInput } from '@/src/application/use-cases';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 
 type CreateCheckoutSessionFn = (
-  input: Pick<CreateCheckoutSessionInput, 'plan' | 'expectedOffer'> & {
-    renewalOptIn: true;
-  },
+  input: RequestOf<typeof createCheckoutSession>,
 ) => Promise<ActionResult<{ url: string }>>;
 
 export type SubscribeActionsDeps = {

@@ -1,6 +1,10 @@
 import { ROUTES } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
-import type { FinalizeExamAnswersOutput } from '@/src/adapters/controllers/practice-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
+import type {
+  FinalizeExamAnswersOutput,
+  finalizeExamAnswers,
+} from '@/src/adapters/controllers/practice-controller';
 
 /**
  * Submits an exam whose time has run out, with the last choice. It is a request
@@ -10,7 +14,7 @@ import type { FinalizeExamAnswersOutput } from '@/src/adapters/controllers/pract
  * waits its turn: what the learner does next must not overtake it.
  */
 export async function submitExpiredExam(
-  input: unknown,
+  input: RequestOf<typeof finalizeExamAnswers>,
 ): Promise<ActionResult<FinalizeExamAnswersOutput>> {
   // Next adds this to its own requests, so an open page keeps calling the
   // release it came from (Skew Protection).

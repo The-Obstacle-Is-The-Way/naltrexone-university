@@ -95,8 +95,7 @@ describe('operational action diagnostics', () => {
       });
       await expect(
         runManageBillingAction({
-          createPortalSessionFn: (input) =>
-            action(input, undefined, { logger }),
+          createPortalSessionFn: () => action({}, undefined, { logger }),
           logger,
           redirects: { failure: '/failure' },
           redirectFn: () => {

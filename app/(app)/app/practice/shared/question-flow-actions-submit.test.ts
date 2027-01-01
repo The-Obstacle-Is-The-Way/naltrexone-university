@@ -10,6 +10,10 @@ import { ok } from '@/tests/test-helpers/ok';
 const fixtureAttempt1Id = crypto.randomUUID();
 const fixtureChoice1Id = crypto.randomUUID();
 const fixtureQuestion1Id = crypto.randomUUID();
+const submission = {
+  questionId: fixtureQuestion1Id,
+  choiceId: fixtureChoice1Id,
+};
 
 describe('question-flow-actions', () => {
   it('submits answer and commits ready state on success', async () => {
@@ -33,9 +37,7 @@ describe('question-flow-actions', () => {
           choiceExplanations: [],
         },
       }),
-      buildSubmitInput: (request) => ({
-        ...request,
-      }),
+      buildSubmitInput: () => submission,
       nowMs: () => 4000,
       setLoadState: (next) => {
         loadState = next;
@@ -74,7 +76,10 @@ describe('question-flow-actions', () => {
       questionLoadedAtMs: 1000,
       submitIdempotencyKey: null,
       submitAnswerFn,
-      buildSubmitInput: (request) => request,
+      buildSubmitInput: ({ timeSpentSeconds }) => ({
+        ...submission,
+        timeSpentSeconds,
+      }),
       nowMs: () => 3500,
       setLoadState: () => undefined,
       setSubmitResult: () => undefined,
@@ -98,7 +103,7 @@ describe('question-flow-actions', () => {
       submitAnswerFn: async () => {
         throw new Error('Submit failed');
       },
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;
@@ -130,7 +135,7 @@ describe('question-flow-actions', () => {
         questionLoadedAtMs: 1000,
         submitIdempotencyKey: null,
         submitAnswerFn,
-        buildSubmitInput: () => ({}),
+        buildSubmitInput: () => submission,
         nowMs: () => 3500,
         setLoadState: () => undefined,
         setSubmitResult: () => undefined,
@@ -158,7 +163,7 @@ describe('question-flow-actions', () => {
             choiceExplanations: [],
           },
         }),
-        buildSubmitInput: () => ({}),
+        buildSubmitInput: () => submission,
         nowMs: () => 3500,
         setLoadState: () => undefined,
         setSubmitResult: () => undefined,
@@ -181,7 +186,7 @@ describe('question-flow-actions', () => {
         ok: false,
         error: { code: 'INTERNAL_ERROR', message: 'boom' },
       }),
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;
@@ -207,7 +212,7 @@ describe('question-flow-actions', () => {
         ok: false,
         error: { code: 'NOT_FOUND', message: 'Question not found' },
       }),
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: () => undefined,
       setSubmitResult: () => undefined,
@@ -234,7 +239,7 @@ describe('question-flow-actions', () => {
           details: { reason: 'concurrent_request_in_progress' },
         },
       }),
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: () => undefined,
       setSubmitResult: () => undefined,
@@ -266,7 +271,7 @@ describe('question-flow-actions', () => {
       questionLoadedAtMs: 1000,
       submitIdempotencyKey: null,
       submitAnswerFn,
-      buildSubmitInput: () => ({}),
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;
@@ -291,7 +296,7 @@ describe('question-flow-actions', () => {
       questionLoadedAtMs: 1000,
       submitIdempotencyKey: null,
       submitAnswerFn: async () => deferred.promise,
-      buildSubmitInput: (request) => request,
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState: (next) => {
         loadState = next;
@@ -337,7 +342,7 @@ describe('question-flow-actions', () => {
       questionLoadedAtMs: 1000,
       submitIdempotencyKey: null,
       submitAnswerFn: async () => deferred.promise,
-      buildSubmitInput: (request) => request,
+      buildSubmitInput: () => submission,
       nowMs: () => 3500,
       setLoadState,
       setSubmitResult,

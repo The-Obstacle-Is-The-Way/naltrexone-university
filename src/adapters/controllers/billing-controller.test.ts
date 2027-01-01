@@ -15,7 +15,7 @@ describe('billing-controller', () => {
       expectedDisclosureVersion: '2026-12-24',
       expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
       renewalOptIn: true,
-    };
+    } as const;
 
     it('passes only the authenticated user and server-owned return URLs', async () => {
       const deps = createBillingControllerDeps({
@@ -93,8 +93,7 @@ describe('billing-controller', () => {
       const input = {
         ...displayedSetupTerms,
         idempotencyKey: '11111111-1111-1111-1111-111111111111',
-        renewalOptIn: true,
-      } as const;
+      };
 
       const [first, second] = await Promise.all([
         createTrialPaymentMethodSetupSession(input, deps),
@@ -121,6 +120,7 @@ describe('billing-controller', () => {
     it('returns VALIDATION_ERROR without creating Checkout when the displayed offer is omitted', async () => {
       const deps = createBillingControllerDeps();
 
+      // @ts-expect-error The offer and the opt-in are missing.
       const result = await createCheckoutSession({ plan: 'monthly' }, deps);
 
       expect(result).toMatchObject({
@@ -144,6 +144,7 @@ describe('billing-controller', () => {
         const deps = createBillingControllerDeps();
 
         const result = await createCheckoutSession(
+          // @ts-expect-error No case here opts in.
           { plan: 'monthly', expectedOffer, ...optIn },
           deps,
         );
@@ -237,6 +238,7 @@ describe('billing-controller', () => {
         const result = await createCheckoutSession(
           {
             plan: 'monthly',
+            // @ts-expect-error One case leaves out the trial's end.
             expectedOffer: { ...expectedOffer, trialOffer: malformed },
             renewalOptIn: true,
           },
@@ -255,6 +257,7 @@ describe('billing-controller', () => {
       const deps = createBillingControllerDeps();
 
       const result = await createCheckoutSession(
+        // @ts-expect-error There is no weekly plan.
         { plan: 'weekly', expectedOffer, renewalOptIn: true },
         deps,
       );
@@ -362,11 +365,13 @@ describe('billing-controller', () => {
       const idempotencyKey = '11111111-1111-1111-1111-111111111111';
       const trial = { ...expectedOffer, trialOffer };
       const paid = { hasTrial: false, disclosureVersion: '2026-09-16' };
+      const first = { plan: 'monthly', expectedOffer: trial } as const;
+      const annual = { plan: 'annual' } as const;
       const offers = [
-        { plan: 'monthly', expectedOffer: trial },
-        { plan: 'annual', expectedOffer: trial },
+        first,
+        { ...annual, expectedOffer: trial },
         {
-          plan: 'annual',
+          ...annual,
           expectedOffer: {
             ...trial,
             trialOffer: {
@@ -375,20 +380,20 @@ describe('billing-controller', () => {
             },
           },
         },
-        { plan: 'annual', expectedOffer: paid },
+        { ...annual, expectedOffer: paid },
         {
-          plan: 'annual',
+          ...annual,
           expectedOffer: { ...paid, disclosureVersion: '2026-09-17' },
         },
-      ].map((offer) => ({ ...offer, renewalOptIn: true }));
-      for (const offer of offers) {
+      ];
+      for (const offer of [...offers, first]) {
         expect(
-          await createCheckoutSession({ ...offer, idempotencyKey }, deps),
+          await createCheckoutSession(
+            { ...offer, renewalOptIn: true, idempotencyKey },
+            deps,
+          ),
         ).toMatchObject({ ok: true });
       }
-      expect(
-        await createCheckoutSession({ ...offers[0], idempotencyKey }, deps),
-      ).toMatchObject({ ok: true });
       expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(5);
       expect(
         new Set(
@@ -399,7 +404,7 @@ describe('billing-controller', () => {
       ).toBe(5);
       expect(
         deps.createCheckoutSessionUseCase.inputs[0]?.expectedOffer,
-      ).toEqual(offers[0]?.expectedOffer);
+      ).toEqual(first.expectedOffer);
     });
 
     it('does not cache RATE_LIMITED under the checkout idempotency key', async () => {

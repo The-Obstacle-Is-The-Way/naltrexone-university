@@ -11,6 +11,12 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 
 vi.mock('server-only', () => ({}));
 
+const request = {
+  plan: 'monthly',
+  expectedOffer: { hasTrial: false, disclosureVersion: '2026-12-24' },
+  renewalOptIn: true,
+} as const;
+
 describe('billing result diagnostics', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -18,19 +24,16 @@ describe('billing result diagnostics', () => {
   it('does not log an operational checkout failure again after the controller', async () => {
     const serialized = createSerializedLogger();
     await expect(
-      runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
-        {
-          createCheckoutSessionFn: async () =>
-            handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
-              logger: serialized.logger,
-            }),
-          redirectFn: () => {
-            throw new Error('redirect');
-          },
-          logError: serialized.logger.error.bind(serialized.logger),
+      runSubscribeAction(request, {
+        createCheckoutSessionFn: async () =>
+          handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
+            logger: serialized.logger,
+          }),
+        redirectFn: () => {
+          throw new Error('redirect');
         },
-      ),
+        logError: serialized.logger.error.bind(serialized.logger),
+      }),
     ).rejects.toThrow('redirect');
     expect(serialized.lines).toHaveLength(1);
   });
@@ -63,19 +66,16 @@ describe('billing result diagnostics', () => {
     const serialized = createSerializedLogger();
     const actionLogger = new FakeLogger();
     await expect(
-      runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
-        {
-          createCheckoutSessionFn: async () =>
-            handleError(new ApplicationError('CONFLICT', 'private'), {
-              logger: serialized.logger,
-            }),
-          redirectFn: () => {
-            throw new Error('redirect');
-          },
-          logError: actionLogger.error.bind(actionLogger),
+      runSubscribeAction(request, {
+        createCheckoutSessionFn: async () =>
+          handleError(new ApplicationError('CONFLICT', 'private'), {
+            logger: serialized.logger,
+          }),
+        redirectFn: () => {
+          throw new Error('redirect');
         },
-      ),
+        logError: actionLogger.error.bind(actionLogger),
+      }),
     ).rejects.toThrow('redirect');
     expect(serialized.lines).toHaveLength(0);
     expect(actionLogger.errorCalls).toEqual([

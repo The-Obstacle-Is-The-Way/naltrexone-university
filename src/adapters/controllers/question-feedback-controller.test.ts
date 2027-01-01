@@ -128,7 +128,10 @@ describe('question-feedback-controller', () => {
     it('returns VALIDATION_ERROR when input is invalid', async () => {
       const deps = createDeps();
 
-      const result = await rateQuestion({ questionId: 'not-a-uuid' }, deps);
+      const result = await rateQuestion(
+        { questionId: 'not-a-uuid', rating: 'helpful' },
+        deps,
+      );
 
       expect(result).toMatchObject({
         ok: false,
@@ -440,6 +443,7 @@ describe('question-feedback-controller', () => {
     it('returns VALIDATION_ERROR when category is missing', async () => {
       const deps = createDeps();
 
+      // @ts-expect-error The category is missing.
       const result = await submitQuestionReport({ questionId }, deps);
 
       expect(result).toMatchObject({

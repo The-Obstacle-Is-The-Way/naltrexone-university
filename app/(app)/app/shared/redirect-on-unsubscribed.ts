@@ -15,12 +15,15 @@ function replaceLocation(url: string): void {
 // BUG-365: App Router keeps the app layout, and its subscription gate, across
 // client navigation. When an action finds no subscription, a full navigation
 // leaves that layout for Pricing. The result is still returned to the caller.
-export function redirectOnUnsubscribed<TResult extends ActionResult<unknown>>(
-  action: (input: unknown) => Promise<TResult>,
+export function redirectOnUnsubscribed<
+  TRequest,
+  TResult extends ActionResult<unknown>,
+>(
+  getAction: () => (input: TRequest) => Promise<TResult>,
   navigate: (url: string) => void = replaceLocation,
-): (input: unknown) => Promise<TResult> {
+): (input: TRequest) => Promise<TResult> {
   return async (input) => {
-    const result = await action(input);
+    const result = await getAction()(input);
     if (!result.ok && result.error.code === 'UNSUBSCRIBED') {
       navigate(UNSUBSCRIBED_PRICING_HREF);
     }

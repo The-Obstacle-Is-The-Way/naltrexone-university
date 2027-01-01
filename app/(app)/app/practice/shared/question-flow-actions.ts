@@ -1,3 +1,7 @@
+import type {
+  saveExamDraftAnswer,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
   getThrownErrorMessage,
@@ -13,6 +17,7 @@ import type {
   ActionErrorCode,
   ActionResult,
 } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type { SaveExamDraftAnswerOutput } from '@/src/adapters/controllers/practice-controller';
 import {
   IdempotentActionNames,
@@ -117,10 +122,10 @@ type QuestionLoadReply<TQuestion> =
   | { stage: 'empty' }
   | SessionDestination;
 
-export async function runLoadQuestionFlow<TQuestion>(input: {
-  requestInput: unknown;
+export async function runLoadQuestionFlow<TRequest, TQuestion>(input: {
+  requestInput: TRequest;
   getQuestionFn: (
-    input: unknown,
+    input: TRequest,
   ) => Promise<ActionResult<QuestionLoadReply<TQuestion>>>;
   nowMs: () => number;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
@@ -305,9 +310,7 @@ export async function maybeSaveDraftBeforeNavigation<
   unsavedChoiceId: string | null;
   currentCumulativeMs: number;
   lastSavedDraftCumulativeMs: number;
-  saveExamDraftAnswerFn: (
-    input: unknown,
-  ) => Promise<ActionResult<SaveExamDraftAnswerOutput>>;
+  saveExamDraftAnswerFn: typeof saveExamDraftAnswer;
   isExamExpiring?: (() => boolean) | undefined;
   isMounted?: () => boolean;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
@@ -407,13 +410,13 @@ export async function runSubmitAnswerFlow<
   selectedChoiceId: string | null;
   questionLoadedAtMs: number | null;
   submitIdempotencyKey: string | null;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
+  submitAnswerFn: typeof submitAnswer;
   buildSubmitInput: (input: {
     question: TQuestion;
     selectedChoiceId: string;
     idempotencyKey: string | null;
     timeSpentSeconds: number;
-  }) => unknown;
+  }) => RequestOf<typeof submitAnswer>;
   nowMs: () => number;
   setLoadState: (state: AsyncLoadStateWithIdle) => void;
   setSubmitResult: (

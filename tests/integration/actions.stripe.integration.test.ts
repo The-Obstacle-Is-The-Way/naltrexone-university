@@ -223,7 +223,7 @@ describe('billing controllers (integration)', () => {
         now,
       ),
     };
-    const input = { intent: 'cancel', idempotencyKey: randomUUID() };
+    const input = { intent: 'cancel' as const, idempotencyKey: randomUUID() };
     await expect(createPortalSession(input, deps)).resolves.toEqual({
       ok: true,
       data: { url: 'https://stripe.test/review' },

@@ -155,7 +155,10 @@ describe('getSessionQuestion', () => {
       { sessionId, fromIndex: -1 },
       { sessionId, userId: crypto.randomUUID() },
     ]) {
-      await expect(getSessionQuestion(invalid, deps)).resolves.toMatchObject({
+      await expect(
+        // @ts-expect-error A browser can still send each of these.
+        getSessionQuestion(invalid, deps),
+      ).resolves.toMatchObject({
         ok: false,
         error: { code: 'VALIDATION_ERROR' },
       });

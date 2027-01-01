@@ -36,6 +36,7 @@ describe('practice-controller', () => {
           count: 10,
           tagSlugs: [],
           difficulties: [],
+          // @ts-expect-error The status is called `bookmarked`.
           statuses: ['marked'],
         },
         deps,
@@ -111,12 +112,12 @@ describe('practice-controller', () => {
         ]),
       });
       const input = {
-        mode: 'tutor',
+        mode: 'tutor' as const,
         count: 10,
         tagSlugs: [],
         difficulties: [],
         idempotencyKey: '33333333-3333-3333-3333-333333333333',
-      } as const;
+      };
 
       const first = await startPracticeSession(input, deps);
       expect(first).toMatchObject({
@@ -132,12 +133,12 @@ describe('practice-controller', () => {
     it('keeps successful starts idempotent when idempotencyKey is reused', async () => {
       const deps = createDeps();
       const input = {
-        mode: 'tutor',
+        mode: 'tutor' as const,
         count: 10,
         tagSlugs: [],
         difficulties: [],
         idempotencyKey: '33333333-3333-3333-3333-333333333333',
-      } as const;
+      };
 
       const first = await startPracticeSession(input, deps);
       const second = await startPracticeSession(input, deps);
@@ -155,12 +156,12 @@ describe('practice-controller', () => {
         ]),
       });
       const input = {
-        mode: 'tutor',
+        mode: 'tutor' as const,
         count: 10,
         tagSlugs: [],
         difficulties: [],
         idempotencyKey: '33333333-3333-3333-3333-333333333333',
-      } as const;
+      };
 
       const first = await startPracticeSession(input, deps);
       const second = await startPracticeSession(input, deps);
@@ -180,12 +181,12 @@ describe('practice-controller', () => {
         startThrows: new ApplicationError('NOT_FOUND', 'Question not found'),
       });
       const input = {
-        mode: 'tutor',
+        mode: 'tutor' as const,
         count: 10,
         tagSlugs: [],
         difficulties: [],
         idempotencyKey: '33333333-3333-3333-3333-333333333333',
-      } as const;
+      };
 
       const first = await startPracticeSession(input, deps);
       const second = await startPracticeSession(input, deps);
@@ -288,12 +289,12 @@ describe('practice-controller', () => {
       });
 
       const input = {
-        mode: 'tutor',
+        mode: 'tutor' as const,
         count: 1,
         idempotencyKey: '11111111-1111-1111-1111-111111111111',
         tagSlugs: [],
         difficulties: [],
-      } as const;
+      };
 
       const first = await startPracticeSession(input, deps);
       const second = await startPracticeSession(input, deps);

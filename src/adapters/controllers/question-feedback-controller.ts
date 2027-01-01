@@ -39,11 +39,13 @@ import {
 
 const zRating = z.enum(AllQuestionFeedbackRatings);
 const zCategory = z.enum(AllQuestionFeedbackCategories);
-const zOptionalComment = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
-  z.string().trim().min(1).max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH).nullish(),
-);
+// Details of spaces alone are no details.
+const zOptionalComment = z
+  .string()
+  .trim()
+  .max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH)
+  .transform((comment) => comment || undefined)
+  .nullish();
 
 const RateQuestionInputSchema = z
   .object({

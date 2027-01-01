@@ -1,5 +1,10 @@
 // WHY large-file: this module keeps question-page async actions, timeout handling, and user-facing error mapping in one route-local orchestration seam.
 
+import type {
+  getPreviousAttempt,
+  getQuestionBySlug,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import { isResultNotScored } from '@/app/(app)/app/shared/components/review-navigator-utils';
 import {
   getActionResultErrorMessage,
@@ -131,9 +136,7 @@ export type QuestionReviewContext = { attemptId?: string; sessionId?: string };
 export async function loadQuestion(input: {
   slug: string;
   review?: QuestionReviewContext | undefined;
-  getQuestionBySlugFn: (
-    input: unknown,
-  ) => Promise<ActionResult<GetQuestionBySlugOutput>>;
+  getQuestionBySlugFn: typeof getQuestionBySlug;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
@@ -207,7 +210,7 @@ export async function submitSelectedAnswer(input: {
   createIdempotencyKey: () => string;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
   retryProvenance?: RetryProvenance | null | undefined;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
+  submitAnswerFn: typeof submitAnswer;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSubmitResult: (result: QuestionPageAnswer | null) => void;
@@ -344,9 +347,7 @@ export async function loadPreviousAttempt(input: {
   questionId: string;
   attemptId?: string | undefined;
   sessionId?: string | undefined;
-  getPreviousAttemptFn: (
-    input: unknown,
-  ) => Promise<ActionResult<GetPreviousAttemptOutput | null>>;
+  getPreviousAttemptFn: typeof getPreviousAttempt;
   setSelectedChoiceId: (choiceId: string | null) => void;
   setSubmitResult: (result: QuestionPageAnswer | null) => void;
   setReviewSessionMode?: ((mode: 'tutor' | 'exam' | null) => void) | undefined;

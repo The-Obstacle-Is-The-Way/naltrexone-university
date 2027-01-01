@@ -13,10 +13,7 @@ import {
 } from './use-quick-practice-status-counts';
 
 describe('useQuickPracticeStatusCounts helpers', () => {
-  const baseFilters = {
-    tagSlugs: [] as const,
-    difficulties: [] as const,
-  };
+  const baseFilters = { tagSlugs: [], difficulties: [] };
 
   // BUG-398: a browser sends server actions one at a time, so a request per
   // badge held up the learner's next question.
