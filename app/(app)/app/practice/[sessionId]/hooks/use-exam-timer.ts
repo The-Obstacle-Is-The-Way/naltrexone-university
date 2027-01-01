@@ -28,7 +28,7 @@ const EXAM_TIMER_MILESTONES = [
   { seconds: 30, announcement: '30 seconds remaining' },
 ] as const;
 
-// Pause after a failed timing read or repeated failures at a confirmed zero.
+// Pause between two submissions, unless the server confirms zero sooner.
 const REFUSED_EXPIRY_RETRY_MS = 5_000;
 
 function getCrossedMilestoneAnnouncement(
@@ -234,7 +234,13 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             releaseExpiry();
             return;
           }
+          // Next can hold the clock read behind an earlier request for longer
+          // than the server takes the last choice, so the pause runs from now.
           retryPending = true;
+          retryTimeoutId = window.setTimeout(
+            releaseExpiry,
+            REFUSED_EXPIRY_RETRY_MS,
+          );
           const refreshed = await resync();
           if (!active || !retryPending) return;
           // Allow one quick retry inside the grace period. A server still
@@ -242,12 +248,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
           if (refreshed && quickRetryAvailable) {
             quickRetryAvailable = false;
             releaseExpiry();
-            return;
           }
-          retryTimeoutId = window.setTimeout(
-            releaseExpiry,
-            REFUSED_EXPIRY_RETRY_MS,
-          );
         } catch {
           // onExpire reports its own failures; retry on the next tick.
           releaseExpiry();

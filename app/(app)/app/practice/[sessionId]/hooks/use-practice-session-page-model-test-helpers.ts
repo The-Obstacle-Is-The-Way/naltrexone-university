@@ -47,6 +47,7 @@ export const {
   getPracticeSessionSummaryMock,
   endPracticeSessionMock,
   finalizeExamAnswersMock,
+  submitExpiredExamMock,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
 } = getPracticeSessionPageModelBrowserMocks();
@@ -334,6 +335,10 @@ export function setupPracticeSessionPageModelBrowserSpec() {
       new Error('Unexpected summary read'),
     );
     getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
+    // The route for an expired exam calls the same controller.
+    submitExpiredExamMock.mockImplementation((input) =>
+      finalizeExamAnswersMock(input),
+    );
     saveExamDraftAnswerMock.mockImplementation(async (input) =>
       ok({
         questionId:

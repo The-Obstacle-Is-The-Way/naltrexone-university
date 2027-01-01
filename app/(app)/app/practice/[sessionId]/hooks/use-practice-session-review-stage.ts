@@ -10,7 +10,7 @@ import { usePracticeSessionNavigator } from '@/app/(app)/app/practice/[sessionId
 import { usePracticeSessionReviewStageState } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-review-stage-state';
 import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-summary-review';
 import {
-  type EndSessionEffects,
+  type EndSessionInput,
   endSession,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
@@ -49,7 +49,6 @@ export type UsePracticeSessionReviewStageInput = {
   isMounted: () => boolean;
   canUpdateExam?: () => boolean;
   onExamEnded?: () => void;
-  onExamSubmitted?: () => void;
   onResultsUnavailable?: () => void;
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
@@ -130,34 +129,33 @@ export function usePracticeSessionReviewStage(
   const finalizeExamSession = useCallback(
     (
       finalDraftAnswer?: ExamDraftAnswer,
-      options?: {
-        onlyIfExpired?: boolean;
-        review?: Pick<EndSessionEffects, 'setLoadState' | 'setSummary'>;
-      },
+      options?: Partial<
+        Pick<
+          EndSessionInput,
+          'finalizeSessionFn' | 'onlyIfExpired' | 'setLoadState' | 'setSummary'
+        >
+      >,
     ) => {
       // Zero can arrive during confirmed submission after a failed review
       // read. Let the timer retry only if that same session's request fails.
       const pending = pendingSubmission.current;
       if (pending?.sessionId === input.sessionId) return pending.result;
-      const setSummary = options?.review?.setSummary ?? examResults.setSummary;
       const result = endSession({
         sessionId: input.sessionId,
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
         ...(finalDraftAnswer ? { finalDraftAnswer } : {}),
-        ...(options?.onlyIfExpired ? { onlyIfExpired: true } : {}),
         onExamEnded: input.onExamEnded,
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: options?.review?.setLoadState ?? input.setLoadState,
-        setSummary: (nextSummary) => {
-          input.onExamSubmitted?.();
-          setSummary(nextSummary);
-        },
+        setLoadState: input.setLoadState,
+        setSummary: examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
         },
         isMounted: input.canUpdateExam ?? input.isMounted,
+        canShowResults: input.isMounted,
+        ...options,
       }).finally(() => {
         if (pendingSubmission.current?.result === result)
           pendingSubmission.current = null;
@@ -169,7 +167,6 @@ export function usePracticeSessionReviewStage(
       examResults.setSummary,
       input.canUpdateExam,
       input.onExamEnded,
-      input.onExamSubmitted,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
@@ -253,11 +250,9 @@ export function usePracticeSessionReviewStage(
     // successful submission or recovery of a previously completed exam.
     let finalizedSummary: EndPracticeSessionOutput | null = null;
     await finalizeExamSession(undefined, {
-      review: {
-        setLoadState: reviewStage.setReviewLoadState,
-        setSummary: (nextSummary) => {
-          finalizedSummary = nextSummary;
-        },
+      setLoadState: reviewStage.setReviewLoadState,
+      setSummary: (nextSummary) => {
+        finalizedSummary = nextSummary;
       },
     });
     if (!input.isMounted()) return false;

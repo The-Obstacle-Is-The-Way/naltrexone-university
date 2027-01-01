@@ -264,12 +264,12 @@ export type EndSessionEffects = {
   onExamEnded?: (() => void) | undefined;
   onResultsUnavailable?: (() => void) | undefined;
   setLoadState: (state: LoadState) => void;
-  setSummary: (summary: PracticeSessionFinalizationOutput | null) => void;
+  setSummary: (summary: PracticeSessionFinalizationOutput) => void;
   resetQuestionState: () => void;
   rotateIdempotencyKey?: (() => void) | undefined;
 };
 
-type EndSessionInput = EndSessionEffects & {
+export type EndSessionInput = EndSessionEffects & {
   sessionId: string;
   endSessionIdempotencyKey: string;
   finalDraftAnswer?: ExamDraftAnswer | undefined;
@@ -281,6 +281,8 @@ type EndSessionInput = EndSessionEffects & {
     input: SessionIdInput,
   ) => Promise<ActionResult<GetPracticeSessionSummaryOutput>>;
   isMounted?: (() => boolean) | undefined;
+  /** For results alone, which count even if the page has closed the exam. */
+  canShowResults?: (() => boolean) | undefined;
 };
 
 export async function endSession(input: EndSessionInput): Promise<boolean> {
@@ -314,7 +316,9 @@ export async function endSession(input: EndSessionInput): Promise<boolean> {
     });
     return false;
   }
-  if (!isMounted()) return false;
+  const canApply =
+    res.ok && input.canShowResults ? input.canShowResults : isMounted;
+  if (!canApply()) return false;
   if (!res.ok) {
     let recoveryErrorMessage: string | null = null;
     const practiceSessionConflictReason =

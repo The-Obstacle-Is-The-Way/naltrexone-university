@@ -252,31 +252,29 @@ describe('useExamTimer', () => {
     expect(onExpire).toHaveBeenCalledTimes(2);
   });
 
+  // The server takes the last choice for only 15 seconds. Next can hold a clock
+  // read behind an earlier request for longer, so no retry waits for one.
   it.each([
-    {
-      ending: 'fails',
-      pauseMs: 5_000,
-      read: () => Promise.reject(new Error()),
-    },
-    // A read is given up after 10 seconds, however long it hangs.
-    {
-      ending: 'hangs',
-      pauseMs: 15_000,
-      read: () => new Promise<null>(() => {}),
-    },
+    { ending: 'fails', read: () => Promise.reject(new Error()) },
+    { ending: 'hangs', read: () => new Promise<null>(() => {}) },
   ])(
     'retries a refused expiry after a pause when the clock read $ending',
-    async ({ pauseMs, read }) => {
+    async ({ read }) => {
       vi.useFakeTimers();
       const onExpire = vi
         .fn()
         .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
         .mockResolvedValue(true);
       await render(<ExpiredTimer onExpire={onExpire} readTiming={read} />);
-      await vi.advanceTimersByTimeAsync(pauseMs - 1_000);
+      await vi.advanceTimersByTimeAsync(4_000);
       expect(onExpire).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(onExpire).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(3_000);
       expect(onExpire).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(onExpire).toHaveBeenCalledTimes(3);
     },
   );
 

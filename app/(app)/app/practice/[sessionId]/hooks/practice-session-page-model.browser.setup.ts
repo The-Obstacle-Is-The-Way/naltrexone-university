@@ -28,7 +28,8 @@ const practiceSessionPageModelBrowserMocks = {
     practiceActions.getPracticeSessionSummary,
   ),
   endPracticeSessionMock: vi.mocked(practiceActions.endPracticeSession),
-  finalizeExamAnswersMock: vi.mocked(examSubmission.finalizeExamAnswers),
+  finalizeExamAnswersMock: vi.mocked(practiceActions.finalizeExamAnswers),
+  submitExpiredExamMock: vi.mocked(examSubmission.submitExpiredExam),
   saveExamDraftAnswerMock: vi.mocked(practiceActions.saveExamDraftAnswer),
   setPracticeSessionQuestionMarkMock: vi.mocked(
     practiceActions.setPracticeSessionQuestionMark,

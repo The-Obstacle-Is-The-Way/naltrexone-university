@@ -33,6 +33,7 @@ import {
   saveExamDraftAnswer,
   setPracticeSessionQuestionMark,
   submitAnswer,
+  submitExpiredExam,
 } from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
@@ -82,13 +83,9 @@ export function usePracticeSessionPageModel(
   // A response from before zero cannot reopen editing or submit again.
   // Confirmed completion also takes precedence over a pending submission.
   const completedSessionId = useRef<string | null>(null);
-  // The submission's answer holds the results, and React shows them a moment
-  // later. The server can refuse a save in between, which must not read them
-  // again.
-  const submittedSessionId = useRef<string | null>(null);
-  const onExamSubmitted = useCallback(() => {
-    submittedSessionId.current = sessionId;
-  }, [sessionId]);
+  // The session whose results have arrived. React shows them a moment later,
+  // and the first ones stay.
+  const resultsSessionId = useRef<string | null>(null);
   const canUpdateExam = useCallback(
     () => isMounted() && completedSessionId.current !== sessionId,
     [isMounted, sessionId],
@@ -177,7 +174,6 @@ export function usePracticeSessionPageModel(
     canUpdateExam,
     isExamExpiring,
     onExamEnded,
-    onExamSubmitted,
     isMounted,
     sessionInfo: questionFlow.sessionInfo,
     questionId: questionFlow.question?.questionId ?? null,
@@ -260,6 +256,26 @@ export function usePracticeSessionPageModel(
     isMounted,
   });
 
+  // The results can come from the submission or from a read of their own, if
+  // another reply said first that the exam had ended (BUG-412).
+  const showSummary = useCallback(
+    (summary: GetPracticeSessionSummaryOutput) => {
+      if (resultsSessionId.current === sessionId) return;
+      resultsSessionId.current = sessionId;
+      reviewStage.setSummary(summary);
+      questionFlow.setSessionMode(summary.mode);
+      questionFlow.resetQuestionState();
+      questionFlow.setLoadState({ status: 'ready' });
+    },
+    [
+      questionFlow.resetQuestionState,
+      questionFlow.setLoadState,
+      questionFlow.setSessionMode,
+      reviewStage.setSummary,
+      sessionId,
+    ],
+  );
+
   const deadlineAt = questionFlow.sessionInfo?.deadlineAt ?? null;
   const finalizeExpiredExam = useCallback(async (): Promise<boolean> => {
     if (!canUpdateExam()) return true;
@@ -280,6 +296,8 @@ export function usePracticeSessionPageModel(
       // BUG-254, BUG-347: send the draft directly within the grace window.
       return await reviewStage.finalizeExamSession(attempt.draft, {
         onlyIfExpired: true,
+        finalizeSessionFn: submitExpiredExam,
+        setSummary: showSummary,
       });
     } catch (error) {
       if (canUpdateExam()) {
@@ -302,6 +320,7 @@ export function usePracticeSessionPageModel(
     questionFlow.setLoadState,
     reviewStage.finalizeExamSession,
     sessionId,
+    showSummary,
   ]);
 
   const isTimerActive =
@@ -356,21 +375,6 @@ export function usePracticeSessionPageModel(
       })
     : undefined;
 
-  const showSummary = useCallback(
-    (summary: GetPracticeSessionSummaryOutput) => {
-      reviewStage.setSummary(summary);
-      questionFlow.setSessionMode(summary.mode);
-      questionFlow.resetQuestionState();
-      questionFlow.setLoadState({ status: 'ready' });
-    },
-    [
-      questionFlow.resetQuestionState,
-      questionFlow.setLoadState,
-      questionFlow.setSessionMode,
-      reviewStage.setSummary,
-    ],
-  );
-
   const readRecoverySummary = useCallback(() => {
     const current = summaryRecoveryRef.current;
     if (current?.sessionId === sessionId) return current.promise;
@@ -389,7 +393,7 @@ export function usePracticeSessionPageModel(
   const recoverSessionView = useCallback<SessionRecovery>(
     async (destination) => {
       if (
-        submittedSessionId.current === sessionId ||
+        resultsSessionId.current === sessionId ||
         reviewStage.summary ||
         reviewStage.postExamSummary
       )
@@ -519,7 +523,7 @@ export function usePracticeSessionPageModel(
     summaryRecoveryRef.current = null;
     const wasClosed = completedSessionId.current === leftSessionId;
     completedSessionId.current = null;
-    submittedSessionId.current = null;
+    resultsSessionId.current = null;
     // The page can also be moving on to another session.
     const canReturn = currentSessionIdRef.current === leftSessionId;
     const unsavedChoiceId =

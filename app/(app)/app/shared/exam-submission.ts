@@ -3,11 +3,13 @@ import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { FinalizeExamAnswersOutput } from '@/src/adapters/controllers/practice-controller';
 
 /**
- * Sends an exam's final submission. It is a request to a route, not a server
- * action: Next sends a page's server actions one at a time, so a slow one could
- * hold this back until the server no longer takes the last choice (BUG-412).
+ * Submits an exam whose time has run out, with the last choice. It is a request
+ * to a route, not a server action: Next sends a page's server actions one at a
+ * time, so a slow one could hold this back until the server no longer takes
+ * that choice (BUG-412). Before zero nothing is unsaved, and finalizeExamAnswers
+ * waits its turn: what the learner does next must not overtake it.
  */
-export async function finalizeExamAnswers(
+export async function submitExpiredExam(
   input: unknown,
 ): Promise<ActionResult<FinalizeExamAnswersOutput>> {
   // Next adds this to its own requests, so an open page keeps calling the

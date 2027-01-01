@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
-import { createSummary } from './use-practice-session-exam-results-continuity.fixtures';
+import {
+  createPostExamReview,
+  createPostExamReviewRow,
+  createSummary,
+} from './use-practice-session-exam-results-continuity.fixtures';
 import {
   BROWSER_CHOICE_1_ID,
   BROWSER_QUESTION_1_ID,
@@ -10,6 +14,7 @@ import {
   BROWSER_SESSION_ID,
   errorResult,
   finalizeExamAnswersMock,
+  getCompletedSessionQuestionsWithFeedbackMock,
   getPracticeSessionSummaryMock,
   getSessionQuestionMock,
   mockActiveTimedExam,
@@ -17,21 +22,27 @@ import {
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
   setupPracticeSessionPageModelBrowserSpec,
+  submitExpiredExamMock,
 } from './use-practice-session-page-model-test-helpers';
 
 setupPracticeSessionPageModelBrowserSpec();
 
-/** Reaches the results while a request sent before zero has no answer yet. */
-async function reachResultsDuring(action: 'save' | 'question' | 'mark') {
+const finishedExam = ok(createSummary({ sessionId: BROWSER_SESSION_ID }));
+const alreadyEnded = errorResult('CONFLICT', 'Practice session already ended', {
+  reason: 'practice_session_already_ended',
+});
+
+/** Runs out of time while the submission and an earlier request are unanswered. */
+async function runOutDuring(action: 'save' | 'question' | 'mark') {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
   mockActiveTimedExam('2026-05-22T12:00:01.000Z', [
     BROWSER_QUESTION_1_ID,
     BROWSER_QUESTION_2_ID,
   ]);
-  finalizeExamAnswersMock.mockResolvedValue(
-    ok(createSummary({ sessionId: BROWSER_SESSION_ID })),
-  );
+  const submission =
+    createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
+  finalizeExamAnswersMock.mockReturnValue(submission.promise);
   const save =
     createDeferred<Awaited<ReturnType<typeof saveExamDraftAnswerMock>>>();
   const question =
@@ -56,29 +67,30 @@ async function reachResultsDuring(action: 'save' | 'question' | 'mark') {
     })
     .click();
   await vi.advanceTimersByTimeAsync(1_000);
+  expect(submitExpiredExamMock).toHaveBeenCalledTimes(1);
 
   const results = screen.getByRole('heading', { name: 'Session Summary' });
-  await expect.element(results).toBeVisible();
-  return { screen, results, save, question, mark };
+  return { screen, submission, results, save, question, mark };
 }
 
-// The submission does not wait for the page's other requests (BUG-412), so they
-// can be answered after it.
+// The submission at zero does not wait for the page's other requests (BUG-412),
+// so they can be answered after it, and refused before it is answered.
 describe('an answer that comes after the results of an exam', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
   it.each(['save', 'question', 'mark'] as const)(
-    'does not read the results again when it refuses a %s',
+    'does not read the results again when a %s finds the exam over',
     async (action) => {
-      const { screen, results, ...pending } = await reachResultsDuring(action);
+      const { screen, submission, results, ...pending } =
+        await runOutDuring(action);
+      submission.resolve(finishedExam);
+      await expect.element(results).toBeVisible();
 
-      pending[action].resolve(
-        errorResult('CONFLICT', 'Practice session already ended', {
-          reason: 'practice_session_already_ended',
-        }),
-      );
+      pending.save.resolve(alreadyEnded);
+      pending.question.resolve(ok({ stage: 'over', mode: 'exam' }));
+      pending.mark.resolve(alreadyEnded);
       await vi.advanceTimersByTimeAsync(6_000);
 
       await expect.element(results).toBeVisible();
@@ -93,7 +105,9 @@ describe('an answer that comes after the results of an exam', () => {
   it.each(['save', 'mark'] as const)(
     'stays on the results when it confirms a %s',
     async (action) => {
-      const { results, save, mark } = await reachResultsDuring(action);
+      const { submission, results, save, mark } = await runOutDuring(action);
+      submission.resolve(finishedExam);
+      await expect.element(results).toBeVisible();
       const questionReads = getSessionQuestionMock.mock.calls.length;
 
       const stored = ok({
@@ -115,4 +129,84 @@ describe('an answer that comes after the results of an exam', () => {
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('a refusal that comes before the results of an exam', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The page then reads the results itself, as if another tab ended the exam. */
+  async function refuseFirst(action: 'save' | 'mark') {
+    const read =
+      createDeferred<
+        Awaited<ReturnType<typeof getPracticeSessionSummaryMock>>
+      >();
+    getPracticeSessionSummaryMock.mockReturnValue(read.promise);
+    const { screen, submission, results, ...pending } =
+      await runOutDuring(action);
+    pending[action].resolve(alreadyEnded);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
+    return { screen, submission, results, read };
+  }
+
+  it.each(['save', 'mark'] as const)(
+    'shows the results the submission brings when it refuses a %s and the page cannot read them',
+    async (action) => {
+      const { screen, submission, results } = await refuseFirst(action);
+
+      submission.resolve(finishedExam);
+      await expect.element(results).toBeVisible();
+
+      // The page's own read gives up after 10 seconds.
+      await vi.advanceTimersByTimeAsync(11_000);
+      await expect.element(results).toBeVisible();
+      await expect
+        .element(screen.getByRole('button', { name: 'Review Answers' }))
+        .toBeVisible();
+    },
+  );
+
+  it('replaces the error of a failed read with the results', async () => {
+    const { screen, submission, results, read } = await refuseFirst('save');
+
+    read.resolve(errorResult('INTERNAL_ERROR', 'Results unavailable'));
+    await expect.element(screen.getByText('Results unavailable')).toBeVisible();
+
+    submission.resolve(finishedExam);
+    await expect.element(results).toBeVisible();
+    await expect
+      .element(screen.getByText('Results unavailable'))
+      .not.toBeInTheDocument();
+  });
+
+  it('leaves a learner where they are when the same results come again', async () => {
+    const { screen, submission, results, read } = await refuseFirst('save');
+    getCompletedSessionQuestionsWithFeedbackMock.mockResolvedValue(
+      ok({
+        ...createPostExamReview(
+          createPostExamReviewRow({
+            questionId: BROWSER_QUESTION_1_ID,
+            order: 1,
+          }),
+        ),
+        sessionId: BROWSER_SESSION_ID,
+      }),
+    );
+    read.resolve(finishedExam);
+    await expect.element(results).toBeVisible();
+    await screen.getByRole('button', { name: 'Review Answers' }).click();
+    const viewSummary = screen
+      .getByRole('button', { name: 'View Summary' })
+      .first();
+    await expect.element(viewSummary).toBeVisible();
+
+    submission.resolve(finishedExam);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Still in the review, so this button is there to press.
+    await viewSummary.click();
+    await expect.element(results).toBeVisible();
+  });
 });

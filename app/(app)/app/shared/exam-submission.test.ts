@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok } from '@/src/adapters/controllers/action-result';
-import { finalizeExamAnswers } from './exam-submission';
+import { submitExpiredExam } from './exam-submission';
 
 const submission = { sessionId: crypto.randomUUID() };
 
@@ -10,7 +10,7 @@ function answerWith(response: Response) {
   return fetchStub;
 }
 
-describe('finalizeExamAnswers', () => {
+describe('submitExpiredExam', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -21,7 +21,7 @@ describe('finalizeExamAnswers', () => {
     async (result) => {
       const fetchStub = answerWith(Response.json(result));
 
-      await expect(finalizeExamAnswers(submission)).resolves.toEqual(result);
+      await expect(submitExpiredExam(submission)).resolves.toEqual(result);
 
       expect(fetchStub).toHaveBeenCalledExactlyOnceWith(
         '/api/practice/exam-submission',
@@ -38,7 +38,7 @@ describe('finalizeExamAnswers', () => {
     vi.stubEnv('NEXT_DEPLOYMENT_ID', 'dpl_page');
     const fetchStub = answerWith(Response.json(ok(null)));
 
-    await finalizeExamAnswers(submission);
+    await submitExpiredExam(submission);
 
     expect(fetchStub).toHaveBeenCalledWith(
       expect.anything(),
@@ -78,7 +78,7 @@ describe('finalizeExamAnswers', () => {
   ])('says what to do when $failure', async ({ fetchStub, cause }) => {
     vi.stubGlobal('fetch', fetchStub);
 
-    await expect(finalizeExamAnswers(submission)).rejects.toMatchObject({
+    await expect(submitExpiredExam(submission)).rejects.toMatchObject({
       message: 'Your exam could not be submitted. Please try again.',
       cause,
     });

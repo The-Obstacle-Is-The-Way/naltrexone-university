@@ -36,6 +36,7 @@ import {
   PracticeSessionPageModelViewProbe,
   setupPracticeSessionPageModelBrowserSpec,
   submitAnswerMock,
+  submitExpiredExamMock,
 } from './use-practice-session-page-model-test-helpers';
 
 setupPracticeSessionPageModelBrowserSpec();
@@ -169,6 +170,9 @@ describe('usePracticeSessionPageModel (browser)', () => {
       .toMatchTextContent(BROWSER_QUESTION_1_ID);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(endPracticeSessionMock).not.toHaveBeenCalled();
+    // Before zero it waits its turn in Next's queue. A learner who goes back to
+    // a question after it timed out must not be overtaken by it (BUG-412).
+    expect(submitExpiredExamMock).not.toHaveBeenCalled();
 
     await screen.getByRole('button', { name: 'view-summary' }).click();
 
