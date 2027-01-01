@@ -65,7 +65,7 @@ These live in Vercel, not in this repository. The owner delegated the choices on
 - **Two spend budgets.** Run `vercel billing budgets list` with the linked team's `--scope` and match the project. Keep amounts private.
   - The team budget warns about usage beyond the plan credit.
   - The project budget warns and then pauses production at its limit. It counts project usage including the credit.
-  - *A pause is an outage.* The site, online cancellation and both crons stop, and Vercel blocks every new deployment. Raising the budget does not resume it: use **Resume Project** on Vercel's Spend Management page, then redeploy whatever was blocked. The limit was set while no customer pays, so review it before the first live sale.
+  - *A pause is an outage.* The site, online cancellation and both crons stop, and Vercel blocks every new deployment. Raising the budget does not resume it: use **Resume Project** on Vercel's Spend Management page, then redeploy whatever was blocked. The limit was set while no customer pays, so review it before the first live sale or a [big announcement](./capacity.md#before-a-crowd).
 
 ### CI Secret Standard
 
