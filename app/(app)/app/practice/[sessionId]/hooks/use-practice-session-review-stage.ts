@@ -10,7 +10,7 @@ import { usePracticeSessionNavigator } from '@/app/(app)/app/practice/[sessionId
 import { usePracticeSessionReviewStageState } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-review-stage-state';
 import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-summary-review';
 import {
-  type EndSessionEffects,
+  type EndSessionInput,
   endSession,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
@@ -19,6 +19,7 @@ import type {
   ExamDraftSaveResult,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { getThrownErrorMessage } from '@/app/(app)/app/shared/error-message-helpers';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { reportClientError } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type {
@@ -29,7 +30,6 @@ import type {
   GetPracticeSessionSummaryOutput,
 } from '@/src/adapters/controllers/practice-controller';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 type SessionIdInput = { sessionId: string };
 type EndPracticeSessionActionInput = SessionIdInput & {
@@ -53,7 +53,7 @@ export type UsePracticeSessionReviewStageInput = {
   isExamExpiring?: (() => boolean) | undefined;
   sessionInfo: NextQuestion['session'];
   questionId: string | null;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   sessionMode: 'tutor' | 'exam' | null;
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   setLoadState: (state: LoadState) => void;
@@ -129,10 +129,16 @@ export function usePracticeSessionReviewStage(
   const finalizeExamSession = useCallback(
     (
       finalDraftAnswer?: ExamDraftAnswer,
-      options?: {
-        onlyIfExpired?: boolean;
-        review?: Pick<EndSessionEffects, 'setLoadState' | 'setSummary'>;
-      },
+      options?: Partial<
+        Pick<
+          EndSessionInput,
+          | 'canShowResults'
+          | 'finalizeSessionFn'
+          | 'onlyIfExpired'
+          | 'setLoadState'
+          | 'setSummary'
+        >
+      >,
     ) => {
       // Zero can arrive during confirmed submission after a failed review
       // read. Let the timer retry only if that same session's request fails.
@@ -142,17 +148,17 @@ export function usePracticeSessionReviewStage(
         sessionId: input.sessionId,
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
         ...(finalDraftAnswer ? { finalDraftAnswer } : {}),
-        ...(options?.onlyIfExpired ? { onlyIfExpired: true } : {}),
         onExamEnded: input.onExamEnded,
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: options?.review?.setLoadState ?? input.setLoadState,
-        setSummary: options?.review?.setSummary ?? examResults.setSummary,
+        setLoadState: input.setLoadState,
+        setSummary: examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
           finalizeExamIdempotencyKeyRef.current = crypto.randomUUID();
         },
         isMounted: input.canUpdateExam ?? input.isMounted,
+        ...options,
       }).finally(() => {
         if (pendingSubmission.current?.result === result)
           pendingSubmission.current = null;
@@ -247,11 +253,9 @@ export function usePracticeSessionReviewStage(
     // successful submission or recovery of a previously completed exam.
     let finalizedSummary: EndPracticeSessionOutput | null = null;
     await finalizeExamSession(undefined, {
-      review: {
-        setLoadState: reviewStage.setReviewLoadState,
-        setSummary: (nextSummary) => {
-          finalizedSummary = nextSummary;
-        },
+      setLoadState: reviewStage.setReviewLoadState,
+      setSummary: (nextSummary) => {
+        finalizedSummary = nextSummary;
       },
     });
     if (!input.isMounted()) return false;

@@ -9,6 +9,8 @@ import { findServerActionModules } from '@/tests/server-action-source-scan';
 // direct import would skip that redirect.
 const CLIENT_ACTIONS_MODULE = 'app/(app)/app/shared/client-actions.ts';
 const CONTROLLER_ACTIONS_DIRECTORY = 'src/adapters/controllers/';
+// The one plain request: it must not wait for the page's actions (BUG-412).
+const PLAIN_REQUEST = 'submitExpiredExam';
 // Static or dynamic, through the alias or a relative path.
 const DIRECT_ACTION_IMPORT =
   /(?:from\s+|import\s*\(\s*)['"][^'"]*adapters\/controllers\/[a-z-]+-actions(?:\.ts)?['"]/;
@@ -168,6 +170,8 @@ describe('app client action imports', () => {
 
     expect(issues).toEqual([]);
     expect(controllerActions.length).toBeGreaterThan(0);
-    expect([...names].sort()).toEqual([...controllerActions].sort());
+    expect([...names].sort()).toEqual(
+      [...controllerActions, PLAIN_REQUEST].sort(),
+    );
   });
 });

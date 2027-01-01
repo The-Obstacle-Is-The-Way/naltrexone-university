@@ -16,6 +16,7 @@ import {
   fireAndForget,
   logUnhandledAsyncError,
 } from '@/app/(app)/app/practice/fire-and-forget';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { ErrorCard } from '@/components/error-card';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,7 +24,6 @@ import type { EndPracticeSessionOutput } from '@/src/adapters/controllers/practi
 import type { GetCompletedSessionQuestionsWithFeedbackOutput } from '@/src/application/use-cases';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import type { GetPracticeSessionReviewOutput } from '@/src/application/use-cases/get-practice-session-review';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import type { PracticeMode } from '@/src/domain/value-objects';
 import type { LoadState } from '../../practice-page-logic';
 import { ExamReviewView, QuestionNavigator } from './exam-review-view';
@@ -63,7 +63,7 @@ export type PracticeSessionPageViewProps = {
   unavailableItem?: UnavailableSessionItem | null | undefined;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   isPending: boolean;
   canSubmit?: boolean | undefined;
   bookmarkStatus: 'idle' | 'loading' | 'error';

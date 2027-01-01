@@ -18,6 +18,13 @@ type QuestionUpdateNoticeProps = (
 const CAUTION =
   'gap-0 rounded-2xl border-warning/50 bg-warning/5 p-4 text-sm text-foreground shadow-sm';
 
+/** F-12's link to the version the server grades a new answer on. */
+export function currentVersionLinkLabel(keyCorrected: boolean | undefined) {
+  return keyCorrected
+    ? 'Practice the corrected question'
+    : 'Practice the current version';
+}
+
 // Pattern Registry F-12: a question updated since the learner saw it
 // (ADR-021). A review keeps the version they saw, marked, and links to the
 // current one. An active session keeps its version and stays in the session.
@@ -57,9 +64,7 @@ export function QuestionUpdateNotice(props: QuestionUpdateNoticeProps) {
         href={toQuestionRoute(props.slug)}
         className="rounded-sm font-medium underline ring-focus transition-colors hover:text-foreground"
       >
-        {props.keyCorrected
-          ? 'Practice the corrected question'
-          : 'Practice the current version'}
+        {currentVersionLinkLabel(props.keyCorrected)}
       </Link>
     </p>
   );

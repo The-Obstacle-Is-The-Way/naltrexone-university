@@ -47,6 +47,7 @@ export const {
   getPracticeSessionSummaryMock,
   endPracticeSessionMock,
   finalizeExamAnswersMock,
+  examSubmissionRouteMock,
   saveExamDraftAnswerMock,
   setPracticeSessionQuestionMarkMock,
 } = getPracticeSessionPageModelBrowserMocks();
@@ -93,6 +94,46 @@ export function mockBookmarksAndReview(
 ) {
   getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
   getPracticeSessionReviewMock.mockResolvedValue(ok(review));
+}
+
+/** An exam on its first question, whose clock reads the time left right now. */
+export function mockActiveTimedExam(
+  deadlineAt: string,
+  questionIds = [BROWSER_QUESTION_1_ID],
+) {
+  getPracticeSessionTimingMock.mockImplementation(async () =>
+    ok({
+      deadlineAt,
+      remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
+    }),
+  );
+  getSessionQuestionMock.mockResolvedValue(
+    ok(
+      createQuestionResponse({
+        questionId: BROWSER_QUESTION_1_ID,
+        choices: [CHOICE_1, CHOICE_2, CHOICE_3],
+        session: {
+          mode: 'exam',
+          deadlineAt,
+          remainingMs: Math.max(0, Date.parse(deadlineAt) - Date.now()),
+          index: 0,
+          total: questionIds.length,
+          isMarkedForReview: false,
+        },
+      }),
+    ),
+  );
+  mockBookmarksAndReview(
+    createReviewResponse({
+      mode: 'exam',
+      totalCount: questionIds.length,
+      answeredCount: 0,
+      markedCount: 0,
+      rows: questionIds.map((questionId, index) =>
+        createReviewRow({ questionId, order: index + 1 }),
+      ),
+    }),
+  );
 }
 
 export async function renderSessionPageModel() {
@@ -294,6 +335,10 @@ export function setupPracticeSessionPageModelBrowserSpec() {
       new Error('Unexpected summary read'),
     );
     getBookmarkQuestionIdsMock.mockResolvedValue(EMPTY_BOOKMARKS_RESULT);
+    // The route for an expired exam calls the same controller.
+    examSubmissionRouteMock.mockImplementation((input) =>
+      finalizeExamAnswersMock(input),
+    );
     saveExamDraftAnswerMock.mockImplementation(async (input) =>
       ok({
         questionId:

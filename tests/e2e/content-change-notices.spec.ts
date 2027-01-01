@@ -9,6 +9,7 @@ import {
   type ContentChanges,
   openContentChanges,
 } from './helpers/content-changes';
+import { expectVerdictPillVisible } from './helpers/question';
 import { runE2EUserStateReset } from './helpers/reset-e2e-user-state';
 import { ensureSubscribed } from './helpers/subscription';
 
@@ -108,6 +109,39 @@ test.describe('content-change notices', () => {
     await expect(historyRow(scoredIncorrect.slug)).toHaveCount(1);
     await expect(historyRow(heldIncorrect.slug)).toHaveCount(0);
     await expect(historyRow(slug)).toHaveCount(0);
+  });
+
+  // BUG-400: the review offered a new answer on the older version, and the
+  // server, which grades the current one, refused every choice.
+  test('a question updated since the answer takes a new one on its current version', async ({
+    page,
+  }, testInfo) => {
+    if (!changes) throw new Error('content changes not arranged');
+    const { slug } = await changes.updatedAttempt();
+
+    // As History links to it: with no attempt ID.
+    const review = toQuestionRoute(slug, { from: 'history', mode: 'review' });
+    await page.goto(review);
+    await expect(page).toHaveURL(review);
+
+    await expectVerdictPillVisible(page);
+    const rewordedChoice = page
+      .locator('label')
+      .filter({ hasText: 'Choice A, reworded' });
+    await expect(rewordedChoice).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: /^(Practice Again|Try Again|Submit)$/ }),
+    ).toHaveCount(0);
+    await attachScreenshot(page, testInfo, 'updated-review');
+
+    await page
+      .getByRole('link', { name: 'Practice the current version' })
+      .click();
+    await expect(page).toHaveURL(toQuestionRoute(slug));
+    await rewordedChoice.click();
+    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+    await expect(page.getByTestId('verdict-pill')).toHaveText('Incorrect');
   });
 
   test('a question placed under review after the answer is named in History and on its review', async ({

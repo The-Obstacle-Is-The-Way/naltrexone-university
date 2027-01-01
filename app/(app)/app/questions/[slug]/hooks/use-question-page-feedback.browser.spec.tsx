@@ -28,6 +28,7 @@ function createQuestion(): GetQuestionBySlugOutput {
     availability: 'available',
     superseded: false,
     answerKeyChanged: false,
+    review: { attemptId },
     choices: [],
   };
 }
@@ -48,10 +49,8 @@ function Probe({ mode = 'review' }: { mode?: 'review' | null }) {
       <button
         type="button"
         onClick={() => {
-          void output.submitReport({
-            category: 'outdated_reference',
-            comment: null,
-          });
+          output.report.edit({ category: 'outdated_reference' });
+          void output.report.send();
         }}
       >
         submit-report

@@ -34,12 +34,20 @@ export type GetQuestionForViewOutput = {
    * question no longer available, which has its own notice.
    */
   answerKeyChanged: boolean;
+  /**
+   * The review this question was read for, or null outside one. `attemptId` is
+   * the learner's attempt at the revision shown, or null when they have none,
+   * as for an item left unanswered. Read its result by this ID: another search
+   * for the latest attempt could find a newer one (BUG-401).
+   */
+  review: { attemptId: string | null } | null;
 } | null;
 
 type ReviewedItem = {
   binding: QuestionRevisionBinding;
   /** The learner selected a choice; an omitted attempt is not an answer. */
   answered: boolean;
+  attemptId: string | null;
 };
 
 type PracticeSessionReader = Pick<
@@ -61,7 +69,7 @@ export class GetQuestionForViewUseCase {
   async execute(
     input: GetQuestionForViewInput,
   ): Promise<GetQuestionForViewOutput> {
-    if (!input.review) return this.published(input.slug);
+    if (!input.review) return this.published(input.slug, null);
 
     const questionId = await this.questions.findIdBySlug(input.slug);
     // Stryker disable next-line ConditionalExpression: a slug no question has has no published question either, so the reads below also end in null
@@ -72,7 +80,7 @@ export class GetQuestionForViewUseCase {
       questionId,
       input.review,
     );
-    if (!reviewed) return this.published(input.slug);
+    if (!reviewed) return this.published(input.slug, { attemptId: null });
 
     const question = await this.questions.findByIdForSession(reviewed.binding);
     if (!question) return null;
@@ -86,13 +94,17 @@ export class GetQuestionForViewUseCase {
       // Whatever the question's state, as the score reads it: the review is
       // then shown ungraded (DEBT-498).
       answerKeyChanged: reviewed.answered && question.answerKeyChanged,
+      review: { attemptId: reviewed.attemptId },
     };
   }
 
-  private async published(slug: string): Promise<GetQuestionForViewOutput> {
+  private async published(
+    slug: string,
+    review: { attemptId: null } | null,
+  ): Promise<GetQuestionForViewOutput> {
     const question = await this.questions.findPublishedBySlug(slug);
     return question
-      ? { question, superseded: false, answerKeyChanged: false }
+      ? { question, superseded: false, answerKeyChanged: false, review }
       : null;
   }
 
@@ -138,7 +150,11 @@ export class GetQuestionForViewUseCase {
       );
       if (session?.mode === 'exam' && session.endedAt === null) return null;
     }
-    return { binding: attempt, answered: !isOmittedOutcome(attempt.outcome) };
+    return {
+      binding: attempt,
+      answered: !isOmittedOutcome(attempt.outcome),
+      attemptId: attempt.id,
+    };
   }
 
   // As `GetPreviousAttemptUseCase` resolves a session review: the learner's
@@ -161,6 +177,6 @@ export class GetQuestionForViewUseCase {
     const item = session.questionStates.find(
       (state) => state.questionId === questionId,
     );
-    return item ? { binding: item, answered: false } : null;
+    return item ? { binding: item, answered: false, attemptId: null } : null;
   }
 }

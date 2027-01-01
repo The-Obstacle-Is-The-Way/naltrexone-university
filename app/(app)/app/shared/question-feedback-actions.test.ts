@@ -340,7 +340,7 @@ describe('question-feedback-actions', () => {
     });
   });
 
-  it('keeps its key when the report is stored while the page is hidden', async () => {
+  it('reports success and keeps its key when the report is stored while the page is hidden', async () => {
     const setReportToken = vi.fn();
     const question = { questionId, attemptId, practiceSessionId };
     const fingerprint = reportRequestFingerprint({
@@ -362,7 +362,7 @@ describe('question-feedback-actions', () => {
       isMounted: () => false,
     });
 
-    expect(didSubmit).toBe(false);
+    expect(didSubmit).toBe(true);
     expect(setReportToken).not.toHaveBeenCalled();
   });
 

@@ -16,6 +16,8 @@ vi.mock('next/link', () => ({
   default: (props: Record<string, unknown>) => <a {...props} />,
 }));
 
+const userId = crypto.randomUUID();
+
 type AppLayoutModule = typeof import('@/app/(app)/app/layout');
 
 let AppLayoutShell: AppLayoutModule['AppLayoutShell'];
@@ -129,6 +131,7 @@ describe('app/(app)/app/layout (shell)', () => {
 
   it('renders AppLayout via renderAppLayout with injected deps', async () => {
     const enforceEntitledAppUserFn = vi.fn(async () => ({
+      userId,
       subscriptionStatus: 'active' as const,
       plan: 'monthly' as const,
       trialEndsAt: null,
@@ -155,6 +158,7 @@ describe('app/(app)/app/layout (shell)', () => {
 
   it('starts auth nav before entitlement resolves', async () => {
     type EntitledActiveUser = {
+      userId: string;
       subscriptionStatus: 'active';
       plan: 'monthly';
       trialEndsAt: null;
@@ -182,6 +186,7 @@ describe('app/(app)/app/layout (shell)', () => {
     expect(authNavFn).toHaveBeenCalledTimes(1);
 
     resolveEntitledAppUser?.({
+      userId,
       subscriptionStatus: 'active',
       plan: 'monthly',
       trialEndsAt: null,
@@ -197,6 +202,7 @@ describe('app/(app)/app/layout (shell)', () => {
 
   it('renders payment-failed banner for pastDue subscribers', async () => {
     const enforceEntitledAppUserFn = vi.fn(async () => ({
+      userId,
       subscriptionStatus: 'pastDue' as const,
       plan: 'monthly' as const,
       trialEndsAt: null,
@@ -229,6 +235,7 @@ describe('app/(app)/app/layout (shell)', () => {
 
   it('renders the trial countdown banner for inTrial subscribers', async () => {
     const enforceEntitledAppUserFn = vi.fn(async () => ({
+      userId,
       subscriptionStatus: 'inTrial' as const,
       plan: 'annual' as const,
       trialEndsAt: new Date('2026-02-08T00:00:00Z'),
@@ -288,6 +295,7 @@ describe('app/(app)/app/layout (shell)', () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
+        userId,
         subscriptionStatus: 'inTrial' as const,
         plan: 'annual' as const,
         trialEndsAt: new Date('2026-02-08T00:00:00Z'),
@@ -329,6 +337,7 @@ describe('app/(app)/app/layout (shell)', () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
+        userId,
         subscriptionStatus: 'inTrial' as const,
         plan: 'annual' as const,
         trialEndsAt: new Date('2026-02-08T00:00:00Z'),
@@ -375,6 +384,7 @@ describe('app/(app)/app/layout (shell)', () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
+        userId,
         subscriptionStatus: 'inTrial' as const,
         plan: 'monthly' as const,
         trialEndsAt: new Date('2026-02-08T00:00:00Z'),
@@ -402,6 +412,7 @@ describe('app/(app)/app/layout (shell)', () => {
       const element = await renderAppLayout({
         children: <div>Child content</div>,
         enforceEntitledAppUserFn: async () => ({
+          userId,
           subscriptionStatus: 'inTrial',
           plan: 'monthly',
           trialEndsAt: new Date('2026-02-08T00:00:00Z'),
@@ -427,6 +438,7 @@ describe('app/(app)/app/layout (shell)', () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
+        userId,
         subscriptionStatus: 'active' as const,
         plan: 'monthly' as const,
         trialEndsAt: null,
@@ -449,6 +461,7 @@ describe('app/(app)/app/layout (shell)', () => {
     const element = await renderAppLayout({
       children: <div>Child content</div>,
       enforceEntitledAppUserFn: vi.fn(async () => ({
+        userId,
         subscriptionStatus: 'inTrial' as const,
         plan: 'monthly' as const,
         trialEndsAt: null,

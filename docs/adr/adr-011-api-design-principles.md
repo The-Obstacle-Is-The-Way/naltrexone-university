@@ -1,6 +1,6 @@
 # ADR-011: API Design Principles
 
-**Status:** Accepted
+**Status:** Accepted, as amended 2027-01-01 (a request that must not wait for others; see [Amendment](#amendment--2027-01-01))
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture), ADR-006 (Error Handling)
@@ -369,3 +369,19 @@ export async function submitAnswer(
 - [Zod Documentation](https://zod.dev/)
 - [API Design Best Practices](https://swagger.io/resources/articles/best-practices-in-api-design/)
 - [JSON API Specification](https://jsonapi.org/) (for inspiration, not strict compliance)
+
+---
+
+## Amendment — 2027-01-01
+
+Route handlers also serve a request that must not wait for others (BUG-412).
+
+Next.js sends a page's server actions one at a time, so a slow one holds back the rest. A request that has to reach the server by a deadline therefore goes to a route handler. An exam's submission at zero does (`app/api/practice/exam-submission/`), because the server takes the last choice for only 15 seconds after zero. The learner's own **Submit exam** has no such deadline. It stays a server action, so that what they do next cannot overtake it. Such a handler:
+
+1. Calls the same controller a server action would, and returns its `ActionResult` with status 200.
+2. Checks that the request comes from this site, which Next.js does for a server action.
+3. Stays behind Clerk's middleware: it is not in `PUBLIC_ROUTE_PATTERNS`.
+
+The browser names the release its page came from in `x-deployment-id`, as Next.js does, so [Skew Protection](../architecture/environments.md#vercel-skew-protection-analytics-and-budgets) covers the request.
+
+Next.js leaves a server action out of the build once no page code imports it. Moving an action's last use to a route therefore breaks a page opened before that release, unless Skew Protection still covers it.

@@ -1,6 +1,7 @@
 import type { ComponentPropsWithoutRef, PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { createQuestionReportControls } from '@/components/question/question-report-test-helpers';
 import { QuestionView } from './question-page-client';
 import { createBaseProps } from './question-page-client-test-helpers';
 
@@ -17,6 +18,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+const attemptId = crypto.randomUUID();
+
 const question = {
   questionId: crypto.randomUUID(),
   slug: 'q1',
@@ -25,6 +28,7 @@ const question = {
   availability: 'available' as const,
   superseded: false,
   answerKeyChanged: false,
+  review: { attemptId },
   choices: [
     { id: 'c1', label: 'A', textMd: 'Choice A' },
     { id: 'c2', label: 'B', textMd: 'Choice B' },
@@ -32,7 +36,7 @@ const question = {
 };
 
 const correctResult = {
-  attemptId: crypto.randomUUID(),
+  attemptId,
   isCorrect: true,
   correctChoiceId: 'c1',
   explanationMd: 'Explanation',
@@ -182,7 +186,7 @@ describe('QuestionView event wiring (browser)', () => {
   });
 
   it('opens the question report dialog through its trigger', async () => {
-    const openReport = vi.fn();
+    const setOpen = vi.fn();
     const screen = await render(
       <QuestionView
         {...createBaseProps()}
@@ -194,15 +198,13 @@ describe('QuestionView event wiring (browser)', () => {
           rating: null,
           feedbackStatus: 'idle',
           onRate: () => undefined,
-          isReportOpen: false,
-          openReport,
-          submitReport: async () => true,
+          report: createQuestionReportControls({ setOpen }),
         }}
       />,
     );
 
     await screen.getByRole('button', { name: 'Give feedback' }).click();
 
-    expect(openReport).toHaveBeenCalledWith(true);
+    expect(setOpen).toHaveBeenCalledWith(true);
   });
 });

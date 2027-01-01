@@ -299,6 +299,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         selectedChoiceId={null}
@@ -335,6 +336,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: null },
           choices: [{ id: 'c1', label: 'A', textMd: 'Choice A' }],
         }}
         selectedChoiceId={null}
@@ -392,6 +394,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: null,
           choices: question.choices.map((choice) => ({
             id: choice.id,
             label: choice.label,
@@ -489,6 +492,7 @@ describe('QuestionView', () => {
           availability: 'available',
           superseded: false,
           answerKeyChanged: false,
+          review: { attemptId: fixtureAttempt1Id },
           choices: [
             { id: fixtureChoiceAId, label: 'A', textMd: 'Choice A text' },
             { id: fixtureChoiceBId, label: 'B', textMd: 'Choice B text' },

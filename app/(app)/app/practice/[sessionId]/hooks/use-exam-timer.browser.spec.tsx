@@ -83,6 +83,7 @@ describe('useExamTimer', () => {
         new Date(Date.parse('2026-05-22T12:00:00.000Z') + offsetMs),
       );
       const onExpire = vi.fn();
+      const openedAt = performance.now();
       function ServerTimer() {
         const timer = useExamTimer({
           deadlineAt: '2026-05-22T12:00:03.000Z',
@@ -91,7 +92,7 @@ describe('useExamTimer', () => {
           onExpire,
           readTiming: async () => ({
             deadlineAt: '2026-05-22T12:00:03.000Z',
-            remainingMs: 3_000,
+            remainingMs: 3_000 - (performance.now() - openedAt),
           }),
         });
         return (
@@ -251,34 +252,31 @@ describe('useExamTimer', () => {
     expect(onExpire).toHaveBeenCalledTimes(2);
   });
 
-  it('retries a refused expiry after a pause when no fresh sample comes', async () => {
-    vi.useFakeTimers();
-    const onExpire = vi
-      .fn()
-      .mockResolvedValueOnce(false)
-      .mockResolvedValue(true);
-    const readTiming = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockRejectedValue(new Error('Timing read failed'));
-    function Timer() {
-      useExamTimer({
-        deadlineAt: '2026-05-22T12:00:01.000Z',
-        remainingMs: 1_000,
-        isExamActive: true,
-        onExpire,
-        readTiming,
-      });
-      return null;
-    }
-    await render(<Timer />);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(onExpire).toHaveBeenCalledTimes(2);
-  });
+  // The server takes the last choice for only 15 seconds. Next can hold a clock
+  // read behind an earlier request for longer, so no retry waits for one.
+  it.each([
+    { ending: 'fails', read: () => Promise.reject(new Error()) },
+    { ending: 'hangs', read: () => new Promise<null>(() => {}) },
+  ])(
+    'retries a refused expiry after a pause when the clock read $ending',
+    async ({ read }) => {
+      vi.useFakeTimers();
+      const onExpire = vi
+        .fn()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValue(true);
+      await render(<ExpiredTimer onExpire={onExpire} readTiming={read} />);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(onExpire).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(onExpire).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(onExpire).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(onExpire).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it('keeps the draft frozen on focus while a submission is still pending', async () => {
     vi.useFakeTimers();
@@ -342,17 +340,17 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('3');
+      .toHaveTextContent('3');
 
     await vi.advanceTimersByTimeAsync(1_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
 
     await vi.advanceTimersByTimeAsync(2_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     await expect
       .element(screen.getByTestId('expired'))
       .toMatchTextContent('true');
@@ -376,14 +374,14 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('300');
+      .toHaveTextContent('300');
 
     vi.setSystemTime(new Date('2026-05-22T12:06:00.000Z'));
     document.dispatchEvent(new Event('visibilitychange'));
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     expect(onExpire).toHaveBeenCalledTimes(1);
 
     window.dispatchEvent(new Event('focus'));
@@ -411,7 +409,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('289');
+      .toHaveTextContent('289');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('5 minutes remaining');
@@ -448,7 +446,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('20');
+      .toHaveTextContent('20');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^30 seconds remaining$/);
@@ -469,7 +467,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('300');
+      .toHaveTextContent('300');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('5 minutes remaining');
@@ -482,7 +480,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(239_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('60');
+      .toHaveTextContent('60');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('1 minute remaining');
@@ -495,7 +493,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(29_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('30');
+      .toHaveTextContent('30');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('30 seconds remaining');
@@ -520,7 +518,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('310');
+      .toHaveTextContent('310');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^$/);
@@ -563,7 +561,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('310');
+      .toHaveTextContent('310');
 
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -590,7 +588,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('289');
+      .toHaveTextContent('289');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^$/);
@@ -773,7 +771,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
 

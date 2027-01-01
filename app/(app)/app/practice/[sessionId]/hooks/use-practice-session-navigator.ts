@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type {
   EndPracticeSessionOutput,
   GetPracticeSessionReviewOutput,
 } from '@/src/adapters/controllers/practice-controller';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 import { createNavigatorEffect } from '../practice-session-page-logic';
 
 type SessionIdInput = { sessionId: string };
@@ -17,7 +17,7 @@ export type UsePracticeSessionNavigatorInput = {
   sessionInfo: NextQuestion['session'];
   sessionId: string;
   questionId: string | null;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   navigatorReloadCount: number;
   onReviewEnded: (canCommit: () => boolean) => void;
   getPracticeSessionReviewFn: (

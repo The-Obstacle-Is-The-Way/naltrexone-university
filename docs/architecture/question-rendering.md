@@ -54,15 +54,15 @@ These three components are the **core question UI**, shared across all contexts:
 | `onSelectChoice` | Interactive | Interactive | Review pages become interactive only after the user enters a retry/new-answer path |
 
 Feedback is conditionally derived by the parent before being passed into `QuestionSurfaceBody`:
-- **Tutor active:** `feedbackResult = !isExamMode && hasBooleanCorrectness(props.submitResult) ? props.submitResult : null` (`app/(app)/app/practice/components/practice-view.tsx:285-288`)
+- **Tutor active:** `feedbackResult = !isExamMode && hasBooleanCorrectness(props.submitResult) ? props.submitResult : null` (`app/(app)/app/practice/components/practice-view.tsx`)
 - **Exam active:** Hidden (feedback deferred until review)
-- **Review modes:** `{submitResult ? <Feedback ... /> : null}` (`app/(app)/app/questions/[slug]/question-page-client.tsx:209`)
+- **Review modes:** `questionSurfaceFeedback` in `app/(app)/app/questions/[slug]/question-page-client.tsx`. It is set when there is a result, or the answer to a question the session left unanswered, and no saved answer is loading
 
 ### 3.2 Navigator Components (Context-Specific)
 
 | Component | File | Context | Navigation Method |
 |-----------|------|---------|-------------------|
-| `QuestionNavigator` | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx:24-85` | Active session (tutor + exam) during **answering** | **Callback-based** (`onNavigateQuestion(questionId)`) |
+| `QuestionNavigator` | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx` | Active session (tutor + exam) during **answering** | **Callback-based** (`onNavigateQuestion(questionId)`) |
 | `ReviewQuestionNavigator` | `app/(app)/app/questions/[slug]/components/review-question-navigator.tsx` | Post-session review (History, Practice) | **Link-based** (`<Link href={toQuestionRoute(...)}>`) |
 
 **Key difference:** `QuestionNavigator` uses callbacks to change question within the same SPA page state. `ReviewQuestionNavigator` uses Next.js `<Link>` navigation to route between separate question pages.
@@ -71,7 +71,7 @@ Feedback is conditionally derived by the parent before being passed into `Questi
 
 | Implementation | File | Location |
 |----------------|------|----------|
-| Inline Previous/Next links | `app/(app)/app/questions/[slug]/question-page-client.tsx:217-249` | Bottom action bar (`data-testid="bottom-action-bar"`) |
+| Inline Previous/Next links | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Bottom action bar (`data-testid="bottom-action-bar"`) |
 
 Sequential navigation renders as inline `<Link>` elements in the question page bottom action bar. It only appears when `sessionNavigation` is non-null (requires `sessionId` in URL).
 
@@ -86,14 +86,14 @@ behavioral payoff.
 | Context | File:Lines | Buttons |
 |---------|-----------|---------|
 | Practice answering UI (active sessions + quick practice) | `app/(app)/app/practice/components/practice-view.tsx` | Previous (session only), Submit (non-exam only), Next / Review & Submit (exam last question), Bookmark (non-exam only), Mark for review (exam only) |
-| Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx:186-235` | Submit exam (with AlertDialog confirmation) |
+| Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/exam-review-view.tsx` | Submit exam (with AlertDialog confirmation) |
 | Post-Exam Review Stage | `app/(app)/app/practice/[sessionId]/components/post-exam-review-view.tsx` | Previous, Next / Finish review, Bookmark |
 | Session Summary | `app/(app)/app/practice/[sessionId]/components/session-summary-view.tsx` | Review Answers (exam only, when reviewable questions exist), New Session, View in History |
-| Question page (all review origins) | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Previous/Next (session review only), Submit (pre-answer), conditional Try Again / Practice Again (non-exam review only), Bookmark (review mode after bookmark hydration), Back link |
+| Question page (all review origins) | `app/(app)/app/questions/[slug]/question-page-client.tsx` | Previous/Next (session review only), Submit (pre-answer), conditional Try Again / Practice Again (non-exam review of the current version only), Bookmark (review mode after bookmark hydration), Back link |
 
 ### 3.5 Back Links
 
-Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-client.tsx:49-96`:
+Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-client.tsx`:
 
 | Origin (`from=`) | `sessionId` present? | Back Label | Back Href |
 |-------------------|---------------------|------------|-----------|
@@ -108,7 +108,7 @@ Handled by `getOriginUi()` in `app/(app)/app/questions/[slug]/question-page-clie
 
 **Where the link sits.** Every origin but History shows it beside the page heading, and again in the bottom bar once the page has an answer or session navigation. History shows it in one place, the bottom bar. A review hides that bar until its saved answer has loaded. When an error leaves the bar hidden, History's link moves beside the heading, so the page keeps its exit, and it stays there through **Retry load** until the question is back. While a review first loads, History shows none. An error after **Practice Again** or **Answer as new** leaves the bar, and the link, in place (BUG-393).
 
-`historyHref` is validated by `parseHistoryHref()` (`app/(app)/app/questions/[slug]/question-page-client.tsx:35-47`) to prevent open-redirect attacks — only `/app/history?tab=sessions|questions` URLs are allowed.
+`historyHref` is validated by `parseHistoryHref()` (`app/(app)/app/questions/[slug]/question-page-client.tsx`) to prevent open-redirect attacks — only `/app/history?tab=sessions|questions` URLs are allowed.
 
 ---
 
@@ -152,7 +152,7 @@ PracticeSessionPage (server)
 4. `getSessionQuestion` returns a question, `all-answered` or `over`. A fully answered tutor session offers **End session**. An ended session loads results.
 5. For a question, `setLoadState({ status: 'ready' })` triggers `syncQuestionStateFromDraftOrSession()`
 6. Sync restores `selectedChoiceId` and `isAnswered` from `session.latestSelectedChoiceId`
-7. In tutor sessions with prior answers, sync restores `submitResult` from `session.previousSubmission` (`app/(app)/app/practice/shared/use-question-flow-core.ts:156-177`)
+7. In tutor sessions with prior answers, sync restores `submitResult` from `session.previousSubmission` (`app/(app)/app/practice/shared/use-question-flow-core.ts`)
 
 ### Context B: Exam Mode (Active Session)
 
@@ -172,7 +172,7 @@ Same component tree as Tutor, differentiated by `sessionInfo.mode === 'exam'`:
 When the user clicks `Review & Submit` on the last question, `PracticeSessionPageView` loads review data and switches to `ExamReviewView`:
 
 ```text
-PracticeSessionPageView (app/(app)/app/practice/[sessionId]/components/practice-session-page-view.tsx:157 — if (review) → ExamReviewView)
+PracticeSessionPageView (app/(app)/app/practice/[sessionId]/components/practice-session-page-view.tsx — if (review) → ExamReviewView)
   └─ ExamReviewView
        ├─ Header: "Review & Submit"
        ├─ Stats cards: Answered / Unanswered / Marked
@@ -228,6 +228,7 @@ QuestionPage (server)
                  - Exam-session hydrated review question: reattempt suppressed
                  - `session_unanswered` reveal: [Try Again] (then [Submit] after reset)
                  - `hydration_error`: explicit fallback card [Retry load] / [Answer as new]
+                 - Version since replaced: no retry or [Submit]; the update notice and the fallback card link to the current version
                  - Hydrated review question: [Bookmark] after bookmark lookup resolves
                  - Back link matches origin (`Back to Summary` or `Back to History`); §3.5 says where it sits
 ```
@@ -235,14 +236,16 @@ QuestionPage (server)
 **State management:**
 - `useQuestionPageModel` loads question via `getQuestionBySlug()`
 - The question's load and the submit keep separate statuses, which the page shows as one. The reviewed answer loads only when the question does, so a submit never brings it back
-- When `mode=review`, calls `loadPreviousAttempt()` and classifies one of four hydration outcomes:
+- When `mode=review`, calls `loadPreviousAttempt()` for the address's session or attempt, or else for the attempt the question was read for (`review.attemptId`). With none of them the learner has no answer to show, and the page asks for nothing. An older release, as after a rollback, names no attempt, and the page then asks for the latest. It classifies one of four hydration outcomes:
   - `attempt`
   - `session_unanswered`
   - `no_prior_attempt`
   - `hydration_error`
-- Session navigation loaded via `getPracticeSessionReview({ sessionId })` — cached per sessionId
+- Each review has its own state, by mode, session and attempt, because Next.js keeps one page per question whatever the rest of its address (BUG-401)
+- Session navigation loaded via `getPracticeSessionReview({ sessionId })`, once for each question, because Next.js gives each question its own page
+- Next.js sends the page's reads one at a time, so the saved answer is asked for before the bookmark and the rating
 - Inline retry in this context submits standalone attempts with provenance (`retryOrigin=session_review`) when the review source is allowed to reattempt
-- Retry marker (`wasRetried`) is maintained in session-scoped client navigation state for the current visit
+- Retry marker (`wasRetried`) is kept in memory outside the page, until the app is loaded again (BUG-408)
 - Navigation is URL-driven (`<Link>` elements) — fully supports browser back/forward
 
 ### Context F: History Individual Review
@@ -256,9 +259,9 @@ Route:     /app/questions/[slug]?from=history&mode=review&historyHref={encoded}
 
 **Key differences from Context D:**
 - `sessionNavigation` is `null` (no sessionId → no sibling questions)
-- `ReviewQuestionNavigator` NOT rendered (`app/(app)/app/questions/[slug]/question-page-client.tsx:155` — `if (props.sessionNavigation)`)
+- `ReviewQuestionNavigator` NOT rendered: `app/(app)/app/questions/[slug]/question-page-client.tsx` shows it only when `props.sessionNavigation` is set
 - No sequential navigation (no `sessionId` → no sibling questions)
-- Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]
+- Action flow: hydrated attempts show [Try Again], which unlocks [Submit] for a new standalone attempt; hydration errors require explicit [Answer as new]. A version since replaced offers neither, and links to the current version
 - Review-mode bookmark action appears once bookmark hydration resolves
 
 ### Context G: Quick Practice (Ad-hoc, No Session)
@@ -288,6 +291,8 @@ QuickPracticePage (server)
 ## 5. Comparison Matrix
 
 ### 5.1 Feature Presence
+
+On a version since replaced, E and F offer no retry or [Submit]. They link to the current version.
 
 | Feature | A: Tutor | B: Exam | C: Exam Review | D: Post-Exam Review | E: Session Review | F: Individual Review | G: Quick Practice |
 |---------|:--------:|:-------:|:--------------:|:-------------------:|:-----------------:|:--------------------:|:----------------:|
@@ -320,8 +325,8 @@ Dashboard and bookmarks standalone review variants reuse the same question-page 
 
 This behavior is resolved by SPEC-030 implementation.
 
-- `NextQuestion` now includes optional `session.previousSubmission` (`src/application/use-cases/get-next-question.ts:30-51`), hydrated for answered tutor-session questions (`src/application/use-cases/get-next-question.ts:196-216`)
-- `useQuestionFlowCore` restores `submitResult` from `previousSubmission` during question sync (`app/(app)/app/practice/shared/use-question-flow-core.ts:156-177`)
+- `NextQuestion` now includes optional `session.previousSubmission`, hydrated for answered tutor-session questions (`src/application/use-cases/get-next-question.ts`)
+- `useQuestionFlowCore` restores `submitResult` from `previousSubmission` during question sync (`app/(app)/app/practice/shared/use-question-flow-core.ts`)
 - Result: tutor-mode revisit preserves selected answer, correctness highlighting, and explanation
 
 ---
@@ -397,8 +402,8 @@ The codebase has two navigators that look similar but serve different contexts:
 │                                                                     │
 │  hooks/use-question-page-model.ts                              │
 │    On mount (mode=review):                                          │
-│      1. getQuestionBySlug() → question data                         │
-│      2. loadPreviousAttempt() → one of 4 outcomes:                  │
+│      1. getQuestionBySlug() → question data, reviewed attempt ID    │
+│      2. loadPreviousAttempt(that attempt) → one of 4 outcomes:      │
 │         ├─ attempt              ──► selectedChoiceId + submitResult │
 │         ├─ session_unanswered   ──► reveal + Try Again path         │
 │         ├─ no_prior_attempt     ──► fresh submit path               │
@@ -505,7 +510,7 @@ The remaining inline action bars on the question-review route are still separate
   - retry submissions (`retry_submitted`)
   - review hydration outcomes (`review_hydration_outcome`)
   - mixed-id normalization (`review_identifier_normalized`)
-- Session-review retry marker persistence policy is explicitly **visit-scoped** by product decision (Option A).
+- The session-review retry marker is not stored on the server, by product decision (DEBT-266). It lasts until the app is loaded again in that tab.
 
 ### 10.5 Previous-Attempt Identifier Contract
 

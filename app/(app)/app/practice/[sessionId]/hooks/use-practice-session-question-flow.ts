@@ -18,6 +18,7 @@ import {
   STATE_CHANGED_CONCURRENTLY_NOTICE,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import {
   type ChoiceSelectionOrigin,
@@ -68,7 +69,7 @@ export type UsePracticeSessionQuestionFlowOutput = {
   unavailableItem: UnavailableSessionItem | null;
   selectedChoiceId: string | null;
   isAnswered: boolean;
-  submitResult: SubmitAnswerOutput | null;
+  submitResult: ShownAnswer | null;
   isPending: boolean;
   canSubmit: boolean;
   applySessionInfo: (

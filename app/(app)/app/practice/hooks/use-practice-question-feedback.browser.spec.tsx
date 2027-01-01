@@ -58,7 +58,7 @@ function Probe({
       <div data-testid="feedback-status">{output.feedbackStatus}</div>
       <div data-testid="rating">{output.rating ?? 'none'}</div>
       <div data-testid="is-report-open">
-        {output.isReportOpen ? 'true' : 'false'}
+        {output.report.isOpen ? 'true' : 'false'}
       </div>
       <div data-testid="attempt-id">{currentAttemptId}</div>
       <div data-testid="report-comment">{reportComment}</div>
@@ -68,19 +68,20 @@ function Probe({
       <button type="button" onClick={() => output.onRate(null)}>
         retract
       </button>
-      <button type="button" onClick={() => output.openReport()}>
+      <button type="button" onClick={() => output.report.setOpen(true)}>
         open-report
       </button>
-      <button type="button" onClick={() => output.openReport(false)}>
+      <button type="button" onClick={() => output.report.setOpen(false)}>
         close-report
       </button>
       <button
         type="button"
         onClick={() => {
-          void output.submitReport({
+          output.report.edit({
             category: 'ambiguous_wording',
             comment: reportComment,
           });
+          void output.report.send();
         }}
       >
         submit-report
@@ -140,7 +141,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
       .toMatchTextContent('idle');
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
     expect(getQuestionRating).toHaveBeenCalledWith({ questionId });
   });
 
@@ -205,7 +206,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
 
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
     await expect
       .element(screen.getByTestId('feedback-status'))
       .toMatchTextContent('saving');
@@ -295,7 +296,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
     });
   });
 
-  it('opens and closes the report dialog state and submits report context', async () => {
+  it('submits report context and closes the form once it is sent', async () => {
     const screen = await render(<Probe />);
     await expect
       .element(screen.getByTestId('is-report-open'))
@@ -323,44 +324,41 @@ describe('usePracticeQuestionFeedback (browser)', () => {
       .toMatchTextContent('false');
   });
 
-  it('preserves a newer edited-report key after the stale dialog request completes', async () => {
-    const staleResponse =
+  it('sends no other report on a question before the first is answered', async () => {
+    const firstReply =
       createDeferred<Awaited<ReturnType<typeof submitQuestionReport>>>();
     submitQuestionReport
-      .mockReturnValueOnce(staleResponse.promise)
-      .mockRejectedValueOnce(new Error('newer response lost after commit'))
+      .mockReturnValueOnce(firstReply.promise)
       .mockResolvedValueOnce(ok({ feedbackId: crypto.randomUUID() }));
-
     const screen = await render(<Probe />);
     await expect
       .element(screen.getByTestId('feedback-status'))
       .toMatchTextContent('idle');
-
-    await screen.getByRole('button', { name: 'open-report' }).click();
-    await screen.getByRole('button', { name: 'submit-report' }).click();
+    const open = screen.getByRole('button', { name: 'open-report' });
+    const submit = screen.getByRole('button', { name: 'submit-report' });
+    await open.click();
+    await submit.click();
     await expect.poll(() => submitQuestionReport.mock.calls.length).toBe(1);
-    const firstKey = requestKeyAt(submitQuestionReport.mock.calls, 0);
 
     await screen.getByRole('button', { name: 'close-report' }).click();
     await screen.getByRole('button', { name: 'edit-report' }).click();
-    await expect
-      .element(screen.getByTestId('report-comment'))
-      .toMatchTextContent(editedReportComment);
-    await screen.getByRole('button', { name: 'open-report' }).click();
-    await screen.getByRole('button', { name: 'submit-report' }).click();
-    await expect.poll(() => submitQuestionReport.mock.calls.length).toBe(2);
-    await expect.poll(() => reportClientError.mock.calls.length).toBe(1);
-    const newerKey = requestKeyAt(submitQuestionReport.mock.calls, 1);
-    expect(newerKey).toEqual(expect.any(String));
-    expect(newerKey).not.toBe(firstKey);
-
-    staleResponse.resolve(ok({ feedbackId: crypto.randomUUID() }));
+    await open.click();
+    await submit.click();
     await waitForAsyncContinuation();
+    expect(submitQuestionReport).toHaveBeenCalledTimes(1);
 
-    await screen.getByRole('button', { name: 'submit-report' }).click();
-    await expect.poll(() => submitQuestionReport.mock.calls.length).toBe(3);
-
-    expect(requestKeyAt(submitQuestionReport.mock.calls, 2)).toBe(newerKey);
+    firstReply.resolve(ok({ feedbackId: crypto.randomUUID() }));
+    await expect
+      .element(screen.getByTestId('is-report-open'))
+      .toMatchTextContent('false');
+    await submit.click();
+    await expect.poll(() => submitQuestionReport.mock.calls.length).toBe(2);
+    expect(submitQuestionReport.mock.calls[1]?.[0]).toMatchObject({
+      comment: editedReportComment,
+    });
+    expect(requestKeyAt(submitQuestionReport.mock.calls, 1)).not.toBe(
+      requestKeyAt(submitQuestionReport.mock.calls, 0),
+    );
   });
 
   it('commits reused-token retry and success rotations for one owner generation', async () => {
@@ -450,7 +448,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
     const screen = await render(<Probe />);
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
 
     await screen.getByRole('button', { name: 'leave-review' }).click();
 

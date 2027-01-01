@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PracticeSessionTimingSnapshot } from '@/src/application/shared/practice-session-timing';
 import { MS_PER_SECOND } from '@/src/domain/services';
+import { createExamTimingReads, wallClockLeadMs } from './exam-timing-reads';
 
 export type ExamTimerState = {
   remainingSeconds: number;
@@ -14,6 +15,7 @@ export type UseExamTimerInput = {
   deadlineAt: string | null;
   remainingMs: number | null;
   serverExpired?: boolean;
+  /** Null if this exam has no clock any more. Throws if the server did not say. */
   readTiming: () => Promise<PracticeSessionTimingSnapshot | null>;
   isExamActive: boolean;
   onTimeRemaining?: () => void;
@@ -26,7 +28,7 @@ const EXAM_TIMER_MILESTONES = [
   { seconds: 30, announcement: '30 seconds remaining' },
 ] as const;
 
-// Pause after a failed timing read or repeated failures at a confirmed zero.
+// Pause between two submissions, unless the server confirms zero sooner.
 const REFUSED_EXPIRY_RETRY_MS = 5_000;
 
 function getCrossedMilestoneAnnouncement(
@@ -139,6 +141,9 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     sampleMs: number;
     expiresAt: number;
   } | null>(null);
+  // The wall clock's lead when the page opened, and since then when the server
+  // last answered. If the device has slept in between, the lead has grown.
+  const knownLeadRef = useRef<{ ms: number } | null>(null);
   const deadlineAt = input.isExamActive ? input.deadlineAt : null;
   const remainingMs = input.remainingMs;
   const [state, setState] = useState<ExamTimerState | null>(() =>
@@ -150,6 +155,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
   }, [input]);
 
   useEffect(() => {
+    knownLeadRef.current ??= { ms: wallClockLeadMs() };
     if (deadlineAt === null || remainingMs === null) return;
     let active = true;
     const previous = countdownRef.current;
@@ -164,11 +170,15 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
     countdownRef.current = countdown;
     if (callbacksRef.current.serverExpired)
       countdown.expiresAt = performance.now();
-    let reading: Promise<boolean> | null = null;
-    let expiryCount = 0;
     let quickRetryAvailable = true;
     let retryPending = false;
     let retryTimeoutId: number | undefined;
+    const timingReads = createExamTimingReads({
+      readTiming: () => callbacksRef.current.readTiming(),
+      knownLead: knownLeadRef.current,
+      onAnswer: applySample,
+      onSettled: () => update(false),
+    });
 
     function releaseExpiry() {
       window.clearTimeout(retryTimeoutId);
@@ -213,8 +223,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       firedDeadlineRef.current = deadlineAt;
       // A read started before zero cannot reopen the exam or delay the
       // fresh sample needed if the server refuses this attempt.
-      expiryCount += 1;
-      reading = null;
+      timingReads.drop();
       void (async () => {
         try {
           const handled = await callbacksRef.current.onExpire();
@@ -225,7 +234,13 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
             releaseExpiry();
             return;
           }
+          // Next can hold the clock read behind an earlier request for longer
+          // than the server takes the last choice, so the pause runs from now.
           retryPending = true;
+          retryTimeoutId = window.setTimeout(
+            releaseExpiry,
+            REFUSED_EXPIRY_RETRY_MS,
+          );
           const refreshed = await resync();
           if (!active || !retryPending) return;
           // Allow one quick retry inside the grace period. A server still
@@ -233,12 +248,7 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
           if (refreshed && quickRetryAvailable) {
             quickRetryAvailable = false;
             releaseExpiry();
-            return;
           }
-          retryTimeoutId = window.setTimeout(
-            releaseExpiry,
-            REFUSED_EXPIRY_RETRY_MS,
-          );
         } catch {
           // onExpire reports its own failures; retry on the next tick.
           releaseExpiry();
@@ -246,42 +256,32 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
       })();
     }
 
+    function applySample(timing: PracticeSessionTimingSnapshot | null) {
+      if (timing?.deadlineAt !== deadlineAt || timing.remainingMs === null)
+        return false;
+      countdown.expiresAt = performance.now() + timing.remainingMs;
+      if (timing.remainingMs > 0) {
+        quickRetryAvailable = true;
+        if (retryPending) releaseExpiry();
+        callbacksRef.current.onTimeRemaining?.();
+      }
+      return true;
+    }
+
     /** True when a server sample for this deadline moved the countdown. */
     function resync(): Promise<boolean> {
+      // At zero send the last choice first: the server takes it for only 15
+      // seconds more, and a refusal already triggers a fresh read.
+      if (countdown.expiresAt <= performance.now()) update();
       // Focus must not release the frozen draft during submission.
       if (firedDeadlineRef.current === deadlineAt && !retryPending)
         return Promise.resolve(false);
-      if (reading) return reading;
-      const atStart = expiryCount;
-      reading = (async () => {
-        try {
-          const timing = await callbacksRef.current.readTiming();
-          if (
-            !active ||
-            atStart !== expiryCount ||
-            timing?.deadlineAt !== deadlineAt ||
-            timing.remainingMs === null
-          )
-            return false;
-          countdown.expiresAt = performance.now() + timing.remainingMs;
-          if (timing.remainingMs > 0) {
-            quickRetryAvailable = true;
-            if (retryPending) releaseExpiry();
-            callbacksRef.current.onTimeRemaining?.();
-          }
-          return true;
-        } catch {
-          // A failed refresh keeps the last server sample; finalization still
-          // checks the server cutoff and the next focus can refresh again.
-          return false;
-        } finally {
-          if (atStart === expiryCount) {
-            reading = null;
-            if (active) update(false);
-          }
-        }
-      })();
-      return reading;
+      return timingReads.read();
+    }
+
+    function tick() {
+      if (timingReads.isDue()) void resync().then(() => update());
+      update();
     }
 
     function onReturn() {
@@ -289,22 +289,20 @@ export function useExamTimer(input: UseExamTimerInput): ExamTimerState | null {
         void resync().then(() => update());
     }
 
-    // Refresh on activation too: a return from the review stage may have an
-    // older question payload, and performance.now can pause during sleep.
-    // At zero send the draft first. A timing action queued ahead of it can
-    // consume the grace period, and a refusal already triggers a fresh read.
     expireNowRef.current = () => {
       countdown.expiresAt = performance.now();
       update();
     };
-    if (countdown.expiresAt > performance.now())
-      void resync().then(() => update());
+    // Refresh on activation too: a return from the review stage may have an
+    // older question payload, and performance.now can pause during sleep.
+    void resync().then(() => update());
     update();
-    const intervalId = window.setInterval(() => update(), MS_PER_SECOND);
+    const intervalId = window.setInterval(tick, MS_PER_SECOND);
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('focus', onReturn);
     return () => {
       active = false;
+      timingReads.drop();
       expireNowRef.current = null;
       window.clearInterval(intervalId);
       window.clearTimeout(retryTimeoutId);
