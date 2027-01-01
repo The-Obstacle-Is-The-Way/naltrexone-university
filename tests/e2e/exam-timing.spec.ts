@@ -328,7 +328,7 @@ async function holdRequests(
 // BUG-417. The browser tests cover the cases, with PageShell in the place of
 // Next's router. The two tests below check in the real app what those cases
 // rest on: Next sends a server action only after the one before it has been
-// answered, and a link does not wait for one.
+// answered. A link does not wait for one, and ends that order.
 test('a slow clock read holds up the next request of an exam, not its choices', async ({
   page,
 }) => {
@@ -383,5 +383,11 @@ test('a slow save does not keep the learner in an exam', async ({ page }) => {
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  const overtakesTheSave = page.waitForRequest(
+    (request) =>
+      actions.isServerAction(request) && !actions.isDraftSave(request),
+  );
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await overtakesTheSave;
   answerSave();
 });
