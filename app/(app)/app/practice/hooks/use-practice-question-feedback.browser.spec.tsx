@@ -141,7 +141,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
       .toMatchTextContent('idle');
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
     expect(getQuestionRating).toHaveBeenCalledWith({ questionId });
   });
 
@@ -206,7 +206,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
 
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
     await expect
       .element(screen.getByTestId('feedback-status'))
       .toMatchTextContent('saving');
@@ -448,7 +448,7 @@ describe('usePracticeQuestionFeedback (browser)', () => {
     const screen = await render(<Probe />);
     await expect
       .element(screen.getByTestId('rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
 
     await screen.getByRole('button', { name: 'leave-review' }).click();
 

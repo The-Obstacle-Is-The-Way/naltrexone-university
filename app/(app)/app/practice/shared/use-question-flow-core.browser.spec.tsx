@@ -504,7 +504,7 @@ test('restores submitResult when previousSubmission exists in session data', asy
     .toMatchTextContent('Anton RF et al. JAMA. 2006;295(17):2003-2017.');
   await expect
     .element(screen.getByTestId('submit-result-choice-explanations-length'))
-    .toMatchTextContent('2');
+    .toHaveTextContent('2');
   await expect
     .element(
       screen.getByTestId('submit-result-choice-explanations-first-label'),

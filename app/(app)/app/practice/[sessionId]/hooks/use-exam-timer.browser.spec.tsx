@@ -340,17 +340,17 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('3');
+      .toHaveTextContent('3');
 
     await vi.advanceTimersByTimeAsync(1_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
 
     await vi.advanceTimersByTimeAsync(2_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     await expect
       .element(screen.getByTestId('expired'))
       .toMatchTextContent('true');
@@ -374,14 +374,14 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('300');
+      .toHaveTextContent('300');
 
     vi.setSystemTime(new Date('2026-05-22T12:06:00.000Z'));
     document.dispatchEvent(new Event('visibilitychange'));
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     expect(onExpire).toHaveBeenCalledTimes(1);
 
     window.dispatchEvent(new Event('focus'));
@@ -409,7 +409,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('289');
+      .toHaveTextContent('289');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('5 minutes remaining');
@@ -446,7 +446,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('20');
+      .toHaveTextContent('20');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^30 seconds remaining$/);
@@ -467,7 +467,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('300');
+      .toHaveTextContent('300');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('5 minutes remaining');
@@ -480,7 +480,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(239_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('60');
+      .toHaveTextContent('60');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('1 minute remaining');
@@ -493,7 +493,7 @@ describe('useExamTimer', () => {
     await vi.advanceTimersByTimeAsync(29_000);
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('30');
+      .toHaveTextContent('30');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent('30 seconds remaining');
@@ -518,7 +518,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('310');
+      .toHaveTextContent('310');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^$/);
@@ -561,7 +561,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('310');
+      .toHaveTextContent('310');
 
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -588,7 +588,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('289');
+      .toHaveTextContent('289');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^$/);
@@ -771,7 +771,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
 

@@ -154,7 +154,7 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
       .toMatchTextContent(QUESTION_PAGE_ATTEMPT_1_ID);
     await expect
       .element(screen.getByTestId('review-hydration-state'))
-      .toMatchTextContent('attempt');
+      .toHaveTextContent('attempt');
 
     // BUG-401: the attempt the question was read for. The latest may be newer.
     expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
@@ -204,7 +204,7 @@ describe('useQuestionPagePreviousAttempt (browser)', () => {
 
     await expect
       .element(screen.getByTestId('review-hydration-state'))
-      .toMatchTextContent('attempt');
+      .toHaveTextContent('attempt');
     expect(getPreviousAttempt).toHaveBeenCalledExactlyOnceWith({
       questionId: QUESTION_PAGE_QUESTION_1_ID,
     });

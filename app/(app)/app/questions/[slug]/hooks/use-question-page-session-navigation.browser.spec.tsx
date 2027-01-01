@@ -120,7 +120,7 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
     await expect
       .element(screen.getByTestId('session-nav-current-was-retried'))
       .toMatchTextContent('false');
@@ -145,7 +145,7 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
     );
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     await screen.getByTestId('mark-current-retried').click();
     await expect.element(screen.getByRole('listitem')).toHaveTextContent('q-1');
 
@@ -153,7 +153,7 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     await expect.element(screen.getByRole('listitem')).toHaveTextContent('q-1');
 
     await screen.rerender(
@@ -162,7 +162,7 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     await expect.element(screen.getByRole('listitem')).not.toBeInTheDocument();
   });
 

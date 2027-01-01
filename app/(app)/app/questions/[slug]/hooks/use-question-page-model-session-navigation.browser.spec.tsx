@@ -93,10 +93,10 @@ describe('useQuestionPageModel (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     await expect
       .element(screen.getByTestId('session-nav-prev-slug'))
       .toMatchTextContent(/^$/);
@@ -140,10 +140,10 @@ describe('useQuestionPageModel (browser)', () => {
     expect(getPracticeSessionReview).not.toHaveBeenCalled();
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     await expect
       .element(screen.getByTestId('session-nav-prev-slug'))
       .toMatchTextContent('q-1');
@@ -236,7 +236,7 @@ describe('useQuestionPageModel (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
 
     await screen.getByTestId('clear-session').click();
 
@@ -337,7 +337,7 @@ describe('useQuestionPageModel (browser)', () => {
 
     await expect
       .element(screen.getByTestId('session-nav-total'))
-      .toMatchTextContent('2');
+      .toHaveTextContent('2');
 
     await screen.getByTestId('set-session-2').click();
 
@@ -463,7 +463,7 @@ describe('useQuestionPageModel (browser)', () => {
     deferred2.resolve(ok(reviewOutputNew));
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
 
     // Resolve the first request (stale)
     deferred1.resolve(ok(reviewOutputStale));
@@ -473,6 +473,6 @@ describe('useQuestionPageModel (browser)', () => {
     // Still shows q-2 index, not stale q-1 index
     await expect
       .element(screen.getByTestId('session-nav-index'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
   });
 });

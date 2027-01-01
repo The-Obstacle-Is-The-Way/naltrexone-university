@@ -108,7 +108,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     expect(saveExamDraftAnswerMock).not.toHaveBeenCalled();
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(
@@ -196,7 +196,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('0');
+      .toHaveTextContent('0');
     expect(saveExamDraftAnswerMock).not.toHaveBeenCalled();
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(
@@ -591,7 +591,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(
@@ -631,7 +631,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   });
 
@@ -702,7 +702,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(
@@ -737,7 +737,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       .toMatchTextContent('summary');
     await expect
       .element(screen.getByTestId('summary-answered-count'))
-      .toMatchTextContent('1');
+      .toHaveTextContent('1');
     expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledWith(

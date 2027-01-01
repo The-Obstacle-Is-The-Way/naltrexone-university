@@ -74,7 +74,7 @@ describe('useQuestionPageModel feedback wiring (browser)', () => {
     });
     await expect
       .element(screen.getByTestId('question-rating'))
-      .toMatchTextContent('helpful');
+      .toHaveTextContent('helpful');
   });
 
   it('submits report context for a standalone review question', async () => {
