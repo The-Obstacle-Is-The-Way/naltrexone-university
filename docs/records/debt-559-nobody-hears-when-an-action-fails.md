@@ -14,6 +14,8 @@ Two independent challenges on 2027-01-01 changed the plan. The first led to one 
 
 Corrected 2027-01-02: step 1 does not go live by 2027-01-05. It changes the code behind Subscribe and adding a card, so its release needs the owner to try a payment on the dev preview first. Step 2 goes live with it.
 
+Corrected 2027-01-02, after an independent review of step 2's code: some errors right after a purchase raised no alert, an alert whose count came late was lost, and text that the database cannot hold made a made-up request look like a failure of ours. Step 2 below includes the fixes. The review also led to BUG-418.
+
 ## Evidence
 
 1. **Who hears of a request that fails,** read from the code and tried through `createAction` on 2027-01-01:
@@ -65,12 +67,14 @@ Option 1, in two steps. Each is a pull request of its own. They go live together
 
 1. **What counts** is a reply that the log already calls an error. It counts for every visitor, signed in or not, because the fault is ours.
 2. **The first one raises** `page_request_failed.<request>`. Production's log held no such error from 2026-12-08 to 2027-01-02, so even a single lost connection is worth an email. The plan used to wait for a second failure in a day. An independent challenge on 2027-01-02 showed why that is worse: a page that tries again by itself makes two out of one, and a button that is used once a day never gets to two.
-3. **The limits are those of step 1:** one email for each request and five for all of them but the three about paying, in each six-hour window. These five are not the refusals' five, so that made-up requests cannot hide a failure. When the database does not answer, every request fails. Then one email goes out that names no request, `database_unavailable`.
+3. **The limits are those of step 1:** one email for each request and five for all of them but the three about paying, in each six-hour window. These five are not the refusals' five, so that made-up requests cannot hide a failure. When the database does not answer, every request fails. Then one email goes out that names no request, `database_unavailable`. The server waits ten more seconds for the count, after the reply, and sends the request's own email if it still comes.
 4. **A reply of ours that breaks our own check** becomes an internal error, and the log names the fields. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and step 1's alert blames the page.
-5. **Right after paying,** the page that Stripe sends a buyer back to can end in "Checkout failed" although the purchase went through. When Stripe says that it did, this raises `completed_checkout_unconfirmed`.
+5. **Right after paying,** the page that Stripe sends a buyer back to can end in "Checkout failed", or in an error, although the purchase went through. When Stripe says that it did, both raise `completed_checkout_unconfirmed`.
 6. **Webhooks** that pass their signature check and then fail raise `webhook_failed.<provider>`. Nobody but the provider can send those. Two failures before that check count too, because they are ours: our limiter cannot count the request, or Resend's signing secret is missing. A wrong signature, or too many requests, raises nothing.
 7. **Terms that always seem to have changed.** Subscribe and adding a card refuse terms that changed after the page showed them, and the page then shows the new ones. A page that always shows old terms would refuse everyone, and no test would notice: a stored page with a trial offer works for its first 50 minutes. So a second such refusal of the same learner within half an hour raises `page_shows_old_terms.<request>`. Two tabs that were both open since before the change can set it off too. That is rare, and the guide says so.
 8. **History's Next.** Step 1 stops an address at the last place that the server reads. So for a learner with more than 10,020 answers or sessions, **Next** showed that same page again. It is no longer offered there.
+
+9. **Text that the database cannot hold** is refused before any other code runs: a NUL character, or half of an emoji. Otherwise the database fails on it, and seven requests would blame us for a made-up one. The check sits in `createAction`, so a new request cannot forget it. None of our pages sends such text.
 
 **Limits.**
 

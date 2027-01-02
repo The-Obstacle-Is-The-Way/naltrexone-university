@@ -22,7 +22,8 @@ Read from the code and the providers' documents on 2027-01-02.
 
    | Provider | What we miss | What notices today |
    |---|---|---|
-   | Stripe | Agreements made at Checkout, the copy for the buyer, renewals | The daily check for purchases without an agreement (`checkout_consent_missing`), within a day. The daily reconcile repairs each subscription. |
+   | Stripe | Agreements made at Checkout, the copy for the buyer, renewals | The daily check for purchases without an agreement (`checkout_consent_missing`), within a day. The daily reconcile repairs each subscription. Both read only the subscriptions that we have stored. |
+   | Stripe | A first purchase by someone who never got back to our page, which also stores it. They pay and have no access. | Nothing |
    | Clerk | A deleted account, whose subscription then goes on renewing. A changed email, so legal notices go to the old one (DEBT-511). | Nothing |
    | Resend | That a notice was delivered or bounced | Nothing |
 
@@ -35,7 +36,7 @@ A learner who deleted their account can be charged for months, and a renewal not
 
 ## Options
 
-1. **Ask the provider once a day.** Nobody can forge that answer. Stripe lists the events that it could not deliver (`GET /v1/events?delivery_success=false`). For Clerk, the daily job can check that each learner with a live subscription still has an account with the same email. Resend can be asked for the last notices that have no outcome.
+1. **Ask the provider once a day.** Nobody can forge that answer. Stripe lists the events that it could not deliver (`GET /v1/events?delivery_success=false`). It also lists its live subscriptions, and each must have a stored row, whatever kept it from us. For Clerk, the daily job can check that each learner with a live subscription still has an account with the same email. Resend can be asked for the last notices that have no outcome.
 2. **Alert when wrong signatures arrive and no good one has for a day.** One rule for all three. But a quiet day can pass without a webhook, and then one stranger's request would set it off.
 3. **Alert on each wrong signature.** Anyone can set it off.
 4. **Leave it,** and check each provider's dashboard by hand after a secret changes.
@@ -47,6 +48,7 @@ Option 1 looks best, Clerk first, because nothing else notices there.
 - [ ] An independent challenge of the options, before any code.
 - [ ] With a wrong secret for each provider, an alert goes out within a day.
 - [ ] A stranger's requests with a wrong signature raise none.
+- [ ] A live subscription at Stripe that we have not stored raises an alert within a day.
 
 ## Related
 
