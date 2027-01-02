@@ -1,6 +1,6 @@
 # DEBT-555: The Postgres Driver Needs a v3 Security Update
 
-**Status:** Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02
+**Status:** Verifying — promotion before 2027-01-07, then the advisory's affected range; due 2027-01-08
 **Priority:** P3
 **Date:** 2026-12-28
 
@@ -31,10 +31,11 @@ No known exposure. Once the advisory is public, scanners will probably flag 3.4.
 Option 1, chosen by the filing session on 2026-12-28. It changes no price, text or policy.
 
 1. Once the gate clears at 2027-01-02T11:52Z, make a lockfile-only update to 3.4.12 by the [dependency guide](../guides/dependencies/updating-dependencies.md). If something else still stops 3.4.12 then, take 3.4.11 that day, which needs no wait.
-2. That pull request sets this status to `Verifying — production runs the update before 2027-01-07; due 2027-01-04`. The weekly job runs on Mondays, so that is its last run before the advisory. It reads `main`, so until a promotion carries this record, only the index on `dev` shows the date.
-   Changed 2027-01-02: that pull request ticks the first check only. Approved pull requests that wait for this release change lines beside this record's index row, and their approvals would lapse if it changed first. The status follows with the weekly review due 2027-01-04.
-3. Promote it before 2027-01-07. If that slips, record why and set `Verifying — production runs the update, and the advisory's range excludes it; due 2027-01-08`.
-4. Once production runs it in time, the status becomes `Verifying — the advisory's range excludes the locked version; due 2027-01-08`.
+2. That pull request sets this status to `Verifying — promotion before 2027-01-07, then the advisory's affected range; due 2027-01-08`. The weekly job reads `main`, which shows that status only once the promotion has carried it there, and then only the advisory is left.
+3. Promote it before 2027-01-07, by itself. If that slips, record why here.
+4. Read the advisory on 2027-01-08.
+
+Corrected 2027-01-02: one status now names both remaining checks. The first plan gave production a date of its own, 2027-01-04, but `main` cannot show that status before the promotion, so the weekly job could only have reminded of a finished step.
 
 ## Verification
 
