@@ -65,14 +65,14 @@ Option 1, in two steps. Each is a pull request of its own.
 **Limits.**
 
 - [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken page.
-- Rules 4 and 5 bound the number of emails, so an alert can come hours late. The log has every refusal.
+- Rules 4 and 5 bound the number of emails. An alert that they hold back is not kept and sent later. Only another refusal, once the window has ended, can raise it. So one refusal alone may bring no email. The log has every refusal.
 - Pages already open call the new code at once when a release replaces one that is more than 12 hours old (Skew Protection counts from a release's creation). If the new code asks for more than those pages send, it refuses them. So a stricter check must handle what older pages send for at least a day ([input compatibility](../guides/release/promote-to-production.md#input-compatibility)).
 - A request that reaches no code of ours, such as one Next itself refuses, is not seen. Neither is a page that asks for something that is not there (`NOT_FOUND`), or that conflicts with what is stored (`CONFLICT`, such as marking a question outside an exam): a learner can meet most of those on a page that works. An exam submission that is not JSON cannot come from the exam page, and is not reported.
 
 ## Verification
 
 - [x] Step 1. Tests that failed first: an alert for a refusal by the input check and by a use case; none for a refusal with a reason, for a visitor who is not signed in or for any other reply; and one each for two different requests, through the real Sentry library.
-- [x] Step 1. No sixth email in a six-hour window, also when the database does not answer. A refused payment still gets its own after the five. What was held back can go out in the next six hours.
+- [x] Step 1. No sixth email in a six-hour window, also when the database does not answer. A refused payment still gets its own after the five. A request whose alert was held back can raise one in the next window, if it is refused again.
 - [x] Step 1. A reply of ours that breaks its own check raises no such alert, whether it is new or repeated from what was stored (2027-01-02).
 - [x] Step 1. Each form's own check, and the exam route's, reports under the right name, with the report that it has in production. Turning any of them off fails a test.
 - [x] Step 1. Each of the 32 requests, sent something wrong, reports its own name. When the sign-in check, `after` or the log fails, the report ends quietly, so the learner still gets the reply.

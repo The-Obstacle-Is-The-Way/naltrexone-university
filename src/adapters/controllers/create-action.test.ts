@@ -302,6 +302,30 @@ describe('createAction', () => {
       report.resolve();
       await expect(reply).resolves.toMatchObject({ ok: false });
     });
+
+    it('leaves the reply as it was when the report fails', async () => {
+      const action = createAction({
+        action: 'setBookmark',
+        schema,
+        getDeps: async () => ({}),
+        execute: async () => ({}),
+      });
+
+      await expect(
+        action(
+          { id: 'not-a-uuid' },
+          {},
+          {
+            reportRefusal: async () => {
+              throw new Error('report failed');
+            },
+          },
+        ),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid input' },
+      });
+    });
   });
 
   describe('in a production build', () => {

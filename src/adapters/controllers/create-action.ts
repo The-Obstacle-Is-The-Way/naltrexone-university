@@ -90,7 +90,11 @@ export function createAction<
         ...(options?.logger ? { logger: options.logger } : {}),
       });
       const fault = pageFault(action, reply);
-      if (fault) await reportRefusal?.(fault);
+      try {
+        if (fault) await reportRefusal?.(fault);
+      } catch {
+        // A report that cannot be made must not change the reply.
+      }
       return reply;
     }
 
