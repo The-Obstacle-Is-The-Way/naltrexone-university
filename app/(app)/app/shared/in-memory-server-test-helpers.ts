@@ -155,6 +155,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   });
   const authGateway = new FakeAuthGateway(user);
   const rateLimiter = new FakeRateLimiter();
+  const alerts = new FakeOperationalAlerts();
 
   const repositories: RepositoryFactories<null> = {
     createAttemptRepository: () => attempts,
@@ -179,7 +180,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   const gateways: GatewayFactories = {
     createAuthGateway: () => authGateway,
     createRateLimiter: () => rateLimiter,
-    createOperationalAlerts: () => new FakeOperationalAlerts(),
+    createOperationalAlerts: () => alerts,
     createPaymentGateway: () => payments,
     createResendWebhookVerifier: notNeededByThePages,
     createScheduledWorkflows: notNeededByThePages,
@@ -220,6 +221,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     // same, so the test still hears of a refusal.
     for (const finish of sent) await finish();
     expect(refusals, 'The server refused what this page sent').toEqual([]);
+    expect(alerts.raised, 'The server alerted the owner').toEqual([]);
   });
   return {
     user,

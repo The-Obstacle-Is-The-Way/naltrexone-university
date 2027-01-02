@@ -238,7 +238,7 @@ export class DrizzlePracticeSessionRepository
 
   private parsePersistedParamsJson(value: unknown): PracticeSessionParamsJson {
     try {
-      return parsePracticeSessionParamsJson(value, 'INTERNAL_ERROR');
+      return parsePracticeSessionParamsJson(value);
     } catch (error) {
       if (
         error instanceof ApplicationError &&
@@ -597,10 +597,7 @@ export class DrizzlePracticeSessionRepository
     mode: 'tutor' | 'exam';
     paramsJson: unknown;
   }) {
-    const params = parsePracticeSessionParamsJson(
-      input.paramsJson,
-      'VALIDATION_ERROR',
-    );
+    const params = parsePracticeSessionParamsJson(input.paramsJson);
 
     let created:
       | {

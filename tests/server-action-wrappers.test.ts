@@ -94,7 +94,7 @@ describe('exported server action wrappers', () => {
   );
 
   // DEBT-559: a page that sends an incomplete form is broken, and the owner
-  // must hear of it. Every other test hands in a report of its own.
+  // must hear of it. Most tests hand in a report of their own.
   it.each([
     ['setBookmark', removeBookmarkAction],
     ['createCheckoutSession', subscribeMonthlyAction],

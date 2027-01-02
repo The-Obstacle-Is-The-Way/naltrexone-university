@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSummary } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-exam-results-continuity.fixtures';
 import type { RefusedRequest } from '@/lib/report-refused-request';
 import { err, ok } from '@/src/adapters/controllers/action-result';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 import { createExamSubmissionHandler } from './handler';
 
 const SITE = 'https://example.org';
@@ -16,10 +17,6 @@ function post(
     headers,
     body,
   });
-}
-
-async function reportsNothing(refused: RefusedRequest) {
-  throw new Error(`Reported ${refused.request}: ${refused.message}`);
 }
 
 describe('POST /api/practice/exam-submission', () => {

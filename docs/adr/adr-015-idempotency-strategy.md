@@ -164,4 +164,4 @@ The gateway gives a cancellation review a fresh `portal_cancel:` key, reused onl
 
 ## Amendment — 2027-01-02
 
-A change to what a cached error says, not to when one is cached (DEBT-559). An output that fails its schema used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns that `ZodError` into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong.
+A change to what a cached error says, not to when one is cached (DEBT-559). An output that fails its schema used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns that `ZodError` into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong. An error that an earlier release stored keeps its old words until it expires, within 24 hours.

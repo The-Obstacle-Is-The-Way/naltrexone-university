@@ -5,6 +5,7 @@ import { createTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-me
 import type { RefusedRequest } from '@/lib/report-refused-request';
 import { ROUTES } from '@/lib/routes';
 import { err, ok } from '@/src/adapters/controllers/action-result';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 
 // DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
 // the separate renewal opt-in.
@@ -50,7 +51,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(formData, {
         createSessionFn,
         redirectFn: createRedirectFn(),
-        ...createRefusalReport(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow('redirect:https://stripe.test/setup');
 
@@ -72,7 +73,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(createConsentForm(), {
         createSessionFn,
         redirectFn: createRedirectFn(),
-        ...createRefusalReport(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow('redirect:/sign-up?redirect_url=%2Fapp%2Fbilling');
   });
@@ -83,17 +84,19 @@ describe('trial-payment-method-actions', () => {
     );
     const formData = createConsentForm();
     formData.set('idempotencyKey', 'not-a-uuid');
+    const { reported, reportRefusal } = createRefusalReport();
 
     await expect(
       executeCreateTrialPaymentMethodAction(formData, {
         createSessionFn,
         redirectFn: createRedirectFn(),
-        ...createRefusalReport(),
+        reportRefusal,
       }),
     ).rejects.toThrow(
       `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
     );
     expect(createSessionFn).not.toHaveBeenCalled();
+    expect(reported).toMatchObject([{ fields: ['idempotencyKey'] }]);
   });
 
   it.each([
@@ -147,7 +150,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(createConsentForm(), {
         createSessionFn,
         redirectFn: createRedirectFn(),
-        ...createRefusalReport(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow(
       `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,

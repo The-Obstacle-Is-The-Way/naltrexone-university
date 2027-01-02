@@ -555,24 +555,28 @@ describe('app/(app)/app/bookmarks', () => {
     expect(revalidatePathFn).toHaveBeenCalledTimes(2);
   });
 
+  // The form reports only what it refuses itself. The server reports the rest.
   it.each([
-    [undefined, 'missing_question_id'],
-    ['', 'missing_question_id'],
-    ['not-a-uuid', 'remove_failed'],
+    [undefined, 'missing_question_id', 1],
+    ['', 'missing_question_id', 1],
+    ['not-a-uuid', 'remove_failed', 0],
   ])(
     'gives each failure a fresh signal for questionId %s on the same form',
-    async (questionId, code) => {
+    async (questionId, code, reports) => {
       const formData = new FormData();
       if (questionId !== undefined) formData.set('questionId', questionId);
       const key = crypto.randomUUID();
       formData.set('idempotencyKey', key);
       const deps = createBookmarkActionControllerDeps();
       const signals = new Set<string>();
+      const reported: RefusedRequest[] = [];
       for (let attempt = 0; attempt < 2; attempt++) {
         await expect(
           removeBookmark(formData, {
             setBookmarkFn: (input) => setBookmark(input, deps),
-            reportRefusal: async () => {},
+            reportRefusal: async (refused) => {
+              reported.push(refused);
+            },
             redirectFn: (target) => {
               const url = new URL(target, 'https://example.org');
               expect(url.pathname).toBe(ROUTES.APP_BOOKMARKS);
@@ -587,6 +591,7 @@ describe('app/(app)/app/bookmarks', () => {
         ).rejects.toThrow('redirect');
       }
       expect(signals.size).toBe(2);
+      expect(reported).toHaveLength(2 * reports);
     },
   );
 

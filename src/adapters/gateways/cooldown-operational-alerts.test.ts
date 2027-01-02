@@ -186,6 +186,34 @@ describe('CooldownOperationalAlerts', () => {
     await expect(raise('startPracticeSession')).resolves.toBe('sent');
   });
 
+  it.each([
+    'page_request_refused.createCheckoutSession',
+    'renewal_notice_deadline_missed',
+  ] as const)(
+    'sends %s after those five when the shared limit is unavailable',
+    async (kind) => {
+      const requests = [
+        'setBookmark',
+        'submitAnswer',
+        'getNextQuestion',
+        'rateQuestion',
+        'getTags',
+      ] as const;
+      const { alerts, sent } = setup(
+        [...requests, kind].map(() => new Error('connection refused')),
+      );
+      for (const request of requests) {
+        await alerts.raise({
+          kind: `page_request_refused.${request}`,
+          count: 1,
+        });
+      }
+      expect(sent).toHaveLength(5);
+
+      await expect(alerts.raise({ kind, count: 1 })).resolves.toBe('sent');
+    },
+  );
+
   // The shared limiter can take a second to fail, and a window can end in it.
   it('goes on counting when an alert from the last window comes in late', () => {
     const cooldown = new LocalAlertCooldown();
@@ -227,7 +255,7 @@ describe('CooldownOperationalAlerts', () => {
     ]);
   });
 
-  it('sends in the next window what the limits held back in this one', async () => {
+  it('lets a request that the limits held back alert again in the next window', async () => {
     const { alerts, advance } = setup([
       allowed(),
       taken(),

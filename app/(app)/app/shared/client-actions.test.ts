@@ -2,10 +2,21 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type * as billing from '@/src/adapters/controllers/billing-controller';
 import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type * as review from '@/src/adapters/controllers/review-controller';
+import type { QuickPracticeStatusCountFilters } from '../practice/hooks/use-quick-practice-status-counts';
+import type { AvailableQuestionsCountFilters } from '../practice/practice-page-available-count';
 import type * as clientActions from './client-actions';
 
 type Requests = typeof clientActions & typeof billing & typeof review;
 type Fields<Name extends keyof Requests> = RequestOf<Requests[Name]>;
+
+/** True when a value of an unknown type is somewhere in it, at any depth. */
+type HidesAType<Value> = unknown extends Value
+  ? true
+  : Value extends Date | string | number | boolean | null | undefined
+    ? never
+    : Value extends readonly (infer Item)[]
+      ? HidesAType<Item>
+      : { [Part in keyof Value]-?: HidesAType<Value[Part]> }[keyof Value];
 
 // Each request takes its type from the server's own input check. A page or form
 // that leaves a field out, or sends a value of another type, does not compile:
@@ -43,6 +54,22 @@ describe('what a page or form sends', () => {
     );
   });
 
+  // The server takes a missing filter for "all", so the count would be wrong.
+  it('does not compile without a filter that the page counts by', () => {
+    // @ts-expect-error The statuses are missing.
+    const all: AvailableQuestionsCountFilters = {
+      tagSlugs: [],
+      difficulties: [],
+    };
+    // @ts-expect-error The levels are missing.
+    const byStatus: QuickPracticeStatusCountFilters = { tagSlugs: [] };
+
+    expectTypeOf<Requests['countAvailableQuestions']>().toBeCallableWith(all);
+    expectTypeOf<
+      Requests['countAvailableQuestionsByStatus']
+    >().toBeCallableWith(byStatus);
+  });
+
   it('does not compile with a word or a type that the server does not take', () => {
     expectTypeOf<Requests['getNextQuestion']>().toBeCallableWith({
       // @ts-expect-error The level is called `medium`.
@@ -66,17 +93,25 @@ describe('what a page or form sends', () => {
   });
 
   // A check that hides its type, such as one that starts with `z.preprocess`,
-  // would let a page send anything again. It can hide a field or all of them.
+  // would let a page send anything again. It can hide all fields, one of them,
+  // or what is inside one.
   it('has a known type in every field', () => {
     type Untyped = {
-      [Name in keyof Requests]: unknown extends Fields<Name>
-        ? Name
-        : unknown extends Fields<Name>[keyof Fields<Name>]
-          ? Name
-          : never;
+      [Name in keyof Requests]: [HidesAType<Fields<Name>>] extends [never]
+        ? never
+        : Name;
     }[keyof Requests];
 
     expectTypeOf<Untyped>().toBeNever();
+  });
+
+  it('would notice a hidden type at any depth', () => {
+    expectTypeOf<HidesAType<unknown>>().toEqualTypeOf<true>();
+    expectTypeOf<HidesAType<{ id?: unknown }>>().toEqualTypeOf<true>();
+    expectTypeOf<HidesAType<{ tagSlugs: unknown[] }>>().toEqualTypeOf<true>();
+    expectTypeOf<
+      HidesAType<{ mode: 'tutor'; filters?: { tagSlugs: unknown } }>
+    >().toEqualTypeOf<true>();
   });
 
   it('compiles with what the server takes', () => {

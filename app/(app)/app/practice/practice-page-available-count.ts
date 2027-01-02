@@ -14,8 +14,9 @@ const AVAILABLE_COUNT_DEBOUNCE_MS = 200;
 
 export type AvailableQuestionsCountStatus = 'idle' | 'loading' | 'error';
 
-export type AvailableQuestionsCountFilters = RequestOf<
-  typeof countAvailableQuestions
+// The server takes a filter that is left out for "all", so the page names each.
+export type AvailableQuestionsCountFilters = Required<
+  RequestOf<typeof countAvailableQuestions>
 >;
 
 export function toAvailableQuestionsCountFilters(filters: {
