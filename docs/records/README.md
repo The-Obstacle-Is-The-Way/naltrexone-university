@@ -6,6 +6,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 - **Next.** DEBT-540's first mutation wave.
 - **Practice.** Verify BUG-415, BUG-416 and BUG-417 through promotion by 2027-01-12, and DEBT-558 and DEBT-560 by 2027-01-15.
 - **Alerts.** Promote DEBT-559's step 1 by 2027-01-05 and build its step 2 by 2027-01-15.
+- **Paying.** Verify BUG-411, BUG-413 and BUG-414 through the owner's payment check and promotion by 2027-01-15.
 - **Dated checks.** Ship DEBT-555's driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. DEBT-554's v4 release, BUG-391's 100 CI runs, DEBT-414 F21's first tagged report and BUG-398's production check are due 2027-01-12. DEBT-511's count is due 2027-02-12.
 - **Launch review.** Review the Vercel project pause before the first live sale or a big announcement (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
@@ -19,6 +20,9 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |----|-------|----------|--------|
 |[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
 |[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12|
+|[BUG-411](./bug-411-pricing-keeps-one-persons-opt-in.md)|The pricing page keeps one person's opt-in for the next|P3|Verifying — promotion, then requiring the field in both forms; due 2027-01-15|
+|[BUG-413](./bug-413-sign-out-button-sticks.md)|The sign-out button sticks after one use|P4|Verifying — promotion remains; due 2027-01-15|
+|[BUG-414](./bug-414-refused-card-drops-unsaved-work.md)|A refused card drops unsaved work on other pages|P4|Verifying — promotion remains; due 2027-01-15|
 |[BUG-415](./bug-415-feedback-on-an-answer-outside-the-session.md)|Feedback fails on an answer given outside the session|P3|Verifying — promotion remains; due 2027-01-12|
 |[BUG-416](./bug-416-messages-are-see-through.md)|Messages at the bottom of the page are see-through|P3|Verifying — promotion remains; due 2027-01-12|
 |[BUG-417](./bug-417-buttons-wait-for-background-reads.md)|A practice page's buttons wait for its background reads|P3|Verifying — promotion remains; due 2027-01-12|
