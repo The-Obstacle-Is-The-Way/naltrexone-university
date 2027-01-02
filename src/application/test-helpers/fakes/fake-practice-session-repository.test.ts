@@ -139,6 +139,19 @@ describe('FakePracticeSessionRepository', () => {
     );
   });
 
+  it('throws NOT_FOUND when marking a question of a missing session', async () => {
+    const repo = new FakePracticeSessionRepository();
+
+    await expect(
+      repo.setQuestionMarkedForReview({
+        sessionId: 'missing',
+        userId: 'user-1',
+        questionId: 'question-1',
+        markedForReview: true,
+      }),
+    ).rejects.toEqual(practiceSessionNotFoundError());
+  });
+
   it('throws CONFLICT when ending an already-ended session', async () => {
     const session = createPracticeSession({
       id: 'session-1',

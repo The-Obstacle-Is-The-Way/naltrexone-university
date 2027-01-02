@@ -4,6 +4,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import * as schema from '@/db/schema';
 import { DrizzlePracticeSessionRepository } from '@/src/adapters/repositories/drizzle-practice-session-repository';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
+import { practiceSessionNotFoundError } from '@/src/application/errors';
 import { answeredOutcome, omittedOutcome } from '@/src/domain/value-objects';
 import {
   cleanupAfterEach,
@@ -100,10 +101,7 @@ describe('DrizzlePracticeSessionRepository question-state writes', () => {
         ...answerInput(fixture, fixture.first.id),
         sessionId: randomUUID(),
       }),
-    ).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      message: 'Practice session not found',
-    });
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   it('throws NOT_FOUND when the question is not part of an active session', async () => {
@@ -404,10 +402,7 @@ describe('DrizzlePracticeSessionRepository optimistic version retries', () => {
 
     await expect(
       hooked.recordQuestionAnswer(answerInput(fixture, fixture.first.id)),
-    ).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      message: 'Practice session not found',
-    });
+    ).rejects.toEqual(practiceSessionNotFoundError());
     expect(updateAttempts).toBe(3);
   });
 
