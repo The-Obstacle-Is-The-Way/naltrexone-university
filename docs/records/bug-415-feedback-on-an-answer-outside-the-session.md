@@ -1,6 +1,6 @@
 # BUG-415: Feedback Fails on an Answer Given Outside the Session
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1941, verified on the dev preview and promoted in #1945
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -39,7 +39,7 @@ Option 1. The answer on the question page has its own type, `QuestionPageAnswer`
 ## Verification
 
 - [x] `question-page-client-feedback.browser.spec.tsx`, through the real controllers and use cases: rate and report after **Answer as new**, while the session still runs, and on a retry, which still names the session. The first two failed before the fix.
-- [ ] Rate after **Answer as new** on the dev preview, with the first read made to fail, then verify promotion.
+- [x] On the dev preview on 2027-01-02, with the saved answer's read made to fail: **Answer as new**, then a rating and a report were both stored. Promoted the same day (#1945).
 
 ## Related
 

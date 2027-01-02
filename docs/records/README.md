@@ -2,7 +2,7 @@
 
 Open bugs and debt that a change to this repository can fix. Each has one file, `bug-NNN-slug.md` or `debt-NNN-slug.md`. Closing deletes the file and leaves one line in [the ledger](./closed.md).
 
-**Now** — 2027-01-01.
+**Now** — 2027-01-02.
 - **Next.** DEBT-540's first mutation wave.
 - **Practice.** Verify BUG-415, BUG-416 and BUG-417 through promotion by 2027-01-12, and DEBT-558 and DEBT-560 by 2027-01-15.
 - **Alerts.** Verify DEBT-559 and BUG-418 through promotion by 2027-01-15.
@@ -18,14 +18,14 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
-|[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12|
+|[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Resolved — fixed in #1839, promoted in #1840; 153 CI runs of the six-request test had no aborted transaction|
 |[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12|
 |[BUG-411](./bug-411-pricing-keeps-one-persons-opt-in.md)|The pricing page keeps one person's opt-in for the next|P3|Verifying — promotion, then requiring the field in both forms; due 2027-01-15|
 |[BUG-413](./bug-413-sign-out-button-sticks.md)|The sign-out button sticks after one use|P4|Verifying — promotion remains; due 2027-01-15|
 |[BUG-414](./bug-414-refused-card-drops-unsaved-work.md)|A refused card drops unsaved work on other pages|P4|Verifying — promotion remains; due 2027-01-15|
-|[BUG-415](./bug-415-feedback-on-an-answer-outside-the-session.md)|Feedback fails on an answer given outside the session|P3|Verifying — promotion remains; due 2027-01-12|
-|[BUG-416](./bug-416-messages-are-see-through.md)|Messages at the bottom of the page are see-through|P3|Verifying — promotion remains; due 2027-01-12|
-|[BUG-417](./bug-417-buttons-wait-for-background-reads.md)|A practice page's buttons wait for its background reads|P3|Verifying — promotion remains; due 2027-01-12|
+|[BUG-415](./bug-415-feedback-on-an-answer-outside-the-session.md)|Feedback fails on an answer given outside the session|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
+|[BUG-416](./bug-416-messages-are-see-through.md)|Messages at the bottom of the page are see-through|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
+|[BUG-417](./bug-417-buttons-wait-for-background-reads.md)|A practice page's buttons wait for its background reads|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
 |[BUG-418](./bug-418-address-with-a-file-ending-skips-sign-in.md)|An address with a file ending skips the sign-in check|P4|Verifying — promotion remains; due 2027-01-15|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|

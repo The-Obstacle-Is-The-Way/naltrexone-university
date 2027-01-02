@@ -1,6 +1,6 @@
 # BUG-417: A Practice Page's Buttons Wait for Its Background Reads
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1941, verified on the dev preview and promoted in #1945
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -64,7 +64,7 @@ Option 1. `useForegroundRequests` counts the requests the learner is waiting for
 - [x] `app/(app)/app/leaving-a-page.browser.spec.tsx`: a learner who returns before the reply to an answer finds the page working. Before the fix it stayed hidden.
 - [x] `use-foreground-requests.browser.spec.tsx`: busy until the last of the page's own requests has ended, also after a failure, and not during a background one.
 - [x] `tests/e2e/exam-timing.spec.ts`, in the real app: the choices work while the clock read waits, and the next request waits for it. A link works while a save waits, and another page's request then overtakes it. Both tests fail on the code before the fix.
-- [ ] On the dev preview: repeat the measurement above, press **Next** twice, and leave and come back while an answer is being sent. Then verify promotion.
+- [x] On the dev preview on 2027-01-02, with two background reads each answered 3 seconds late, the choices took a press 0.8 seconds after **Resume session** was clicked; before the fix it was 6.9. **Next** pressed twice moved one question on and chose nothing. A link pressed while an answer was being sent opened at once, and the answer was stored on return. Promoted the same day (#1945).
 
 ## Related
 

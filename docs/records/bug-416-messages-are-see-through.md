@@ -1,6 +1,6 @@
 # BUG-416: Messages at the Bottom of the Page Are See-Through
 
-**Status:** Verifying — promotion remains; due 2027-01-12
+**Status:** Resolved — fixed in #1941, verified on the dev preview and promoted in #1945
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -36,7 +36,7 @@ Option 1. A message now also stays 1.5 seconds plus 70 ms for each character, in
 
 - [x] `components/ui/notification-provider.browser.spec.tsx`: no tone lets the page through, and a longer message stays longer. Four of these tests failed before the fix.
 - [x] Contrast of the text on each tone, from the theme's colors: at least 16.9 in light and 14.1 in dark. AA asks for 4.5.
-- [ ] See a message over text on the dev preview in both themes, then verify promotion.
+- [x] On the dev preview on 2027-01-02, a message over text hid that text, in the dark theme and with the light one switched on. Promoted the same day (#1945).
 
 ## Related
 

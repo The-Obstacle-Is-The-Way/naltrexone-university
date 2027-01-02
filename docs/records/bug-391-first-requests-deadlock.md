@@ -1,6 +1,6 @@
 # BUG-391: A New User's First Requests Still Deadlock, and the Retry Can Run Out
 
-**Status:** Open — 100 CI runs of the six-request test with no aborted transaction; due 2027-01-12
+**Status:** Resolved — fixed in #1839, promoted in #1840; 153 CI runs of the six-request test had no aborted transaction
 **Priority:** P3
 **Date:** 2026-12-11
 
@@ -128,7 +128,7 @@ Corrected 2026-12-22: the CI check counted durations, which cannot tell a deadlo
 - [x] Promoted to `main`: #1840, merged 2026-12-12, after the gated billing run passed on the dev preview. Its first page load provisioned one row for the run's new account. Production served it from 20:46 UTC.
 - [x] The six-request test's CI durations since the fix, as Evidence records: one of 56 at 1.6 seconds or more, against 43 of 247 before. The check asked for none in 100, so it was not met, and a duration cannot say why.
 - [x] The six-request test fails on any aborted transaction, red first against the old upsert.
-- [ ] 100 CI runs of that test after this change reaches `dev`, with no aborted transaction, are recorded here. A run that has one fails, and names its SQLSTATE; a 40P01 reopens the search for the cause.
+- [x] 153 CI runs of that test since this change reached `dev`, with no aborted transaction: 83 counted in #1922, and 70 more up to 2027-01-02 05:07 UTC. The check asked for 100. A run that has one fails, and names its SQLSTATE.
 - [x] Sentry, read-only: the count of "Failed to ensure user row" events over what Sentry still holds after 2026-10-23 is recorded here. Read 2026-12-13: none, in either project, from 2026-11-13 to 2026-12-13. Sentry keeps 30 days, and the oldest event it returned was from 2026-11-13.
 
 ## Related
