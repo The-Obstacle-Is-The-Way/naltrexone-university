@@ -1,5 +1,6 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ApplicationError } from '@/src/application/errors';
 import { projectSafeErrorDiagnostics } from './safe-error-diagnostics';
 
@@ -46,6 +47,59 @@ describe('projectSafeErrorDiagnostics', () => {
     expect(serialized).not.toContain('arbitrary');
     expect(serialized).not.toContain('stack');
     expect(serialized).not.toContain('params');
+  });
+
+  // DEBT-559: our own reply can fail its check, and only the log says where.
+  it('names the fields that a check refused, and never what was in them', () => {
+    const schema = z.object({
+      email: z.string().max(3),
+      rows: z.array(z.int()),
+    });
+    const refused = schema.safeParse({
+      email: 'sentinel@example.com',
+      rows: ['sentinel'],
+      extra: 'sentinel',
+    });
+
+    const diagnostics = projectSafeErrorDiagnostics(
+      new ApplicationError('INTERNAL_ERROR', 'raw message', undefined, {
+        cause: refused.error,
+      }),
+    );
+
+    expect(diagnostics).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['email', 'rows'],
+    });
+  });
+
+  it('reads no fields from another error that has issues', () => {
+    const error = Object.assign(new TypeError('raw message'), {
+      issues: [{ path: ['email'] }],
+    });
+
+    expect(projectSafeErrorDiagnostics(error)).toEqual({ name: 'TypeError' });
+  });
+
+  // It knows the check's errors by name and shape, so a lookalike gets in.
+  it('drops what cannot be a field name from an error that calls itself ZodError', () => {
+    const lookalike = Object.assign(new Error('raw message'), {
+      name: 'ZodError',
+      issues: [
+        null,
+        { path: [] },
+        { path: [0] },
+        { path: ['sentinel@example.com'] },
+        { path: ['email', 'sentinel'] },
+        { path: ['email'] },
+      ],
+    });
+
+    expect(projectSafeErrorDiagnostics(lookalike)).toEqual({
+      name: 'Error',
+      fields: ['email'],
+    });
   });
 
   it('projects an ordinary error class without its raw values', () => {

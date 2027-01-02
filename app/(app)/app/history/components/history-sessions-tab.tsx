@@ -325,7 +325,7 @@ export function HistorySessionsTab({
           <span />
         )}
 
-        {hasNextPage({ offset, limit, shown: rows.length, total }) ? (
+        {hasNextPage({ offset, shown: rows.length, total }) ? (
           <Button asChild variant="link" className={headerActionLinkClasses}>
             <Link
               href={buildHistorySessionsHref({

@@ -52,16 +52,17 @@ export function parseOffset(value: string | string[] | undefined): number {
   return Math.min(parseNonNegativeInt(value, 0), MAX_PAGINATION_OFFSET);
 }
 
-/** Whether **Next** has a page to open, at a place that the server reads. */
+/**
+ * Whether **Next** opens another page. `parseOffset` reads a place past the last
+ * one as the last, so from there Next would open the same page again.
+ */
 export function hasNextPage(page: {
   offset: number;
-  limit: number;
   shown: number;
   total: number;
 }): boolean {
   return (
-    page.offset + page.shown < page.total &&
-    page.offset + page.limit <= MAX_PAGINATION_OFFSET
+    page.offset + page.shown < page.total && page.offset < MAX_PAGINATION_OFFSET
   );
 }
 

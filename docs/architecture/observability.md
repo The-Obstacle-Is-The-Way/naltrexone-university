@@ -185,8 +185,9 @@ which would copy the scope's user past `scrubEvent`.
   a second to answer, the event is still sent, tagged
   `alert.shared_cooldown: unavailable`, at most once per kind per server
   instance per six hours. A slow database can therefore send one such event
-  per kind while healthy.
-  The `page_request_refused` kinds also share a limit of five per window,
+  per kind while healthy. Each count reads the clock again, so an alert raised
+  just as a window ends can count in the next one.
+  The `page_request_refused` kinds also share a limit of five in each window,
   because any account can set one off with a made-up request. The three about
   paying (`createCheckoutSession`, `createPortalSession` and
   `createTrialPaymentMethodSetupSession`) stay outside it, so that others

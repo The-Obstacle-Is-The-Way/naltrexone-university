@@ -1,6 +1,6 @@
 # ADR-006: Error Handling Strategy
 
-**Status:** Accepted (amended 2026-10-19 and 2027-01-01)
+**Status:** Accepted (amended 2026-10-19, 2027-01-01 and 2027-01-02)
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-002 (Domain Model)
@@ -353,6 +353,10 @@ Every application log boundary, including browser console calls, projects error 
 
 ## Amendment — 2027-01-01: Refused page requests
 
-Our own pages build almost every request that reaches a controller, from choices that they offer. So a `VALIDATION_ERROR` without a `details.reason` means that the page is wrong, not its visitor (DEBT-559). The controller boundary now writes one warning for it, `page_request_refused`: the request's name, our public message and the names of the refused fields, never what was sent. A form or route handler that refuses one of its own fields writes the same warning. A page that reads a broken address writes none, because a visitor can type one. If the visitor is signed in, the owner gets an operational alert.
+Our own pages build almost every request that reaches a controller, from choices that they offer. So a `VALIDATION_ERROR` without a `details.reason` means that the page is wrong, not its visitor (DEBT-559). The controller boundary now writes one warning for it, `page_request_refused`: the request's name, our public message and the names of the refused fields, never what was sent. **Subscribe**, **Add a card** and **Remove bookmark** check their own fields first, and the exam's submission route checks that the request comes from our site. A refusal there writes the same warning. A page that reads a broken address writes none, because a visitor can type one. If the visitor is signed in, the owner gets an operational alert.
 
 For this one outcome, two rules of 2026-10-19 no longer hold: that routine validation produces no diagnostic, and that public messages and field errors stay out of logs. A refusal that a correct page can meet carries a reason, and the boundary still leaves it unlogged. Subscribe and Add a card still write a line of their own after the warning.
+
+## Amendment — 2027-01-02: Our own broken replies
+
+A reply of ours that fails its own check is an `INTERNAL_ERROR`. It was a `VALIDATION_ERROR`, which told the visitor that their input was wrong although the request was fine and may have been carried out. The diagnostic names the refused fields of our reply, never what was in them. So for this outcome too, field names no longer stay out of logs.

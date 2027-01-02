@@ -583,12 +583,7 @@ export function HistoryQuestionsTab({
               <span />
             )}
 
-            {hasNextPage({
-              offset,
-              limit,
-              shown: rows.length,
-              total: totalCount,
-            }) ? (
+            {hasNextPage({ offset, shown: rows.length, total: totalCount }) ? (
               <Button
                 asChild
                 variant="link"

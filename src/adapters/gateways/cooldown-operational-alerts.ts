@@ -125,7 +125,8 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
         kind: alert.kind,
         count: alert.count,
         sharedCooldown,
-        // The same window that the shared cooldown counted it in.
+        // The window that the alert began in. The shared limits read the clock
+        // again, so one raised just as it ends can count in the next.
         window: new Date(windowStart(nowMs)).toISOString(),
       });
       return 'sent';
