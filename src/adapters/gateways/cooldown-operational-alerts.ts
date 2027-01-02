@@ -142,6 +142,7 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
       const sharedCooldown = await this.sharedCooldownOnceCounted(
         counted,
         alert.kind,
+        SHARED_COOLDOWN_TIMEOUT_MS,
       );
       if (sharedCooldown !== 'unavailable' || !needsTheDatabase(alert.kind)) {
         return await this.sendUnlessHeldBack(alert, sharedCooldown, nowMs);
@@ -152,17 +153,15 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
       if (isFirst) {
         await this.send('database_unavailable', 1, sharedCooldown, nowMs);
       }
-      const isHeld = await withinTimeout(counted, LATE_COUNT_TIMEOUT_MS).catch(
-        () => undefined,
+      const lateCooldown = await this.sharedCooldownOnceCounted(
+        counted,
+        alert.kind,
+        LATE_COUNT_TIMEOUT_MS,
       );
       const outcome =
-        isHeld === undefined
+        lateCooldown === 'unavailable'
           ? 'suppressed'
-          : await this.sendUnlessHeldBack(
-              alert,
-              isHeld ? 'held' : 'taken',
-              nowMs,
-            );
+          : await this.sendUnlessHeldBack(alert, lateCooldown, nowMs);
       return isFirst ? 'sent' : outcome;
     } catch (error) {
       try {
@@ -217,9 +216,10 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
   private async sharedCooldownOnceCounted(
     counted: Promise<boolean>,
     kind: OperationalAlertKind,
+    timeoutMs: number,
   ): Promise<SharedCooldown> {
     try {
-      const isHeld = await withinTimeout(counted, SHARED_COOLDOWN_TIMEOUT_MS);
+      const isHeld = await withinTimeout(counted, timeoutMs);
       return isHeld ? 'held' : 'taken';
     } catch (error) {
       this.deps.logger.warn(
