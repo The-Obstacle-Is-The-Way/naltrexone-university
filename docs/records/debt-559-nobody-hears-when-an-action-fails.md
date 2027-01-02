@@ -1,6 +1,6 @@
 # DEBT-559: A Button Can Fail for Every Learner and Nobody Hears
 
-**Status:** In Progress — alert the owner when a page's request is refused; due 2027-01-05
+**Status:** In Progress — promote step 1's alert on refused requests, then build step 2; due 2027-01-05
 **Priority:** P2
 **Date:** 2027-01-01
 
