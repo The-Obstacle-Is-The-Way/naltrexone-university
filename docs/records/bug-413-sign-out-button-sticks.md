@@ -31,7 +31,7 @@ The page has no account menu, so this button is its only way to sign out (DEBT-5
 
 ## Resolution (decided)
 
-Option 1.
+Option 1. One thing stays as it is: if a sign-out fails here and the person then signs out in another tab, the next person on a wrong account who opens this page still reads "Sign-out did not finish." The button works.
 
 ## Verification
 
