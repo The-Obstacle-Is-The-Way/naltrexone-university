@@ -4,10 +4,10 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 **Now** — 2027-01-02.
 - **Next.** DEBT-540's first mutation wave.
-- **Practice.** Verify BUG-415, BUG-416 and BUG-417 through promotion by 2027-01-12, and DEBT-558 and DEBT-560 by 2027-01-15.
+- **Practice.** Verify DEBT-558 and DEBT-560 through promotion by 2027-01-15.
 - **Alerts.** Verify DEBT-559 and BUG-418 through promotion by 2027-01-15.
 - **Paying.** Verify BUG-411, BUG-413 and BUG-414 through the owner's payment check and promotion by 2027-01-15.
-- **Dated checks.** Ship DEBT-555's driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. DEBT-554's v4 release, BUG-391's 100 CI runs, DEBT-414 F21's first tagged report and BUG-398's production check are due 2027-01-12. DEBT-511's count and DEBT-561 are due 2027-02-12.
+- **Dated checks.** Ship DEBT-555's driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. DEBT-554's v4 release, DEBT-414 F21's first tagged report and BUG-398's production check are due 2027-01-12. DEBT-511's count and DEBT-561 are due 2027-02-12.
 - **Launch review.** Review the Vercel project pause before the first live sale or a big announcement (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
 - **Before renewal.** Ship DEBT-502 and DEBT-511 by 39 days before the first annual renewal or monthly renewal crossing twelve months, whichever comes first. DEBT-414 F19a ships before the annual window.
 - **Owner actions.** Read the [owner checklist and dates](../business/README.md) every week. Report a decision to schedule DEBT-460, planned price or material terms changes, any price-ID change, a subscription outside Checkout, the first real subscription, a sign-in problem, an expected crowd (DEBT-525), Clerk's reply to the 2026-10-05 report, readiness to start selling (DEBT-556) and any Neon warning or spend alert.
@@ -18,14 +18,10 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 
 |ID|Title|Priority|Status|
 |----|-------|----------|--------|
-|[BUG-391](./bug-391-first-requests-deadlock.md)|A new user's first requests still deadlock, and the retry can run out|P3|Resolved — fixed in #1839, promoted in #1840; 153 CI runs of the six-request test had no aborted transaction|
 |[BUG-398](./bug-398-practice-screens-read-more-than-they-show.md)|Practice screens read far more than they show|P3|Verifying — recheck production practice traffic, runtime logs and Sentry; due 2027-01-12|
 |[BUG-411](./bug-411-pricing-keeps-one-persons-opt-in.md)|The pricing page keeps one person's opt-in for the next|P3|Verifying — promotion, then requiring the field in both forms; due 2027-01-15|
 |[BUG-413](./bug-413-sign-out-button-sticks.md)|The sign-out button sticks after one use|P4|Verifying — promotion remains; due 2027-01-15|
 |[BUG-414](./bug-414-refused-card-drops-unsaved-work.md)|A refused card drops unsaved work on other pages|P4|Verifying — promotion remains; due 2027-01-15|
-|[BUG-415](./bug-415-feedback-on-an-answer-outside-the-session.md)|Feedback fails on an answer given outside the session|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
-|[BUG-416](./bug-416-messages-are-see-through.md)|Messages at the bottom of the page are see-through|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
-|[BUG-417](./bug-417-buttons-wait-for-background-reads.md)|A practice page's buttons wait for its background reads|P3|Resolved — fixed in #1941, verified on the dev preview and promoted in #1945|
 |[BUG-418](./bug-418-address-with-a-file-ending-skips-sign-in.md)|An address with a file ending skips the sign-in check|P4|Verifying — promotion remains; due 2027-01-15|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
@@ -33,7 +29,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-540](./debt-540-mutation-testing-skips-the-stripe-gateway.md)|Mutation testing skips the Stripe gateway|P3|Open — add `src/adapters/gateways/stripe/` to the weekly mutation run by waves, the checkout adapter first, after measuring the job's time with static mutants|
 |[DEBT-550](./debt-550-checkout-has-no-verified-path-for-sales-tax.md)|Checkout has no verified path for applicable sales tax|P2|Open — verify the amount shown and collected before any charge that requires tax|
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
-|[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
+|[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 |[DEBT-558](./debt-558-practice-page-stage-from-flags.md)|The practice session page pieces its stage together from flags|P3|Verifying — promotion remains; due 2027-01-15|
 |[DEBT-559](./debt-559-nobody-hears-when-an-action-fails.md)|A button can fail for every learner and nobody hears|P2|Verifying — the dev preview, promotion and the first day's log remain; due 2027-01-15|

@@ -1,6 +1,6 @@
 # DEBT-554: The Postgres Driver's v4 Waits for Two Upstream Fixes
 
-**Status:** Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12
+**Status:** Open — check for a v4 release with both fixes; due 2027-01-12
 **Priority:** P3
 **Date:** 2026-12-28
 
@@ -44,7 +44,7 @@ Nothing is broken on v3. On v4 today, a deploy blocked at the ledger check could
 
 Option 1, chosen by the filing session on 2026-12-28. It changes no price, text or policy.
 
-Take the first release that is seven days old and whose notes list #1409 (the outage fix, merged as #1414) and #1441. If there is none on 2027-01-12, record that here, then set the next date or choose option 3 with its reason. Close any Dependabot proposal without both fixes with this record's ID, as #1878 (4.3.0) was on 2026-12-28. Do not push v4 before BUG-391's 100 CI runs are recorded, since they include pull requests and a new pool would change what they measure. If that count is unfinished on 2027-01-12, set the next date. The upgrade gets its own pull request, which:
+Take the first release that is seven days old and whose notes list #1409 (the outage fix, merged as #1414) and #1441. If there is none on 2027-01-12, record that here, then set the next date or choose option 3 with its reason. Close any Dependabot proposal without both fixes with this record's ID, as #1878 (4.3.0) was on 2026-12-28. BUG-391's count of CI runs, which a new pool would have changed, ended on 2027-01-02, so it no longer holds v4 back. The upgrade gets its own pull request, which:
 
 - updates the two idle-transaction expectations;
 - adds a test of concurrent queries through PgBouncer to the integration lane;
@@ -64,6 +64,6 @@ Corrected 2026-12-30: removed the unmeasured round-trip and latency estimates fr
 ## Related
 
 - DEBT-555: the v3 security update.
-- BUG-391: its CI count must finish first.
+- BUG-391, closed: its CI count, which had to finish first, ended clean on 2027-01-02.
 - BUG-345 (closed): the lock limit whose wait v4 can double for a prepared query.
 - BUG-358 (closed): the IPv6 refusal that v4 may retire.
