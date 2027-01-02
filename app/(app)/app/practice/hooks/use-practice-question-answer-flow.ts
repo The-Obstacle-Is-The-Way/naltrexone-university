@@ -97,7 +97,10 @@ export function usePracticeQuestionAnswerFlow(
     void runInForeground(async () => {
       // The learner can be back, or choose another status, before their answer
       // is stored. Next does not hold this read back until then (BUG-417).
-      if (commitInFlightRef.current) await commitInFlightRef.current;
+      if (commitInFlightRef.current) {
+        setLoadState({ status: 'loading' });
+        await commitInFlightRef.current;
+      }
       await loadNextQuestion({
         getNextQuestionFn: input.getNextQuestionFn,
         filters: input.filters,

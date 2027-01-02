@@ -160,7 +160,8 @@ Next sends a page's server actions one at a time, and keeps a React transition o
 - A background read, such as bookmarks, a rating or the exam's clock, turns off only a button that needs its answer.
 - Put the read the learner waits for first. A later one waits for every one before it.
 - A link ends that order: what is sent after it can overtake the request on its way. So a page that reads its question again on return first waits for the answer it is still sending, as `use-practice-question-answer-flow.ts` does.
-- What appears where a button was can get the second of two quick presses on it. So a new question ignores presses for its first moment (`usePressGuard`).
+- Give every request that a page waits for a time limit (`withTimeout`), also one that only follows up on another. Without it, the page can wait for ever.
+- A press can land on what has just appeared or moved under the learner's finger. So a practice page ignores presses for a moment after its question has loaded or moved (`usePressGuard`).
 
 ## Leaving a page and coming back
 

@@ -44,10 +44,10 @@ On a good connection, a press in the first 0.2 to 0.4 seconds did nothing. On a 
 
 Option 1. `useForegroundRequests` counts the requests the learner is waiting for: a question, an answer and an exam's save. Background reads do not count. What the code sets is now what the learner sees.
 
-**Three things the old wait had hidden.** A second agent's review found them in the built fix, and they are corrected with it:
+**Three things the old wait had hidden.** Two reviews of the built fix found them, and they are corrected with it:
 
-1. The second of two quick presses on **Next** could land on the next question's choices. In a tutor session that is an answer, and it stays. The old code did this too when each request took 120 ms, but not at 160 ms. A new question now takes no press for its first 0.3 seconds. The keyboard works at once.
-2. A learner could leave while an answer was on its way and be back before it was stored. The page then showed the question as unanswered. It now waits for the answer before it reads its question again.
+1. A press could land on something the learner had not seen yet. The second of two quick presses on **Next** could land on the next question's choices. And when something appeared above the choices, such as the question list, a press on one of them could land on another. In a tutor session and in Quick Practice a press on a choice is an answer, and it stays. The old code allowed the first when each request took 120 ms, but not at 160 ms, and the second in tutor sessions. A practice page now takes no press for 0.3 seconds after its question has loaded or moved. The keyboard works at once.
+2. A learner could leave while an answer was on its way and be back before it was stored. The page then showed the question as unanswered. It now waits for the answer before it reads its question again. If the answer was refused, the question page says so. A session shows the question unanswered again, and Quick Practice goes on to one that has no answer yet.
 3. In an exam that is opened again, **Next** skipped the answered questions until the question list had arrived. **Next** now waits for the list.
 
 **What looks different.** Quick Practice says "Loading question…" when it opens and after **Next**, as sessions did already.
@@ -59,8 +59,8 @@ Option 1. `useForegroundRequests` counts the requests the learner is waiting for
 
 ## Verification
 
-- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its first ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…". The other five cover points 2 and 3 above, and each fails without its correction.
-- [x] `practice-view-second-press.browser.spec.tsx`: for its first 0.3 seconds, a press on a new question reaches neither a choice nor its buttons. In the second agent's runs with a real mouse and finger, no second press chose, answered or skipped anything.
+- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its first ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…". Six others cover points 2 and 3 above, and each fails without its correction.
+- [x] `practice-view-second-press.browser.spec.tsx`: for 0.3 seconds after a question has loaded, or has moved because something appeared above it, a press reaches neither a choice nor a button. In a review's runs with a real mouse and finger, no second press chose, answered or skipped anything.
 - [x] `app/(app)/app/leaving-a-page.browser.spec.tsx`: a learner who returns before the reply to an answer finds the page working. Before the fix it stayed hidden.
 - [x] `use-foreground-requests.browser.spec.tsx`: busy until the last of the page's own requests has ended, also after a failure, and not during a background one.
 - [x] `tests/e2e/exam-timing.spec.ts`, in the real app: the choices work while the clock read waits, and the next request waits for it. A link works while a save waits, and another page's request then overtakes it. Both tests fail on the code before the fix.

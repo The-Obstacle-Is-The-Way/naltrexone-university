@@ -184,11 +184,11 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     /** The requests that the server has done as asked. */
     answered: answered as ReadonlySet<string>,
     /** Answers this request with what the controller says. */
-    answer(
+    answer<TData>(
       request: string,
-      controller: () => Promise<ActionResult<unknown>>,
+      controller: () => Promise<ActionResult<TData>>,
       send: Send = sendAtOnce,
-    ): Promise<ActionResult<unknown>> {
+    ): Promise<ActionResult<TData>> {
       const finish = once(async () => {
         const reply = asSent(await controller());
         if (reply.ok) answered.add(request);

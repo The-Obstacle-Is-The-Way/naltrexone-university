@@ -428,9 +428,8 @@ export function PracticeView(props: PracticeViewProps) {
       : null;
   const lastNotifiedBookmarkKeyRef = useRef<string | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
-  const ignoresPresses = usePressGuard(props.loadState.status === 'loading')
-    ? 'pointer-events-none'
-    : undefined;
+  const questionRef = useRef<HTMLDivElement>(null);
+  const ignoresPresses = usePressGuard(props.loadState.status, questionRef);
 
   useEffect(() => {
     const transition = getBookmarkNotificationTransition({
@@ -462,7 +461,7 @@ export function PracticeView(props: PracticeViewProps) {
 
   const actionBar = props.question ? (
     <div
-      className={cn('flex flex-wrap items-center gap-3', ignoresPresses)}
+      className="flex flex-wrap items-center gap-3"
       data-testid="bottom-action-bar"
     >
       {isExamMode ? (
@@ -499,7 +498,7 @@ export function PracticeView(props: PracticeViewProps) {
     </div>
   ) : isUnavailable ? (
     <div
-      className={cn('flex flex-wrap items-center gap-3', ignoresPresses)}
+      className="flex flex-wrap items-center gap-3"
       data-testid="bottom-action-bar"
     >
       <UnavailableActionBar
@@ -518,7 +517,7 @@ export function PracticeView(props: PracticeViewProps) {
   ) : null;
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', ignoresPresses && 'pointer-events-none')}>
       {props.topContent}
       <div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
@@ -591,7 +590,7 @@ export function PracticeView(props: PracticeViewProps) {
         data-testid="active-question-panel"
         aria-labelledby={questionPanelLabelledBy}
         tabIndex={-1}
-        className={cn('space-y-6 outline-none ring-focus', ignoresPresses)}
+        className="space-y-6 outline-none ring-focus"
       >
         {props.loadState.status === 'error' ? (
           <ErrorCard>
@@ -669,37 +668,39 @@ export function PracticeView(props: PracticeViewProps) {
         ) : null}
 
         {props.question || feedbackResult ? (
-          <QuestionSurfaceBody
-            question={props.question}
-            selectedChoiceId={props.selectedChoiceId}
-            correctChoiceId={correctChoiceId}
-            disabled={
-              props.isPending ||
-              props.loadState.status === 'loading' ||
-              isAnswerLocked
-            }
-            canSubmitSelectedChoice={canSubmitSelectedChoice}
-            onSelectChoice={props.onSelectChoice}
-            onSubmitSelectedChoice={
-              props.onSubmit
-                ? () => {
-                    props.onSubmit?.();
-                  }
-                : undefined
-            }
-            feedback={feedbackResult ? { ...feedbackResult, ungraded } : null}
-            feedbackRef={feedbackRef}
-            beforeQuestionCard={
-              // Pattern Registry F-12: the session keeps the revision its
-              // item was bound to after a newer one became current.
-              props.question?.superseded ? (
-                <QuestionUpdateNotice
-                  variant="session"
-                  keyCorrected={props.question.answerKeyChanged}
-                />
-              ) : undefined
-            }
-          />
+          <div ref={questionRef} className="space-y-6">
+            <QuestionSurfaceBody
+              question={props.question}
+              selectedChoiceId={props.selectedChoiceId}
+              correctChoiceId={correctChoiceId}
+              disabled={
+                props.isPending ||
+                props.loadState.status === 'loading' ||
+                isAnswerLocked
+              }
+              canSubmitSelectedChoice={canSubmitSelectedChoice}
+              onSelectChoice={props.onSelectChoice}
+              onSubmitSelectedChoice={
+                props.onSubmit
+                  ? () => {
+                      props.onSubmit?.();
+                    }
+                  : undefined
+              }
+              feedback={feedbackResult ? { ...feedbackResult, ungraded } : null}
+              feedbackRef={feedbackRef}
+              beforeQuestionCard={
+                // Pattern Registry F-12: the session keeps the revision its
+                // item was bound to after a newer one became current.
+                props.question?.superseded ? (
+                  <QuestionUpdateNotice
+                    variant="session"
+                    keyCorrected={props.question.answerKeyChanged}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
         ) : null}
       </section>
 

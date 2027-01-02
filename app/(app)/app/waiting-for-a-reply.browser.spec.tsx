@@ -1,5 +1,7 @@
 import { Activity, type ReactElement, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { err } from '@/src/adapters/controllers/action-result';
+import { submitAnswer } from '@/src/adapters/controllers/question-actions';
 import type { Question } from '@/src/domain/entities';
 import {
   createAttempt,
@@ -15,7 +17,10 @@ import {
   createInMemoryServer,
 } from './shared/in-memory-server-test-helpers';
 import { openPage, questionWithStem } from './shared/learner-page-test-helpers';
-import { navigateAsNextDoes } from './shared/page-shell-test-helpers';
+import {
+  navigateAsNextDoes,
+  sendAsNextDoes,
+} from './shared/page-shell-test-helpers';
 import {
   STANDARD_MUTATION_TIMEOUT_MS,
   STANDARD_READ_TIMEOUT_MS,
@@ -31,12 +36,12 @@ const user = createUser({ id: crypto.randomUUID() });
 const question = questionWithStem('First stem');
 const questions = [question, questionWithStem('Second stem')];
 
-function sessionOn(mode: 'exam' | 'tutor') {
+function sessionOn(mode: 'exam' | 'tutor', asked = questions) {
   return createPracticeSession({
     id: crypto.randomUUID(),
     userId: user.id,
     mode,
-    questionIds: questions.map(({ id }) => id),
+    questionIds: asked.map(({ id }) => id),
   });
 }
 
@@ -134,6 +139,20 @@ describe('a page whose question has arrived, while it reads something else', () 
     );
 
     await expect.element(choice).toBeEnabled();
+  });
+
+  it('lets the learner finish an exam on its last question', async () => {
+    const session = sessionOn('exam', [question]);
+    createServer({ questions, sessions: [session] }).hold(
+      'getPracticeSessionReview',
+    );
+    const { button, choice } = await open(
+      <PracticeSessionPageClient sessionId={session.id} />,
+    );
+    await expect.element(choice).toBeEnabled();
+
+    // At once: after ten seconds the page gives up on the list.
+    expect(button('Review & Submit')).toBeEnabled();
   });
 
   it('lets the learner go on in a tutor session', async () => {
@@ -336,6 +355,42 @@ describe('a page that is left and reopened while it sends an answer', () => {
 
     await expect.element(page.button('Try Again')).toBeEnabled();
     await expect.element(page.wrongChoice).toBeChecked();
+  });
+
+  it('says that the answer was refused', async () => {
+    const reviewed = answerTo(question, { isCorrect: false });
+    const server = createServer({ questions, attempts: [reviewed] });
+    const page = await open(
+      <PageThatCanBeLeft>
+        <QuestionPageClient
+          slug={question.slug}
+          mode="review"
+          from="history"
+          attemptId={reviewed.id}
+        />
+      </PageThatCanBeLeft>,
+    );
+    await page.button('Try Again').click();
+    await page.choice.click();
+    vi.mocked(submitAnswer).mockImplementationOnce(() =>
+      server.answer(
+        'submitAnswer',
+        async () => err('RATE_LIMITED', 'Too many requests.'),
+        sendAsNextDoes,
+      ),
+    );
+    const release = server.hold('submitAnswer');
+    await page.button('Submit').click();
+
+    await leaveAndReturn(server, page);
+    release();
+
+    await expect
+      .element(page.screen.getByText('Too many requests.'))
+      .toBeVisible();
+    expect(server.takeRefusals()).toEqual([
+      { request: 'submitAnswer', code: 'RATE_LIMITED' },
+    ]);
   });
 });
 

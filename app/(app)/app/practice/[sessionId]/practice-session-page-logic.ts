@@ -150,10 +150,13 @@ async function reloadUnavailableQuestion(
 ): Promise<boolean> {
   let probe: Awaited<ReturnType<SessionQuestionReload['getSessionQuestionFn']>>;
   try {
-    probe = await reload.getSessionQuestionFn({
-      sessionId: reload.sessionId,
-      questionId,
-    });
+    probe = await withTimeout(
+      reload.getSessionQuestionFn({
+        sessionId: reload.sessionId,
+        questionId,
+      }),
+      STANDARD_READ_TIMEOUT_MS,
+    );
   } catch {
     return false;
   }

@@ -161,16 +161,18 @@ export function useQuestionPageModel(
         // The learner can be back before their answer is stored. Next does not
         // hold this read back until then (BUG-417).
         const inFlight = submitInFlightRef.current;
-        if (inFlight?.slug === requestSlug) await inFlight.submission;
+        const isAnswerInFlight = inFlight?.slug === requestSlug;
+        if (isAnswerInFlight) await inFlight.submission;
         await loadQuestion({
           slug: input.slug,
           review,
           getQuestionBySlugFn: getQuestionBySlug,
           nowMs: Date.now,
-          // Whatever the load reports, the last submit's error is over.
+          // Whatever the load reports, the last submit's error is over, unless
+          // it came just now: the learner has not seen it yet.
           setLoadState: (state) => {
             setQuestionLoadState(state);
-            setSubmitState(READY);
+            if (!isAnswerInFlight) setSubmitState(READY);
           },
           setSelectedChoiceId,
           setSubmitResult,

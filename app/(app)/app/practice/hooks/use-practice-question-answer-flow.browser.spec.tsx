@@ -242,6 +242,7 @@ describe('usePracticeQuestionAnswerFlow (browser)', () => {
       />,
     );
     expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('load-status')).toHaveTextContent('loading');
     submitted.resolve(ok(createSubmitOutput()));
 
     await expect
