@@ -18,12 +18,20 @@ type Router = {
 
 let router: Router | null = null;
 
-// A test may fake the timers, but its replies must still arrive.
-const { setTimeout } = globalThis;
-
-/** A reply takes at least one turn of the browser. The page can render in it. */
+/**
+ * A reply takes at least one turn of the browser. The page can render in it.
+ * A message starts that turn: a test may fake the timers, and the browser makes
+ * nested timers wait 4 ms each.
+ */
 export function nextTurn(): Promise<void> {
-  return new Promise((resume) => setTimeout(resume, 0));
+  const { port1, port2 } = new MessageChannel();
+  return new Promise((resume) => {
+    port1.onmessage = () => {
+      port1.close();
+      resume();
+    };
+    port2.postMessage(null);
+  });
 }
 
 /**

@@ -64,6 +64,8 @@ await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 - `app/(app)/app/learner-paths.browser.spec.tsx` carries each action of these modules, and the submission of an exam at zero, to this server. A new one needs a path there. A path proves that the server takes the request, not that the page understands the reply.
 - `app/payment-forms.browser.spec.tsx` does the same for the forms that subscribe, add a card or open billing. There, look at what reaches the payment provider: `server.payments`. It gives each form its action itself, so that a page gives its form the right one is for the page's own test.
 
+**The practice session page has a table.** `practice-session-stages-exam.browser.spec.tsx` and `practice-session-stages-tutor.browser.spec.tsx`, in the page's folder, say what the page shows after each event in each of its stages, and after each late reply. A new stage, or another request that can end a session, gets its place there.
+
 **A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
 
 After every test, `tests/shared/refused-page-requests.ts` passes each request that went through a replaced action module to the server's own input check, and fails the test if the server would refuse one. It sees neither a request function that a test hands to a hook itself, nor a form, nor what a use case refuses, such as feedback that names a session its answer is not part of.

@@ -1,0 +1,504 @@
+import { expect, it, vi } from 'vitest';
+import * as practiceActions from '@/src/adapters/controllers/practice-actions';
+import * as questionActions from '@/src/adapters/controllers/question-actions';
+import {
+  type EventKey,
+  notYet,
+  SECONDS_LEFT,
+  type Stage,
+  testEveryPair,
+  type WhenEnded,
+  type WhenWaiting,
+} from './practice-session-stages-table-test-helpers';
+import {
+  type OpenSession,
+  offeredOnScreen,
+  openSession,
+  stageOnScreen,
+} from './practice-session-stages-test-helpers';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const first = (start?: object) => openSession('exam', start);
+async function chosen(start?: object) {
+  const exam = await first(start);
+  await exam.choose();
+  return exam;
+}
+async function second(start?: object) {
+  const exam = await chosen(start);
+  await exam.press('Next');
+  return exam;
+}
+async function review(start?: object) {
+  const exam = await second(start);
+  await exam.press('Review & Submit');
+  return exam;
+}
+async function submitting(start?: object) {
+  const exam = await review(start);
+  exam.hold('finalizeExamAnswers');
+  await exam.press('Submit exam', 'Confirm submit');
+  return exam;
+}
+
+/** The exam runs, and a request is on its way. */
+const waitingStages: Record<string, Stage<EventKey>> = {
+  'an answered exam opens': {
+    reach: (start) =>
+      first({ ...start, isAnswered: true, hold: 'getPracticeSessionReview' }),
+    shows: 'loading',
+    reply: ['review'],
+    replyWhileAway: ['loading', 'review'],
+    noReply: ['review failed', 'review failed'],
+    backLater: ['loading', 'loading', 'review'],
+    back: ['loading', 'loading', 'review'],
+    zero: ['loading', 'review', 'review'],
+    endedLook: ['loading', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['loading', 'gone'],
+    abandonedBack: ['loading', 'loading', 'gone'],
+  },
+  'the first question loads': {
+    reach: (start) => first({ ...start, hold: 'getSessionQuestion' }),
+    shows: 'loading',
+    reply: ['question 1'],
+    replyWhileAway: ['loading', 'question 1'],
+    noReply: ['failed', 'failed'],
+    backLater: ['loading', 'loading', 'question 1'],
+    back: ['loading', 'loading', 'question 1'],
+    zero: ['loading', 'summary', 'summary'],
+    endedLook: ['loading', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['loading', 'gone'],
+    abandonedBack: ['loading', 'loading', 'gone'],
+  },
+  'a choice is being saved': {
+    reach: async (start) => {
+      const exam = await chosen(start);
+      exam.hold('saveExamDraftAnswer');
+      await exam.press('Next');
+      return exam;
+    },
+    shows: 'question 1, chosen, off',
+    reply: ['question 2'],
+    replyWhileAway: ['question 1, chosen', 'question 1, chosen'],
+    noReply: ['question 1, chosen, failed', 'question 1, chosen, failed'],
+    backLater: [
+      'question 1, chosen, failed',
+      'question 1, chosen, failed',
+      'question 1, chosen, failed',
+    ],
+    back: ['question 1, chosen, off', 'question 1, loading, off', 'question 2'],
+    zero: ['time is up', 'time is up', 'summary'],
+    endedLook: ['question 1, chosen, off', 'summary'],
+    endedBack: ['summary', 'summary', 'summary'],
+    abandonedLook: ['question 1, chosen, off', 'gone'],
+    abandonedBack: ['gone', 'gone', 'gone'],
+  },
+  'the next question loads': {
+    reach: async (start) => {
+      const exam = await chosen(start);
+      exam.hold('getSessionQuestion');
+      await exam.press('Next');
+      return exam;
+    },
+    shows: 'question 1, loading, off',
+    reply: ['question 2'],
+    replyWhileAway: ['loading', 'question 2'],
+    noReply: ['failed', 'failed'],
+    backLater: ['loading', 'loading', 'question 2'],
+    back: ['loading', 'loading', 'question 2'],
+    zero: ['time is up', 'summary', 'summary'],
+    endedLook: ['question 1, loading, off', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['question 1, loading, off', 'gone'],
+    abandonedBack: ['loading', 'loading', 'gone'],
+  },
+  'the time on a question is being saved': {
+    reach: async (start) => {
+      const exam = await first(start);
+      await exam.wait(2);
+      exam.hold('saveExamDraftAnswer');
+      await exam.press('Next');
+      return exam;
+    },
+    shows: 'question 1, off',
+    reply: ['question 2'],
+    replyWhileAway: ['loading', 'question 1'],
+    noReply: ['question 1, failed', 'question 1, failed'],
+    backLater: notYet('loading', 'loading', 'question 1'),
+    back: ['loading', 'question 1, loading, off', 'question 2'],
+    zero: ['time is up', 'time is up', 'summary'],
+    endedLook: ['question 1, off', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['question 1, off', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
+  },
+  'a mark is being saved': {
+    reach: async (start) => {
+      const exam = await chosen(start);
+      exam.hold('setPracticeSessionQuestionMark');
+      await exam.press('Mark for review');
+      return exam;
+    },
+    shows: 'question 1, chosen',
+    reply: ['question 1, chosen, marked'],
+    replyWhileAway: [
+      'question 1, chosen, marked',
+      'question 1, chosen, marked',
+    ],
+    noReply: ['question 1, chosen, failed', 'question 1, chosen, failed'],
+    backLater: notYet(
+      'question 1, chosen, failed',
+      'question 1, chosen, failed',
+      'question 1, chosen, marked, failed',
+    ),
+    back: [
+      'question 1, chosen',
+      'question 1, chosen, marked',
+      'question 1, chosen, marked',
+    ],
+    zero: ['time is up', 'time is up', 'summary'],
+    endedLook: ['question 1, chosen', 'summary'],
+    endedBack: ['summary', 'summary', 'summary'],
+    abandonedLook: ['question 1, chosen', 'gone'],
+    abandonedBack: ['gone', 'gone', 'gone'],
+  },
+  'the review loads': {
+    reach: async (start) => {
+      const exam = await second(start);
+      exam.hold('getPracticeSessionReview');
+      await exam.press('Review & Submit');
+      return exam;
+    },
+    shows: 'review loading',
+    reply: ['review'],
+    replyWhileAway: ['loading', 'question 2'],
+    noReply: ['review failed', 'review failed'],
+    backLater: ['loading', 'loading', 'question 2'],
+    back: ['loading', 'loading', 'question 2'],
+    zero: ['review loading', 'time is up', 'summary'],
+    endedLook: ['review loading', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['review loading', 'gone'],
+    abandonedBack: ['loading', 'loading', 'gone'],
+  },
+  'the exam is being submitted': {
+    reach: submitting,
+    shows: 'submitting',
+    reply: ['answers'],
+    replyWhileAway: ['submitting', 'summary'],
+    noReply: ['submission failed', 'submission failed'],
+    backLater: ['submission failed', 'submission failed', 'submission failed'],
+    back: ['submitting', 'answers', 'answers'],
+    zero: ['submitting', 'answers', 'answers'],
+    endedLook: ['submitting', 'summary'],
+    endedBack: ['submitting', 'summary', 'summary'],
+    abandonedLook: ['submitting', 'gone'],
+    abandonedBack: ['submitting', 'gone', 'gone'],
+  },
+};
+
+/** The exam runs, and nothing is on its way. */
+const quietStages: Record<string, Stage<Exclude<EventKey, WhenWaiting>>> = {
+  // The page knows nothing of the exam yet, its clock included.
+  'the first question failed': {
+    reach: (start) =>
+      first({ ...start, fail: questionActions.getSessionQuestion }),
+    shows: 'failed',
+    back: ['loading', 'question 1'],
+    zero: ['failed', 'failed'],
+    endedLook: ['failed'],
+    endedBack: ['loading', 'summary'],
+    abandonedLook: ['failed'],
+    abandonedBack: ['loading', 'gone'],
+  },
+  'a question': {
+    reach: first,
+    shows: 'question 1',
+    back: ['loading', 'question 1'],
+    zero: ['time is up', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['loading', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['loading', 'gone'],
+  },
+  'a question with a choice': {
+    reach: chosen,
+    shows: 'question 1, chosen',
+    back: ['question 1, chosen', 'question 1, chosen'],
+    zero: ['time is up', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['summary', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['gone', 'gone'],
+  },
+  'a choice was not saved': {
+    reach: async (start) => {
+      const exam = await chosen(start);
+      exam.failOnce(practiceActions.saveExamDraftAnswer);
+      await exam.press('Next');
+      return exam;
+    },
+    shows: 'question 1, chosen, failed',
+    back: ['question 1, chosen, failed', 'question 1, chosen, failed'],
+    zero: ['time is up', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['summary', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['gone', 'gone'],
+  },
+  'the next question failed': {
+    reach: async (start) => {
+      const exam = await chosen(start);
+      exam.failOnce(questionActions.getSessionQuestion);
+      await exam.press('Next');
+      return exam;
+    },
+    shows: 'failed',
+    back: ['loading', 'question 2'],
+    zero: ['time is up', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['loading', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['loading', 'gone'],
+  },
+  'the review failed': {
+    reach: async (start) => {
+      const exam = await second(start);
+      exam.failOnce(practiceActions.getPracticeSessionReview);
+      await exam.press('Review & Submit');
+      return exam;
+    },
+    shows: 'review failed',
+    back: ['review loading', 'review'],
+    zero: ['submitting', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['review loading', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['review loading', 'gone'],
+  },
+  // Here the page has no clock, and asks the server for nothing on a look.
+  'the review': {
+    reach: review,
+    shows: 'review',
+    back: ['review loading', 'review'],
+    zero: ['review', 'review'],
+    endedLook: ['review'],
+    endedBack: ['review loading', 'summary'],
+    abandonedLook: ['review'],
+    abandonedBack: ['review loading', 'gone'],
+  },
+  'a question opened from the review': {
+    reach: async (start) => {
+      const exam = await review(start);
+      await exam.press(/First stem/);
+      return exam;
+    },
+    shows: 'question 1, chosen',
+    back: ['loading', 'question 2'],
+    zero: ['time is up', 'summary'],
+    endedLook: ['summary'],
+    endedBack: ['loading', 'summary'],
+    abandonedLook: ['gone'],
+    abandonedBack: ['loading', 'gone'],
+  },
+  'the submission failed': {
+    reach: async (start) => {
+      const exam = await review(start);
+      exam.failOnce(practiceActions.finalizeExamAnswers);
+      await exam.press('Submit exam', 'Confirm submit');
+      return exam;
+    },
+    shows: 'submission failed',
+    back: ['review loading', 'review'],
+    zero: ['submission failed', 'submission failed'],
+    endedLook: ['submission failed'],
+    endedBack: ['review loading', 'summary'],
+    abandonedLook: ['submission failed'],
+    abandonedBack: ['review loading', 'gone'],
+  },
+};
+
+/** The exam has ended, and a request is on its way. */
+const endingStages: Record<string, Stage<WhenEnded>> = {
+  'the last answer is being submitted at zero': {
+    reach: async () => {
+      const exam = await chosen({ secondsLeft: SECONDS_LEFT });
+      exam.hold('submitExpiredExam');
+      await exam.runOutOfTime();
+      return exam;
+    },
+    shows: 'time is up',
+    reply: ['summary'],
+    replyWhileAway: ['summary', 'summary'],
+    // Then the page submits once more.
+    noReply: ['time is up', 'summary'],
+    backLater: ['time is up', 'summary', 'summary'],
+    back: ['time is up', 'summary', 'summary'],
+  },
+  'the exam is gone, and its submission is on its way': {
+    reach: async () => {
+      const exam = await second();
+      exam.failOnce(practiceActions.getPracticeSessionReview);
+      await exam.press('Review & Submit');
+      exam.hold('getPracticeSessionTiming');
+      await exam.lookAgain();
+      exam.hold('finalizeExamAnswers');
+      await exam.press('Submit exam', 'Confirm submit');
+      await exam.abandonElsewhere();
+      await exam.reply();
+      return exam;
+    },
+    shows: 'gone',
+    reply: ['gone'],
+    replyWhileAway: ['loading', 'gone'],
+    noReply: ['gone', 'gone'],
+    backLater: notYet('loading', 'loading', 'gone'),
+    back: ['loading', 'gone', 'gone'],
+  },
+  'the results load': {
+    reach: async () => {
+      const exam = await second();
+      await exam.endElsewhere();
+      exam.hold('getPracticeSessionSummary');
+      await exam.press('Review & Submit');
+      return exam;
+    },
+    shows: 'loading',
+    reply: ['summary'],
+    replyWhileAway: ['loading', 'summary'],
+    noReply: ['failed', 'failed'],
+    backLater: ['loading', 'loading', 'summary'],
+    back: ['loading', 'loading', 'summary'],
+  },
+  'the answers load': {
+    reach: async () => {
+      const exam = await submitting();
+      exam.hold('getCompletedSessionQuestionsWithFeedback');
+      await exam.reply();
+      return exam;
+    },
+    shows: 'review loading',
+    reply: ['answers'],
+    replyWhileAway: ['loading', 'summary'],
+    noReply: ['answers failed', 'answers failed'],
+    backLater: ['loading', 'loading', 'summary'],
+    back: ['loading', 'loading', 'summary'],
+  },
+};
+
+/** The exam has ended, and nothing is on its way. */
+const endedStages: Record<string, Stage<'back'>> = {
+  'the results failed': {
+    reach: async () => {
+      const exam = await second();
+      await exam.endElsewhere();
+      exam.failOnce(practiceActions.getPracticeSessionSummary);
+      await exam.press('Review & Submit');
+      return exam;
+    },
+    shows: 'failed',
+    back: ['loading', 'summary'],
+  },
+  'the answers': {
+    reach: async () => {
+      const exam = await submitting();
+      await exam.reply();
+      return exam;
+    },
+    shows: 'answers',
+    back: ['loading', 'summary'],
+  },
+  'the answers failed': {
+    reach: async () => {
+      const exam = await submitting();
+      exam.failOnce(practiceActions.getCompletedSessionQuestionsWithFeedback);
+      await exam.reply();
+      return exam;
+    },
+    shows: 'answers failed',
+    back: ['loading', 'summary'],
+  },
+  'the summary': {
+    reach: async () => {
+      const exam = await submitting();
+      await exam.reply();
+      await exam.press('View Summary');
+      return exam;
+    },
+    shows: 'summary',
+    back: ['loading', 'summary'],
+  },
+  'the exam is gone': {
+    reach: async () => {
+      const exam = await chosen();
+      await exam.abandonElsewhere();
+      await exam.lookAgain();
+      return exam;
+    },
+    shows: 'gone',
+    back: ['loading', 'gone'],
+  },
+};
+
+testEveryPair('an exam page', {
+  ...waitingStages,
+  ...quietStages,
+  ...endingStages,
+  ...endedStages,
+});
+
+// DEBT-558: the page also offers buttons that cannot help, and on the review
+// screen it does not offer the way to the dashboard.
+it.fails.each<
+  [string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]
+>([
+  ['the learner looks at a question again', chosen, (exam) => exam.lookAgain()],
+  [
+    'the learner asks for the next question',
+    chosen,
+    (exam) => exam.press('Next'),
+  ],
+  [
+    'the learner marks a question',
+    chosen,
+    (exam) => exam.press('Mark for review'),
+  ],
+  [
+    'the learner opens the review',
+    second,
+    (exam) => exam.press('Review & Submit'),
+  ],
+  [
+    'the learner comes back to the review',
+    review,
+    async (exam) => {
+      await exam.leave();
+      await exam.comeBack();
+    },
+  ],
+  [
+    'the learner submits the exam',
+    review,
+    (exam) => exam.press('Submit exam', 'Confirm submit'),
+  ],
+])(
+  'an exam page offers only the way out when the exam is gone and %s',
+  async (_, reach, learns) => {
+    const exam = await reach();
+    await exam.abandonElsewhere();
+    await learns(exam);
+    exam.server.takeRefusals();
+
+    expect(stageOnScreen()).toBe('gone');
+    expect(offeredOnScreen()).toEqual([
+      'Back to Dashboard',
+      'Return to dashboard',
+    ]);
+  },
+);
