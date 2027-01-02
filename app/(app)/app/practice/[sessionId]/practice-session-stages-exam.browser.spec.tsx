@@ -567,6 +567,26 @@ it('an exam page takes a mark away that the server no longer has', async () => {
   expect(stageOnScreen()).toBe('question 1, chosen, failed');
 });
 
+it('an exam page takes no mark from a list that it asked for on an earlier visit', async () => {
+  const exam = await first({
+    hold: 'getPracticeSessionReview',
+    isDoneAtOnce: true,
+  });
+  await exam.leave();
+  // The list for the return has nothing to wait for.
+  exam.server.holdReply('getPracticeSessionReview')();
+  await exam.comeBack();
+  await exam.press('Mark for review');
+  expect(stageOnScreen()).toBe('question 1, marked');
+  const sent = exam.server.received.length;
+
+  await exam.reply();
+
+  expect(stageOnScreen()).toBe('question 1, marked');
+  // The mark would go, and come back with one list more.
+  expect(exam.server.received).toHaveLength(sent);
+});
+
 it('an exam page says that it loads while a question opens from the review', async () => {
   const exam = await review();
   const shown = new Set<string>();
