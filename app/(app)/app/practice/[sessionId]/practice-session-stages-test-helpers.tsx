@@ -264,10 +264,13 @@ export function stageOnScreen(): string {
   const choices = [...document.querySelectorAll('input')].filter(
     ({ type }) => type === 'radio',
   );
+  const chosen = choices.find(({ checked }) => checked);
+  // `openPage`'s right choice is the only one that the learner ever makes.
+  const isTheirs = chosen?.labels?.[0]?.textContent.includes('Naltrexone');
   return [
     `question ${index + 1}`,
     isLoading && 'loading',
-    choices.some(({ checked }) => checked) && 'chosen',
+    chosen && (isTheirs ? 'chosen' : 'another choice'),
     choices.every(({ disabled }) => disabled) && 'off',
     offers('Unmark review') && 'marked',
     shows('Why:') && 'explained',
