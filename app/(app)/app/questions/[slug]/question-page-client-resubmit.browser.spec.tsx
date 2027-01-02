@@ -13,6 +13,7 @@ import {
   QUESTION_PAGE_CHOICE_1_ID,
   QUESTION_PAGE_CHOICE_2_ID,
   QUESTION_PAGE_QUESTION_1_ID,
+  reportClientErrorSpy,
   setupQuestionPageModelBrowserSpec,
   submitAnswer,
 } from './hooks/use-question-page-model-test-helpers';
@@ -201,6 +202,34 @@ describe('sending an answer again after it failed, in a review (browser)', () =>
     secondSubmit.resolve(failure);
     await expect.element(screen.getByRole('alert')).toBeVisible();
 
+    submitAnswer.mockResolvedValueOnce(newResult);
+    await button(screen, 'Submit').click();
+    await expectOnlyTheNewResult(screen);
+  });
+
+  it('reports an error that nobody expected, and takes the next submit', async () => {
+    getPreviousAttempt.mockResolvedValue(savedAnswer);
+    const screen = await renderReview({
+      attemptId: QUESTION_PAGE_ATTEMPT_1_ID,
+    });
+    await button(screen, 'Practice Again').click();
+    await screen.getByText('Choice B').click();
+    const unexpected = new Error('randomUUID exploded');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+      throw unexpected;
+    });
+
+    await button(screen, 'Submit').click();
+
+    await expect
+      .poll(() => reportClientErrorSpy.mock.calls)
+      .toEqual([
+        [
+          unexpected,
+          { component: 'UseQuestionPageModel', action: 'submitAnswer' },
+        ],
+      ]);
     submitAnswer.mockResolvedValueOnce(newResult);
     await button(screen, 'Submit').click();
     await expectOnlyTheNewResult(screen);

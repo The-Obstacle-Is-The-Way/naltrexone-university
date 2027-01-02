@@ -64,6 +64,12 @@ describe('a request that the in-memory server refuses', () => {
   });
 });
 
+it('says so when a page needs something that the in-memory server lacks', async () => {
+  const { controllers } = await createServer();
+
+  expect(controllers.createStripeWebhookDeps).toThrow('The in-memory server');
+});
+
 describe('a reply of the in-memory server', () => {
   class Tags {
     readonly names = ['Opioids'];

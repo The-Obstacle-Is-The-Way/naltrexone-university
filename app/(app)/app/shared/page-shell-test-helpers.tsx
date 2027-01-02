@@ -10,8 +10,8 @@ import { NotificationProvider } from '@/components/ui/notification-provider';
 type Router = {
   /** Ends when Next may send another server action. */
   lastTurn: Promise<void>;
-  /** Ends the turn of the action that is being answered. */
-  endTurn: () => void;
+  /** Ends the turn of the action that is being answered, if there is one. */
+  endTurn?: () => void;
   waitFor: (turn: Promise<void>) => void;
   navigate: (showNextPage: () => void) => void;
 };
@@ -37,7 +37,6 @@ function NextRouter({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     router = {
       lastTurn: Promise.resolve(),
-      endTurn: () => undefined,
       waitFor: (next) => startTransition(() => setTurn(next)),
       navigate: (showNextPage) =>
         startTransition(() => {
@@ -90,6 +89,6 @@ export function sendAsNextDoes<TReply>(
  */
 export function navigateAsNextDoes(showNextPage: () => void): void {
   if (!router) throw new Error('Render the page under test in PageShell');
-  router.endTurn();
+  router.endTurn?.();
   router.navigate(showNextPage);
 }
