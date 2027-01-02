@@ -52,7 +52,7 @@ Options 1, 2 and 3, with a few end-to-end tests.
 4. Done in a later pull request:
    - **The types of option 3.** `createAction` takes each request's type from its own input check. A missing field or a value of the wrong type no longer compiles. A wrong name for an optional field still can, where a request is typed by hand, spread, or returned from a callback.
    - **The forms for paying and for managing billing.** `app/payment-forms.browser.spec.tsx` carries each to the real code, as far as the payment provider. It gives each form its action itself, so it does not show that a page gives its form the right one.
-5. DEBT-559's alert reports what the tests still miss.
+5. DEBT-559's alert reports a refusal that the tests still miss. It does not see a wrong reply that looks right, such as the two swapped counts named below.
 
 ## Verification
 
