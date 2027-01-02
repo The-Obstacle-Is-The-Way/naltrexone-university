@@ -1,5 +1,13 @@
-import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { POST as submitExam } from '@/app/api/practice/exam-submission/route';
 import * as schema from '@/db/schema';
 import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
@@ -34,7 +42,20 @@ const { db, sql } = createIntegrationDb();
 const cleanup = createCleanupState();
 const ORIGINAL_ENV = snapshotProcessEnv();
 
+const SHARED_KEY = `${OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX}page_request_refused`;
+const BOOKMARK_KEY = `${SHARED_KEY}.setBookmark`;
+
+beforeEach(async () => {
+  // The app's own keys: an E2E run on this database leaves its counts there.
+  const keys = [SHARED_KEY, BOOKMARK_KEY];
+  await db
+    .delete(schema.rateLimits)
+    .where(inArray(schema.rateLimits.key, keys));
+  cleanup.rateLimitKeys.push(...keys);
+});
+
 afterEach(async () => {
+  afterReply.length = 0;
   visitor.userId = 'user_signed_in';
   restoreProcessEnv(ORIGINAL_ENV);
   await cleanupAfterEach(db, cleanup);
@@ -58,11 +79,6 @@ describe('a request that the server refuses', () => {
   it("counts one alert of its own in the app's shared cooldown, after the reply", async () => {
     // .env.test skips Clerk; this report must ask who is signed in.
     process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
-    const key = `${OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX}page_request_refused.setBookmark`;
-    cleanup.rateLimitKeys.push(
-      key,
-      `${OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX}page_request_refused`,
-    );
 
     await expect(
       setBookmark({ questionId: 'not-a-uuid', bookmarked: true }),
@@ -73,10 +89,10 @@ describe('a request that the server refuses', () => {
         fieldErrors: { questionId: expect.any(Array) },
       },
     });
-    expect(await alertsCounted(key)).toBe(0);
+    expect(await alertsCounted(BOOKMARK_KEY)).toBe(0);
 
-    await Promise.all(afterReply.splice(0).map((work) => work()));
-    expect(await alertsCounted(key)).toBe(1);
+    await Promise.all(afterReply.map((work) => work()));
+    expect(await alertsCounted(BOOKMARK_KEY)).toBe(1);
   });
 
   // Anyone can send a made-up request to a public page.
@@ -107,6 +123,6 @@ describe('a request that the server refuses', () => {
     );
 
     expect(response.status).toBe(status);
-    expect(afterReply.splice(0)).toHaveLength(1);
+    expect(afterReply).toHaveLength(1);
   });
 });
