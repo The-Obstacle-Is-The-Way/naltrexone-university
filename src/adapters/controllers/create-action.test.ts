@@ -229,6 +229,10 @@ describe('createAction', () => {
       ['something that is not there', new ApplicationError('NOT_FOUND', 'No')],
       ['a conflict', new ApplicationError('CONFLICT', 'Ended')],
       ['a failure of our own', new Error('boom')],
+      [
+        'a reply of ours that fails its own check',
+        z.object({ count: z.number() }).safeParse({}).error,
+      ],
     ])('is not %s', async (_case, error) => {
       const execute = async () => {
         throw error;

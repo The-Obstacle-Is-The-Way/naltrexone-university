@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OperationalAlert } from '@/src/application/ports/operational-alerts';
+import type {
+  OperationalAlert,
+  PageRequest,
+} from '@/src/application/ports/operational-alerts';
 import {
   FakeLogger,
   FakeRateLimiter,
 } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import type { OperationalAlertEvent } from '../shared/operational-alert-events';
 import {
   CooldownOperationalAlerts,
@@ -193,6 +197,34 @@ describe('CooldownOperationalAlerts', () => {
     cooldown.admitRefusedRequest(lastWindow);
 
     expect(cooldown.admitRefusedRequest(thisWindow)).toBe(false);
+  });
+
+  it('counts an alert that comes in late in the window that it began in', async () => {
+    const late = createDeferred<never>();
+    const unavailable = new Error('connection refused');
+    const { alerts, sent, advance } = setup([
+      ...Array.from({ length: 5 }, () => unavailable),
+      late.promise,
+      unavailable,
+    ]);
+    const raise = (request: PageRequest) =>
+      alerts.raise({ kind: `page_request_refused.${request}`, count: 1 });
+    await raise('setBookmark');
+    await raise('submitAnswer');
+    await raise('getNextQuestion');
+    await raise('rateQuestion');
+    await raise('getTags');
+
+    const sixth = raise('startPracticeSession');
+    advance(OPERATIONAL_ALERT_COOLDOWN_MS);
+    await expect(raise('getSessionHistory')).resolves.toBe('sent');
+    late.reject(unavailable);
+
+    await expect(sixth).resolves.toBe('suppressed');
+    expect(sent.map((event) => event.window)).toEqual([
+      ...Array.from({ length: 5 }, () => '2026-10-08T00:00:00.000Z'),
+      '2026-10-08T06:00:00.000Z',
+    ]);
   });
 
   it('sends in the next window what the limits held back in this one', async () => {
