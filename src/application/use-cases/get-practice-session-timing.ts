@@ -1,4 +1,4 @@
-import { ApplicationError } from '@/src/application/errors';
+import { practiceSessionNotFoundError } from '@/src/application/errors';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
 import {
   getPracticeSessionTimingSnapshot,
@@ -29,7 +29,7 @@ export class GetPracticeSessionTimingUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     return getPracticeSessionTimingSnapshot(session, this.now());

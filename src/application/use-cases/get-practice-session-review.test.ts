@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import { practiceSessionNotFoundError } from '@/src/application/errors';
 import {
   FakeLogger,
   FakePracticeSessionRepository,
@@ -652,9 +652,7 @@ describe('GetPracticeSessionReviewUseCase', () => {
 
     await expect(
       useCase.execute({ userId: 'user-1', sessionId: 'missing' }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   // An exam item is omitted only when the ended exam finalized it without a

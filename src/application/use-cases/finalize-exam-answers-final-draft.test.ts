@@ -3,6 +3,7 @@ import {
   ApplicationError,
   PracticeSessionConflictMessages,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import {
   FakeAttemptRepository,
@@ -352,9 +353,7 @@ describe('FinalizeExamAnswersUseCase', () => {
             cumulativeMs: 10_000,
           },
         }),
-      ).rejects.toEqual(
-        new ApplicationError('NOT_FOUND', 'Practice session not found'),
-      );
+      ).rejects.toEqual(practiceSessionNotFoundError());
 
       await expect(
         attempts.findBySessionId('session-1', 'other-user'),
@@ -723,9 +722,7 @@ describe('FinalizeExamAnswersUseCase', () => {
             cumulativeMs: 30_000,
           },
         }),
-      ).rejects.toEqual(
-        new ApplicationError('NOT_FOUND', 'Practice session not found'),
-      );
+      ).rejects.toEqual(practiceSessionNotFoundError());
     });
   });
 });

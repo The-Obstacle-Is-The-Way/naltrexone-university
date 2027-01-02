@@ -19,6 +19,7 @@ export type UsePracticeSessionNavigatorInput = {
   questionId: string | null;
   submitResult: ShownAnswer | null;
   navigatorReloadCount: number;
+  onLoaded?: ((list: GetPracticeSessionReviewOutput) => void) | undefined;
   onReviewEnded: (canCommit: () => boolean) => void;
   getPracticeSessionReviewFn: (
     input: SessionIdInput,
@@ -59,7 +60,10 @@ export function usePracticeSessionNavigator(
       sessionId: input.sessionId,
       getPracticeSessionReviewFn: input.getPracticeSessionReviewFn,
       onReviewEnded: input.onReviewEnded,
-      setNavigator,
+      setNavigator: (list) => {
+        setNavigator(list);
+        if (list) input.onLoaded?.(list);
+      },
       setNavigatorLoadState,
       isMounted: () => isMountedRef.current(),
     });
@@ -71,6 +75,7 @@ export function usePracticeSessionNavigator(
     input.questionId,
     lastAttemptId,
     input.navigatorReloadCount,
+    input.onLoaded,
     input.onReviewEnded,
     input.getPracticeSessionReviewFn,
   ]);

@@ -255,6 +255,13 @@ export async function submitAnswerForQuestion(input: {
   });
 }
 
+/** Takes a report only as long as the visit lasts that asked for it. */
+export type ForThisVisit = <TArgs extends unknown[]>(
+  report: (...args: TArgs) => void,
+) => (...args: TArgs) => void;
+/** Without a page around it, a hook has no visits to tell apart. */
+export const forEveryVisit: ForThisVisit = (report) => report;
+
 export type EndSessionEffects = {
   onExamEnded?: (() => void) | undefined;
   onResultsUnavailable?: (() => void) | undefined;

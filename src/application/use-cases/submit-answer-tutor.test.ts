@@ -3,6 +3,7 @@ import {
   AttemptConflictMessages,
   PracticeSessionConflictMessages,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import {
   ApplicationError,
@@ -352,12 +353,54 @@ describe('SubmitAnswerUseCase', () => {
         choiceId: 'c1',
         sessionId: 'missing',
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
 
     expect(attempts.getAll()).toHaveLength(0);
   });
+
+  // Only this reason closes the page, so what has happened to the question
+  // since then must not hide it.
+  it.each([
+    { since: 'has been withdrawn', questions: [] },
+    {
+      since: 'has new choices',
+      questions: [
+        createQuestion({
+          id: 'q1',
+          choices: [
+            createChoice({
+              id: 'c3',
+              questionId: 'q1',
+              label: 'C',
+              isCorrect: true,
+            }),
+          ],
+        }),
+      ],
+    },
+  ])(
+    'says that the session is missing also when its question $since',
+    async ({ questions }) => {
+      const attempts = new FakeAttemptRepository();
+      const useCase = new SubmitAnswerUseCase(
+        new FakeQuestionRepository(questions),
+        attempts,
+        new FakePracticeSessionRepository(),
+        new FakeLogger(),
+      );
+
+      await expect(
+        useCase.execute({
+          userId: 'user-1',
+          questionId: 'q1',
+          choiceId: 'c1',
+          sessionId: 'missing',
+        }),
+      ).rejects.toEqual(practiceSessionNotFoundError());
+
+      expect(attempts.getAll()).toHaveLength(0);
+    },
+  );
 
   it('throws NOT_FOUND when session belongs to another user', async () => {
     const userId = 'user-1';
@@ -399,9 +442,7 @@ describe('SubmitAnswerUseCase', () => {
         choiceId: 'c1',
         sessionId,
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
 
     expect(attempts.getAll()).toHaveLength(0);
   });

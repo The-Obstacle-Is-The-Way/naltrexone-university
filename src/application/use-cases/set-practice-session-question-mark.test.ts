@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import { FakePracticeSessionRepository } from '@/src/application/test-helpers/fakes';
 import { SetPracticeSessionQuestionMarkUseCase } from '@/src/application/use-cases/set-practice-session-question-mark';
 import { createPracticeSession } from '@/src/domain/test-helpers';
@@ -190,9 +193,7 @@ describe('SetPracticeSessionQuestionMarkUseCase', () => {
         questionId: 'q1',
         markedForReview: true,
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   it('throws CONFLICT when session is already ended', async () => {

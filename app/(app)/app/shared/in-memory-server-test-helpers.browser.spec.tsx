@@ -8,7 +8,7 @@ import {
   connectPageTo,
   createInMemoryServer,
 } from './in-memory-server-test-helpers';
-import { PageShell } from './page-shell-test-helpers';
+import { nextTurn, PageShell } from './page-shell-test-helpers';
 
 const user = createUser({ id: crypto.randomUUID() });
 
@@ -63,6 +63,36 @@ describe('a request that the in-memory server refuses', () => {
     ]);
   });
 });
+
+it.each([
+  { hold: 'hold', isDoneMeanwhile: false },
+  { hold: 'holdReply', isDoneMeanwhile: true },
+] as const)(
+  'keeps a request on its way with $hold, done meanwhile: $isDoneMeanwhile',
+  async ({ hold, isDoneMeanwhile }) => {
+    const exam = createPracticeSession({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      mode: 'exam',
+    });
+    const server = await createServer({ sessions: [exam] });
+    const letGo = server[hold]('finalizeExamAnswers');
+    const replyHasCome = vi.fn();
+    const reply = finalizeExamAnswers({
+      sessionId: exam.id,
+      idempotencyKey: crypto.randomUUID(),
+    }).then(replyHasCome);
+
+    await expect.poll(() => server.received).toEqual(['finalizeExamAnswers']);
+    await nextTurn();
+    expect(server.answered.has('finalizeExamAnswers')).toBe(isDoneMeanwhile);
+    expect(replyHasCome).not.toHaveBeenCalled();
+
+    letGo();
+    await reply;
+    expect(server.answered.has('finalizeExamAnswers')).toBe(true);
+  },
+);
 
 it('says so when a page needs something that the in-memory server lacks', async () => {
   const { controllers } = await createServer();

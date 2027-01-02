@@ -28,7 +28,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - **Renaming a test that proves a rule** means updating its line here.
 - **Parameterized or shared tests** also use `{ meta: { ruleProof: { file: 'path', title: 'exact test title' } } }` as literal declaration options. Update both fields with the register when moving or renaming the proof.
 - **Format.** A proof line is ``- `path`: `exact test title` ``. Copy the title verbatim, including an `it.each` template such as `%s` or `$name`.
-- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, R42 with BUG-399, and R43 with BUG-400 and BUG-401.
+- **Numbering.** Rules keep their numbers. R1–R17 are the backlog this file listed before the decision, and R18–R23 were added with DEBT-493 and DEBT-465 Part 3, and R24, R25 and R32 with BUG-343, R30 with BUG-349, R31 with BUG-351, and R33 and R34 with BUG-385, and R36 with DEBT-512, R37 with DEBT-414 F19b, R38 with DEBT-549, R39 with DEBT-552, R40 and R41 with BUG-398's pull request, R42 with BUG-399, R43 with BUG-400 and BUG-401, and R45 with DEBT-558.
 
 ## Practice sessions
 
@@ -37,6 +37,14 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `src/application/use-cases/start-practice-session.test.ts`: `throws CONFLICT when an incomplete session exists`
 - `tests/integration/session-attempt-repository.integration.test.ts`: `maps the real duplicate-incomplete-session constraint to the resume-or-abandon conflict`
 - `src/application/use-cases/discard-practice-session.test.ts`: `frees the incomplete-session slot so the user can start over`
+
+### R45. An exam that the learner has abandoned closes in every other tab once the server tells that tab so. The page then offers only the way to the dashboard.
+
+- `app/(app)/app/practice/[sessionId]/practice-session-stages-exam.browser.spec.tsx`: `an exam page offers only the way out when the exam is gone and %s`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-abandoned-exam.browser.spec.tsx`: `closes before zero when the learner returns to the tab`
+- `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-abandoned-exam.browser.spec.tsx`: `stays open when the server misses only a question`
+
+A tab asks the server when the learner comes back to the page, presses a button that needs an answer, or runs out of time. While the page shows the exam's clock, it also asks when the learner looks at the tab again. The **Review & Submit** screen has no clock.
 
 ### R42. Reopening a fully answered, active exam opens Review & Submit. Reopening a fully answered tutor session leaves it open. If opening a question grades an expired exam, the learner sees the results.
 
@@ -117,7 +125,7 @@ The fake and Postgres run the same ordered saves and reload checks in `tests/sha
 - `src/application/use-cases/end-practice-session.test.ts`: `rejects generic end for an active exam session`
 - `src/application/use-cases/expired-exam-read-policy.test.ts`: `discards an expired unfinalized exam without grading its saved draft`
 
-### R9. Marking a question for review exists only inside an unfinished exam before its server deadline. Expiry refuses the mark, and the mark never finalizes the exam; the page answers the refusal with the expiry flush, carrying the on-screen answer.
+### R9. Marking a question for review exists only inside an unfinished exam before its server deadline. Expiry refuses the mark, and the mark never finalizes the exam; if its question is still on the page, the page answers the refusal with the expiry flush, carrying the on-screen answer.
 
 - `src/application/use-cases/set-practice-session-question-mark.test.ts`: `persists marked-for-review state for exam sessions`
 - `src/application/use-cases/set-practice-session-question-mark.test.ts`: `throws CONFLICT for tutor sessions`

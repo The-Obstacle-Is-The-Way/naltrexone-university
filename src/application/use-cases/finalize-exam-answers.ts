@@ -4,6 +4,7 @@ import {
   isApplicationError,
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type {
@@ -130,7 +131,7 @@ export class FinalizeExamAnswersUseCase {
         input.userId,
       );
       if (!loadedSession) {
-        throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+        throw practiceSessionNotFoundError();
       }
 
       if (loadedSession.mode !== 'exam') {
@@ -409,7 +410,7 @@ export class FinalizeExamAnswersUseCase {
       session.userId,
     );
     if (!refreshedSession) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
     return { session: refreshedSession, applied: true };
   }

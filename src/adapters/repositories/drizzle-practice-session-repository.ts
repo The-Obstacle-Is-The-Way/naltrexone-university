@@ -20,6 +20,7 @@ import {
   ApplicationConflictReasons,
   ApplicationError,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
@@ -830,7 +831,7 @@ export class DrizzlePracticeSessionRepository
     const existingSession = await this.inRepeatableRead(async (db) => {
       const existingRow = await this.findRowByIdAndUserId(db, id, userId);
       if (!existingRow) {
-        throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+        throw practiceSessionNotFoundError();
       }
 
       if (existingRow.endedAt) {
@@ -885,7 +886,7 @@ export class DrizzlePracticeSessionRepository
     if (!updated) {
       const current = await this.findByIdAndUserId(id, userId);
       if (!current) {
-        throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+        throw practiceSessionNotFoundError();
       }
       if (current.endedAt) {
         throw practiceSessionAlreadyEndedError();

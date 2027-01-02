@@ -29,6 +29,7 @@ import {
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   getSessionQuestionMock,
+  missingSession,
   mockBookmarksAndReview,
   PracticeSessionPageModelViewProbe,
   saveExamDraftAnswerMock,
@@ -370,6 +371,14 @@ describe('returning to a cached session', () => {
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await screen.getByRole('button', { name: 'Mark for review' }).click();
     await screen.rerender(sessionPage('hidden'));
+    const { rows, ...list } = examReview();
+    getPracticeSessionReviewMock.mockResolvedValue(
+      ok({
+        ...list,
+        markedCount: 1,
+        rows: rows.map((row) => ({ ...row, markedForReview: true })),
+      }),
+    );
     mark.resolve(
       ok({ questionId: BROWSER_QUESTION_1_ID, markedForReview: true }),
     );
@@ -502,9 +511,8 @@ describe('returning to a cached session', () => {
     const screen = await openExam();
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await screen.rerender(sessionPage('hidden'));
-    const missing = errorResult('NOT_FOUND', 'Practice session not found');
-    getPracticeSessionTimingMock.mockResolvedValue(missing);
-    finalizeExamAnswersMock.mockResolvedValue(missing);
+    getPracticeSessionTimingMock.mockResolvedValue(missingSession);
+    finalizeExamAnswersMock.mockResolvedValue(missingSession);
 
     await screen.rerender(sessionPage('visible'));
 

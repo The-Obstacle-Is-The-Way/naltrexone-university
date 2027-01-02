@@ -24,6 +24,7 @@ export const ApplicationConflictReasons = {
   UserEmailOwnedByAnotherIdentity: 'user_email_owned_by_another_identity',
   FeedbackRequestReused: 'feedback_request_token_reused',
   SubscriptionOfferChanged: 'subscription_offer_changed',
+  PracticeSessionNotFound: 'practice_session_not_found',
 } as const;
 
 export type ApplicationConflictReason =
@@ -202,6 +203,19 @@ export function isSubscriptionObservationAttemptsExhaustedError(
   error: unknown,
 ): error is SubscriptionObservationAttemptsExhaustedError {
   return error instanceof SubscriptionObservationAttemptsExhaustedError;
+}
+
+/**
+ * The learner no longer has this session, most likely because they abandoned
+ * the exam. The reason tells it from a question that was not found.
+ */
+export function practiceSessionNotFoundError(): ApplicationError {
+  return new ApplicationError(
+    'NOT_FOUND',
+    'Practice session not found',
+    undefined,
+    { details: { reason: ApplicationConflictReasons.PracticeSessionNotFound } },
+  );
 }
 
 export function practiceSessionAlreadyEndedError(options?: {

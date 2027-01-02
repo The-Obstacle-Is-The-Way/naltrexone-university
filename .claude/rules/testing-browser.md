@@ -58,11 +58,13 @@ await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 
 - Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
 - `PageShell` stands in for Next's router. Server actions are answered one at a time, and never in the same turn of the browser. (The submission of an exam at zero is no server action, and waits for none.) That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`. From then on Next no longer waits for the request on its way, so a later one can overtake it.
-- `server.hold('getBookmarkQuestionIds')` keeps this request on its way until you call the function it returns. What is still on its way when the test ends is done then, so its refusal fails the test too.
+- `server.hold('getBookmarkQuestionIds')` keeps this request on its way until you call the function it returns. `server.holdReply(...)` lets the server do the request at once, and keeps only the reply on its way: then the reply knows nothing of what happens meanwhile. What is still on its way when the test ends is done then, so its refusal fails the test too.
 - A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`. To wait for one first, poll `server.refusals`, which takes nothing.
 - This server never refuses for too many requests, nor for a lapsed subscription unless the test seeds one, never undoes the first half of a change whose second half fails, and ignores the learner's status filter (Unanswered, Incorrect, Bookmarked) in every list and count.
 - `app/(app)/app/learner-paths.browser.spec.tsx` carries each action of these modules, and the submission of an exam at zero, to this server. A new one needs a path there. A path proves that the server takes the request, not that the page understands the reply.
 - `app/payment-forms.browser.spec.tsx` does the same for the forms that subscribe, add a card or open billing. There, look at what reaches the payment provider: `server.payments`. It gives each form its action itself, so that a page gives its form the right one is for the page's own test.
+
+**The practice session page has a table.** `practice-session-stages-exam.browser.spec.tsx` and `practice-session-stages-tutor.browser.spec.tsx`, in the page's folder, say what the page shows after each event in each of its stages, and after each late reply. A new stage, or another request that can end a session, gets its place there.
 
 **A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
 

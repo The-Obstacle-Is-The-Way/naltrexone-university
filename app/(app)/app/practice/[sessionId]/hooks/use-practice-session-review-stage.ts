@@ -12,6 +12,8 @@ import { usePracticeSessionSummaryReview } from '@/app/(app)/app/practice/[sessi
 import {
   type EndSessionInput,
   endSession,
+  type ForThisVisit,
+  forEveryVisit,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import type {
@@ -57,6 +59,8 @@ export type UsePracticeSessionReviewStageInput = {
   sessionMode: 'tutor' | 'exam' | null;
   setSessionMode: (mode: 'tutor' | 'exam' | null) => void;
   setLoadState: (state: LoadState) => void;
+  forThisVisit?: ForThisVisit;
+  onNavigatorLoaded?: (list: GetPracticeSessionReviewOutput) => void;
   resetQuestionState: () => void;
   onReviewEnded: (canCommit: () => boolean) => void;
   loadSpecificQuestion: (questionId: string) => void;
@@ -81,6 +85,7 @@ export type UsePracticeSessionReviewStageInput = {
 export function usePracticeSessionReviewStage(
   input: UsePracticeSessionReviewStageInput,
 ) {
+  const { forThisVisit = forEveryVisit } = input;
   const [summary, setSummaryState] = useState<EndPracticeSessionOutput | null>(
     null,
   );
@@ -101,9 +106,11 @@ export function usePracticeSessionReviewStage(
         sessionId: input.sessionId,
         endSessionIdempotencyKey: endSessionIdempotencyKeyRef.current,
         finalizeSessionFn: input.endPracticeSessionFn,
-        onResultsUnavailable: input.onResultsUnavailable,
+        onResultsUnavailable:
+          input.onResultsUnavailable &&
+          forThisVisit(input.onResultsUnavailable),
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: input.setLoadState,
+        setLoadState: forThisVisit(input.setLoadState),
         setSummary: examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
@@ -114,6 +121,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.endPracticeSessionFn,
+      forThisVisit,
       input.onResultsUnavailable,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
@@ -144,6 +152,7 @@ export function usePracticeSessionReviewStage(
       // read. Let the timer retry only if that same session's request fails.
       const pending = pendingSubmission.current;
       if (pending?.sessionId === input.sessionId) return pending.result;
+      const setLoadState = options?.setLoadState ?? input.setLoadState;
       const result = endSession({
         sessionId: input.sessionId,
         endSessionIdempotencyKey: finalizeExamIdempotencyKeyRef.current,
@@ -151,7 +160,6 @@ export function usePracticeSessionReviewStage(
         onExamEnded: input.onExamEnded,
         finalizeSessionFn: input.finalizeExamAnswersFn,
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState: input.setLoadState,
         setSummary: examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
@@ -159,6 +167,7 @@ export function usePracticeSessionReviewStage(
         },
         isMounted: input.canUpdateExam ?? input.isMounted,
         ...options,
+        setLoadState: forThisVisit(setLoadState),
       }).finally(() => {
         if (pendingSubmission.current?.result === result)
           pendingSubmission.current = null;
@@ -169,6 +178,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.canUpdateExam,
+      forThisVisit,
       input.onExamEnded,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,
@@ -213,6 +223,7 @@ export function usePracticeSessionReviewStage(
     questionId: input.questionId,
     submitResult: input.submitResult,
     navigatorReloadCount,
+    onLoaded: input.onNavigatorLoaded,
     onReviewEnded: input.onReviewEnded,
     getPracticeSessionReviewFn: input.getPracticeSessionReviewFn,
     isMounted: input.isMounted,

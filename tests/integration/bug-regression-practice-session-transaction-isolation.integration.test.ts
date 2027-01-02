@@ -6,6 +6,7 @@ import * as schema from '@/db/schema';
 import { createContainer } from '@/lib/container';
 import { DrizzlePracticeSessionRepository } from '@/src/adapters/repositories';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
+import { practiceSessionNotFoundError } from '@/src/application/errors';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
@@ -487,10 +488,7 @@ describe('BUG-293 end pre-read snapshot consistency', () => {
 
     await expect(
       interleavedRepository.end(session.id, user.id),
-    ).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      message: 'Practice session not found',
-    });
+    ).rejects.toEqual(practiceSessionNotFoundError());
     expect(interleaving.completed).toBe(true);
   });
 

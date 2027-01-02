@@ -1,4 +1,7 @@
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type {
   AttemptSessionReader,
@@ -158,7 +161,7 @@ export class GetCompletedSessionQuestionsWithFeedbackUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
     if (session.endedAt === null) {
       throw new ApplicationError(

@@ -1,4 +1,4 @@
-import { ApplicationError } from '@/src/application/errors';
+import { practiceSessionNotFoundError } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type {
   PracticeSessionRepository,
@@ -127,7 +127,7 @@ export class GetPracticeSessionReviewUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     // The learner's own session items as bound, whatever their status now; a

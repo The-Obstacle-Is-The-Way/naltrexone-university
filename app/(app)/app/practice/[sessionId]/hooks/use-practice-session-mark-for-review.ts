@@ -179,9 +179,10 @@ export function usePracticeSessionMarkForReview(
         return;
       }
       // BUG-347: the server's deadline passed before the countdown reached
-      // zero. Flush the on-screen answer, as a refused draft save does.
+      // zero. Flush the on-screen answer, as a refused draft save does. If
+      // another question is on the page by now, the page's own zero sends it.
       if (reason === PracticeSessionConflictReasons.ExamTimeExpired) {
-        await input.recoverServerExpiredExam();
+        if (isOnPage()) await input.recoverServerExpiredExam();
         return;
       }
       if (reason === PracticeSessionConflictReasons.StateChangedConcurrently) {

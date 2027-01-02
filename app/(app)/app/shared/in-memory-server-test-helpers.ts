@@ -211,7 +211,13 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     getSessionClerkUserId: async () => 'user_in_memory',
   });
 
-  const heldBack = new Map<string, Promise<void>>();
+  const heldRequests = new Map<string, Promise<void>>();
+  const heldReplies = new Map<string, Promise<void>>();
+  function holdIn(held: Map<string, Promise<void>>, name: RequestName) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    held.set(name, promise);
+    return resolve;
+  }
   const sent: (() => Promise<unknown>)[] = [];
   const received: string[] = [];
   const answered = new Set<string>();
@@ -254,8 +260,11 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
       sent.push(finish);
       return send(async () => {
         received.push(request);
-        await heldBack.get(request);
-        return finish();
+        const isReplyFree = heldReplies.get(request);
+        await heldRequests.get(request);
+        const reply = await finish();
+        await isReplyFree;
+        return reply;
       });
     },
     /** What the server has refused, and the test has not taken yet. */
@@ -267,11 +276,9 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
       return taken;
     },
     /** Does this request only once the returned function has been called. */
-    hold(name: RequestName): () => void {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      heldBack.set(name, promise);
-      return resolve;
-    },
+    hold: (name: RequestName) => holdIn(heldRequests, name),
+    /** Does this request at once, and keeps only its reply back until then. */
+    holdReply: (name: RequestName) => holdIn(heldReplies, name),
   };
 }
 

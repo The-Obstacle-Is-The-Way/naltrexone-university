@@ -5,7 +5,10 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '@/db/schema';
 import { DrizzlePracticeSessionRepository } from '@/src/adapters/repositories/drizzle-practice-session-repository';
 import type { DrizzleDb } from '@/src/adapters/shared/database-types';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import { FakePracticeSessionRepository } from '@/src/application/test-helpers/fakes';
 import { createPracticeSession } from '@/src/domain/test-helpers';
 import {
@@ -291,15 +294,14 @@ describe('DrizzlePracticeSessionRepository discard', () => {
 });
 
 describe('DrizzlePracticeSessionRepository end', () => {
-  it('throws NOT_FOUND when the snapshot has no practice session', async () => {
+  it('refuses a session that is not there, for the same reason as the fake', async () => {
     const fixture = await createSessionFixture();
 
-    await expect(
-      fixture.repo.end(randomUUID(), fixture.user.id),
-    ).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      message: 'Practice session not found',
-    });
+    for (const repo of [fixture.repo, new FakePracticeSessionRepository()]) {
+      await expect(repo.end(randomUUID(), fixture.user.id)).rejects.toEqual(
+        practiceSessionNotFoundError(),
+      );
+    }
   });
 
   it('stamps the injected clock and returns the snapshot loaded before the update', async () => {
@@ -394,10 +396,7 @@ describe('DrizzlePracticeSessionRepository end', () => {
 
     await expect(
       hooked.end(fixture.session.id, fixture.user.id),
-    ).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      message: 'Practice session not found',
-    });
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   it('matches the fake already-ended end error contract', async () => {

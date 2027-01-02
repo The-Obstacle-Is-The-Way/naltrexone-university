@@ -167,6 +167,8 @@ export type ActionResult<T> =
     };
 ```
 
+A request that reads or changes a practice session which the learner does not have gets `NOT_FOUND` with `details.reason` set to `practice_session_not_found`. That tells it from a question that was not found, and the practice page then offers only the way to the dashboard. A request that only names a session, such as a rating, gives no reason. Two requests answer otherwise: `discardPracticeSession` succeeds (R8), and `getPreviousAttempt` gives `null`.
+
 ### 4.4 Route Handlers (API Endpoints)
 
 #### 4.4.1 `GET` or `POST /api/health`
@@ -742,15 +744,13 @@ export type SubmitAnswerOutput = {
 **Behavior:**
 
 1. Enforce per-user rate limit: max 120 submissions per 60s window.
-2. Load the question, for a session item as the revision it was bound to (ADR-021) and otherwise as its current revision, and validate it exists and `status='published'`.
+2. If `sessionId` is provided, load the user's session and reject a missing one with `NOT_FOUND`. Then load the question, for a session item as the revision it was bound to (ADR-021) and otherwise as its current revision, and validate it exists and `status='published'`.
 3. Validate the choice exists and belongs to that revision of the question, and validate any retry provenance:
 
    * An inconsistent `retryOfAttemptId` / `retryOrigin` / `retrySessionId` combination, or a retry with `sessionId`, is a `VALIDATION_ERROR`.
    * A `retrySessionId` must name the user's own session that holds the question (else `NOT_FOUND`) and has ended (else `CONFLICT`).
    * A `retryOfAttemptId` must name the user's own attempt at the same question (else `NOT_FOUND`).
 4. If `sessionId` is provided:
-   * Load the session for the current user.
-   * Reject missing sessions with `NOT_FOUND`.
    * Reject questions outside the session with `NOT_FOUND`.
    * Reject active exam sessions with `VALIDATION_ERROR` (`Per-question submit is not available in exam mode`). Active exam answers use `saveExamDraftAnswer` while in progress and `finalizeExamAnswers` on `Submit exam`.
    * Reject ended sessions with `CONFLICT`.

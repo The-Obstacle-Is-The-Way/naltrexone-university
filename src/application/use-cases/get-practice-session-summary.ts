@@ -1,4 +1,4 @@
-import { ApplicationError } from '../errors';
+import { ApplicationError, practiceSessionNotFoundError } from '../errors';
 import type {
   PracticeSessionRepository,
   QuestionRepository,
@@ -29,7 +29,7 @@ export class GetPracticeSessionSummaryUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     if (!session.endedAt) {

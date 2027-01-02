@@ -1,6 +1,7 @@
 import {
   ApplicationError,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
 import { getPracticeSessionTiming } from '@/src/domain/services';
@@ -31,7 +32,7 @@ export class SetPracticeSessionQuestionMarkUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     if (session.mode !== 'exam') {

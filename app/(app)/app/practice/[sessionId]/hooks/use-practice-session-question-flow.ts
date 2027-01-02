@@ -3,6 +3,8 @@
 // WHY large-file: this hook owns the coupled practice-session question flow state machine; splitting it would scatter timing, draft, navigation, and answer-submission invariants.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type ForThisVisit,
+  forEveryVisit,
   loadNextQuestion,
   submitAnswerForQuestion,
   type UnavailableSessionItem,
@@ -46,6 +48,7 @@ export type UsePracticeSessionQuestionFlowInput = {
     finalDraftAnswer: ExamDraftAnswer | null,
   ) => Promise<void>;
   recoverSession?: SessionRecovery | undefined;
+  forThisVisit?: ForThisVisit;
 };
 
 type SubmitOptions = {
@@ -111,6 +114,7 @@ export function usePracticeSessionQuestionFlow(
     canSubmit,
     onSelectChoice: selectChoice,
   } = useQuestionFlowCore({ isMounted: input.isMounted });
+  const { forThisVisit = forEveryVisit } = input;
   const { notify } = useNotification();
 
   const [sessionInfo, setSessionInfo] = useState<NextQuestion['session']>(null);
@@ -296,7 +300,7 @@ export function usePracticeSessionQuestionFlow(
         lastSavedDraftCumulativeMs: savedMs,
         saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
         isMounted: input.isMounted,
-        setLoadState,
+        setLoadState: forThisVisit(setLoadState),
         isExamExpiring: input.isExamExpiring,
         onExamEnded: input.onExamEnded,
         onSaved: (saved) => {
@@ -343,6 +347,7 @@ export function usePracticeSessionQuestionFlow(
     }, [
       input.isMounted,
       input.isExamExpiring,
+      forThisVisit,
       input.onExamEnded,
       input.onExamServerExpiry,
       input.saveExamDraftAnswerFn,
@@ -369,6 +374,8 @@ export function usePracticeSessionQuestionFlow(
 
   const onNavigateQuestion = useCallback(
     (questionId: string): void => {
+      // Without a question, ready would read as "No more questions found."
+      if (!question) setLoadState({ status: 'loading' });
       void runInForeground(() =>
         runReportedAsyncAction({
           run: async () => {
@@ -389,7 +396,13 @@ export function usePracticeSessionQuestionFlow(
         }),
       );
     },
-    [loadQuestionConfig, saveCurrentExamDraft, runInForeground],
+    [
+      loadQuestionConfig,
+      question,
+      saveCurrentExamDraft,
+      setLoadState,
+      runInForeground,
+    ],
   );
 
   const onNextQuestion = useCallback((): void => {
