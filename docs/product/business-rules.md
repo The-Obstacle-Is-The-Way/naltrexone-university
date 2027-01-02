@@ -44,7 +44,7 @@ This register replaces the Gherkin acceptance-test harness this file once propos
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-abandoned-exam.browser.spec.tsx`: `closes before zero when the learner returns to the tab`
 - `app/(app)/app/practice/[sessionId]/hooks/use-practice-session-page-model-abandoned-exam.browser.spec.tsx`: `stays open when the server misses only a question`
 
-A tab asks the server when the learner looks at it again, comes back to it, or presses a button that needs an answer.
+A tab asks the server when the learner comes back to the page, or presses a button that needs an answer. With a question open it also asks when the learner looks at the tab again. **Review & Submit** does not.
 
 ### R42. Reopening a fully answered, active exam opens Review & Submit. Reopening a fully answered tutor session leaves it open. If opening a question grades an expired exam, the learner sees the results.
 

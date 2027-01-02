@@ -6,6 +6,7 @@ import {
   finalizeExamAnswers,
 } from '@/src/adapters/controllers/practice-controller';
 import {
+  EXAM_FINAL_DRAFT_FLUSH_GRACE_MS,
   EXAM_SECONDS_PER_QUESTION,
   MS_PER_SECOND,
 } from '@/src/domain/services';
@@ -48,9 +49,11 @@ function failOnce(action: (input: never) => Promise<unknown>) {
   vi.mocked(action).mockRejectedValueOnce(new Error('offline'));
 }
 
-type Start = {
+export type Start = {
   /** Less than the page waits for a reply, when time is what runs out. */
   secondsLeft?: number;
+  /** The server does a held request at once, so only its reply is late. */
+  isDoneAtOnce?: boolean;
   /** Every question has a saved choice. */
   isAnswered?: boolean;
   hold?: HeldRequest;
@@ -65,12 +68,14 @@ export async function openSession(
   mode: PracticeMode,
   {
     secondsLeft = TIME_LIMIT_MS / MS_PER_SECOND,
+    isDoneAtOnce = false,
     isAnswered = false,
     hold,
     fail,
   }: Start = {},
 ) {
   const user = createUser({ id: crypto.randomUUID() });
+  const timeIsUpAt = Date.now() + secondsLeft * MS_PER_SECOND;
   const session = createPracticeSession({
     id: crypto.randomUUID(),
     userId: user.id,
@@ -85,16 +90,14 @@ export async function openSession(
       latestAnsweredAt: null,
       draftSelectedChoiceId: isAnswered ? (choices[0]?.id ?? null) : null,
     })),
-    startedAt: new Date(
-      Date.now() + secondsLeft * MS_PER_SECOND - TIME_LIMIT_MS,
-    ),
+    startedAt: new Date(timeIsUpAt - TIME_LIMIT_MS),
   });
   const server = createInMemoryServer({ user, questions, sessions: [session] });
   connectPageTo(server);
   /** The replies that are held back, the oldest first. */
   const heldReplies: (() => void)[] = [];
   function holdBack(...requests: HeldRequest[]) {
-    const replies = requests.map((request) => server.hold(request));
+    const replies = requests.map(isDoneAtOnce ? server.holdReply : server.hold);
     heldReplies.push(() => {
       for (const comes of replies) comes();
     });
@@ -123,6 +126,8 @@ export async function openSession(
   );
   await settle();
 
+  let hasChosen = false;
+  let isOverElsewhere = false;
   async function elsewhere(
     request:
       | typeof finalizeExamAnswers
@@ -134,6 +139,7 @@ export async function openSession(
       server.controllers.createPracticeControllerDeps(),
     );
     expect(reply).toMatchObject({ ok: true });
+    isOverElsewhere = true;
   }
 
   return {
@@ -154,6 +160,26 @@ export async function openSession(
         .element()
         .dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await settle();
+      hasChosen = true;
+    },
+    /**
+     * Whether the learner's choice in an exam is stored, or still on the page.
+     * It can be lost only if another tab ends the exam first, or if the time
+     * has been up for too long when it reaches the server (R7).
+     */
+    async isChoiceKept(): Promise<boolean> {
+      if (mode !== 'exam' || !hasChosen || isOverElsewhere) return true;
+      if (Date.now() > timeIsUpAt + EXAM_FINAL_DRAFT_FLUSH_GRACE_MS)
+        return true;
+      if (/^question 1, .*chosen/.test(stageOnScreen())) return true;
+      const stored = await server.sessions.findByIdAndUserId(
+        session.id,
+        user.id,
+      );
+      const answer = stored?.questionStates[0];
+      const choiceId =
+        answer?.latestSelectedChoiceId ?? answer?.draftSelectedChoiceId;
+      return choiceId === questions[0]?.choices[0]?.id;
     },
     /** From now on these requests stay on their way, until their `reply`. */
     hold: holdBack,
@@ -176,9 +202,7 @@ export async function openSession(
       await settle();
     },
     async runOutOfTime() {
-      await advanceClockTo(
-        session.startedAt.getTime() + TIME_LIMIT_MS + MS_PER_SECOND,
-      );
+      await advanceClockTo(timeIsUpAt + MS_PER_SECOND);
       await settle();
     },
     async leave() {

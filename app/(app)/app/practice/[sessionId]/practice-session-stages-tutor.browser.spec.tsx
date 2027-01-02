@@ -1,14 +1,19 @@
-import { vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 import {
   type EventKey,
-  type Stage,
+  type QuietStage,
   testEveryPair,
+  type WaitingStage,
   type WhenEnded,
   type WhenWaiting,
 } from './practice-session-stages-table-test-helpers';
-import { openSession } from './practice-session-stages-test-helpers';
+import {
+  openSession,
+  type Start,
+  stageOnScreen,
+} from './practice-session-stages-test-helpers';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined }),
@@ -21,32 +26,38 @@ type WhenRunning = Exclude<
   'zero' | 'abandonedLook' | 'abandonedBack'
 >;
 
-const first = (start?: object) => openSession('tutor', start);
-async function chosen() {
-  const session = await first();
+const first = (start?: Start) => openSession('tutor', start);
+async function chosen(start?: Start) {
+  const session = await first(start);
   await session.choose();
   return session;
 }
-async function answered() {
-  const session = await chosen();
+async function answered(start?: Start) {
+  const session = await chosen(start);
   await session.press('Submit');
   return session;
 }
-async function second() {
-  const session = await answered();
+async function second(start?: Start) {
+  const session = await answered(start);
   await session.press('Next');
   return session;
 }
-async function endedElsewhere() {
-  const session = await answered();
+async function ending(start?: Start) {
+  const session = await answered(start);
+  session.hold('endPracticeSession');
+  await session.press('End session');
+  return session;
+}
+async function endedElsewhere(start?: Start) {
+  const session = await answered(start);
   await session.endElsewhere();
   return session;
 }
 
 /** The session runs, and a request is on its way. */
-const waitingStages: Record<string, Stage<WhenRunning>> = {
+const waitingStages: Record<string, WaitingStage<WhenRunning>> = {
   'the first question loads': {
-    reach: () => first({ hold: 'getSessionQuestion' }),
+    reach: (start) => first({ ...start, hold: 'getSessionQuestion' }),
     shows: 'loading',
     reply: ['question 1'],
     replyWhileAway: ['loading', 'question 1'],
@@ -55,10 +66,11 @@ const waitingStages: Record<string, Stage<WhenRunning>> = {
     back: ['loading', 'loading', 'question 1'],
     endedLook: ['loading', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
   'an answer is being sent': {
-    reach: async () => {
-      const session = await chosen();
+    reach: async (start) => {
+      const session = await chosen(start);
       session.hold('submitAnswer');
       await session.press('Submit');
       return session;
@@ -71,10 +83,11 @@ const waitingStages: Record<string, Stage<WhenRunning>> = {
     back: ['loading', 'loading', 'question 2'],
     endedLook: ['question 1, chosen, off', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
   'the next question loads': {
-    reach: async () => {
-      const session = await answered();
+    reach: async (start) => {
+      const session = await answered(start);
       session.hold('getSessionQuestion');
       await session.press('Next');
       return session;
@@ -87,14 +100,10 @@ const waitingStages: Record<string, Stage<WhenRunning>> = {
     back: ['loading', 'loading', 'question 2'],
     endedLook: ['question 1, loading, off', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
   'the session is being ended': {
-    reach: async () => {
-      const session = await answered();
-      session.hold('endPracticeSession');
-      await session.press('End session');
-      return session;
-    },
+    reach: ending,
     shows: 'question 1, loading, chosen, off, explained',
     reply: ['summary'],
     replyWhileAway: ['loading', 'summary'],
@@ -106,11 +115,16 @@ const waitingStages: Record<string, Stage<WhenRunning>> = {
     back: ['loading', 'summary', 'summary'],
     endedLook: ['question 1, loading, chosen, off, explained', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
+    // Another tab can no longer end the session then.
+    ifDone: { endedLook: 'cannot happen', endedBack: 'cannot happen' },
   },
 };
 
 /** The session runs, and nothing is on its way. */
-const quietStages: Record<string, Stage<Exclude<WhenRunning, WhenWaiting>>> = {
+const quietStages: Record<
+  string,
+  QuietStage<Exclude<WhenRunning, WhenWaiting>>
+> = {
   'the first question failed': {
     reach: () => first({ fail: questionActions.getSessionQuestion }),
     shows: 'failed',
@@ -192,10 +206,10 @@ const quietStages: Record<string, Stage<Exclude<WhenRunning, WhenWaiting>>> = {
 };
 
 /** The session has ended, and its results are on their way. */
-const endingStages: Record<string, Stage<WhenEnded>> = {
+const endingStages: Record<string, WaitingStage<WhenEnded>> = {
   'the results load': {
-    reach: async () => {
-      const session = await endedElsewhere();
+    reach: async (start) => {
+      const session = await endedElsewhere(start);
       session.hold('getPracticeSessionSummary');
       await session.press('Next');
       return session;
@@ -206,11 +220,12 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     noReply: ['failed', 'failed'],
     backLater: ['loading', 'loading', 'summary'],
     back: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
 };
 
 /** The session has ended, and nothing is on its way. */
-const endedStages: Record<string, Stage<'back'>> = {
+const endedStages: Record<string, QuietStage<'back'>> = {
   'the results failed': {
     reach: async () => {
       const session = await endedElsewhere();
@@ -238,3 +253,30 @@ testEveryPair('a tutor page', {
   ...endingStages,
   ...endedStages,
 });
+
+// Only the results could show what the late reply found, and they fail.
+it.each([
+  // Whatever the learner does next finds the session ended.
+  { question: 'is on the page', shows: 'question 2' },
+  // Its question list says so at once, and then the results can be read.
+  { question: 'is on its way', shows: 'summary' },
+])(
+  'a tutor page leaves the next visit alone when its question $question and a late reply finds the session ended',
+  async ({ question, shows }) => {
+    const session = await ending();
+    await session.leave();
+    const questionArrives = session.server.holdReply('getSessionQuestion');
+    await session.comeBack();
+    if (question === 'is on the page') questionArrives();
+    await session.wait(1);
+    await session.endElsewhere();
+    session.failOnce(practiceActions.getPracticeSessionSummary);
+
+    await session.reply();
+    questionArrives();
+    await session.wait(1);
+    session.server.takeRefusals();
+
+    expect(stageOnScreen()).toBe(shows);
+  },
+);

@@ -255,10 +255,12 @@ export async function submitAnswerForQuestion(input: {
   });
 }
 
-/** Shows a state only if the visit that asked for it still lasts. */
-export type ForThisVisit = (
-  show: (state: LoadState) => void,
-) => (state: LoadState) => void;
+/** Takes a report only as long as the visit lasts that asked for it. */
+export type ForThisVisit = <TArgs extends unknown[]>(
+  report: (...args: TArgs) => void,
+) => (...args: TArgs) => void;
+/** Without a page around it, a hook has no visits to tell apart. */
+export const forEveryVisit: ForThisVisit = (report) => report;
 
 export type EndSessionEffects = {
   onExamEnded?: (() => void) | undefined;

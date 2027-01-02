@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type OpenSession,
+  type Start,
   stageOnScreen,
 } from './practice-session-stages-test-helpers';
 
@@ -88,22 +89,47 @@ export type WhenEnded = WhenWaiting | 'back';
  */
 export type Outcome = [then: string, ...afterEachReply: string[]];
 
-export type Stage<TEvent extends EventKey> = {
-  /** Takes a learner there. The clock starts with this many seconds. */
-  reach: (start?: { secondsLeft: number }) => Promise<OpenSession>;
+type Outcomes<TEvent extends EventKey> = {
+  /** Takes a learner there. */
+  reach: (start?: Start) => Promise<OpenSession>;
   shows: string;
 } & Record<TEvent, Outcome>;
 
-type Stages = Record<
-  string,
-  Pick<Stage<never>, 'reach' | 'shows'> & Partial<Record<EventKey, Outcome>>
->;
+const CANNOT_HAPPEN = 'cannot happen';
+
+/** Nothing is on its way, so every event finds the server up to date. */
+export type QuietStage<TEvent extends EventKey> = Outcomes<TEvent>;
+
+/** A request is on its way, or its reply is. */
+export type WaitingStage<TEvent extends EventKey> = Outcomes<TEvent> & {
+  /**
+   * The same, when the server has done the request already, and only its reply
+   * is on its way. Such a reply knows nothing of the event. An event that is
+   * not listed has the same outcome as above.
+   */
+  ifDone:
+    | typeof CANNOT_HAPPEN
+    | Partial<Record<TEvent, Outcome | typeof CANNOT_HAPPEN>>;
+};
+
+type Stage = Pick<Outcomes<never>, 'reach' | 'shows'> &
+  Partial<Record<EventKey, Outcome>> &
+  Partial<Pick<WaitingStage<EventKey>, 'ifDone'>>;
+
+/** What to expect if only the reply is late. Null if that cannot happen. */
+function outcomeIfDone(stage: Stage, event: EventKey): Outcome | null {
+  // Nothing comes between the request and its reply.
+  if (!stage.ifDone || event === 'reply') return null;
+  const other =
+    stage.ifDone === CANNOT_HAPPEN ? CANNOT_HAPPEN : stage.ifDone[event];
+  return other === CANNOT_HAPPEN ? null : (other ?? stage[event] ?? null);
+}
 
 /**
  * Each event in each stage, and what the learner sees then. When two replies
  * are on their way, the page must end up in the same stage in either order.
  */
-export function testEveryPair(page: string, stages: Stages): void {
+export function testEveryPair(page: string, stages: Record<string, Stage>) {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2027-01-01T12:00:00Z') });
   });
@@ -113,47 +139,65 @@ export function testEveryPair(page: string, stages: Stages): void {
     vi.resetAllMocks();
   });
 
-  describe.each(Object.entries(stages))(`${page}, when %s`, (_, stage) => {
-    for (const [key, [event, happens]] of Object.entries(events)) {
-      const expected = stage[key as EventKey];
-      if (!expected) continue;
-      const [then, ...afterEachReply] = expected;
+  function testPair(
+    stage: Stage,
+    key: EventKey,
+    name: string,
+    [then, ...afterEachReply]: Outcome,
+    start?: Start,
+  ) {
+    const [, happens] = events[key];
+    async function arrive() {
+      const session = await stage.reach({
+        ...start,
+        ...(key === 'zero' && { secondsLeft: SECONDS_LEFT }),
+      });
+      await expect.poll(stageOnScreen).toBe(stage.shows);
+      await happens(session);
+      return session;
+    }
 
-      async function arrive() {
-        const session = await stage.reach(
-          key === 'zero' ? { secondsLeft: SECONDS_LEFT } : undefined,
-        );
-        await expect.poll(stageOnScreen).toBe(stage.shows);
-        await happens(session);
-        return session;
+    it(name, async () => {
+      const session = await arrive();
+      await expect.poll(stageOnScreen).toBe(then);
+      for (const shown of afterEachReply) {
+        await session.reply();
+        await expect.poll(stageOnScreen).toBe(shown);
       }
+      expect(session.isWaiting()).toBe(false);
+      await expectNothingLost(session);
+    });
 
-      it(`and ${event}`, async () => {
-        const session = await arrive();
-        await expect.poll(stageOnScreen).toBe(then);
-        for (const shown of afterEachReply) {
-          await session.reply();
-          await expect.poll(stageOnScreen).toBe(shown);
-        }
-        expect(session.isWaiting()).toBe(false);
-        expectOnlyRefusalsOfAnEnd(session);
-      });
+    // Once the page has given up on a request, the order decides what the
+    // server has stored when it answers the next one.
+    if (key === 'backLater' || afterEachReply.length < 2) return;
+    it(`${name}, with the replies in reverse`, async () => {
+      const session = await arrive();
+      while (session.isWaiting()) await session.reply('newest');
+      await expect.poll(stageOnScreen).toBe(afterEachReply.at(-1));
+      await expectNothingLost(session);
+    });
+  }
 
-      // Once the page has given up on a request, the order decides what the
-      // server has stored when it answers the next one.
-      if (key === 'backLater' || afterEachReply.length < 2) continue;
-      it(`and ${event}, with the replies in reverse`, async () => {
-        const session = await arrive();
-        while (session.isWaiting()) await session.reply('newest');
-        await expect.poll(stageOnScreen).toBe(afterEachReply.at(-1));
-        expectOnlyRefusalsOfAnEnd(session);
-      });
+  describe.each(Object.entries(stages))(`${page}, when %s`, (_, stage) => {
+    for (const key of Object.keys(events) as EventKey[]) {
+      const [event] = events[key];
+      const outcome = stage[key];
+      if (outcome) testPair(stage, key, `and ${event}`, outcome);
+      const ifDone = outcomeIfDone(stage, key);
+      if (ifDone)
+        testPair(stage, key, `done, and ${event}`, ifDone, {
+          isDoneAtOnce: true,
+        });
     }
   });
 }
 
-/** The server refuses a session that has ended, and nothing else. */
-function expectOnlyRefusalsOfAnEnd({ server }: OpenSession) {
+async function expectNothingLost(session: OpenSession) {
+  expect(await session.isChoiceKept()).toBe(true);
+
+  // The server refuses a session that has ended, and nothing else.
+  const { server } = session;
   const codes = new Set(server.refusals.map(({ code }) => code));
   if (codes.size > 0) server.takeRefusals();
   codes.delete('NOT_FOUND');

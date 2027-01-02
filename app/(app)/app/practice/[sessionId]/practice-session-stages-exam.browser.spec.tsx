@@ -4,9 +4,10 @@ import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 import {
   type EventKey,
+  type QuietStage,
   SECONDS_LEFT,
-  type Stage,
   testEveryPair,
+  type WaitingStage,
   type WhenEnded,
   type WhenWaiting,
 } from './practice-session-stages-table-test-helpers';
@@ -14,6 +15,7 @@ import {
   type OpenSession,
   offeredOnScreen,
   openSession,
+  type Start,
   stageOnScreen,
 } from './practice-session-stages-test-helpers';
 
@@ -22,23 +24,23 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const first = (start?: object) => openSession('exam', start);
-async function chosen(start?: object) {
+const first = (start?: Start) => openSession('exam', start);
+async function chosen(start?: Start) {
   const exam = await first(start);
   await exam.choose();
   return exam;
 }
-async function second(start?: object) {
+async function second(start?: Start) {
   const exam = await chosen(start);
   await exam.press('Next');
   return exam;
 }
-async function review(start?: object) {
+async function review(start?: Start) {
   const exam = await second(start);
   await exam.press('Review & Submit');
   return exam;
 }
-async function submitting(start?: object) {
+async function submitting(start?: Start) {
   const exam = await review(start);
   exam.hold('finalizeExamAnswers');
   await exam.press('Submit exam', 'Confirm submit');
@@ -46,7 +48,7 @@ async function submitting(start?: object) {
 }
 
 /** The exam runs, and a request is on its way. */
-const waitingStages: Record<string, Stage<EventKey>> = {
+const waitingStages: Record<string, WaitingStage<EventKey>> = {
   'an answered exam opens': {
     reach: (start) =>
       first({ ...start, isAnswered: true, hold: 'getPracticeSessionReview' }),
@@ -61,6 +63,11 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['loading', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: {
+      endedLook: ['loading', 'review'],
+      abandonedLook: ['loading', 'review'],
+      abandonedBack: ['loading', 'loading', 'gone'],
+    },
   },
   'the first question loads': {
     reach: (start) => first({ ...start, hold: 'getSessionQuestion' }),
@@ -75,6 +82,10 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['loading', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: {
+      zero: ['loading', 'time is up', 'summary'],
+      abandonedBack: ['loading', 'loading', 'gone'],
+    },
   },
   'a choice is being saved': {
     reach: async (start) => {
@@ -98,6 +109,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['summary', 'summary', 'summary'],
     abandonedLook: ['question 1, chosen, off', 'gone'],
     abandonedBack: ['gone', 'gone', 'gone'],
+    ifDone: {},
   },
   'the next question loads': {
     reach: async (start) => {
@@ -117,6 +129,10 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['question 1, loading, off', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: {
+      zero: ['time is up', 'time is up', 'summary'],
+      abandonedBack: ['loading', 'loading', 'gone'],
+    },
   },
   'the time on a question is being saved': {
     reach: async (start) => {
@@ -137,6 +153,10 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['question 1, off', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: {
+      endedBack: ['loading', 'question 1, loading, off', 'summary'],
+      abandonedBack: ['loading', 'question 1, loading, off', 'gone'],
+    },
   },
   'a mark is being saved': {
     reach: async (start) => {
@@ -167,6 +187,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['summary', 'summary', 'summary'],
     abandonedLook: ['question 1, chosen', 'gone'],
     abandonedBack: ['gone', 'gone', 'gone'],
+    ifDone: { zero: ['time is up', 'summary', 'summary'] },
   },
   'a mark is being saved on a question without a choice': {
     reach: async (start) => {
@@ -186,6 +207,10 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['question 1', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: {
+      zero: ['time is up', 'summary', 'summary'],
+      abandonedBack: ['loading', 'loading', 'gone'],
+    },
   },
   'the review loads': {
     reach: async (start) => {
@@ -205,6 +230,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['review loading', 'gone'],
     abandonedBack: ['loading', 'gone', 'gone'],
+    ifDone: { abandonedBack: ['loading', 'loading', 'gone'] },
   },
   'the exam is being submitted': {
     reach: submitting,
@@ -219,11 +245,21 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['submitting', 'summary', 'summary'],
     abandonedLook: ['submitting', 'gone'],
     abandonedBack: ['submitting', 'gone', 'gone'],
+    // Another tab can no longer end the exam or abandon it then.
+    ifDone: {
+      endedLook: 'cannot happen',
+      endedBack: 'cannot happen',
+      abandonedLook: 'cannot happen',
+      abandonedBack: 'cannot happen',
+    },
   },
 };
 
 /** The exam runs, and nothing is on its way. */
-const quietStages: Record<string, Stage<Exclude<EventKey, WhenWaiting>>> = {
+const quietStages: Record<
+  string,
+  QuietStage<Exclude<EventKey, WhenWaiting>>
+> = {
   // The page knows nothing of the exam yet, its clock included.
   'the first question failed': {
     reach: (start) =>
@@ -344,10 +380,10 @@ const quietStages: Record<string, Stage<Exclude<EventKey, WhenWaiting>>> = {
 };
 
 /** The exam has ended, and a request is on its way. */
-const endingStages: Record<string, Stage<WhenEnded>> = {
+const endingStages: Record<string, WaitingStage<WhenEnded>> = {
   'the last answer is being submitted at zero': {
-    reach: async () => {
-      const exam = await chosen({ secondsLeft: SECONDS_LEFT });
+    reach: async (start) => {
+      const exam = await chosen({ ...start, secondsLeft: SECONDS_LEFT });
       exam.hold('submitExpiredExam');
       await exam.runOutOfTime();
       return exam;
@@ -359,10 +395,11 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     noReply: ['time is up', 'summary'],
     backLater: ['time is up', 'summary', 'summary'],
     back: ['time is up', 'summary', 'summary'],
+    ifDone: {},
   },
   'the exam is gone, and its submission is on its way': {
-    reach: async () => {
-      const exam = await second();
+    reach: async (start) => {
+      const exam = await second(start);
       exam.failOnce(practiceActions.getPracticeSessionReview);
       await exam.press('Review & Submit');
       exam.hold('getPracticeSessionTiming');
@@ -379,10 +416,11 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     noReply: ['gone', 'gone'],
     backLater: ['loading', 'gone', 'gone'],
     back: ['loading', 'gone', 'gone'],
+    ifDone: 'cannot happen',
   },
   'the results load': {
-    reach: async () => {
-      const exam = await second();
+    reach: async (start) => {
+      const exam = await second(start);
       await exam.endElsewhere();
       exam.hold('getPracticeSessionSummary');
       await exam.press('Review & Submit');
@@ -394,10 +432,11 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     noReply: ['failed', 'failed'],
     backLater: ['loading', 'loading', 'summary'],
     back: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
   'the answers load': {
-    reach: async () => {
-      const exam = await submitting();
+    reach: async (start) => {
+      const exam = await submitting(start);
       exam.hold('getCompletedSessionQuestionsWithFeedback');
       await exam.reply();
       return exam;
@@ -408,11 +447,12 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     noReply: ['answers failed', 'answers failed'],
     backLater: ['loading', 'loading', 'summary'],
     back: ['loading', 'loading', 'summary'],
+    ifDone: {},
   },
 };
 
 /** The exam has ended, and nothing is on its way. */
-const endedStages: Record<string, Stage<'back'>> = {
+const endedStages: Record<string, QuietStage<'back'>> = {
   'the results failed': {
     reach: async () => {
       const exam = await second();
@@ -470,6 +510,73 @@ testEveryPair('an exam page', {
   ...quietStages,
   ...endingStages,
   ...endedStages,
+});
+
+it('an exam page offers to read the results again when a late save says that the exam has ended', async () => {
+  const exam = await first();
+  await exam.wait(2);
+  exam.hold('saveExamDraftAnswer');
+  await exam.press('Next');
+  await exam.leave();
+  // The server answers the return just before the other tab ends the exam.
+  const questionArrives = exam.server.holdReply('getSessionQuestion');
+  await exam.comeBack();
+  await exam.endElsewhere();
+  exam.failOnce(practiceActions.getPracticeSessionSummary);
+
+  await exam.reply();
+  questionArrives();
+  await exam.wait(1);
+  exam.server.takeRefusals();
+
+  expect(stageOnScreen()).toBe('failed');
+  await exam.press('Try again');
+  expect(stageOnScreen()).toBe('summary');
+});
+
+it('an exam page shows each question its own mark', async () => {
+  const exam = await first();
+  await exam.press('Mark for review', 'Next');
+  expect(stageOnScreen()).toBe('question 2');
+
+  await exam.press('Review & Submit', /Second stem/);
+  expect(stageOnScreen()).toBe('question 2');
+
+  await exam.press('Review & Submit', /First stem/);
+  expect(stageOnScreen()).toBe('question 1, marked');
+});
+
+it('an exam page takes a mark away that the server no longer has', async () => {
+  const exam = await first();
+  await exam.press('Mark for review');
+  // The page keeps a question whose choice is not saved yet.
+  await exam.choose();
+  exam.hold('setPracticeSessionQuestionMark');
+  await exam.press('Unmark review');
+  await exam.leave();
+  await exam.wait(9);
+  exam.hold('getPracticeSessionReview');
+  await exam.comeBack();
+
+  // The page gives up on the first reply, so it learns this from the list.
+  await exam.wait(7);
+  expect(stageOnScreen()).toBe('question 1, chosen, marked, failed');
+  await exam.reply();
+  await exam.reply();
+
+  expect(stageOnScreen()).toBe('question 1, chosen, failed');
+});
+
+it('an exam page says that it loads while a question opens from the review', async () => {
+  const exam = await review();
+  const shown = new Set<string>();
+  const observer = new MutationObserver(() => shown.add(stageOnScreen()));
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  await exam.press(/First stem/);
+  observer.disconnect();
+
+  expect([...shown]).toEqual(['loading', 'question 1, chosen']);
 });
 
 it.each<[string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]>([

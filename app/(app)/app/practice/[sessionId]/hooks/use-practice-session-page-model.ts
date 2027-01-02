@@ -74,10 +74,10 @@ export function usePracticeSessionPageModel(
   // Next keeps a page that the learner leaves, so a request can outlast the
   // visit that sent it. What it reports then is about a screen that is gone.
   const endedVisitsRef = useRef(0);
-  const forThisVisit = useCallback<ForThisVisit>((show) => {
+  const forThisVisit = useCallback<ForThisVisit>((report) => {
     const endedVisits = endedVisitsRef.current;
-    return (state) => {
-      if (endedVisitsRef.current === endedVisits) show(state);
+    return (...args) => {
+      if (endedVisitsRef.current === endedVisits) report(...args);
     };
   }, []);
   const expiryAttemptRef = useRef<{
@@ -139,13 +139,18 @@ export function usePracticeSessionPageModel(
     [sessionId],
   );
 
+  const onReviewEnded = useCallback(
+    (canCommit: () => boolean) => {
+      fireAndForget(
+        recoverSession({ reason: 'review-ended', canCommit }),
+        logUnhandledAsyncError,
+      );
+    },
+    [recoverSession],
+  );
   const onExamEnded = useCallback(() => {
-    if (!canUpdateExam()) return;
-    fireAndForget(
-      recoverSession({ reason: 'ended', canCommit: isMounted }),
-      logUnhandledAsyncError,
-    );
-  }, [canUpdateExam, isMounted, recoverSession]);
+    if (canUpdateExam()) onReviewEnded(isMounted);
+  }, [canUpdateExam, isMounted, onReviewEnded]);
 
   const questionFlow = usePracticeSessionQuestionFlow({
     sessionId,
@@ -173,16 +178,6 @@ export function usePracticeSessionPageModel(
       questionFlow.setLoadState({ status: 'error', message });
     },
     [questionFlow.resetQuestionState, questionFlow.setLoadState],
-  );
-
-  const onReviewEnded = useCallback(
-    (canCommit: () => boolean) => {
-      fireAndForget(
-        recoverSession({ reason: 'review-ended', canCommit }),
-        logUnhandledAsyncError,
-      );
-    },
-    [recoverSession],
   );
 
   // The list and the question both hold the question's mark. The list is newer:

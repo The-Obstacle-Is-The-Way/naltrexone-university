@@ -13,6 +13,7 @@ import {
   type EndSessionInput,
   endSession,
   type ForThisVisit,
+  forEveryVisit,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import type { LoadState } from '@/app/(app)/app/practice/practice-page-logic';
 import type {
@@ -84,6 +85,7 @@ export type UsePracticeSessionReviewStageInput = {
 export function usePracticeSessionReviewStage(
   input: UsePracticeSessionReviewStageInput,
 ) {
+  const { forThisVisit = forEveryVisit } = input;
   const [summary, setSummaryState] = useState<EndPracticeSessionOutput | null>(
     null,
   );
@@ -104,10 +106,11 @@ export function usePracticeSessionReviewStage(
         sessionId: input.sessionId,
         endSessionIdempotencyKey: endSessionIdempotencyKeyRef.current,
         finalizeSessionFn: input.endPracticeSessionFn,
-        onResultsUnavailable: input.onResultsUnavailable,
+        onResultsUnavailable:
+          input.onResultsUnavailable &&
+          forThisVisit(input.onResultsUnavailable),
         getPracticeSessionSummaryFn: input.getPracticeSessionSummaryFn,
-        setLoadState:
-          input.forThisVisit?.(input.setLoadState) ?? input.setLoadState,
+        setLoadState: forThisVisit(input.setLoadState),
         setSummary: examResults.setSummary,
         resetQuestionState: input.resetQuestionState,
         rotateIdempotencyKey: () => {
@@ -118,7 +121,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.endPracticeSessionFn,
-      input.forThisVisit,
+      forThisVisit,
       input.onResultsUnavailable,
       input.getPracticeSessionSummaryFn,
       input.isMounted,
@@ -164,7 +167,7 @@ export function usePracticeSessionReviewStage(
         },
         isMounted: input.canUpdateExam ?? input.isMounted,
         ...options,
-        setLoadState: input.forThisVisit?.(setLoadState) ?? setLoadState,
+        setLoadState: forThisVisit(setLoadState),
       }).finally(() => {
         if (pendingSubmission.current?.result === result)
           pendingSubmission.current = null;
@@ -175,7 +178,7 @@ export function usePracticeSessionReviewStage(
     [
       examResults.setSummary,
       input.canUpdateExam,
-      input.forThisVisit,
+      forThisVisit,
       input.onExamEnded,
       input.finalizeExamAnswersFn,
       input.getPracticeSessionSummaryFn,

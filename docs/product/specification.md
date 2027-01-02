@@ -167,7 +167,7 @@ export type ActionResult<T> =
     };
 ```
 
-`NOT_FOUND` for a practice session has `details.reason` set to `practice_session_not_found`, which tells it from a question that was not found. The practice page then offers only the way to the dashboard.
+A request that reads or changes a practice session which the learner does not have gets `NOT_FOUND` with `details.reason` set to `practice_session_not_found`. That tells it from a question that was not found, and the practice page then offers only the way to the dashboard. A request that only names a session, such as a rating, gives no reason.
 
 ### 4.4 Route Handlers (API Endpoints)
 
