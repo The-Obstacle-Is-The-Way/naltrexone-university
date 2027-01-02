@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation';
 import { ROUTES } from '@/lib/routes';
 import { getSubscriptionPlanFromPriceId } from '@/src/adapters/config/stripe-prices';
-import { isOwnFailure } from '@/src/adapters/controllers/action-result';
 import {
   stripeSubscriptionEndsByPeriodEnd,
   stripeSubscriptionStatusToSubscriptionStatus,
 } from '@/src/adapters/gateways/stripe';
 import { callStripeWithRetry } from '@/src/adapters/gateways/stripe/stripe-retry';
+import { isOwnFailure } from '@/src/adapters/shared/own-failure';
 import { CHECKOUT_SUCCESS_RATE_LIMIT } from '@/src/adapters/shared/rate-limits';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import { isSubscriptionObservationAttemptsExhaustedError } from '@/src/application/errors';
