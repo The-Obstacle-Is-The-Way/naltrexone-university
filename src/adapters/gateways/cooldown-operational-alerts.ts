@@ -149,31 +149,43 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
       }
 
       localCooldown.holdUntil(alert.kind, nowMs + DATABASE_RECOVERY_MS);
-      const isFirst = localCooldown.admit('database_unavailable', nowMs);
-      if (isFirst) {
-        await this.send('database_unavailable', 1, sharedCooldown, nowMs);
-      }
+      const databaseOutcome = await this.reportDatabaseOnce(nowMs);
       const lateCooldown = await this.sharedCooldownOnceCounted(
         counted,
         alert.kind,
         LATE_COUNT_TIMEOUT_MS,
       );
-      const outcome =
-        lateCooldown === 'unavailable'
-          ? 'suppressed'
-          : await this.sendUnlessHeldBack(alert, lateCooldown, nowMs);
-      return isFirst ? 'sent' : outcome;
+      if (lateCooldown === 'unavailable') return databaseOutcome;
+      const outcome = await this.sendUnlessHeldBack(alert, lateCooldown, nowMs);
+      return outcome === 'sent' ? outcome : databaseOutcome;
     } catch (error) {
-      try {
-        this.deps.logger.error(
-          { alertKind: alert.kind, error: projectSafeErrorDiagnostics(error) },
-          'operational_alert_send_failed',
-        );
-      } catch {
-        // An alert that cannot be sent must not change the caller's outcome.
-      }
-      return 'failed';
+      return this.sendFailed(alert.kind, error);
     }
+  }
+
+  private async reportDatabaseOnce(
+    nowMs: number,
+  ): Promise<OperationalAlertOutcome> {
+    const kind = 'database_unavailable';
+    if (!this.deps.localCooldown.admit(kind, nowMs)) return 'suppressed';
+    try {
+      await this.send(kind, 1, 'unavailable', nowMs);
+      return 'sent';
+    } catch (error) {
+      return this.sendFailed(kind, error);
+    }
+  }
+
+  private sendFailed(kind: OperationalAlertKind, error: unknown): 'failed' {
+    try {
+      this.deps.logger.error(
+        { alertKind: kind, error: projectSafeErrorDiagnostics(error) },
+        'operational_alert_send_failed',
+      );
+    } catch {
+      // An alert that cannot be sent must not change the caller's outcome.
+    }
+    return 'failed';
   }
 
   private async sendUnlessHeldBack(

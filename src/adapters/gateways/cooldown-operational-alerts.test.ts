@@ -32,7 +32,7 @@ function taken() {
 
 function setup(
   limiterResults: ConstructorParameters<typeof FakeRateLimiter>[0] = [],
-  options: { failSend?: Error } = {},
+  options: { failSend?: Error; failOnly?: OperationalAlert['kind'] } = {},
 ) {
   const sent: OperationalAlertEvent[] = [];
   const rateLimiter = new FakeRateLimiter(limiterResults);
@@ -42,7 +42,8 @@ function setup(
   const alerts = new CooldownOperationalAlerts({
     rateLimiter,
     send: async (event) => {
-      if (options.failSend) throw options.failSend;
+      const { failSend, failOnly = event.kind } = options;
+      if (failSend && failOnly === event.kind) throw failSend;
       sent.push(event);
     },
     logger,
@@ -335,12 +336,48 @@ describe('CooldownOperationalAlerts', () => {
       ]);
     });
 
+    it('still names what failed when the email about the database cannot go out', async () => {
+      vi.useFakeTimers();
+      const count = createDeferred<ReturnType<typeof allowed>>();
+      const { alerts, sent, logger } = setup([count.promise], {
+        failSend: new Error('Sentry did not answer'),
+        failOnly: 'database_unavailable',
+      });
+      const raised = alerts.raise(failed);
+      await vi.advanceTimersByTimeAsync(SHARED_COOLDOWN_TIMEOUT_MS);
+
+      count.resolve(allowed());
+
+      await expect(raised).resolves.toBe('sent');
+      expect(kindsOf(sent)).toEqual(['webhook_failed.stripe']);
+      expect(logger.errorCalls).toEqual([
+        {
+          context: expect.objectContaining({
+            alertKind: 'database_unavailable',
+          }),
+          msg: 'operational_alert_send_failed',
+        },
+      ]);
+    });
+
+    it('says that the database email failed when nothing else goes out', async () => {
+      vi.useFakeTimers();
+      const { alerts } = setup([new Promise<never>(() => {})], {
+        failSend: new Error('Sentry did not answer'),
+      });
+      const raised = alerts.raise(failed);
+
+      await vi.advanceTimersByTimeAsync(SHARED_COOLDOWN_TIMEOUT_MS + 10_000);
+
+      await expect(raised).resolves.toBe('failed');
+    });
+
     it('sends no more when another server has named it', async () => {
       const { alerts, sent, rateLimiter, advance, count, raised } =
         await raiseWithLateCount();
 
       count.resolve(taken());
-      await raised;
+      await expect(raised).resolves.toBe('sent');
       advance(5 * 60_000);
       await expect(alerts.raise(failed)).resolves.toBe('suppressed');
 
