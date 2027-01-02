@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { POST as submitExam } from '@/app/api/practice/exam-submission/route';
 import * as schema from '@/db/schema';
 import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
 import { OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX } from '@/src/adapters/gateways/cooldown-operational-alerts';
@@ -88,5 +89,24 @@ describe('a request that the server refuses', () => {
     ).resolves.toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
 
     expect(afterReply).toEqual([]);
+  });
+
+  // The one request that is not a server action.
+  it.each([
+    ['without an exam', 'https://example.org', 200],
+    ['that seems to come from another site', 'https://example.net', 403],
+  ])('reports an exam submission %s', async (_case, origin, status) => {
+    process.env.NEXT_PUBLIC_SKIP_CLERK = 'false';
+
+    const response = await submitExam(
+      new Request('https://example.org/api/practice/exam-submission', {
+        method: 'POST',
+        headers: { origin, host: 'example.org' },
+        body: '{}',
+      }),
+    );
+
+    expect(response.status).toBe(status);
+    expect(afterReply.splice(0)).toHaveLength(1);
   });
 });

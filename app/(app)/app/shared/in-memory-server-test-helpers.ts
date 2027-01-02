@@ -302,9 +302,7 @@ export function connectPageTo(server: InMemoryServer) {
           controllers.createPracticeControllerDeps(),
         ),
       ),
-    async ({ message }) => {
-      throw new Error(message);
-    },
+    notNeededByThePages,
   );
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (url !== ROUTES.EXAM_SUBMISSION) return fetch(url, init);
