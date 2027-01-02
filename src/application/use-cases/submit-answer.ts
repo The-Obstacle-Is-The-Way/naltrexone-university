@@ -90,9 +90,12 @@ export class SubmitAnswerUseCase {
     const session = input.sessionId
       ? await this.sessions.findByIdAndUserId(input.sessionId, input.userId)
       : null;
+    if (input.sessionId && !session) {
+      throw practiceSessionNotFoundError();
+    }
     // A session item is shown and graded as the revision it was bound to
-    // (ADR-021). Any other request reads the current revision, and the checks
-    // below refuse a missing session or a question outside it.
+    // (ADR-021). Any other request reads the current revision, and the check
+    // below refuses a question outside the session.
     const item =
       session?.questionStates.find(
         (state) => state.questionId === input.questionId,
@@ -175,10 +178,6 @@ export class SubmitAnswerUseCase {
           'Retry parent attempt does not belong to the requested question',
         );
       }
-    }
-
-    if (input.sessionId && !session) {
-      throw practiceSessionNotFoundError();
     }
 
     if (session && !session.questionIds.includes(question.id)) {
