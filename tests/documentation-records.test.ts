@@ -575,10 +575,12 @@ describe('records command', () => {
   it('audits a large tree outside a Git work tree', () => {
     const root = fixture();
     const files: Record<string, string> = {};
-    for (let i = 0; i < 2_000; i += 1)
-      files[`docs/many/${'x'.repeat(40)}-${i}.md`] = '# Page';
+    // Deep folders make the list long (147 KB) with few files, since making
+    // thousands takes longer than the test may on a busy disk.
+    const folder = `docs/${Array(4).fill('x'.repeat(180)).join('/')}`;
+    for (let i = 0; i < 200; i += 1) files[`${folder}/${i}.md`] = '# Page';
     populate(root, files);
-    expect(readDocumentationFiles(root).size).toBeGreaterThan(2_000);
+    expect(readDocumentationFiles(root).size).toBeGreaterThan(200);
   });
 
   // `git check-ignore` exits 1 when nothing is ignored, and 128 outside a
