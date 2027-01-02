@@ -122,6 +122,14 @@ describe('app/(app)/app/history/history-search-params', () => {
     it('returns null when tag param is an empty array', () => {
       expect(parseTagSlugFilter([])).toBeNull();
     });
+
+    // The server refuses such text, and a refusal alerts the owner (DEBT-559).
+    it.each([
+      ['a NUL character', 'opioids\u0000'],
+      ['half of an emoji', 'opioids \ud83d'],
+    ])('leaves out text with %s, which no tag can have', (_what, tag) => {
+      expect(parseTagSlugFilter(tag)).toBeNull();
+    });
   });
 
   describe('parseResultFilter', () => {

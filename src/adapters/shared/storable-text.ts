@@ -3,10 +3,17 @@ import type { z } from 'zod';
 const NUL = '\u0000';
 
 /**
- * Refuses text that Postgres cannot hold: with a NUL character, or with half of
- * a surrogate pair, which jsonb does not take. None of our pages sends either.
- * Without this check the database would fail, and a made-up request would count
- * as a failure of our own.
+ * Whether Postgres can hold this text. It cannot hold a NUL character, and its
+ * jsonb cannot hold half of a surrogate pair.
+ */
+export function isStorableText(text: string): boolean {
+  return !text.includes(NUL) && text.isWellFormed();
+}
+
+/**
+ * Refuses a request with text that Postgres cannot hold. None of our pages
+ * sends any. Without this check the database would fail, and a made-up request
+ * would count as a failure of our own.
  */
 export function refuseUnstorableText(
   value: unknown,
@@ -14,7 +21,7 @@ export function refuseUnstorableText(
   path: string[] = [],
 ): void {
   if (typeof value === 'string') {
-    if (value.includes(NUL) || !value.isWellFormed()) {
+    if (!isStorableText(value)) {
       ctx.addIssue({
         code: 'custom',
         path,

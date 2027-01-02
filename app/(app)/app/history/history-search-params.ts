@@ -1,5 +1,6 @@
 import { ROUTES } from '@/lib/routes';
 import { normalizeSearchParam } from '@/lib/search-params';
+import { isStorableText } from '@/src/adapters/shared/storable-text';
 import {
   MAX_PAGINATION_LIMIT,
   MAX_PAGINATION_OFFSET,
@@ -83,7 +84,7 @@ export function parseTagSlugFilter(
 ): string | null {
   const normalized = normalizeSearchParam(value);
   const trimmed = normalized?.trim();
-  return trimmed ? trimmed : null;
+  return trimmed && isStorableText(trimmed) ? trimmed : null;
 }
 
 export function parseResultFilter(
