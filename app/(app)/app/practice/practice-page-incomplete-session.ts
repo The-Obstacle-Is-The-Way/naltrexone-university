@@ -1,3 +1,8 @@
+import type {
+  discardPracticeSession,
+  endPracticeSession,
+  getIncompletePracticeSession,
+} from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
   getThrownErrorMessage,
@@ -9,6 +14,7 @@ import {
 import { reportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 
 const INCOMPLETE_SESSION_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 const ABANDON_SESSION_TIMEOUT_MS = STANDARD_MUTATION_TIMEOUT_MS;
@@ -44,7 +50,7 @@ export function createIncompleteSessionLoadGuard(): IncompleteSessionLoadGuard {
 
 type LoadIncompleteSessionInput<T> = {
   getIncompletePracticeSessionFn: (
-    input: unknown,
+    input: RequestOf<typeof getIncompletePracticeSession>,
   ) => Promise<ActionResult<T | null>>;
   setIncompleteSessionStatus: (status: IncompleteSessionStatus) => void;
   setIncompleteSessionError: (message: string | null) => void;
@@ -138,8 +144,12 @@ export async function abandonIncompleteSession<T>(input: {
   idempotencyKey: string;
   rotateIdempotencyKey?: () => void;
   mode: 'tutor' | 'exam';
-  endPracticeSessionFn: (input: unknown) => Promise<ActionResult<unknown>>;
-  discardPracticeSessionFn: (input: unknown) => Promise<ActionResult<unknown>>;
+  endPracticeSessionFn: (
+    input: RequestOf<typeof endPracticeSession>,
+  ) => Promise<ActionResult<unknown>>;
+  discardPracticeSessionFn: (
+    input: RequestOf<typeof discardPracticeSession>,
+  ) => Promise<ActionResult<unknown>>;
   setIncompleteSessionStatus: (status: IncompleteSessionStatus) => void;
   setIncompleteSessionError: (message: string | null) => void;
   setIncompleteSession: (session: T | null) => void;

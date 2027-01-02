@@ -3,6 +3,10 @@
 // form data, because a client can call one with any arguments.
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import {
+  type ReportRefusal,
+  reportRefusedRequest,
+} from '@/lib/report-refused-request';
 import { ROUTES } from '@/lib/routes';
 import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
 import type { RemoveBookmarkErrorCode } from './bookmarks-errors';
@@ -19,14 +23,21 @@ export async function removeBookmark(
     setBookmarkFn?: typeof setBookmark;
     revalidatePathFn?: typeof revalidatePath;
     redirectFn?: (url: string) => never;
+    reportRefusal?: ReportRefusal;
   },
 ) {
   const setBookmarkFn = deps?.setBookmarkFn ?? setBookmark;
   const revalidatePathFn = deps?.revalidatePathFn ?? revalidatePath;
   const redirectFn = deps?.redirectFn ?? redirect;
+  const reportRefusal = deps?.reportRefusal ?? reportRefusedRequest;
 
   const questionId = formData.get('questionId');
   if (typeof questionId !== 'string' || questionId === '') {
+    await reportRefusal({
+      request: 'setBookmark',
+      message: 'The form is incomplete',
+      fields: ['questionId'],
+    });
     return redirectFn(failureUrl('missing_question_id'));
   }
 

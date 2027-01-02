@@ -39,11 +39,13 @@ import {
 
 const zRating = z.enum(AllQuestionFeedbackRatings);
 const zCategory = z.enum(AllQuestionFeedbackCategories);
-const zOptionalComment = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
-  z.string().trim().min(1).max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH).nullish(),
-);
+// Details of spaces alone are no details.
+const zOptionalComment = z
+  .string()
+  .trim()
+  .max(MAX_QUESTION_FEEDBACK_COMMENT_LENGTH)
+  .transform((comment) => comment || undefined)
+  .nullish();
 
 const RateQuestionInputSchema = z
   .object({
@@ -131,6 +133,7 @@ const getDeps = createDepsResolver<
 );
 
 export const rateQuestion = createAction({
+  action: 'rateQuestion',
   schema: RateQuestionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -176,6 +179,7 @@ export const rateQuestion = createAction({
 });
 
 export const getQuestionRating = createAction({
+  action: 'getQuestionRating',
   schema: GetQuestionRatingInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -189,6 +193,7 @@ export const getQuestionRating = createAction({
 });
 
 export const submitQuestionReport = createAction({
+  action: 'submitQuestionReport',
   schema: SubmitQuestionReportInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

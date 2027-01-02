@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OperationalAlert } from '@/src/application/ports/operational-alerts';
+import type {
+  OperationalAlert,
+  PageRequest,
+} from '@/src/application/ports/operational-alerts';
 import {
   FakeLogger,
   FakeRateLimiter,
 } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import type { OperationalAlertEvent } from '../shared/operational-alert-events';
 import {
   CooldownOperationalAlerts,
@@ -117,6 +121,158 @@ describe('CooldownOperationalAlerts', () => {
       'renewal_notice_deadline_missed',
       'renewal_notice_outcome_unknown',
     ]);
+  });
+
+  // DEBT-559: any account can set these off, and each request has a kind of
+  // its own. Together they get five in a window.
+  it('sends no alert about a refused request once five others have gone out', async () => {
+    const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
+
+    await expect(
+      alerts.raise({ kind: 'page_request_refused.setBookmark', count: 1 }),
+    ).resolves.toBe('suppressed');
+
+    expect(sent).toEqual([]);
+    expect(rateLimiter.inputs).toEqual([
+      {
+        key: 'operational-alert:page_request_refused.setBookmark',
+        limit: 1,
+        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+      },
+      {
+        key: 'operational-alert:page_request_refused',
+        limit: 5,
+        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+      },
+    ]);
+  });
+
+  it.each([
+    'page_request_refused.createCheckoutSession',
+    'page_request_refused.createPortalSession',
+    'page_request_refused.createTrialPaymentMethodSetupSession',
+  ] as const)('gives %s no limit but its own', async (kind) => {
+    const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
+
+    await expect(alerts.raise({ kind, count: 1 })).resolves.toBe('sent');
+
+    expect(sent.map((event) => event.kind)).toEqual([kind]);
+    expect(rateLimiter.inputs).toHaveLength(1);
+  });
+
+  it('holds the limit of five by itself when the shared one is unavailable', async () => {
+    const requests = [
+      'setBookmark',
+      'submitAnswer',
+      'getNextQuestion',
+      'rateQuestion',
+      'getTags',
+      'startPracticeSession',
+    ] as const;
+    const { alerts, advance } = setup(
+      [...requests, 'again'].map(() => new Error('connection refused')),
+    );
+    const raise = (request: (typeof requests)[number]) =>
+      alerts.raise({ kind: `page_request_refused.${request}`, count: 1 });
+
+    const outcomes: string[] = [];
+    for (const request of requests) outcomes.push(await raise(request));
+    expect(outcomes).toEqual([
+      ...Array.from({ length: 5 }, () => 'sent'),
+      'suppressed',
+    ]);
+
+    advance(OPERATIONAL_ALERT_COOLDOWN_MS);
+    await expect(raise('startPracticeSession')).resolves.toBe('sent');
+  });
+
+  it.each([
+    'page_request_refused.createCheckoutSession',
+    'renewal_notice_deadline_missed',
+  ] as const)(
+    'sends %s after those five when the shared limit is unavailable',
+    async (kind) => {
+      const requests = [
+        'setBookmark',
+        'submitAnswer',
+        'getNextQuestion',
+        'rateQuestion',
+        'getTags',
+      ] as const;
+      const { alerts, sent } = setup(
+        [...requests, kind].map(() => new Error('connection refused')),
+      );
+      for (const request of requests) {
+        await alerts.raise({
+          kind: `page_request_refused.${request}`,
+          count: 1,
+        });
+      }
+      expect(sent).toHaveLength(5);
+
+      await expect(alerts.raise({ kind, count: 1 })).resolves.toBe('sent');
+    },
+  );
+
+  // The shared limiter can take a second to fail, and a window can end in it.
+  it('goes on counting when an alert from the last window comes in late', () => {
+    const cooldown = new LocalAlertCooldown();
+    const lastWindow = Date.parse('2026-10-08T05:59:59Z');
+    const thisWindow = Date.parse('2026-10-08T06:00:01Z');
+    for (let sent = 0; sent < 5; sent += 1)
+      cooldown.admitRefusedRequest(thisWindow);
+
+    cooldown.admitRefusedRequest(lastWindow);
+
+    expect(cooldown.admitRefusedRequest(thisWindow)).toBe(false);
+  });
+
+  it('counts an alert that comes in late in the window that it began in', async () => {
+    const late = createDeferred<never>();
+    const unavailable = new Error('connection refused');
+    const { alerts, sent, advance } = setup([
+      ...Array.from({ length: 5 }, () => unavailable),
+      late.promise,
+      unavailable,
+    ]);
+    const raise = (request: PageRequest) =>
+      alerts.raise({ kind: `page_request_refused.${request}`, count: 1 });
+    await raise('setBookmark');
+    await raise('submitAnswer');
+    await raise('getNextQuestion');
+    await raise('rateQuestion');
+    await raise('getTags');
+
+    const sixth = raise('startPracticeSession');
+    advance(OPERATIONAL_ALERT_COOLDOWN_MS);
+    await expect(raise('getSessionHistory')).resolves.toBe('sent');
+    late.reject(unavailable);
+
+    await expect(sixth).resolves.toBe('suppressed');
+    expect(sent.map((event) => event.window)).toEqual([
+      ...Array.from({ length: 5 }, () => '2026-10-08T00:00:00.000Z'),
+      '2026-10-08T06:00:00.000Z',
+    ]);
+  });
+
+  it('lets a request that the limits held back alert again in the next window', async () => {
+    const { alerts, advance } = setup([
+      allowed(),
+      taken(),
+      allowed(),
+      allowed(),
+    ]);
+    const refused = {
+      kind: 'page_request_refused.setBookmark',
+      count: 1,
+    } as const;
+    // One minute before the window ends, and one minute after.
+    advance(5 * 60 * 60 * 1000 - 60_000);
+    await expect(alerts.raise(refused)).resolves.toBe('suppressed');
+    await expect(alerts.raise(refused)).resolves.toBe('suppressed');
+
+    advance(2 * 60_000);
+    await expect(alerts.raise(refused)).resolves.toBe('sent');
   });
 
   // BUG-323's alert reports the same database failing, so suppressing the

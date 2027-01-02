@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSummary } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-exam-results-continuity.fixtures';
+import type { RefusedRequest } from '@/lib/report-refused-request';
 import { err, ok } from '@/src/adapters/controllers/action-result';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 import { createExamSubmissionHandler } from './handler';
 
 const SITE = 'https://example.org';
@@ -23,9 +25,10 @@ describe('POST /api/practice/exam-submission', () => {
     async (result) => {
       const finalizeExamAnswers = vi.fn(async () => result);
 
-      const response = await createExamSubmissionHandler(finalizeExamAnswers)(
-        post(JSON.stringify(submission)),
-      );
+      const response = await createExamSubmissionHandler(
+        finalizeExamAnswers,
+        reportsNothing,
+      )(post(JSON.stringify(submission)));
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual(result);
@@ -34,8 +37,9 @@ describe('POST /api/practice/exam-submission', () => {
   );
 
   it('accepts the site by the name a proxy in front of it was asked for', async () => {
-    const response = await createExamSubmissionHandler(async () =>
-      ok(createSummary()),
+    const response = await createExamSubmissionHandler(
+      async () => ok(createSummary()),
+      reportsNothing,
     )(
       post('{}', {
         origin: SITE,
@@ -54,21 +58,35 @@ describe('POST /api/practice/exam-submission', () => {
     { host: 'example.org' },
   ])('refuses a submission that is not from this site: %o', async (headers) => {
     const finalizeExamAnswers = vi.fn();
+    const reported: RefusedRequest[] = [];
 
-    const response = await createExamSubmissionHandler(finalizeExamAnswers)(
-      post(JSON.stringify(submission), headers),
-    );
+    const response = await createExamSubmissionHandler(
+      finalizeExamAnswers,
+      async (refused) => {
+        reported.push(refused);
+      },
+    )(post(JSON.stringify(submission), headers));
 
     expect(response.status).toBe(403);
     expect(finalizeExamAnswers).not.toHaveBeenCalled();
+    // DEBT-559: another site cannot send a learner's session with it. So a
+    // signed-in learner meets this only if the check itself is wrong.
+    expect(reported).toEqual([
+      {
+        request: 'finalizeExamAnswers',
+        message: 'The submission seems to come from another site',
+        fields: [],
+      },
+    ]);
   });
 
   it('refuses a body that is not JSON', async () => {
     const finalizeExamAnswers = vi.fn();
 
-    const response = await createExamSubmissionHandler(finalizeExamAnswers)(
-      post('not json'),
-    );
+    const response = await createExamSubmissionHandler(
+      finalizeExamAnswers,
+      reportsNothing,
+    )(post('not json'));
 
     expect(response.status).toBe(400);
     expect(finalizeExamAnswers).not.toHaveBeenCalled();

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationConflictReasons,
+  ApplicationError,
+} from '@/src/application/errors';
 import type {
   TrialCheckoutConsentQuery,
   TrialPaymentMethodSetupOperationInput,
@@ -18,6 +21,13 @@ import { CreateTrialPaymentMethodSetupSessionUseCase } from './create-trial-paym
 
 const userId = 'user_1';
 const trialEndsAt = new Date('2026-08-13T12:00:00Z');
+
+// A correct page can meet this one, so it carries a reason. Any other refused
+// input means that the page is broken (DEBT-559).
+const OFFER_CHANGED = {
+  code: 'VALIDATION_ERROR',
+  details: { reason: ApplicationConflictReasons.SubscriptionOfferChanged },
+};
 
 class FailingSetupOperationRepository extends FakeTrialPaymentMethodSetupOperationRepository {
   override async createPending(
@@ -253,12 +263,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
         successUrl: 'https://app.example.com/app/billing',
         cancelUrl: 'https://app.example.com/app/billing',
       }),
-    ).rejects.toEqual(
-      new ApplicationError(
-        'VALIDATION_ERROR',
-        'The displayed add-card terms have changed. Review the current terms before continuing.',
-      ),
-    );
+    ).rejects.toMatchObject(OFFER_CHANGED);
     expect(payments.trialSetupInputs).toEqual([]);
     await expect(
       operations.findBySessionId('cs_setup_123'),
@@ -269,7 +274,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     const { payments, useCase } = await createUseCase();
     await expect(
       useCase.execute({ ...setupInput, expectedPlan: 'annual' }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject(OFFER_CHANGED);
     expect(payments.trialSetupInputs).toEqual([]);
   });
 
@@ -306,12 +311,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
         ...setupInput,
         expectedTrialEndsAt: new Date(trialEndsAt.getTime() + 1000),
       }),
-    ).rejects.toEqual(
-      new ApplicationError(
-        'VALIDATION_ERROR',
-        'The displayed add-card terms have changed. Review the current terms before continuing.',
-      ),
-    );
+    ).rejects.toMatchObject(OFFER_CHANGED);
     expect(payments.trialSetupInputs).toEqual([]);
   });
 

@@ -241,6 +241,7 @@ function mutationBeforeExecute(
 }
 
 export const startPracticeSession = createAction({
+  action: 'startPracticeSession',
   schema: StartPracticeSessionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -285,6 +286,7 @@ export const startPracticeSession = createAction({
 });
 
 export const countAvailableQuestions = createAction({
+  action: 'countAvailableQuestions',
   schema: CountAvailableQuestionsInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -302,6 +304,7 @@ export const countAvailableQuestions = createAction({
 });
 
 export const countAvailableQuestionsByStatus = createAction({
+  action: 'countAvailableQuestionsByStatus',
   schema: CountAvailableQuestionsByStatusInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -318,6 +321,7 @@ export const countAvailableQuestionsByStatus = createAction({
 });
 
 export const getIncompletePracticeSession = createAction({
+  action: 'getIncompletePracticeSession',
   schema: EmptyInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {
@@ -330,6 +334,7 @@ export const getIncompletePracticeSession = createAction({
 });
 
 export const getCompletedSessionQuestionsWithFeedback = createAction({
+  action: 'getCompletedSessionQuestionsWithFeedback',
   schema: GetCompletedSessionQuestionsWithFeedbackInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -342,6 +347,7 @@ export const getCompletedSessionQuestionsWithFeedback = createAction({
 });
 
 export const endPracticeSession = createAction({
+  action: 'endPracticeSession',
   schema: EndPracticeSessionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -371,6 +377,7 @@ export const endPracticeSession = createAction({
 });
 
 export const discardPracticeSession = createAction({
+  action: 'discardPracticeSession',
   schema: DiscardPracticeSessionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -400,6 +407,7 @@ export const discardPracticeSession = createAction({
 });
 
 export const finalizeExamAnswers = createAction({
+  action: 'finalizeExamAnswers',
   schema: FinalizeExamAnswersInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -437,6 +445,7 @@ export const finalizeExamAnswers = createAction({
 });
 
 export const getPracticeSessionReview = createAction({
+  action: 'getPracticeSessionReview',
   schema: GetPracticeSessionReviewInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -449,6 +458,7 @@ export const getPracticeSessionReview = createAction({
 });
 
 export const saveExamDraftAnswer = createAction({
+  action: 'saveExamDraftAnswer',
   schema: SaveExamDraftAnswerInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -477,6 +487,7 @@ export const saveExamDraftAnswer = createAction({
 });
 
 export const getPracticeSessionSummary = createAction({
+  action: 'getPracticeSessionSummary',
   schema: GetPracticeSessionSummaryInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -491,6 +502,7 @@ export const getPracticeSessionSummary = createAction({
 });
 
 export const getPracticeSessionTiming = createAction({
+  action: 'getPracticeSessionTiming',
   schema: GetPracticeSessionTimingInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -505,6 +517,7 @@ export const getPracticeSessionTiming = createAction({
 });
 
 export const getSessionHistory = createAction({
+  action: 'getSessionHistory',
   schema: GetSessionHistoryInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -519,6 +532,7 @@ export const getSessionHistory = createAction({
 });
 
 export const setPracticeSessionQuestionMark = createAction({
+  action: 'setPracticeSessionQuestionMark',
   schema: SetPracticeSessionQuestionMarkInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

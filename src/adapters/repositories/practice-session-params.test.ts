@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
+import { toIdempotencyPublicError } from '@/src/adapters/shared/to-idempotency-public-error';
 import type { PracticeSession } from '@/src/domain/entities';
 import {
   parsePracticeSessionParamsJson,
@@ -8,69 +10,85 @@ import {
 const questionId = crypto.randomUUID();
 const secondQuestionId = crypto.randomUUID();
 const draftSelectedChoiceId = crypto.randomUUID();
+const ourOwnFailure = expect.objectContaining({
+  code: 'INTERNAL_ERROR',
+  message: expect.stringContaining('Invalid practice session parameters'),
+});
 
 describe('parsePracticeSessionParamsJson', () => {
   it('rejects non-UUID question IDs at the persistence metadata boundary', () => {
     expect(() =>
-      parsePracticeSessionParamsJson(
-        {
-          count: 1,
-          tagSlugs: [],
-          difficulties: [],
-          questionIds: ['not-a-uuid'],
-        },
-        'VALIDATION_ERROR',
-      ),
-    ).toThrow(/Invalid practice session parameters/);
+      parsePracticeSessionParamsJson({
+        count: 1,
+        tagSlugs: [],
+        difficulties: [],
+        questionIds: ['not-a-uuid'],
+      }),
+    ).toThrow(ourOwnFailure);
   });
 
   it('rejects empty question ID metadata', () => {
     expect(() =>
-      parsePracticeSessionParamsJson(
-        {
-          count: 1,
-          tagSlugs: [],
-          difficulties: [],
-          questionIds: [],
-        },
-        'VALIDATION_ERROR',
-      ),
-    ).toThrow(/Invalid practice session parameters/);
+      parsePracticeSessionParamsJson({
+        count: 1,
+        tagSlugs: [],
+        difficulties: [],
+        questionIds: [],
+      }),
+    ).toThrow(ourOwnFailure);
   });
 
   it('rejects params when count does not match question ID metadata', () => {
     expect(() =>
-      parsePracticeSessionParamsJson(
-        {
-          count: 1,
-          tagSlugs: [],
-          difficulties: [],
-          questionIds: [questionId, secondQuestionId],
-        },
-        'VALIDATION_ERROR',
-      ),
-    ).toThrow(/Invalid practice session parameters/);
-  });
-
-  it('ignores stale questionStates when parsing immutable session metadata', () => {
-    const parsed = parsePracticeSessionParamsJson(
-      {
+      parsePracticeSessionParamsJson({
         count: 1,
         tagSlugs: [],
         difficulties: [],
+        questionIds: [questionId, secondQuestionId],
+      }),
+    ).toThrow(ourOwnFailure);
+  });
+
+  it('names the refused fields in the log only, and never what was in them', () => {
+    let refusal: unknown;
+    try {
+      parsePracticeSessionParamsJson({
+        count: 'sentinel',
+        tagSlugs: [],
+        difficulties: ['sentinel'],
         questionIds: [questionId],
-        questionStates: [
-          {
-            questionId: questionId,
-            markedForReview: false,
-            latestSelectedChoiceId: null,
-            latestIsCorrect: null,
-            latestAnsweredAt: null,
-          },
-        ],
-      },
-      'VALIDATION_ERROR',
-    );
+      });
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(projectSafeErrorDiagnostics(refusal)).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['count', 'difficulties'],
+    });
+    expect(toIdempotencyPublicError(refusal)).toEqual({
+      code: 'INTERNAL_ERROR',
+      message: 'Internal error',
+    });
+  });
+
+  it('ignores stale questionStates when parsing immutable session metadata', () => {
+    const parsed = parsePracticeSessionParamsJson({
+      count: 1,
+      tagSlugs: [],
+      difficulties: [],
+      questionIds: [questionId],
+      questionStates: [
+        {
+          questionId: questionId,
+          markedForReview: false,
+          latestSelectedChoiceId: null,
+          latestIsCorrect: null,
+          latestAnsweredAt: null,
+        },
+      ],
+    });
 
     expect(parsed).toEqual({
       count: 1,

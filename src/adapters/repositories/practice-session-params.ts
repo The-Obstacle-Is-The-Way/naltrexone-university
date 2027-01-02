@@ -5,10 +5,7 @@ import {
   MAX_PRACTICE_SESSION_TAG_FILTERS,
   MAX_TAG_SLUG_LENGTH,
 } from '@/src/adapters/shared/validation-limits';
-import {
-  ApplicationError,
-  type ApplicationErrorCode,
-} from '@/src/application/errors';
+import { ApplicationError } from '@/src/application/errors';
 import type { PracticeSession } from '@/src/domain/entities';
 import { zDifficulty, zUuid } from '../shared/zod-schemas';
 
@@ -57,32 +54,20 @@ export type PracticeSessionParamsJson = z.infer<
   typeof practiceSessionParamsSchema
 >;
 
+// Our own server builds this record and stores it, so one that fails the check
+// is our failure and never the page's (DEBT-559).
 export function parsePracticeSessionParamsJson(
   paramsJson: unknown,
-  errorCode: ApplicationErrorCode,
 ): PracticeSessionParamsJson {
-  let parsed: PracticeSessionParamsJson;
-  try {
-    parsed = practiceSessionParamsSchema.parse(paramsJson);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const cleanedFieldErrors: Record<string, string[]> = {};
-      for (const [field, messages] of Object.entries(
-        z.flattenError(error).fieldErrors,
-      )) {
-        if (Array.isArray(messages)) cleanedFieldErrors[field] = messages;
-      }
+  const parsed = practiceSessionParamsSchema.safeParse(paramsJson);
+  if (parsed.success) return parsed.data;
 
-      throw new ApplicationError(
-        errorCode,
-        `Invalid practice session parameters: ${error.message}`,
-        cleanedFieldErrors,
-      );
-    }
-    throw error;
-  }
-
-  return parsed;
+  throw new ApplicationError(
+    'INTERNAL_ERROR',
+    `Invalid practice session parameters: ${parsed.error.message}`,
+    undefined,
+    { cause: parsed.error },
+  );
 }
 
 export function toPracticeSessionParamsJson(

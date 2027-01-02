@@ -1,24 +1,26 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { logger as appLogger } from '@/lib/logger';
+import {
+  incompleteForm,
+  type ReportRefusal,
+  reportRefusedRequest,
+} from '@/lib/report-refused-request';
 import { ROUTES, toSignUpRedirectRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createTrialPaymentMethodSetupSession } from '@/src/adapters/controllers/billing-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import { zDisclosureVersion, zUuid } from '@/src/adapters/shared/zod-schemas';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
-import type { SubscriptionPlan } from '@/src/domain/value-objects';
 
-type CreateSessionFn = (input: {
-  idempotencyKey?: string;
-  expectedPlan: SubscriptionPlan;
-  expectedDisclosureVersion: string;
-  expectedTrialEndsAt: Date;
-  renewalOptIn: true;
-}) => Promise<ActionResult<{ url: string }>>;
+type CreateSessionFn = (
+  input: RequestOf<typeof createTrialPaymentMethodSetupSession>,
+) => Promise<ActionResult<{ url: string }>>;
 
 export type TrialPaymentMethodActionDeps = {
   createSessionFn: CreateSessionFn;
   redirectFn: (url: string) => never;
+  reportRefusal: ReportRefusal;
 };
 
 // DEBT-414 F03b: the add-card dialog posts the displayed terms' version, the
@@ -37,6 +39,7 @@ const TrialPaymentMethodActionInputSchema = z
 const defaultDeps: TrialPaymentMethodActionDeps = {
   createSessionFn: createTrialPaymentMethodSetupSession,
   redirectFn: redirect,
+  reportRefusal: reportRefusedRequest,
 };
 
 export async function executeCreateTrialPaymentMethodAction(
@@ -53,6 +56,9 @@ export async function executeCreateTrialPaymentMethodAction(
     renewalOptIn: formData.get('renewalOptIn'),
   });
   if (!parsed.success) {
+    await deps.reportRefusal(
+      incompleteForm('createTrialPaymentMethodSetupSession', parsed.error),
+    );
     return deps.redirectFn(
       `${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
     );

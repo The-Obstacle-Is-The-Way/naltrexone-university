@@ -1,3 +1,7 @@
+import type {
+  getNextQuestion,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import {
   mintRequestKey,
   resolveRequestKey,
@@ -9,6 +13,7 @@ import {
   submitAnswerRequestFingerprint,
 } from '@/app/(app)/app/shared/submit-answer-request-key';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type {
   GetNextQuestionOutput,
   NextQuestion,
@@ -77,7 +82,7 @@ export function canSubmitAnswer(input: {
 
 export async function loadNextQuestion(input: {
   getNextQuestionFn: (
-    input: unknown,
+    input: RequestOf<typeof getNextQuestion>,
   ) => Promise<ActionResult<NextQuestion | null>>;
   filters: PracticeFilters;
   nowMs: () => number;
@@ -129,7 +134,7 @@ export async function submitAnswerForQuestion(input: {
   submitRequestToken: SubmitAnswerRequestToken | null;
   createIdempotencyKey: () => string;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
+  submitAnswerFn: typeof submitAnswer;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSubmitResult: (result: SubmitAnswerOutput | null) => void;

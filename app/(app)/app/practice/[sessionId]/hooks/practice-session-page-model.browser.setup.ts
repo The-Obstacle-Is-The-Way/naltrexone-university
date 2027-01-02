@@ -1,14 +1,12 @@
 import { vi } from 'vitest';
-import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { submitExpiredExam } from '@/app/(app)/app/shared/client-actions';
 import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
-import type { FinalizeExamAnswersOutput } from '@/src/adapters/controllers/practice-controller';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 
 // An exam that runs out of time is submitted by a plain request, not a server
 // action. Only the network is replaced, so the app's own request runs.
-const examSubmissionRouteMock =
-  vi.fn<(input: unknown) => Promise<ActionResult<FinalizeExamAnswersOutput>>>();
+const examSubmissionRouteMock = vi.fn<typeof submitExpiredExam>();
 const networkFetch = globalThis.fetch;
 vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) => {
   const [url, init] = request;

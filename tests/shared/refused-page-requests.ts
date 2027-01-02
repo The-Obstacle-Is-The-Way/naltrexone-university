@@ -17,9 +17,9 @@ import type { Logger } from '@/src/application/ports/logger';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 
 type Reply = Promise<ActionResult<unknown>>;
-type PageRequest = (input: unknown) => Reply;
+type PageRequest = (input: never) => Reply;
 type ServerAnswer = (
-  input: unknown,
+  input: never,
   deps: undefined,
   options: { loadContainer: () => Promise<never>; logger: Logger },
 ) => Reply;
@@ -54,7 +54,7 @@ const PAGE_REQUESTS = [
 ];
 
 const notedCalls = new WeakSet<object>();
-let sentRequests: (PageRequestCheck & { input: unknown })[] = [];
+let sentRequests: (PageRequestCheck & { input: never })[] = [];
 let expectedRefusals: string[] = [];
 
 function noteRequests(check: PageRequestCheck): void {

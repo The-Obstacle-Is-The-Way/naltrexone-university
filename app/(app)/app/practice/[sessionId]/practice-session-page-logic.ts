@@ -7,6 +7,10 @@ import {
   runSubmitAnswerFlow,
   type SessionRecovery,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
+import type {
+  getSessionQuestion,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
   getThrownErrorMessage,
@@ -26,6 +30,7 @@ import {
 import { reportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type {
   EndPracticeSessionOutput,
   FinalizeExamAnswersOutput,
@@ -35,7 +40,6 @@ import type {
 import { PracticeSessionConflictReasons } from '@/src/application/errors';
 import type {
   NextQuestion,
-  SessionQuestionReply,
   UnavailableSessionQuestion,
 } from '@/src/application/use-cases/get-next-question';
 import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
@@ -62,9 +66,7 @@ export async function loadNextQuestion(input: {
   sessionId: string;
   questionId?: string | undefined;
   fromIndex?: number | undefined;
-  getSessionQuestionFn: (
-    input: unknown,
-  ) => Promise<ActionResult<SessionQuestionReply>>;
+  getSessionQuestionFn: typeof getSessionQuestion;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSelectedChoiceId: (choiceId: string | null) => void;
@@ -182,7 +184,7 @@ export async function submitAnswerForQuestion(input: {
   submitRequestToken: SubmitAnswerRequestToken | null;
   createIdempotencyKey: () => string;
   setSubmitRequestToken: (token: SubmitAnswerRequestToken | null) => void;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
+  submitAnswerFn: typeof submitAnswer;
   nowMs: () => number;
   setLoadState: (state: LoadState) => void;
   setSubmitResult: (result: SubmitAnswerOutput | null) => void;
@@ -221,7 +223,7 @@ export async function submitAnswerForQuestion(input: {
       selectedChoiceId,
       idempotencyKey,
       timeSpentSeconds,
-    }) => ({
+    }): RequestOf<typeof submitAnswer> => ({
       questionId: question.questionId,
       choiceId: selectedChoiceId,
       sessionId: input.sessionId,

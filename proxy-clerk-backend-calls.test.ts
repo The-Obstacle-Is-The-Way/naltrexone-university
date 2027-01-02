@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   limitClerkBackendCalls,
   raiseLimiterFailureAlert,
-  raiseOperationalAlert,
   triggersClerkBackendCall,
 } from '@/lib/clerk-backend-call-limit';
+import { raiseOperationalAlert } from '@/lib/operational-alerts';
 import {
   CLERK_BACKEND_CALL_RATE_LIMIT,
   CLERK_BACKEND_CALL_SESSION_RATE_LIMIT,
@@ -488,7 +488,7 @@ describe('the default limiter', () => {
     });
     vi.resetModules();
     const { loadContainerOperationalAlerts } = await import(
-      '@/lib/clerk-backend-call-limit'
+      '@/lib/operational-alerts'
     );
 
     const alerts = await loadContainerOperationalAlerts();

@@ -199,6 +199,7 @@ function sessionQuestionInput(
 }
 
 export const getSessionQuestion = createAction({
+  action: 'getSessionQuestion',
   schema: GetSessionQuestionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -211,6 +212,7 @@ export const getSessionQuestion = createAction({
 });
 
 export const getNextQuestion = createAction({
+  action: 'getNextQuestion',
   schema: GetNextQuestionInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -230,6 +232,7 @@ export const getNextQuestion = createAction({
 });
 
 export const submitAnswer = createAction({
+  action: 'submitAnswer',
   schema: SubmitAnswerInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

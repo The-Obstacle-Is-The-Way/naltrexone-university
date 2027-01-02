@@ -1,6 +1,6 @@
 # ADR-006: Error Handling Strategy
 
-**Status:** Accepted (amended 2026-10-19)
+**Status:** Accepted (amended 2026-10-19, 2027-01-01 and 2027-01-02)
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-002 (Domain Model)
@@ -350,3 +350,13 @@ An application error can represent an operational failure. `INTERNAL_ERROR`, `ST
 One policy classifies each outcome as operational or expected, which decides whether the controller boundary logs it at error level, and decides browser reportability. A result consumer logs only an outcome the boundary left unlogged. Browser reporting continues to exclude `VALIDATION_ERROR`, `UNAUTHENTICATED`, `UNSUBSCRIBED` and `RATE_LIMITED`; other outcomes remain reportable. This policy does not decide durable replay. Replay remains action-, reason- and rollback-aware.
 
 Every application log boundary, including browser console calls, projects error diagnostics. Raw messages, stacks, SQL parameters and provider response bodies are excluded, regardless of the log field's name. Projection follows preserved causes within a bounded depth. It retains validated class names, application codes, SQLSTATEs and constraint names, plus the reviewed vendor metadata in ADR-018. Public responses and Sentry reporting keep their separate policies.
+
+## Amendment — 2027-01-01: Refused page requests
+
+Our own pages build almost every request that reaches a controller, from choices that they offer. So a `VALIDATION_ERROR` without a `details.reason` means that the page is wrong, not its visitor (DEBT-559). The controller boundary now writes one warning for it, `page_request_refused`: the request's name, our public message and the names of the refused fields, never what was sent. **Subscribe**, **Add a card** and **Remove bookmark** check their own fields first, and the exam's submission route checks that the request comes from our site. A refusal there writes the same warning. An address that is not well formed writes none, because a visitor can type one. If the visitor is signed in, such a refusal also raises an operational alert, which the [alerts' limits](../architecture/observability.md#operational-alerts) can hold back.
+
+For this one outcome, three rules of 2026-10-19 no longer hold: that routine validation produces no diagnostic, that public messages and field errors stay out of logs, and that a result consumer logs only what the boundary left unlogged. When the controller refuses, Subscribe and Add a card still write a line of their own after the warning. A refusal that a correct page can meet carries a reason, and the boundary still leaves it unlogged.
+
+## Amendment — 2027-01-02: Our own broken replies
+
+A fresh reply of ours that fails its own check is an `INTERNAL_ERROR`, and so is the record of a new practice session, which our server builds. Each was a `VALIDATION_ERROR`, which told the visitor that their input was wrong although the request was fine and may have been carried out. The diagnostic names the refused fields, never what was in them. So for this outcome too, field names no longer stay out of logs. They do stay out of the public reply. When the idempotency store repeats such an error, the diagnostic no longer names them.

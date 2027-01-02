@@ -231,7 +231,8 @@ describe('DrizzlePracticeSessionRepository create', () => {
 });
 
 describe('DrizzlePracticeSessionRepository create guard', () => {
-  it('returns VALIDATION_ERROR for invalid paramsJson without issuing a statement', async () => {
+  // Our own server builds the record, so no page is to blame (DEBT-559).
+  it('calls an invalid paramsJson our own failure, without issuing a statement', async () => {
     const user = await createUser(db, cleanup);
     const repo = new DrizzlePracticeSessionRepository(db);
     const execute = vi.spyOn(PostgresJsPreparedQuery.prototype, 'execute');
@@ -242,7 +243,7 @@ describe('DrizzlePracticeSessionRepository create guard', () => {
         mode: 'tutor',
         paramsJson: { count: 'two', questionIds: 'not-a-list' },
       }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
     expect(execute).not.toHaveBeenCalled();
   });
 });

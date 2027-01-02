@@ -1,6 +1,6 @@
 # ADR-009: Security Hardening
 
-**Status:** Accepted
+**Status:** Accepted, as amended 2027-01-01 (a request's type; see [Amendment](#amendment--2027-01-01))
 **Date:** 2026-01-31
 **Decision Makers:** Architecture Team
 **Depends On:** ADR-004 (Auth Boundary), ADR-005 (Payment Boundary), ADR-006 (Error Handling)
@@ -82,3 +82,9 @@ We implement defense-in-depth controls aligned with OWASP principles.
 - Next.js production checklist: https://nextjs.org/docs/app/building-your-application/deploying/production-checklist
 - Clerk security docs: https://clerk.com/docs/security
 - Stripe webhook security: https://stripe.com/docs/webhooks
+
+---
+
+## Amendment — 2027-01-01
+
+"Controllers accept `unknown`" still holds when the app runs: a browser can send anything, so each controller checks its input with Zod first. In the code, a request now has the type that this check takes (DEBT-560), so a page's own code cannot leave out a field that is always required. A form still can, because `FormData` has no types. [ADR-011](./adr-011-api-design-principles.md#amendment--2027-01-01-a-requests-type) says how.

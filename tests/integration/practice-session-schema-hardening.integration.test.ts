@@ -125,6 +125,11 @@ describe('practice session schema hardening', () => {
       expect.objectContaining({
         context: expect.objectContaining({
           mode: null,
+          error: {
+            name: 'CorruptPracticeSessionRowError',
+            code: 'INTERNAL_ERROR',
+            fields: ['count', 'tagSlugs', 'difficulties', 'questionIds'],
+          },
         }),
         msg: 'Skipping corrupt completed practice session row',
       }),

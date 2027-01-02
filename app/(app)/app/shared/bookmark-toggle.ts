@@ -1,3 +1,4 @@
+import type { setBookmark } from '@/app/(app)/app/shared/client-actions';
 import { shouldReportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
@@ -33,9 +34,7 @@ export async function setBookmarkForQuestion(input: {
   bookmarkRequestToken?: BookmarkRequestToken | null;
   createIdempotencyKey?: () => string;
   setBookmarkRequestToken?: (token: BookmarkRequestToken | null) => void;
-  setBookmarkFn: (
-    input: unknown,
-  ) => Promise<ActionResult<{ bookmarked: boolean }>>;
+  setBookmarkFn: typeof setBookmark;
   setBookmarkStatus: (status: 'idle' | 'loading' | 'error') => void;
   setBookmarkedQuestionIds: (
     next: Set<string> | ((prev: Set<string>) => Set<string>),

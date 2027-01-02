@@ -229,6 +229,7 @@ describe('question-controller', () => {
           filters: {
             tagSlugs: [],
             difficulties: [],
+            // @ts-expect-error The status is called `bookmarked`.
             statuses: ['marked'],
           },
         },

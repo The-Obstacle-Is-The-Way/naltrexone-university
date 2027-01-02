@@ -1,7 +1,9 @@
+import type { getBookmarkQuestionIds } from '@/app/(app)/app/shared/client-actions';
 import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import { shouldReportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 
 const BOOKMARKS_LOAD_TIMEOUT_MS = STANDARD_READ_TIMEOUT_MS;
 const MAX_BOOKMARK_LOAD_RETRY_COUNT = 2;
@@ -16,7 +18,9 @@ type ClearTimeoutFn = (id: ReturnType<typeof setTimeout>) => void;
 
 export function createBookmarksEffect(input: {
   bookmarkRetryCount: number;
-  getBookmarkQuestionIdsFn: (input: unknown) => Promise<
+  getBookmarkQuestionIdsFn: (
+    input: RequestOf<typeof getBookmarkQuestionIds>,
+  ) => Promise<
     ActionResult<{
       questionIds: string[];
     }>

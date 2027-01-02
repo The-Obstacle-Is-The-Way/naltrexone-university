@@ -85,10 +85,7 @@ async function findQuestionStateSnapshot(input: {
   // A session-owned question missing its normalized state row is data
   // corruption (failed backfill/migration) and must outrank the ended-session
   // CONFLICT so it cannot hide behind "already ended".
-  const params = parsePracticeSessionParamsJson(
-    snapshot.sessionParamsJson,
-    'INTERNAL_ERROR',
-  );
+  const params = parsePracticeSessionParamsJson(snapshot.sessionParamsJson);
   if (params.questionIds.includes(input.questionId)) {
     throw new ApplicationError(
       'INTERNAL_ERROR',

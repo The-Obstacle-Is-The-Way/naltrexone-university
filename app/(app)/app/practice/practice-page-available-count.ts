@@ -1,7 +1,9 @@
+import type { countAvailableQuestions } from '@/app/(app)/app/shared/client-actions';
 import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import { shouldReportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type {
   QuestionDifficulty,
   QuestionProgressStatus,
@@ -12,14 +14,13 @@ const AVAILABLE_COUNT_DEBOUNCE_MS = 200;
 
 export type AvailableQuestionsCountStatus = 'idle' | 'loading' | 'error';
 
-export type AvailableQuestionsCountFilters = {
-  tagSlugs: readonly string[];
-  difficulties: readonly QuestionDifficulty[];
-  statuses: readonly QuestionProgressStatus[];
-};
+// The server takes a filter that is left out for "all", so the page names each.
+export type AvailableQuestionsCountFilters = Required<
+  RequestOf<typeof countAvailableQuestions>
+>;
 
 export function toAvailableQuestionsCountFilters(filters: {
-  tagSlugs: readonly string[];
+  tagSlugs: string[];
   difficulty: QuestionDifficulty | null;
   status: QuestionProgressStatus;
 }): AvailableQuestionsCountFilters {

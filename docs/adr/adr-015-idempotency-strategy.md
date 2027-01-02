@@ -1,6 +1,6 @@
 # ADR-015: Idempotency Strategy
 
-**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)), 2026-12-24 (the pricing form sends no key) and 2026-12-28 ([direct cancellation review](#amendment--2026-12-28))
+**Status:** Accepted, as amended 2026-08-14, 2026-08-15 and 2026-08-17 (Stripe forwarding, inline in Section 4), 2026-10-13 (error caching, admission and claim fencing; see [Amendment](#amendment--2026-10-13)), 2026-10-21 (a required cache policy; see [Amendment](#amendment--2026-10-21)), 2026-12-24 (the pricing form sends no key), 2026-12-28 ([direct cancellation review](#amendment--2026-12-28)) and 2027-01-02 ([our own broken replies](#amendment--2027-01-02))
 **Date:** 2026-02-07
 **Decision Makers:** Engineering
 **Depends On:** ADR-001 (Clean Architecture Layers), ADR-006 (Error Handling Strategy), ADR-007 (Dependency Injection)
@@ -161,3 +161,11 @@ One change to Section 3 and one correction of fact (DEBT-414 F19b). The claim-ex
 Sections 3 and 4 distinguish a direct cancellation review from management (DEBT-549). The two management forms keep their render-time keys. The separate **Cancel subscription** action sends no key or subscription ID. The controller ignores any supplied key and checks the rate limit, current subscription and ownership on each visit. Replaying a URL could bypass those checks after the subscription changed.
 
 The gateway gives a cancellation review a fresh `portal_cancel:` key, reused only for transport retries of that request. This separates the [Stripe deep link](https://docs.stripe.com/customer-management/portal-deep-links) from a management session with different parameters. Opening a review makes no subscription change. Stripe asks the subscriber to confirm.
+
+## Amendment — 2027-01-02
+
+A change to what a cached error says (DEBT-559). Two keyed actions, finalizing an exam and opening the billing portal, check their own fresh reply inside `execute()`. The `ZodError` of such a check used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns it into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong. An error that an earlier release stored keeps its old words until it expires, within 24 hours.
+
+`outputSchema` is applied only when a stored result is replayed, never to a fresh one. A stored result that fails it is an `INTERNAL_ERROR`, as before.
+
+One error is no longer cached at all. Starting a session checks the record that our server has built for it. A failure there used to be stored as `VALIDATION_ERROR`. It is an `INTERNAL_ERROR` now, which that action's cache policy does not store, so a retry runs again.

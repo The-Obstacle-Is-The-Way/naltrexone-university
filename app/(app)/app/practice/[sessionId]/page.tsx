@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { awaitRequestBoundary } from '@/app/(app)/app/request-boundary';
 import { normalizeSearchParam } from '@/lib/search-params';
+import { zUuid } from '@/src/adapters/shared/zod-schemas';
 import PracticeSessionPageClient, {
   isQuestionBookmarked,
   PracticeSessionPageView,
@@ -32,6 +34,8 @@ export default async function PracticeSessionPage({
     paramsPromise,
     searchParamsPromise,
   ]);
+  if (!zUuid.safeParse(sessionId).success) notFound();
+
   return (
     <PracticeSessionPageClient
       sessionId={sessionId.toLowerCase()}

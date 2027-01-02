@@ -5,6 +5,7 @@ import {
   subscribeMonthlyAction,
 } from '@/app/pricing/subscribe-actions';
 import { subscribeToPlan } from '@/app/pricing/subscribe-to-plan';
+import type { RefusedRequest } from '@/lib/report-refused-request';
 import {
   AUTH_REDIRECT_QUERY_PARAM,
   ROUTES,
@@ -19,12 +20,32 @@ function createRedirectFn() {
   });
 }
 
+const displayedOffer = {
+  hasTrial: true,
+  disclosureVersion: '2026-09-16',
+  trialOffer: {
+    trialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
+    signature: 'a'.repeat(64),
+  },
+};
+
 function createConsentForm(): FormData {
+  const { disclosureVersion, trialOffer } = displayedOffer;
   const data = new FormData();
   data.set('hasTrial', 'true');
-  data.set('disclosureVersion', '2026-09-16');
+  data.set('disclosureVersion', disclosureVersion);
+  data.set('trialEndsAt', trialOffer.trialEndsAt.toISOString());
+  data.set('trialOfferSignature', trialOffer.signature);
   data.set('renewalOptIn', 'yes');
   return data;
+}
+
+function createRefusalReport() {
+  const reported: RefusedRequest[] = [];
+  const reportRefusal = async (refused: RefusedRequest) => {
+    reported.push(refused);
+  };
+  return { reported, reportRefusal };
 }
 
 describe('app/pricing/subscribe-actions', () => {
@@ -46,7 +67,7 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -69,7 +90,7 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'annual',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -101,7 +122,7 @@ describe('app/pricing/subscribe-actions', () => {
     );
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -125,7 +146,7 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -148,7 +169,7 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledWith({
       plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -173,7 +194,7 @@ describe('app/pricing/subscribe-actions', () => {
 
     expect(createCheckoutSessionFn).toHaveBeenCalledExactlyOnceWith({
       plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
+      expectedOffer: displayedOffer,
       renewalOptIn: true,
     });
   });
@@ -185,13 +206,24 @@ describe('app/pricing/subscribe-actions', () => {
         ok({ url: 'https://checkout/unexpected' }),
       );
       const redirectFn = createRedirectFn();
+      const { reported, reportRefusal } = createRefusalReport();
       await expect(
         subscribeToPlan(plan, new FormData(), {
           createCheckoutSessionFn,
           redirectFn,
+          reportRefusal,
         }),
       ).rejects.toThrow('redirect:/pricing?checkout=error&plan=');
       expect(createCheckoutSessionFn).not.toHaveBeenCalled();
+      // DEBT-559: the form refuses before any request exists, so nothing else
+      // can tell the owner that Subscribe is broken.
+      expect(reported).toEqual([
+        {
+          request: 'createCheckoutSession',
+          message: 'The form is incomplete',
+          fields: ['disclosureVersion', 'hasTrial', 'renewalOptIn'],
+        },
+      ]);
     },
   );
 
@@ -210,78 +242,85 @@ describe('app/pricing/subscribe-actions', () => {
       if (value === null) form.delete('renewalOptIn');
       else form.set('renewalOptIn', value);
 
+      const { reported, reportRefusal } = createRefusalReport();
+
       await expect(
         subscribeToPlan('monthly', form, {
           createCheckoutSessionFn,
           redirectFn,
+          reportRefusal,
         }),
       ).rejects.toMatchObject({
         message: `redirect:${toPricingRoute({ checkout: 'error', plan: 'monthly' })}`,
       });
       expect(createCheckoutSessionFn).not.toHaveBeenCalled();
+      expect(reported).toMatchObject([{ fields: ['renewalOptIn'] }]);
     },
   );
 
   // DEBT-414 F19b: the form returns the exact trial end it displayed, with the
-  // server's signature of that offer.
-  it('passes the displayed trial end and its signature to the checkout controller', async () => {
-    const createCheckoutSessionFn = vi.fn(async () =>
-      ok({ url: 'https://checkout/monthly' }),
-    );
-    const form = createConsentForm();
-    form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
-    form.set('trialOfferSignature', 'a'.repeat(64));
-
-    await expect(
-      subscribeToPlan('monthly', form, {
-        createCheckoutSessionFn,
-        redirectFn: createRedirectFn(),
-      }),
-    ).rejects.toThrow('redirect:https://checkout/monthly');
-
-    expect(createCheckoutSessionFn).toHaveBeenCalledWith({
-      plan: 'monthly',
-      expectedOffer: {
-        hasTrial: true,
-        disclosureVersion: '2026-09-16',
-        trialOffer: {
-          trialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
-          signature: 'a'.repeat(64),
-        },
-      },
-      renewalOptIn: true,
-    });
-  });
-
-  // A form from before dated trials has neither field: the use case refuses
-  // it as a changed offer, which reopens the dialog with current terms.
+  // server's signature of that offer. Without both, the use case refuses it as
+  // a changed offer, which reopens the dialog with current terms. But our form
+  // always sends both, so the owner hears of a form that did not (DEBT-559).
   it.each([
-    ['neither field', {}],
-    ['only a trial end', { trialEndsAt: '2027-01-02T14:07:31.000Z' }],
-    ['only a signature', { trialOfferSignature: 'a'.repeat(64) }],
-    [
-      'an unreadable trial end',
-      { trialEndsAt: 'soon', trialOfferSignature: 'a'.repeat(64) },
-    ],
-  ])('passes no trial offer when the form has %s', async (_case, fields) => {
-    const createCheckoutSessionFn = vi.fn(async () =>
-      ok({ url: 'https://checkout/monthly' }),
-    );
+    ['neither field', { trialEndsAt: null, trialOfferSignature: null }],
+    ['only a trial end', { trialOfferSignature: null }],
+    ['only a signature', { trialEndsAt: null }],
+    ['an unreadable trial end', { trialEndsAt: 'soon' }],
+  ])(
+    'passes no trial offer, and reports it, when the form has %s',
+    async (_case, fields) => {
+      const createCheckoutSessionFn = vi.fn(async () =>
+        ok({ url: 'https://checkout/monthly' }),
+      );
+      const form = createConsentForm();
+      for (const [name, value] of Object.entries(fields)) {
+        if (value === null) form.delete(name);
+        else form.set(name, value);
+      }
+      const { reported, reportRefusal } = createRefusalReport();
+
+      await expect(
+        subscribeToPlan('monthly', form, {
+          createCheckoutSessionFn,
+          redirectFn: createRedirectFn(),
+          reportRefusal,
+        }),
+      ).rejects.toThrow('redirect:https://checkout/monthly');
+
+      const { trialOffer: _notSent, ...offerWithoutItsTrial } = displayedOffer;
+      expect(createCheckoutSessionFn).toHaveBeenCalledWith({
+        plan: 'monthly',
+        expectedOffer: offerWithoutItsTrial,
+        renewalOptIn: true,
+      });
+      expect(reported).toEqual([
+        {
+          request: 'createCheckoutSession',
+          message: 'The trial came without a readable end or a signature',
+          fields: ['trialEndsAt', 'trialOfferSignature'],
+        },
+      ]);
+    },
+  );
+
+  it('reports nothing about a form without a trial', async () => {
     const form = createConsentForm();
-    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    form.set('hasTrial', 'false');
+    form.delete('trialEndsAt');
+    form.delete('trialOfferSignature');
+    const { reported, reportRefusal } = createRefusalReport();
 
     await expect(
       subscribeToPlan('monthly', form, {
-        createCheckoutSessionFn,
+        createCheckoutSessionFn: async () =>
+          ok({ url: 'https://checkout/monthly' }),
         redirectFn: createRedirectFn(),
+        reportRefusal,
       }),
     ).rejects.toThrow('redirect:https://checkout/monthly');
 
-    expect(createCheckoutSessionFn).toHaveBeenCalledWith({
-      plan: 'monthly',
-      expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-16' },
-      renewalOptIn: true,
-    });
+    expect(reported).toEqual([]);
   });
 
   it('rejects a malformed trial identity without creating Checkout', async () => {
@@ -290,13 +329,16 @@ describe('app/pricing/subscribe-actions', () => {
     const createCheckoutSessionFn = vi.fn(async () =>
       ok({ url: 'https://checkout/unexpected' }),
     );
+    const { reported, reportRefusal } = createRefusalReport();
     await expect(
       subscribeToPlan('monthly', data, {
         createCheckoutSessionFn,
         redirectFn: createRedirectFn(),
+        reportRefusal,
       }),
     ).rejects.toThrow('redirect:/pricing?checkout=error&plan=monthly');
     expect(createCheckoutSessionFn).not.toHaveBeenCalled();
+    expect(reported).toMatchObject([{ fields: ['hasTrial'] }]);
   });
 
   it('does not include internal error params in redirect urls even in development', async () => {
@@ -316,7 +358,11 @@ describe('app/pricing/subscribe-actions', () => {
 
       await expect(
         runSubscribeAction(
-          { plan: 'monthly', renewalOptIn: true },
+          {
+            plan: 'monthly',
+            expectedOffer: displayedOffer,
+            renewalOptIn: true,
+          },
           {
             createCheckoutSessionFn,
             redirectFn,
@@ -344,9 +390,10 @@ describe('app/pricing/subscribe-actions', () => {
     }
   });
 
-  // BUG-325: a refused input is the caller's mistake, a forgery, or an offer
-  // that changed since the page loaded. It is not a checkout failure, so it is
-  // a warning with bounded content, never the caller's text.
+  // BUG-325: a refused input comes from a page that is broken or out of date, a
+  // forgery, or an offer that changed since the page loaded. It is not a
+  // checkout failure, so it is a warning with bounded content, never the
+  // caller's text.
   it('warns about a refused input instead of logging an error', async () => {
     const logError = vi.fn();
     const logWarn = vi.fn();
@@ -354,7 +401,11 @@ describe('app/pricing/subscribe-actions', () => {
 
     await expect(
       runSubscribeAction(
-        { plan: 'annual', renewalOptIn: true },
+        {
+          plan: 'annual',
+          expectedOffer: displayedOffer,
+          renewalOptIn: true,
+        },
         {
           createCheckoutSessionFn: async () =>
             err('VALIDATION_ERROR', 'Invalid input'),

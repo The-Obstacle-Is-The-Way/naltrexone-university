@@ -6,10 +6,8 @@ import {
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
-import {
-  cookieHeaderAsClerkReadsIt,
-  raiseOperationalAlert,
-} from './clerk-backend-call-limit';
+import { cookieHeaderAsClerkReadsIt } from './clerk-backend-call-limit';
+import { raiseOperationalAlert } from './operational-alerts';
 
 // DEBT-503 item 3: Clerk's middleware returns an auth response when these
 // Backend API calls fail (`@clerk/backend` 3.37.0). We read its auth reason

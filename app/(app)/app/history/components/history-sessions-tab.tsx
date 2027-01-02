@@ -22,7 +22,10 @@ import { cn } from '@/lib/utils';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { GetSessionHistoryOutput } from '@/src/adapters/controllers/practice-controller';
 import type { SessionModeFilter } from '../history-search-params';
-import { buildHistorySessionsHref } from '../history-search-params';
+import {
+  buildHistorySessionsHref,
+  hasNextPage,
+} from '../history-search-params';
 import { useHistorySessions } from '../hooks/use-history-sessions';
 
 export type HistorySessionsTabProps = {
@@ -127,7 +130,6 @@ export function HistorySessionsTab({
   }
   const prevOffset = Math.max(0, offset - limit);
   const nextOffset = offset + limit;
-  const hasNextPage = offset + rows.length < total;
   const historyHref = buildHistorySessionsHref({
     limit,
     offset,
@@ -323,7 +325,7 @@ export function HistorySessionsTab({
           <span />
         )}
 
-        {hasNextPage ? (
+        {hasNextPage({ offset, shown: rows.length, total }) ? (
           <Button asChild variant="link" className={headerActionLinkClasses}>
             <Link
               href={buildHistorySessionsHref({

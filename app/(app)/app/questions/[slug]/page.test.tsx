@@ -92,6 +92,36 @@ describe('app/(app)/app/questions/[slug]', () => {
     });
   });
 
+  // DEBT-559: a visitor can type an address. Sent on unchecked, it looked like
+  // a page that sends something wrong.
+  it('does not exist for a slug longer than any question has', async () => {
+    await expect(
+      QuestionPage({
+        params: Promise.resolve({ slug: 'q'.repeat(256) }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+  });
+
+  it.each([
+    ['attemptId', fixtureAttempt1Id],
+    ['sessionId', crypto.randomUUID()],
+  ] as const)(
+    'reads %s from the address only if it is an ID',
+    async (name, id) => {
+      const readFrom = async (value: string) => {
+        const element = await QuestionPage({
+          params: Promise.resolve({ slug: 'q-1' }),
+          searchParams: Promise.resolve({ mode: 'review', [name]: value }),
+        });
+        return element.props[name];
+      };
+
+      await expect(readFrom(id)).resolves.toBe(id);
+      await expect(readFrom('not-an-id')).resolves.toBeUndefined();
+    },
+  );
+
   it('starts searchParams before params resolves', async () => {
     let releaseParams: (() => void) | undefined;
     const params = new Promise<{ slug: string }>((resolve) => {
@@ -264,7 +294,7 @@ describe('app/(app)/app/questions/[slug]', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
       await QuestionPage({
-        params: Promise.resolve({ slug: 's'.repeat(5000) }),
+        params: Promise.resolve({ slug: 's'.repeat(255) }),
         searchParams: Promise.resolve({
           mode: 'review',
           from: 'f'.repeat(5000),

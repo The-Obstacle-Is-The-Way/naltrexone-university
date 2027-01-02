@@ -6,6 +6,10 @@ import {
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/practice-page-logic';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import type {
+  getNextQuestion,
+  submitAnswer,
+} from '@/app/(app)/app/shared/client-actions';
 import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import {
@@ -14,16 +18,16 @@ import {
 } from '@/components/question/choice-selection';
 import { reportClientError } from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
-import type { SubmitAnswerOutput } from '@/src/application/use-cases/submit-answer';
 
 export type UsePracticeQuestionAnswerFlowInput = {
   filters: PracticeFilters;
   isMounted: () => boolean;
   getNextQuestionFn: (
-    input: unknown,
+    input: RequestOf<typeof getNextQuestion>,
   ) => Promise<ActionResult<NextQuestion | null>>;
-  submitAnswerFn: (input: unknown) => Promise<ActionResult<SubmitAnswerOutput>>;
+  submitAnswerFn: typeof submitAnswer;
   onQuestionAnswered?: (() => void) | undefined;
 };
 

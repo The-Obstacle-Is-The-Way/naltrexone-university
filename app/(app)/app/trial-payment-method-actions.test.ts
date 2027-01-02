@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { executeCreateTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-method-action-handler';
 import * as trialPaymentMethodActions from '@/app/(app)/app/trial-payment-method-actions';
 import { createTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-method-actions';
+import type { RefusedRequest } from '@/lib/report-refused-request';
 import { ROUTES } from '@/lib/routes';
 import { err, ok } from '@/src/adapters/controllers/action-result';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 
 // DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
 // the separate renewal opt-in.
@@ -20,6 +22,14 @@ function createRedirectFn() {
   return vi.fn((url: string): never => {
     throw new Error(`redirect:${url}`);
   });
+}
+
+function createRefusalReport() {
+  const reported: RefusedRequest[] = [];
+  const reportRefusal = async (refused: RefusedRequest) => {
+    reported.push(refused);
+  };
+  return { reported, reportRefusal };
 }
 
 describe('trial-payment-method-actions', () => {
@@ -41,6 +51,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(formData, {
         createSessionFn,
         redirectFn: createRedirectFn(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow('redirect:https://stripe.test/setup');
 
@@ -62,6 +73,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(createConsentForm(), {
         createSessionFn,
         redirectFn: createRedirectFn(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow('redirect:/sign-up?redirect_url=%2Fapp%2Fbilling');
   });
@@ -72,16 +84,19 @@ describe('trial-payment-method-actions', () => {
     );
     const formData = createConsentForm();
     formData.set('idempotencyKey', 'not-a-uuid');
+    const { reported, reportRefusal } = createRefusalReport();
 
     await expect(
       executeCreateTrialPaymentMethodAction(formData, {
         createSessionFn,
         redirectFn: createRedirectFn(),
+        reportRefusal,
       }),
     ).rejects.toThrow(
       `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
     );
     expect(createSessionFn).not.toHaveBeenCalled();
+    expect(reported).toMatchObject([{ fields: ['idempotencyKey'] }]);
   });
 
   it.each([
@@ -102,16 +117,27 @@ describe('trial-payment-method-actions', () => {
       const formData = createConsentForm();
       if (value === null) formData.delete(field);
       else formData.set(field, value);
+      const { reported, reportRefusal } = createRefusalReport();
 
       await expect(
         executeCreateTrialPaymentMethodAction(formData, {
           createSessionFn,
           redirectFn: createRedirectFn(),
+          reportRefusal,
         }),
       ).rejects.toThrow(
         `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
       );
       expect(createSessionFn).not.toHaveBeenCalled();
+      // DEBT-559: the form refuses before any request exists, so nothing else
+      // can tell the owner that adding a card is broken.
+      expect(reported).toEqual([
+        {
+          request: 'createTrialPaymentMethodSetupSession',
+          message: 'The form is incomplete',
+          fields: [field],
+        },
+      ]);
     },
   );
 
@@ -124,6 +150,7 @@ describe('trial-payment-method-actions', () => {
       executeCreateTrialPaymentMethodAction(createConsentForm(), {
         createSessionFn,
         redirectFn: createRedirectFn(),
+        reportRefusal: reportsNothing,
       }),
     ).rejects.toThrow(
       `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,

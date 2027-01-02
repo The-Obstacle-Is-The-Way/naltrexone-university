@@ -10,6 +10,7 @@ import { ROUTES } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as bookmarkActions from '@/src/adapters/controllers/bookmark-actions';
 import * as bookmarkController from '@/src/adapters/controllers/bookmark-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as practiceController from '@/src/adapters/controllers/practice-controller';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
@@ -26,17 +27,24 @@ import {
   FakeBookmarkRepository,
   FakeIdempotencyKeyRepository,
   FakeLogger,
+  FakeOperationalAlerts,
+  FakePaymentGateway,
   FakePracticeSessionRepository,
   FakeQuestionFeedbackRepository,
   FakeQuestionRepository,
   FakeRateLimiter,
+  FakeRenewalConsentRecordRepository,
+  FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
   FakeTagRepository,
+  FakeTrialOfferSigner,
+  FakeTrialPaymentMethodSetupOperationRepository,
 } from '@/src/application/test-helpers/fakes';
 import type {
   Attempt,
   PracticeSession,
   Question,
+  Subscription,
   Tag,
   User,
 } from '@/src/domain/entities';
@@ -46,9 +54,21 @@ import type * as examSubmission from './exam-submission';
 import { nextTurn, sendAsNextDoes } from './page-shell-test-helpers';
 
 const PAID_UNTIL = new Date('2099-01-01T00:00:00.000Z');
+/** The payment provider's name for the learner's subscription. */
+export const PROVIDER_IDS = {
+  externalCustomerId: 'cus_in_memory',
+  externalSubscriptionId: 'sub_in_memory',
+};
+export const PROVIDER_PAGES = {
+  checkoutUrl: 'https://payments.example.org/checkout',
+  trialSetupUrl: 'https://payments.example.org/card',
+  portalUrl: 'https://payments.example.org/portal',
+};
 
 type InMemoryServerSeed = {
   user?: User;
+  /** Paid for, unless given. Null for a learner who has never had one. */
+  subscription?: Subscription | null;
   questions?: readonly Question[];
   attempts?: readonly Attempt[];
   sessions?: readonly PracticeSession[];
@@ -59,7 +79,7 @@ type InMemoryServerSeed = {
 const { fetch } = globalThis;
 
 function notNeededByThePages(): never {
-  throw new Error('The in-memory server serves the signed-in pages only');
+  throw new Error('The in-memory server answers pages and forms only');
 }
 
 /** The reply as the page gets it. Next sends a copy, and only of plain data. */
@@ -100,15 +120,42 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
   const feedback = new FakeQuestionFeedbackRepository([], now);
   const tags = new FakeTagRepository(seed.tags ?? []);
   const idempotencyKeys = new FakeIdempotencyKeyRepository(now);
-  const subscriptions = new FakeSubscriptionRepository([
-    createSubscription({
-      userId: user.id,
-      status: 'active',
-      currentPeriodEnd: PAID_UNTIL,
+  const subscription =
+    seed.subscription === undefined
+      ? createSubscription({
+          userId: user.id,
+          status: 'active',
+          currentPeriodEnd: PAID_UNTIL,
+        })
+      : seed.subscription;
+  const { externalCustomerId, externalSubscriptionId } = PROVIDER_IDS;
+  const subscriptions = new FakeSubscriptionRepository(
+    subscription ? [{ subscription, externalSubscriptionId }] : [],
+  );
+  const customers = new FakeStripeCustomerRepository();
+  if (subscription)
+    customers.restore({
+      userIdToCustomerId: [[user.id, externalCustomerId]],
+      customerIdToUserId: [[externalCustomerId, user.id]],
+    });
+  const consents = new FakeRenewalConsentRecordRepository();
+  const cardSetups = new FakeTrialPaymentMethodSetupOperationRepository();
+  const payments = new FakePaymentGateway({
+    ...PROVIDER_PAGES,
+    externalCustomerId,
+    webhookResult: { eventId: 'evt_in_memory', type: 'none' },
+    ...(subscription && {
+      subscription: {
+        ...PROVIDER_IDS,
+        ...subscription,
+        startedAt: subscription.createdAt,
+        billingCycleAnchor: subscription.createdAt,
+      },
     }),
-  ]);
+  });
   const authGateway = new FakeAuthGateway(user);
   const rateLimiter = new FakeRateLimiter();
+  const alerts = new FakeOperationalAlerts();
 
   const repositories: RepositoryFactories<null> = {
     createAttemptRepository: () => attempts,
@@ -122,25 +169,25 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     createClerkEventRepository: notNeededByThePages,
     createDeletedClerkUserRepository: notNeededByThePages,
     createPendingStripeCustomerCleanupRepository: notNeededByThePages,
-    createRenewalConsentRecordRepository: notNeededByThePages,
+    createRenewalConsentRecordRepository: () => consents,
     createRenewalNoticeDeliveryRepository: notNeededByThePages,
-    createStripeCustomerRepository: notNeededByThePages,
+    createStripeCustomerRepository: () => customers,
     createStripeEventRepository: notNeededByThePages,
     createStripeReconcileRunRepository: notNeededByThePages,
-    createTrialPaymentMethodSetupOperationRepository: notNeededByThePages,
+    createTrialPaymentMethodSetupOperationRepository: () => cardSetups,
     createUserRepository: notNeededByThePages,
   };
   const gateways: GatewayFactories = {
     createAuthGateway: () => authGateway,
     createRateLimiter: () => rateLimiter,
-    createOperationalAlerts: notNeededByThePages,
-    createPaymentGateway: notNeededByThePages,
+    createOperationalAlerts: () => alerts,
+    createPaymentGateway: () => payments,
     createResendWebhookVerifier: notNeededByThePages,
     createScheduledWorkflows: notNeededByThePages,
     createSha256Hasher: notNeededByThePages,
     createSignedOutReader: notNeededByThePages,
     createTransactionalEmailGateway: notNeededByThePages,
-    createTrialOfferSigner: notNeededByThePages,
+    createTrialOfferSigner: () => new FakeTrialOfferSigner(),
   };
   const primitives = {
     db: {
@@ -151,12 +198,17 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     logger,
     now,
   };
+  const useCases = createUseCaseFactories({
+    primitives,
+    repositories,
+    gateways,
+  });
   const controllers = createControllerFactories({
     primitives,
     repositories,
     gateways,
-    useCases: createUseCaseFactories({ primitives, repositories, gateways }),
-    getSessionClerkUserId: notNeededByThePages,
+    useCases,
+    getSessionClerkUserId: async () => 'user_in_memory',
   });
 
   const heldBack = new Map<string, Promise<void>>();
@@ -169,6 +221,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     // same, so the test still hears of a refusal.
     for (const finish of sent) await finish();
     expect(refusals, 'The server refused what this page sent').toEqual([]);
+    expect(alerts.raised, 'The server alerted the owner').toEqual([]);
   });
   return {
     user,
@@ -178,17 +231,20 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
     sessions,
     bookmarks,
     feedback,
+    consents,
+    payments,
+    useCases,
     controllers,
     /** The requests that have reached the server, in order, done or not. */
     received: received as readonly string[],
     /** The requests that the server has done as asked. */
     answered: answered as ReadonlySet<string>,
     /** Answers this request with what the controller says. */
-    answer<TData>(
+    answer<TOutput>(
       request: string,
-      controller: () => Promise<ActionResult<TData>>,
+      controller: () => Promise<ActionResult<TOutput>>,
       send: Send = sendAtOnce,
-    ): Promise<ActionResult<TData>> {
+    ): Promise<ActionResult<TOutput>> {
       const finish = once(async () => {
         const reply = asSent(await controller());
         if (reply.ok) answered.add(request);
@@ -221,7 +277,7 @@ export function createInMemoryServer(seed: InMemoryServerSeed = {}) {
 
 type Refusal = { request: string; code: string };
 type InMemoryServer = ReturnType<typeof createInMemoryServer>;
-type PageAction = (input: unknown) => Promise<ActionResult<unknown>>;
+type PageAction = (input: never) => Promise<ActionResult<unknown>>;
 type RequestName =
   | keyof typeof examSubmission
   | keyof typeof bookmarkActions
@@ -247,7 +303,7 @@ export function connectPageTo(server: InMemoryServer) {
     actions: TActions,
     controller: {
       [Name in keyof TActions]: (
-        input: unknown,
+        input: Parameters<TActions[Name]>[0],
         deps: TDeps,
       ) => ReturnType<TActions[Name]>;
     },
@@ -294,13 +350,15 @@ export function connectPageTo(server: InMemoryServer) {
 
   // The one request that is not a server action. Next does not queue it: the
   // page posts it to a route. All of that runs here, except the network.
-  const submitExam = createExamSubmissionHandler((input) =>
-    server.answer('submitExpiredExam', () =>
-      practiceController.finalizeExamAnswers(
-        input,
-        controllers.createPracticeControllerDeps(),
+  const submitExam = createExamSubmissionHandler(
+    (input) =>
+      server.answer('submitExpiredExam', () =>
+        practiceController.finalizeExamAnswers(
+          input as RequestOf<typeof practiceController.finalizeExamAnswers>,
+          controllers.createPracticeControllerDeps(),
+        ),
       ),
-    ),
+    notNeededByThePages,
   );
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (url !== ROUTES.EXAM_SUBMISSION) return fetch(url, init);

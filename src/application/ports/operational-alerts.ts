@@ -1,8 +1,8 @@
 // DEBT-505: conditions a person must act on, and a drill that proves the
 // alert path. An alert carries fixed fields
-// only, a kind from this closed list and a count, so neither personal data nor
-// free text can reach the alert channel. Callers keep their log line beside
-// each alert, for diagnosis.
+// only, a kind from this closed list or that of the refused page requests, and
+// a count, so neither personal data nor free text can reach the alert channel.
+// Callers keep their log line beside each alert, for diagnosis.
 export const OPERATIONAL_ALERT_KINDS = [
   'renewal_notice_deadline_missed',
   'anniversary_reminder_deadline_missed',
@@ -70,7 +70,50 @@ export const OPERATIONAL_ALERT_KINDS = [
   'operational_alert_drill',
 ] as const;
 
-export type OperationalAlertKind = (typeof OPERATIONAL_ALERT_KINDS)[number];
+/** The requests that our pages and forms send. */
+export type PageRequest =
+  | 'countAvailableQuestions'
+  | 'countAvailableQuestionsByStatus'
+  | 'createCheckoutSession'
+  | 'createPortalSession'
+  | 'createTrialPaymentMethodSetupSession'
+  | 'discardPracticeSession'
+  | 'endPracticeSession'
+  | 'finalizeExamAnswers'
+  | 'getAttemptedQuestions'
+  | 'getBookmarkQuestionIds'
+  | 'getBookmarks'
+  | 'getBookmarkStatus'
+  | 'getCompletedSessionQuestionsWithFeedback'
+  | 'getIncompletePracticeSession'
+  | 'getNextQuestion'
+  | 'getPracticeSessionReview'
+  | 'getPracticeSessionSummary'
+  | 'getPracticeSessionTiming'
+  | 'getPreviousAttempt'
+  | 'getQuestionBySlug'
+  | 'getQuestionRating'
+  | 'getSessionHistory'
+  | 'getSessionQuestion'
+  | 'getTags'
+  | 'getUserStats'
+  | 'rateQuestion'
+  | 'saveExamDraftAnswer'
+  | 'setBookmark'
+  | 'setPracticeSessionQuestionMark'
+  | 'startPracticeSession'
+  | 'submitAnswer'
+  | 'submitQuestionReport';
+
+/**
+ * DEBT-559: the server refused what this request sent, so the page that sends
+ * it is broken. The request is part of the kind, so each has its own cooldown
+ * and its own email.
+ */
+export type RefusedPageRequestKind = `page_request_refused.${PageRequest}`;
+
+export type OperationalAlertKind =
+  (typeof OPERATIONAL_ALERT_KINDS)[number] | RefusedPageRequestKind;
 
 export type OperationalAlert = {
   kind: OperationalAlertKind;
@@ -78,16 +121,18 @@ export type OperationalAlert = {
 };
 
 /**
- * What became of a raised alert: handed to the alert channel, suppressed by a
- * cooldown because one went out recently, or failed and logged.
+ * What became of a raised alert: handed to the alert channel, suppressed, or
+ * failed and logged. A cooldown suppresses one when its kind was raised
+ * recently. Refused page requests, except the three about paying, also share a
+ * limit.
  */
 export type OperationalAlertOutcome = 'sent' | 'suppressed' | 'failed';
 
 export interface OperationalAlerts {
   /**
-   * Resolves once the alert is sent, suppressed by a cooldown, or failed and
-   * logged, saying which. It never rejects: an alert that cannot be sent must
-   * not change the caller's outcome.
+   * Resolves once the alert is sent, suppressed, or failed and logged, saying
+   * which. It never rejects: an alert that cannot be sent must not change the
+   * caller's outcome.
    */
   raise(alert: OperationalAlert): Promise<OperationalAlertOutcome>;
 }

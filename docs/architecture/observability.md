@@ -154,8 +154,8 @@ visitor's own auth state, cached per request.
 
 ## Operational alerts
 
-Use cases, jobs and the proxy raise a condition a person must act on through
-the `OperationalAlerts` port, beside the log line they already write. The adapter
+The server raises a condition a person must act on through the
+`OperationalAlerts` port, beside the log line it already writes. The adapter
 sends a Sentry event that carries the kind, a count, the cooldown window and
 whether the shared cooldown held. `scrubEvent` keeps an alert event to those
 fields, so it carries no request, user, breadcrumb, ID or address, whatever the
@@ -178,17 +178,33 @@ which would copy the scope's user past `scrubEvent`.
   alerts: otherwise a lesser alert, sent first, silences a worse one. DEBT-503
   item 3 split one sign-in kind into three for this reason, and stopped
   alerting on one client tripping its own limit.
+  `page_request_refused.<request>` is one kind for each of the 32 requests
+  that our pages send.
 - **Volume.** At most one event per kind per six-hour window across all
   instances, through the Postgres limiter. If that limiter fails, or takes over
   a second to answer, the event is still sent, tagged
   `alert.shared_cooldown: unavailable`, at most once per kind per server
   instance per six hours. A slow database can therefore send one such event
-  while healthy.
+  per kind while healthy. Each count in the database reads the clock again, so
+  an alert raised just as a window ends can count in the next one. An alert
+  that a limit holds back is not kept and sent later.
+  The `page_request_refused` kinds also share a limit of five in each window,
+  because any account can set one off with a made-up request. The three about
+  paying (`createCheckoutSession`, `createPortalSession` and
+  `createTrialPaymentMethodSetupSession`) stay outside it, so that others
+  cannot hide them. While the Postgres limiter fails, each server counts its
+  own five. The log line `page_request_refused` names every refusal that has no
+  reason, also one that sent no email. Two are left out, since our pages cannot
+  send them: an exam submission that is not JSON, and a form action called
+  without form data.
 - **Loss.** A send the SDK cannot finish is logged as
   `operational_alert_send_failed`; its cooldowns stay taken, so check Sentry's
-  status and the DSN. `operational_alert_unavailable` means the proxy could not
-  build the alerts at all, and `operational_alert_shared_cooldown_unavailable`
-  that the Postgres cooldown failed or was slow. An event Sentry refuses, for
+  status and the DSN. `operational_alert_unavailable` means the proxy, or a
+  page's request, could not build the alerts at all, and
+  `operational_alert_shared_cooldown_unavailable` that the Postgres cooldown
+  failed or was slow.
+  `page_request_refusal_not_reported` means that the check of who is signed
+  in, or handing over the alert, failed. An event Sentry refuses, for
   quota or rate limit, is dropped without a log line: a flood that uses up the
   month's quota also silences the alerts (see the flood section below). From
   `@sentry/nextjs` 11.2 the server SDK also runs Sentry's Dedupe, which drops,
@@ -199,7 +215,8 @@ which would copy the scope's user past `scrubEvent`.
   alert's open issue without an email. If the issue was resolved in between,
   its reopening email is lost; the next window's alert opens a new issue as
   usual.
-- **Diagnosis.** The log line beside each alert carries the IDs. Start from the
+- **Diagnosis.** The log line beside each alert carries the IDs, except
+  `page_request_refused`, which never says who sent the request. Start from the
   database and check the [runtime logs](#retention-and-verification) promptly.
 - **Being noticed.** An alert protects nothing if it sits unread. Keep a Gmail
   filter that stars these emails, marks them important, labels them, files
@@ -493,6 +510,7 @@ which would copy the scope's user past `scrubEvent`.
 | `scheduled_checks_unreadable` | GitHub refused the renewal job's read of the repository's workflows, or answered in a shape it cannot read. | Check `GITHUB_READ_TOKEN` in Vercel Production: it may be missing, expired or revoked. Replace it with a fine-grained token, read-only Actions access to this repository only, and redeploy. If the token is fine, GitHub's API may have changed. |
 | `scheduled_checks_stopped` | A scheduled GitHub workflow is disabled for inactivity; the operational alert watcher is not active or has not succeeded for three days; or the release watch or the advisory watch is missing, not active, or has had no successful scheduled run for a day. | The alert carries only a count, so start in GitHub's Actions tab. Re-enable each disabled workflow (`gh workflow enable <file>`), and open the watcher's latest run to see why it failed. For a watch, list its scheduled runs with `gh run list --workflow <file> --event schedule --limit 100 --json createdAt,conclusion`. The check dates a run by `createdAt`, which a re-run keeps; the plain listing shows a re-run's latest start instead. If runs were created in the day before the alert and failed or have not finished, read the latest one. If there were none, the schedule is late or has stopped, since GitHub has left more than a day between a watch's runs (DEBT-543). Dispatch the watch by hand meanwhile (`gh workflow run <file> --ref main`); neither a dispatch nor a re-run of an old run clears the alert. In this no-run case only, a successful scheduled run created after the alert means the schedule was late, and nothing needs repair until another daily check alerts; a failed one is read as above. If none comes, the next promotion's merge into `main` usually resyncs GitHub's schedules. A workflow other than the watcher and the two watches that is disabled by hand is not alerted on. |
 | `preview_login_unconfirmed` | The daily check could not confirm that Vercel Authentication guards the `dev` preview. Every preview shares the real question bank. | Keep the incident private. Check Deployment Protection immediately. If Vercel Authentication is off, restore it and tell the owner privately. Run the signed-out check above and visit the health route in a signed-out private window. The app's own health JSON means the preview is reachable now. Tell the owner privately at once. Never print the Vercel project record. It holds the bypass value. Read "Preview login check" in the renewal job's runtime logs within one hour of the alert. This response target still applies with [longer retention](#retention-and-verification). If the line is unavailable, continue with the configuration checks. Count the Production entry with `vercel env ls production 2>/dev/null \| grep -c '^ *PREVIEW_LOGIN_CHECK_ORIGIN '`. Expect 1. Confirm in the dashboard that its value matches this project's current `dev` alias and was in place before the running Production deployment was built. Correct a missing or wrong setting and redeploy Production. An error page, an expired log, or a later login leaves the earlier response unconfirmed. Tell the owner and watch for the next renewal invocation scheduled for 09:00 UTC (`vercel.json`), allowing for a delayed start. Make the signed-out request during that invocation and compare its result with the job log. Both requests must reach the login to close the alert. If they disagree, investigate how the function sent its request. A `failed` line points to the job or reader. If Vercel appears to have changed its redirect, independently verify the new destination as Vercel's sign-in page before updating the rule. |
+| `page_request_refused.<request>` | The server refused what a page or form of ours sent for a signed-in visitor (DEBT-559). Learners type very little and the page checks it first, so that part of the page probably fails for everyone who uses it that way. Changed terms on Pricing or Add a card are not counted: a working page can meet them. | In Vercel's logs, find `page_request_refused` with that `request`. Its `message` and `fields` say what was refused, never what was sent; `_root` is the input as a whole. Search `app/` and `lib/` for the request's name, open the page that uses it, and try what fills those fields. One try that works proves little: a fault can depend on what was chosen, and on how the page got there. So also read in the code which values the page can give those fields, and compare them with the request's input check. Without `fields`, a use case or the exam's route refused it: search `src/` and `app/` for the `message`, and compare with that rule instead. If it began with a deploy, start with what that deploy changed. Fix forward, or roll back to a release that [may still serve](../guides/release/promote-to-production.md#keyed-action-output-compatibility). The cause was harmless only if the page never sends that by itself: a tab open since before the last release, if [input compatibility](../guides/release/promote-to-production.md#input-compatibility) lets us refuse it by now; an address that somebody changed by hand to name another of their own sessions or answers; a browser extension that changes what the page sends; or a made-up request. Any account can send one, and this alert accepts that because a real one means a broken page. |
 | `operational_alert_drill` | A drill: the renewal job sends one per fixed 30-day cycle, through the same path as the deadline alerts. | None; its email proves the path works. If the workflow sends none for 32 days, the watcher's issue says so; treat the alert path as broken: check the server project's recent issues for `alert.kind:operational_alert_drill`, its "Operational alerts — email the owner (DEBT-505)" workflow, and `SENTRY_DSN`. |
 
 ## Practices

@@ -79,7 +79,7 @@ describe('operational action diagnostics', () => {
         }
       }
       const action = createAction({
-        action: 'billing:createPortalSession',
+        action: 'createPortalSession',
         schema: z.object({}),
         getDeps: async () => ({}),
         execute: () =>
@@ -95,8 +95,7 @@ describe('operational action diagnostics', () => {
       });
       await expect(
         runManageBillingAction({
-          createPortalSessionFn: (input) =>
-            action(input, undefined, { logger }),
+          createPortalSessionFn: () => action({}, undefined, { logger }),
           logger,
           redirects: { failure: '/failure' },
           redirectFn: () => {
@@ -106,7 +105,7 @@ describe('operational action diagnostics', () => {
       ).rejects.toThrow('redirect');
       expect(lines).toHaveLength(1);
       expect(JSON.parse(lines[0] ?? '')).toMatchObject({
-        action: 'billing:createPortalSession',
+        action: 'createPortalSession',
         err: { code: 'STRIPE_ERROR' },
       });
       expect(lines.join('')).not.toContain('private');

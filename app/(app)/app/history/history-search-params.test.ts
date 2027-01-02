@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ROUTES } from '@/lib/routes';
+import { MAX_PAGINATION_OFFSET } from '@/src/adapters/shared/validation-limits';
 import {
   buildHistoryQuestionsHref,
   buildHistorySessionsHref,
+  hasNextPage,
   parseDifficultyFilter,
   parseHistoryTab,
   parseLimit,
   parseNonNegativeInt,
+  parseOffset,
   parseQuestionsSort,
   parseResultFilter,
   parseSessionModeFilter,
@@ -51,6 +54,39 @@ describe('app/(app)/app/history/history-search-params', () => {
 
     it('returns fallback when offset param is an empty array', () => {
       expect(parseNonNegativeInt([], 5)).toBe(5);
+    });
+  });
+
+  describe('parseOffset', () => {
+    it('starts at 0, and stops at the last offset that the server takes', () => {
+      expect(parseOffset(undefined)).toBe(0);
+      expect(parseOffset('40')).toBe(40);
+      expect(parseOffset('10000')).toBe(10_000);
+      expect(parseOffset('10001')).toBe(10_000);
+    });
+  });
+
+  describe('hasNextPage', () => {
+    it.each([
+      ['the last row is on the page', { offset: 20, shown: 5, total: 25 }],
+      ['the page is empty', { offset: 40, shown: 0, total: 25 }],
+      [
+        'the server reads no later place',
+        { offset: MAX_PAGINATION_OFFSET, shown: 20, total: 20_000 },
+      ],
+    ])('is false when %s', (_case, page) => {
+      expect(hasNextPage(page)).toBe(false);
+    });
+
+    it.each([
+      ['more rows follow', { offset: 0, shown: 20, total: 21 }],
+      // An address can name any place and any number of rows.
+      [
+        'the next place is past the last one, which still has new rows',
+        { offset: MAX_PAGINATION_OFFSET - 50, shown: 100, total: 20_000 },
+      ],
+    ])('is true when %s', (_case, page) => {
+      expect(hasNextPage(page)).toBe(true);
     });
   });
 

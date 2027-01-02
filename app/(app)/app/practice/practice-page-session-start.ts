@@ -1,4 +1,5 @@
 import type { PracticeFilters } from '@/app/(app)/app/practice/practice-page-types';
+import type { startPracticeSession } from '@/app/(app)/app/shared/client-actions';
 import {
   getActionResultErrorMessage,
   getThrownErrorMessage,
@@ -90,9 +91,7 @@ export async function startSession(input: {
   setIdempotencyKey: (key: string) => void;
   tryRetireIdempotencyKeyAfterProvenAbsence: () => boolean;
   setConcurrentExecutionUncertainty?: (mayStillFinish: boolean) => void;
-  startPracticeSessionFn: (
-    input: unknown,
-  ) => Promise<ActionResult<StartPracticeSessionOutput>>;
+  startPracticeSessionFn: typeof startPracticeSession;
   reportError?: SessionStartErrorReporter;
   refreshIncompleteSession?: () => Promise<
     IncompleteSessionRefreshOutcome<unknown>

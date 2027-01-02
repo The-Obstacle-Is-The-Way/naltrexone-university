@@ -38,6 +38,7 @@ const getDeps = createDepsResolver<
 >((container) => container.createStatsControllerDeps(), loadAppContainer);
 
 export const getUserStats = createAction({
+  action: 'getUserStats',
   schema: GetUserStatsInputSchema,
   getDeps,
   execute: async (_input, d, meta) => {

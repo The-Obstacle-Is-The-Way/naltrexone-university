@@ -309,7 +309,7 @@ describe('practice-controller', () => {
       });
     });
 
-    it('returns VALIDATION_ERROR when the saved draft payload is malformed', async () => {
+    it('returns INTERNAL_ERROR when the saved draft payload is malformed', async () => {
       const deps = createDeps({
         saveDraftOutput: {
           questionId: '22222222-2222-2222-2222-222222222222',
@@ -335,9 +335,9 @@ describe('practice-controller', () => {
         deps,
       );
 
-      expect(result).toMatchObject({
+      expect(result).toEqual({
         ok: false,
-        error: { code: 'VALIDATION_ERROR' },
+        error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
       });
     });
   });

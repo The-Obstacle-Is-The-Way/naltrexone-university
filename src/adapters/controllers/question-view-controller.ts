@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { createDepsResolver, loadAppContainer } from '@/lib/controller-helpers';
-import { zUuid } from '@/src/adapters/shared/zod-schemas';
+import { zQuestionSlug, zUuid } from '@/src/adapters/shared/zod-schemas';
 import { ApplicationError } from '@/src/application/errors';
 import type { AuthGateway } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
@@ -21,11 +21,9 @@ import { createAction } from './create-action';
 import type { CheckEntitlementUseCase } from './require-entitled-user-id';
 import { requireEntitledUserId } from './require-entitled-user-id';
 
-const MAX_SLUG_LENGTH = 255;
-
 const GetQuestionBySlugInputSchema = z
   .object({
-    slug: z.string().min(1).max(MAX_SLUG_LENGTH),
+    slug: zQuestionSlug,
     // A review of the learner's own answer: its attempt or session, or neither
     // for their latest attempt (ADR-021 §3).
     review: z
@@ -119,6 +117,7 @@ function safeLog(
 }
 
 export const getQuestionBySlug = createAction({
+  action: 'getQuestionBySlug',
   schema: GetQuestionBySlugInputSchema,
   getDeps,
   execute: async (input, d, meta) => {
@@ -181,6 +180,7 @@ const GetPreviousAttemptInputSchema = z
   });
 
 export const getPreviousAttempt = createAction({
+  action: 'getPreviousAttempt',
   schema: GetPreviousAttemptInputSchema,
   getDeps,
   execute: async (input, d, meta) => {

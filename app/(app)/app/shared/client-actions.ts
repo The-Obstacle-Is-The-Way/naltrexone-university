@@ -11,88 +11,88 @@ import { redirectOnUnsubscribed } from './redirect-on-unsubscribed';
 // plain request. Each leaves for Pricing when it finds no subscription;
 // tests/app-client-action-imports.test.ts keeps app code from importing the
 // actions directly. Each call reads its module at call time, so test spies on
-// the action modules still apply.
+// the action modules still apply. Each takes the type that the server's input
+// check takes, so a page that leaves out a field the server always needs does
+// not compile.
 
-export const startPracticeSession = redirectOnUnsubscribed((input) =>
-  practiceActions.startPracticeSession(input),
+export const startPracticeSession = redirectOnUnsubscribed(
+  () => practiceActions.startPracticeSession,
 );
-export const countAvailableQuestions = redirectOnUnsubscribed((input) =>
-  practiceActions.countAvailableQuestions(input),
+export const countAvailableQuestions = redirectOnUnsubscribed(
+  () => practiceActions.countAvailableQuestions,
 );
-export const countAvailableQuestionsByStatus = redirectOnUnsubscribed((input) =>
-  practiceActions.countAvailableQuestionsByStatus(input),
+export const countAvailableQuestionsByStatus = redirectOnUnsubscribed(
+  () => practiceActions.countAvailableQuestionsByStatus,
 );
-export const getIncompletePracticeSession = redirectOnUnsubscribed((input) =>
-  practiceActions.getIncompletePracticeSession(input),
+export const getIncompletePracticeSession = redirectOnUnsubscribed(
+  () => practiceActions.getIncompletePracticeSession,
 );
 export const getCompletedSessionQuestionsWithFeedback = redirectOnUnsubscribed(
-  (input) => practiceActions.getCompletedSessionQuestionsWithFeedback(input),
+  () => practiceActions.getCompletedSessionQuestionsWithFeedback,
 );
-export const endPracticeSession = redirectOnUnsubscribed((input) =>
-  practiceActions.endPracticeSession(input),
+export const endPracticeSession = redirectOnUnsubscribed(
+  () => practiceActions.endPracticeSession,
 );
-export const discardPracticeSession = redirectOnUnsubscribed((input) =>
-  practiceActions.discardPracticeSession(input),
+export const discardPracticeSession = redirectOnUnsubscribed(
+  () => practiceActions.discardPracticeSession,
 );
-export const finalizeExamAnswers = redirectOnUnsubscribed((input) =>
-  practiceActions.finalizeExamAnswers(input),
+export const finalizeExamAnswers = redirectOnUnsubscribed(
+  () => practiceActions.finalizeExamAnswers,
 );
-export const submitExpiredExam = redirectOnUnsubscribed((input) =>
-  examSubmission.submitExpiredExam(input),
+export const submitExpiredExam = redirectOnUnsubscribed(
+  () => examSubmission.submitExpiredExam,
 );
-export const getPracticeSessionReview = redirectOnUnsubscribed((input) =>
-  practiceActions.getPracticeSessionReview(input),
+export const getPracticeSessionReview = redirectOnUnsubscribed(
+  () => practiceActions.getPracticeSessionReview,
 );
-export const saveExamDraftAnswer = redirectOnUnsubscribed((input) =>
-  practiceActions.saveExamDraftAnswer(input),
+export const saveExamDraftAnswer = redirectOnUnsubscribed(
+  () => practiceActions.saveExamDraftAnswer,
 );
-export const getPracticeSessionSummary = redirectOnUnsubscribed((input) =>
-  practiceActions.getPracticeSessionSummary(input),
+export const getPracticeSessionSummary = redirectOnUnsubscribed(
+  () => practiceActions.getPracticeSessionSummary,
 );
-export const getPracticeSessionTiming = redirectOnUnsubscribed((input) =>
-  practiceActions.getPracticeSessionTiming(input),
+export const getPracticeSessionTiming = redirectOnUnsubscribed(
+  () => practiceActions.getPracticeSessionTiming,
 );
-export const setPracticeSessionQuestionMark = redirectOnUnsubscribed((input) =>
-  practiceActions.setPracticeSessionQuestionMark(input),
-);
-
-export const getNextQuestion = redirectOnUnsubscribed((input) =>
-  questionActions.getNextQuestion(input),
-);
-export const getSessionQuestion = redirectOnUnsubscribed((input) =>
-  questionActions.getSessionQuestion(input),
-);
-export const submitAnswer = redirectOnUnsubscribed((input) =>
-  questionActions.submitAnswer(input),
+export const setPracticeSessionQuestionMark = redirectOnUnsubscribed(
+  () => practiceActions.setPracticeSessionQuestionMark,
 );
 
-export const setBookmark = redirectOnUnsubscribed((input) =>
-  bookmarkActions.setBookmark(input),
+export const getNextQuestion = redirectOnUnsubscribed(
+  () => questionActions.getNextQuestion,
 );
-export const getBookmarkQuestionIds = redirectOnUnsubscribed((input) =>
-  bookmarkActions.getBookmarkQuestionIds(input),
+export const getSessionQuestion = redirectOnUnsubscribed(
+  () => questionActions.getSessionQuestion,
 );
-export const getBookmarkStatus = redirectOnUnsubscribed((input) =>
-  bookmarkActions.getBookmarkStatus(input),
-);
-
-export const rateQuestion = redirectOnUnsubscribed((input) =>
-  questionFeedbackActions.rateQuestion(input),
-);
-export const getQuestionRating = redirectOnUnsubscribed((input) =>
-  questionFeedbackActions.getQuestionRating(input),
-);
-export const submitQuestionReport = redirectOnUnsubscribed((input) =>
-  questionFeedbackActions.submitQuestionReport(input),
+export const submitAnswer = redirectOnUnsubscribed(
+  () => questionActions.submitAnswer,
 );
 
-export const getTags = redirectOnUnsubscribed((input) =>
-  tagActions.getTags(input),
+export const setBookmark = redirectOnUnsubscribed(
+  () => bookmarkActions.setBookmark,
+);
+export const getBookmarkQuestionIds = redirectOnUnsubscribed(
+  () => bookmarkActions.getBookmarkQuestionIds,
+);
+export const getBookmarkStatus = redirectOnUnsubscribed(
+  () => bookmarkActions.getBookmarkStatus,
 );
 
-export const getQuestionBySlug = redirectOnUnsubscribed((input) =>
-  questionViewActions.getQuestionBySlug(input),
+export const rateQuestion = redirectOnUnsubscribed(
+  () => questionFeedbackActions.rateQuestion,
 );
-export const getPreviousAttempt = redirectOnUnsubscribed((input) =>
-  questionViewActions.getPreviousAttempt(input),
+export const getQuestionRating = redirectOnUnsubscribed(
+  () => questionFeedbackActions.getQuestionRating,
+);
+export const submitQuestionReport = redirectOnUnsubscribed(
+  () => questionFeedbackActions.submitQuestionReport,
+);
+
+export const getTags = redirectOnUnsubscribed(() => tagActions.getTags);
+
+export const getQuestionBySlug = redirectOnUnsubscribed(
+  () => questionViewActions.getQuestionBySlug,
+);
+export const getPreviousAttempt = redirectOnUnsubscribed(
+  () => questionViewActions.getPreviousAttempt,
 );

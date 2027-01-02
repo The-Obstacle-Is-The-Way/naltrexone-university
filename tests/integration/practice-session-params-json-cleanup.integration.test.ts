@@ -154,10 +154,7 @@ describe('practice session params_json cleanup', () => {
 
     expect(strippedObjectRow.has_question_states).toBe(false);
     expect(
-      parsePracticeSessionParamsJson(
-        strippedObjectRow.params_json,
-        'INTERNAL_ERROR',
-      ),
+      parsePracticeSessionParamsJson(strippedObjectRow.params_json),
     ).toEqual({
       count: 1,
       tagSlugs: [],

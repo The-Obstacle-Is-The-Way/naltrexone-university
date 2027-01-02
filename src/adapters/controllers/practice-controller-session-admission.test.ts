@@ -67,7 +67,7 @@ describe('practice-controller session admission', () => {
     ]);
   });
 
-  it('replays identical field errors when keyed finalize output is invalid', async () => {
+  it('replays the internal error when keyed finalize output is invalid', async () => {
     const invalidFinalizeOutput = {
       sessionId: '22222222-2222-2222-2222-222222222222',
       endedAt: '2026-02-01T00:00:00.000Z',
@@ -96,17 +96,7 @@ describe('practice-controller session admission', () => {
 
     expect(first).toEqual({
       ok: false,
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid input',
-        fieldErrors: {
-          questionCount: ['Too small: expected number to be >=0'],
-          totals: [
-            'answered must be <= questionCount',
-            'scored must be <= questionCount',
-          ],
-        },
-      },
+      error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
     });
     expect(second).toEqual(first);
     expect(deps.finalizeExamAnswersUseCase.inputs).toHaveLength(1);

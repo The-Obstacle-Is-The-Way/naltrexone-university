@@ -6,6 +6,10 @@ import {
 
 export const zUuid = z.guid();
 
+const MAX_SLUG_LENGTH = 255;
+
+export const zQuestionSlug = z.string().min(1).max(MAX_SLUG_LENGTH);
+
 export const zDifficulty = z.enum(AllDifficulties);
 
 export const zQuestionProgressStatus = z.enum(AllQuestionProgressStatuses);

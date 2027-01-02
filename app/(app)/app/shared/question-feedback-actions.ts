@@ -1,3 +1,7 @@
+import type {
+  rateQuestion,
+  submitQuestionReport,
+} from '@/app/(app)/app/shared/client-actions';
 import { shouldReportClientError } from '@/lib/report-client-error';
 import { withTimeout } from '@/lib/with-timeout';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
@@ -86,7 +90,7 @@ export async function rateQuestionForQuestion(input: {
   ratingRequestToken?: FeedbackRequestToken | null;
   createIdempotencyKey?: () => string;
   setRatingRequestToken?: (token: FeedbackRequestToken) => void;
-  rateQuestionFn: (input: unknown) => Promise<ActionResult<RateQuestionOutput>>;
+  rateQuestionFn: typeof rateQuestion;
   setRating: (rating: QuestionFeedbackRating | null) => void;
   setFeedbackStatus: (
     status: 'idle' | 'loading' | 'saving' | 'saved' | 'error',
@@ -193,9 +197,7 @@ export async function submitReportForQuestion(input: {
   reportRequestToken?: FeedbackRequestToken | null;
   createIdempotencyKey?: () => string;
   setReportRequestToken?: (token: FeedbackRequestToken) => void;
-  submitQuestionReportFn: (
-    input: unknown,
-  ) => Promise<ActionResult<SubmitQuestionReportOutput>>;
+  submitQuestionReportFn: typeof submitQuestionReport;
   logError?: (message: string, context: unknown) => void;
   isMounted?: () => boolean;
 }): Promise<boolean> {

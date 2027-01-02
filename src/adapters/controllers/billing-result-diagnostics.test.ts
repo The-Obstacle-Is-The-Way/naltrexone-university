@@ -5,11 +5,18 @@ import { logger } from '@/lib/logger';
 import { ApplicationError } from '@/src/application/errors';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import { createSerializedLogger } from '@/tests/shared/serialized-logger';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 import { handleError } from './action-result';
 import { createPortalSession } from './billing-controller';
 import { createBillingControllerDeps } from './test-helpers/billing-controller-deps';
 
 vi.mock('server-only', () => ({}));
+
+const request = {
+  plan: 'monthly',
+  expectedOffer: { hasTrial: false, disclosureVersion: '2026-12-24' },
+  renewalOptIn: true,
+} as const;
 
 describe('billing result diagnostics', () => {
   afterEach(() => {
@@ -18,19 +25,16 @@ describe('billing result diagnostics', () => {
   it('does not log an operational checkout failure again after the controller', async () => {
     const serialized = createSerializedLogger();
     await expect(
-      runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
-        {
-          createCheckoutSessionFn: async () =>
-            handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
-              logger: serialized.logger,
-            }),
-          redirectFn: () => {
-            throw new Error('redirect');
-          },
-          logError: serialized.logger.error.bind(serialized.logger),
+      runSubscribeAction(request, {
+        createCheckoutSessionFn: async () =>
+          handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
+            logger: serialized.logger,
+          }),
+        redirectFn: () => {
+          throw new Error('redirect');
         },
-      ),
+        logError: serialized.logger.error.bind(serialized.logger),
+      }),
     ).rejects.toThrow('redirect');
     expect(serialized.lines).toHaveLength(1);
   });
@@ -44,6 +48,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
+        reportRefusal: reportsNothing,
         createSessionFn: async () =>
           handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
             logger: serialized.logger,
@@ -62,19 +67,16 @@ describe('billing result diagnostics', () => {
     const serialized = createSerializedLogger();
     const actionLogger = new FakeLogger();
     await expect(
-      runSubscribeAction(
-        { plan: 'monthly', renewalOptIn: true },
-        {
-          createCheckoutSessionFn: async () =>
-            handleError(new ApplicationError('CONFLICT', 'private'), {
-              logger: serialized.logger,
-            }),
-          redirectFn: () => {
-            throw new Error('redirect');
-          },
-          logError: actionLogger.error.bind(actionLogger),
+      runSubscribeAction(request, {
+        createCheckoutSessionFn: async () =>
+          handleError(new ApplicationError('CONFLICT', 'private'), {
+            logger: serialized.logger,
+          }),
+        redirectFn: () => {
+          throw new Error('redirect');
         },
-      ),
+        logError: actionLogger.error.bind(actionLogger),
+      }),
     ).rejects.toThrow('redirect');
     expect(serialized.lines).toHaveLength(0);
     expect(actionLogger.errorCalls).toEqual([
@@ -94,6 +96,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
+        reportRefusal: reportsNothing,
         createSessionFn: async () =>
           handleError(new ApplicationError('NOT_FOUND', 'private'), {
             logger: serialized.logger,
@@ -125,7 +128,7 @@ describe('billing result diagnostics', () => {
     });
     expect(logger.errorCalls).toHaveLength(1);
     expect(logger.errorCalls[0]?.context).toMatchObject({
-      action: 'billing:createPortalSession',
+      action: 'createPortalSession',
       err: { code: 'STRIPE_ERROR' },
     });
     expect(JSON.stringify(logger.errorCalls)).not.toContain('private detail');

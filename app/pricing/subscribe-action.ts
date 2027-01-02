@@ -1,8 +1,9 @@
 import { toPricingRoute, toSignUpRedirectRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
+import type { RequestOf } from '@/src/adapters/controllers/create-action';
 import { ApplicationConflictReasons } from '@/src/application/errors';
 import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
-import type { CreateCheckoutSessionInput } from '@/src/application/use-cases';
 
 type RedirectFn = (url: string) => never;
 
@@ -11,10 +12,10 @@ type LogErrorFn = (context: Record<string, unknown>, msg: string) => void;
 // It carries no request key (ADR-015): a key replays the first submit's Stripe
 // page for a day, even after a submit for another offer has replaced it. The
 // gateway already gives repeated submits of one offer the same live page.
-type SubscribeActionInput = Pick<
-  CreateCheckoutSessionInput,
-  'plan' | 'expectedOffer'
-> & { renewalOptIn: true };
+type SubscribeActionInput = Omit<
+  RequestOf<typeof createCheckoutSession>,
+  'idempotencyKey'
+>;
 
 type SubscribeActionDeps = {
   createCheckoutSessionFn: (
@@ -31,7 +32,7 @@ export async function runSubscribeAction(
 ): Promise<void> {
   const result = await deps.createCheckoutSessionFn({
     plan: input.plan,
-    ...(input.expectedOffer ? { expectedOffer: input.expectedOffer } : {}),
+    expectedOffer: input.expectedOffer,
     renewalOptIn: input.renewalOptIn,
   });
   if (result.ok) return deps.redirectFn(result.data.url);
@@ -54,8 +55,9 @@ export async function runSubscribeAction(
   }
 
   // BUG-325: never the caller's text; the messages are the app's own. A
-  // refused input is the caller's mistake, a forgery, or an offer that changed
-  // since the page loaded, so it is a warning, not a checkout failure.
+  // refused input comes from a page that is broken or out of date, a forgery,
+  // or an offer that changed since the page loaded, so it is a warning, not a
+  // checkout failure.
   const context = {
     plan: input.plan,
     errorCode: result.error.code,
