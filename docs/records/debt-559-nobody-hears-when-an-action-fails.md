@@ -59,13 +59,24 @@ Option 1, in two steps. Each is a pull request of its own.
 8. **The alert is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after`, the log or the alert fails, the reply stays as it was.
 9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored, and History's place stops at the last one the server takes.
 
-**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and it sets off step 1's alert. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
+**Step 2, by 2027-01-15: failures.**
+
+1. **What counts** is a reply that the log already calls an error. It counts for every visitor, signed in or not, because the fault is ours.
+2. **The first one raises** `page_request_failed.<request>`. Production's log held no such error from 2026-12-08 to 2027-01-02, so even a single lost connection is worth an email. The plan used to wait for a second failure in a day. An independent challenge on 2027-01-02 showed why that is worse: a page that tries again by itself makes two out of one, and a button that is used once a day never gets to two.
+3. **The limits are those of step 1:** six hours for each request, and five emails in six hours for all of them but the three about paying. These five are not the refusals' five, so that made-up requests cannot hide a failure. When the database does not answer, every request fails. Then one email goes out without a name.
+4. **A reply of ours that breaks our own check** becomes an internal error, and the log names the fields. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and step 1's alert blames the page.
+5. **Right after paying,** the page that Stripe sends a buyer back to can end in "Checkout failed" although the purchase went through. When Stripe says that it did, this raises an alert.
+6. **Webhooks** that pass their signature check and then fail raise one for each provider. Nobody else can send those.
+7. **Terms that always seem to have changed.** Subscribe and adding a card refuse terms that changed after the page showed them, and the page then shows the new ones. A page that always shows old terms would refuse everyone, and no test would notice: a stored page with a trial offer works for its first 50 minutes. So a second such refusal of the same learner within half an hour raises an alert of its own.
 
 **Limits.**
 
 - [Observability](../architecture/observability.md#operational-alerts) says that what any account can trip never alerts. This is an exception, because a real refusal means a broken page.
 - Rules 4 and 5 bound the number of emails, so an alert can come hours late. The log has every refusal.
 - Pages already open call the new code at once when a release replaces one that is more than 12 hours old (Skew Protection counts from a release's creation). If the new code asks for more than those pages send, it refuses them. So a stricter check must handle what older pages send for at least a day ([input compatibility](../guides/release/promote-to-production.md#input-compatibility)).
+- A wrong webhook secret refuses every delivery of that provider, and only the log shows it. Anyone can send a wrong signature, so an alert that counts them would belong to whoever sends them. This needs a record of its own.
+- A database that hangs, instead of refusing, outlasts the 30 seconds that a request may take. The server is then stopped before it can log or report.
+- A learner whose email belongs to an old account gets a `CONFLICT` on every Subscribe (DEBT-502).
 - A request that reaches no code of ours, such as one Next itself refuses, is not seen. Neither is a page that asks for something that is not there (`NOT_FOUND`), or that conflicts with what is stored (`CONFLICT`, such as marking a question outside an exam): a learner can meet most of those on a page that works. An exam submission that is not JSON cannot come from the exam page, and is not reported.
 
 ## Verification
@@ -76,7 +87,10 @@ Option 1, in two steps. Each is a pull request of its own.
 - [x] Step 1. Each of the 32 requests, sent something wrong, reports its own name. When the sign-in check, `after` or the log fails, the report ends quietly, so the learner still gets the reply.
 - [x] Step 1. In a full E2E run, the server log shows `page_request_refused` only for the three tests that send a bad ID on purpose, all from removing a bookmark.
 - [ ] Step 1. On the dev preview, signed in, two different requests with a made-up ID write two warnings and raise two alerts, and a repeat raises none. After promotion, one on production, and the owner has the email.
-- [ ] Step 2. Tests that fail first: none for the first failure of a request, one for the second, and one without a name when the counter cannot be read. The same for changed terms.
+- [ ] Step 2. Tests that fail first: an alert for the first failure of a request, by whatever visitor; no sixth in six hours, except about paying; one without a name when the database does not answer; and none for a refusal.
+- [ ] Step 2. A reply that breaks our own check reads "Internal error" and raises the alert of a failure, and so does a repeat of the same request.
+- [ ] Step 2. An alert when a purchase went through and its page failed, and none for a made-up or unfinished one. One for each provider whose signed webhook fails.
+- [ ] Step 2. Changed terms raise no alert the first time, nor for two learners once each, and one the second time for the same learner.
 
 ## Related
 
