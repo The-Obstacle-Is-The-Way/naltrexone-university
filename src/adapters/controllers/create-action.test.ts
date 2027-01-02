@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { logger as appLogger } from '@/lib/logger';
 import type { RefusedRequest } from '@/lib/report-refused-request';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { createAction } from '@/src/adapters/controllers/create-action';
@@ -173,6 +174,10 @@ describe('createAction', () => {
 
   // DEBT-559: our own page sent this, so the page is broken.
   describe('a refused request', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     const schema = z.object({ id: z.uuid() }).strict();
     const input = { id: '11111111-1111-4111-8111-111111111111' };
 
@@ -278,6 +283,30 @@ describe('createAction', () => {
       ]);
     });
 
+    // A test or a script brings its own dependencies. The app's own report
+    // would count its refusals among those that email the owner.
+    it.each([
+      ['reported by the app when the app answers it', [], 1],
+      ['left to a caller that brings its own dependencies', [{}], 0],
+      [
+        'left to a caller that brings its own container',
+        [undefined, { loadContainer: async () => ({}) as never }],
+        0,
+      ],
+    ] as const)('is %s', async (_case, caller, reports) => {
+      const warn = vi.spyOn(appLogger, 'warn').mockImplementation(() => {});
+      const action = createAction({
+        action: 'setBookmark',
+        schema,
+        getDeps: async () => ({}),
+        execute: async () => ({}),
+      });
+
+      await action({ id: 'not-a-uuid' }, ...caller);
+
+      expect(warn).toHaveBeenCalledTimes(reports);
+    });
+
     it('is reported before the visitor has their reply', async () => {
       const report = createDeferred<void>();
       let replied = false;
@@ -301,6 +330,30 @@ describe('createAction', () => {
 
       report.resolve();
       await expect(reply).resolves.toMatchObject({ ok: false });
+    });
+
+    it('leaves the reply as it was when the report fails', async () => {
+      const action = createAction({
+        action: 'setBookmark',
+        schema,
+        getDeps: async () => ({}),
+        execute: async () => ({}),
+      });
+
+      await expect(
+        action(
+          { id: 'not-a-uuid' },
+          {},
+          {
+            reportRefusal: async () => {
+              throw new Error('report failed');
+            },
+          },
+        ),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid input' },
+      });
     });
   });
 

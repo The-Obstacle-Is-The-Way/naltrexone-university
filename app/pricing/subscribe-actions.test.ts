@@ -329,7 +329,7 @@ describe('app/pricing/subscribe-actions', () => {
     const createCheckoutSessionFn = vi.fn(async () =>
       ok({ url: 'https://checkout/unexpected' }),
     );
-    const { reportRefusal } = createRefusalReport();
+    const { reported, reportRefusal } = createRefusalReport();
     await expect(
       subscribeToPlan('monthly', data, {
         createCheckoutSessionFn,
@@ -338,6 +338,7 @@ describe('app/pricing/subscribe-actions', () => {
       }),
     ).rejects.toThrow('redirect:/pricing?checkout=error&plan=monthly');
     expect(createCheckoutSessionFn).not.toHaveBeenCalled();
+    expect(reported).toMatchObject([{ fields: ['hasTrial'] }]);
   });
 
   it('does not include internal error params in redirect urls even in development', async () => {

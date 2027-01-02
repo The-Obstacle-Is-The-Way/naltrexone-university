@@ -73,8 +73,8 @@ async function alertsCounted(key: string): Promise<number> {
   return rows.reduce((total, row) => total + row.count, 0);
 }
 
-// DEBT-559: every other test hands in a report of its own. This one proves
-// that the app's own reaches the alerts that email the owner.
+// DEBT-559: most tests hand in a report of their own. This one proves that the
+// app's own reaches the alerts that email the owner.
 describe('a request that the server refuses', () => {
   it("counts one alert of its own in the app's shared cooldown, after the reply", async () => {
     // .env.test skips Clerk; this report must ask who is signed in.

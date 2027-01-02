@@ -207,6 +207,29 @@ describe('app/(app)/app/history/page', () => {
     expect(getTagsFn).toHaveBeenCalledWith({});
   });
 
+  it('asks for the last place that the server takes when the address names a later one', async () => {
+    const getAttemptedQuestionsFn = vi.fn(async (_input: unknown) =>
+      ok<GetAttemptedQuestionsOutput>({
+        rows: [],
+        totalCount: 0,
+        limit: 20,
+        offset: 10_000,
+      }),
+    );
+
+    await HistoryPage({
+      deps: {
+        getAttemptedQuestionsFn,
+        getTagsFn: async () => ok({ rows: [] }),
+      },
+      searchParams: Promise.resolve({ tab: 'questions', offset: '10001' }),
+    });
+
+    expect(getAttemptedQuestionsFn).toHaveBeenCalledWith(
+      expect.objectContaining({ offset: 10_000 }),
+    );
+  });
+
   it('passes source filter to attempted questions fetch when source is provided', async () => {
     const output: GetAttemptedQuestionsOutput = {
       rows: [],

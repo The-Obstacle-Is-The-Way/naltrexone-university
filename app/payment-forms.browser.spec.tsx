@@ -151,7 +151,9 @@ it('shows the plan again when its trial offer is too old', async () => {
   await expect
     .poll(() => openedPages)
     .toEqual(['/pricing?checkout=offer_changed&plan=annual']);
-  expect(server.takeRefusals()).toHaveLength(1);
+  expect(server.takeRefusals()).toEqual([
+    { request: 'createCheckoutSession', code: 'VALIDATION_ERROR' },
+  ]);
 });
 
 it('adds a card to the trial that the banner names', async () => {
@@ -196,6 +198,7 @@ it('adds a card to the trial that the banner names', async () => {
 it.each([
   {
     button: 'Manage in Stripe',
+    asked: [{ cancelSubscriptionId: undefined }],
     page: (forms: ReturnType<typeof connectForms>['forms']) => (
       <BillingContent
         subscription={active}
@@ -207,6 +210,7 @@ it.each([
   },
   {
     button: 'Cancel subscription',
+    asked: [{ cancelSubscriptionId: PROVIDER_IDS.externalSubscriptionId }],
     page: (forms: ReturnType<typeof connectForms>['forms']) => (
       <BillingContent
         subscription={active}
@@ -217,17 +221,23 @@ it.each([
   },
   {
     button: 'Manage billing',
+    asked: [{ cancelSubscriptionId: undefined }],
     page: (forms: ReturnType<typeof connectForms>['forms']) =>
       pricingPage(forms, {
         manageBillingAction: (form) =>
           submitManageBilling(form, PRICING_MANAGE_BILLING_REDIRECTS, forms),
       }),
   },
-])('opens the billing pages with $button', async ({ button, page }) => {
-  const { forms, openedPages } = connectForms(active);
+])('opens the billing pages with $button', async ({ button, page, asked }) => {
+  const { server, forms, openedPages } = connectForms(active);
   const screen = await render(page(forms));
 
   await screen.getByRole('button', { name: button }).click();
 
   await expect.poll(() => openedPages).toEqual([PROVIDER_PAGES.portalUrl]);
+  expect(
+    server.payments.portalInputs.map(({ cancelSubscriptionId }) => ({
+      cancelSubscriptionId,
+    })),
+  ).toEqual(asked);
 });

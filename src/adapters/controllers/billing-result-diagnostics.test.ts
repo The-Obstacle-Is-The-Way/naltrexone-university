@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { ApplicationError } from '@/src/application/errors';
 import { FakeLogger } from '@/src/application/test-helpers/fakes';
 import { createSerializedLogger } from '@/tests/shared/serialized-logger';
+import { reportsNothing } from '@/tests/test-helpers/reports-nothing';
 import { handleError } from './action-result';
 import { createPortalSession } from './billing-controller';
 import { createBillingControllerDeps } from './test-helpers/billing-controller-deps';
@@ -47,7 +48,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
-        reportRefusal: async () => {},
+        reportRefusal: reportsNothing,
         createSessionFn: async () =>
           handleError(new ApplicationError('STRIPE_ERROR', 'private'), {
             logger: serialized.logger,
@@ -95,7 +96,7 @@ describe('billing result diagnostics', () => {
     form.set('renewalOptIn', 'yes');
     await expect(
       executeCreateTrialPaymentMethodAction(form, {
-        reportRefusal: async () => {},
+        reportRefusal: reportsNothing,
         createSessionFn: async () =>
           handleError(new ApplicationError('NOT_FOUND', 'private'), {
             logger: serialized.logger,

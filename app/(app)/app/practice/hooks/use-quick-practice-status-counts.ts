@@ -17,8 +17,9 @@ export type QuickPracticeStatusCounts = Record<
   number | null
 >;
 
-export type QuickPracticeStatusCountFilters = RequestOf<
-  typeof countAvailableQuestionsByStatus
+// The server takes a filter that is left out for "all", so the page names each.
+export type QuickPracticeStatusCountFilters = Required<
+  RequestOf<typeof countAvailableQuestionsByStatus>
 >;
 
 export function createEmptyQuickPracticeStatusCounts(): QuickPracticeStatusCounts {

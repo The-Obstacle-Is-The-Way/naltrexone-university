@@ -72,7 +72,7 @@ export class LocalAlertCooldown {
     return true;
   }
 
-  /** An alert that was held back may go out in the next window. */
+  /** After an alert is held back, a new one may go out in the next window. */
   holdForThisWindow(kind: OperationalAlertKind, nowMs: number): void {
     this.lastAdmittedAt.set(kind, windowStart(nowMs));
   }
