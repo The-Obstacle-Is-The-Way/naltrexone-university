@@ -312,6 +312,29 @@ describe('CooldownOperationalAlerts', () => {
       expect(rateLimiter.inputs).toHaveLength(1);
     });
 
+    it('names what else failed meanwhile, without a second email about the database', async () => {
+      vi.useFakeTimers();
+      const counts = [
+        createDeferred<ReturnType<typeof allowed>>(),
+        createDeferred<ReturnType<typeof allowed>>(),
+      ];
+      const { alerts, sent } = setup(counts.map((count) => count.promise));
+      const raised = [
+        alerts.raise(failed),
+        alerts.raise({ kind: 'webhook_failed.clerk', count: 1 }),
+      ];
+      await vi.advanceTimersByTimeAsync(SHARED_COOLDOWN_TIMEOUT_MS);
+
+      for (const count of counts) count.resolve(allowed());
+
+      await expect(Promise.all(raised)).resolves.toEqual(['sent', 'sent']);
+      expect(kindsOf(sent)).toEqual([
+        'database_unavailable',
+        'webhook_failed.stripe',
+        'webhook_failed.clerk',
+      ]);
+    });
+
     it('sends no more when another server has named it', async () => {
       const { alerts, sent, rateLimiter, advance, count, raised } =
         await raiseWithLateCount();
