@@ -35,7 +35,8 @@ describe('the name under which a refused request is reported', () => {
   it.each(Object.entries(requests))('%s', async (name, request) => {
     const reported: string[] = [];
 
-    const reply = await request('not what any page sends' as never, undefined, {
+    // @ts-expect-error No page sends text in place of a request.
+    const reply = await request('not what any page sends', undefined, {
       reportRefusal: async (refused) => {
         reported.push(refused.request);
       },
