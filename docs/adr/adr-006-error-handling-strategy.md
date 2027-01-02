@@ -359,4 +359,4 @@ For this one outcome, three rules of 2026-10-19 no longer hold: that routine val
 
 ## Amendment — 2027-01-02: Our own broken replies
 
-A reply of ours that fails its own check is an `INTERNAL_ERROR`, and so is the record of a new practice session, which our server builds. Each was a `VALIDATION_ERROR`, which told the visitor that their input was wrong although the request was fine and may have been carried out. The diagnostic names the refused fields of our reply, never what was in them. So for this outcome too, field names no longer stay out of logs.
+A reply of ours that fails its own check is an `INTERNAL_ERROR`, and so is the record of a new practice session, which our server builds. Each was a `VALIDATION_ERROR`, which told the visitor that their input was wrong although the request was fine and may have been carried out. The diagnostic names the refused fields, never what was in them. So for this outcome too, field names no longer stay out of logs.

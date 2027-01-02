@@ -75,9 +75,9 @@ For practice sessions, a page loaded from DEBT-557 (#1932) or later reads questi
 
 A page can call a newer release than its own. Vercel's Skew Protection sends its requests to the release it came from, but only until that release is 12 hours old, counted from its creation. So a tab left open usually calls the new release as soon as it is live. If that release asks for something the older page does not send, the learner reads "Invalid input". If they are signed in, the owner can get an [alert](../../architecture/observability.md#operational-alerts) about a broken page.
 
-So when a change makes a request ask for more, or for something else, keep handling the old shape for at least a day after the change goes live, whichever earlier release the page came from. Either accept it, or answer as if the page were out of date: show the current one and ask again. Write a test that sends the old shape and expects that answer.
+So when a change makes a request ask for more, or for something else, keep handling the old shape for at least a day after the change goes live, whichever earlier release the page came from. Accept it wherever the learner would otherwise lose something, such as an exam answer that is not saved yet. Elsewhere, you can also answer as if the page were out of date: show the current one and ask again. Write a test that sends the old shape and expects that answer.
 
-A tab can stay open for weeks, across several releases. After that day, stop handling an old shape only where a reload costs the learner nothing. They then read "Invalid input" until they reload, and the alert's first steps name an old tab as a harmless cause. Where a reload would lose something, such as an exam answer that is not saved yet, keep handling the old shape.
+A tab can stay open for weeks, across several releases. After that day, stop handling an old shape only where a reload costs the learner nothing. They then read "Invalid input" until they reload, and the alert's first steps name an old tab as a harmless cause. Where a reload would lose something, keep accepting the old shape.
 
 ### The steps of a release
 

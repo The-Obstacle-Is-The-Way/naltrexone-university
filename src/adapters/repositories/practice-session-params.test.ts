@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { PracticeSession } from '@/src/domain/entities';
 import {
   parsePracticeSessionParamsJson,
@@ -45,6 +46,27 @@ describe('parsePracticeSessionParamsJson', () => {
         questionIds: [questionId, secondQuestionId],
       }),
     ).toThrow(ourOwnFailure);
+  });
+
+  // The learner reads only "Internal error", so the log must say where it broke.
+  it('lets the log name the refused fields, and never what was in them', () => {
+    let refusal: unknown;
+    try {
+      parsePracticeSessionParamsJson({
+        count: 'sentinel',
+        tagSlugs: [],
+        difficulties: ['sentinel'],
+        questionIds: [questionId],
+      });
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(projectSafeErrorDiagnostics(refusal)).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['count', 'difficulties'],
+    });
   });
 
   it('ignores stale questionStates when parsing immutable session metadata', () => {

@@ -75,6 +75,7 @@ export function parsePracticeSessionParamsJson(
         'INTERNAL_ERROR',
         `Invalid practice session parameters: ${error.message}`,
         cleanedFieldErrors,
+        { cause: error },
       );
     }
     throw error;
