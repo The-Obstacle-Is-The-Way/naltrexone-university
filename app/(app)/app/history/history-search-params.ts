@@ -52,6 +52,19 @@ export function parseOffset(value: string | string[] | undefined): number {
   return Math.min(parseNonNegativeInt(value, 0), MAX_PAGINATION_OFFSET);
 }
 
+/** Whether **Next** has a page to open, at a place that the server reads. */
+export function hasNextPage(page: {
+  offset: number;
+  limit: number;
+  shown: number;
+  total: number;
+}): boolean {
+  return (
+    page.offset + page.shown < page.total &&
+    page.offset + page.limit <= MAX_PAGINATION_OFFSET
+  );
+}
+
 export function parseLimit(value: string | string[] | undefined): number {
   const limit = parseNonNegativeInt(value, 20);
   return Math.min(Math.max(limit, 1), MAX_PAGINATION_LIMIT);

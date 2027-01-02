@@ -178,7 +178,8 @@ which would copy the scope's user past `scrubEvent`.
   alerts: otherwise a lesser alert, sent first, silences a worse one. DEBT-503
   item 3 split one sign-in kind into three for this reason, and stopped
   alerting on one client tripping its own limit.
-  `page_request_refused.<request>` is one kind for each of the 32 requests
+  `page_request_refused.<request>`, `page_request_failed.<request>` and
+  `page_shows_old_terms.<request>` are one kind for each of the 32 requests
   that our pages send.
 - **Volume.** At most one event per kind per six-hour window across all
   instances, through the Postgres limiter. If that limiter fails, or takes over
@@ -186,14 +187,21 @@ which would copy the scope's user past `scrubEvent`.
   `alert.shared_cooldown: unavailable`, at most once per kind per server
   instance per six hours. A slow database can therefore send one such event
   per kind while healthy.
-  The `page_request_refused` kinds also share a limit of five per window,
-  because any account can set one off with a made-up request. The three about
-  paying (`createCheckoutSession`, `createPortalSession` and
-  `createTrialPaymentMethodSetupSession`) stay outside it, so that others
-  cannot hide them. While the Postgres limiter fails, each server counts its
-  own five. The log line `page_request_refused` names every refusal, also one
-  that sent no email. Two are left out, since our pages cannot send them: an
-  exam submission that is not JSON, and a form action called without form data.
+  The `page_request_refused` kinds also share a limit of five in each window,
+  because any account can set one off with a made-up request. The
+  `page_request_failed` kinds share five of their own, so refusals cannot use
+  those up. The three requests about paying (`createCheckoutSession`,
+  `createPortalSession` and `createTrialPaymentMethodSetupSession`) stay
+  outside both limits, so that others cannot hide them.
+  While the Postgres limiter fails, each server counts its own five refusals.
+  For failed requests and webhooks it then sends a single
+  `database_unavailable` in six hours, because everything fails at once. A
+  request that still fails five minutes later can raise its own alert, once the
+  database answers.
+  The log names every refusal (`page_request_refused`) and every failure
+  (`Unhandled error in controller`), also one that sent no email. Two refusals
+  are left out, since our pages cannot send them: an exam submission that is
+  not JSON, and a form action called without form data.
   Until BUG-411 closes, so is a payment form that lacks only whom it was shown
   to, since an older page sends that.
 - **Loss.** A send the SDK cannot finish is logged as
@@ -202,8 +210,9 @@ which would copy the scope's user past `scrubEvent`.
   page's request, could not build the alerts at all, and
   `operational_alert_shared_cooldown_unavailable` that the Postgres cooldown
   failed or was slow.
-  `page_request_refusal_not_reported` means that the check of who is signed
-  in, or handing over the alert, failed. An event Sentry refuses, for
+  `operational_alert_not_handed_over` means that a step before the alert
+  failed: reading who is signed in, counting changed terms, or handing the
+  alert to Next to send after the reply. An event Sentry refuses, for
   quota or rate limit, is dropped without a log line: a flood that uses up the
   month's quota also silences the alerts (see the flood section below). From
   `@sentry/nextjs` 11.2 the server SDK also runs Sentry's Dedupe, which drops,
@@ -214,8 +223,8 @@ which would copy the scope's user past `scrubEvent`.
   alert's open issue without an email. If the issue was resolved in between,
   its reopening email is lost; the next window's alert opens a new issue as
   usual.
-- **Diagnosis.** The log line beside each alert carries the IDs, except
-  `page_request_refused`, which never says who sent the request. Start from the
+- **Diagnosis.** The log line beside each alert carries the IDs, except the
+  lines about a page's request, which never say who sent it. Start from the
   database and check the [runtime logs](#retention-and-verification) promptly.
 - **Being noticed.** An alert protects nothing if it sits unread. Keep a Gmail
   filter that stars these emails, marks them important, labels them, files
@@ -509,7 +518,12 @@ which would copy the scope's user past `scrubEvent`.
 | `scheduled_checks_unreadable` | GitHub refused the renewal job's read of the repository's workflows, or answered in a shape it cannot read. | Check `GITHUB_READ_TOKEN` in Vercel Production: it may be missing, expired or revoked. Replace it with a fine-grained token, read-only Actions access to this repository only, and redeploy. If the token is fine, GitHub's API may have changed. |
 | `scheduled_checks_stopped` | A scheduled GitHub workflow is disabled for inactivity; the operational alert watcher is not active or has not succeeded for three days; or the release watch or the advisory watch is missing, not active, or has had no successful scheduled run for a day. | The alert carries only a count, so start in GitHub's Actions tab. Re-enable each disabled workflow (`gh workflow enable <file>`), and open the watcher's latest run to see why it failed. For a watch, list its scheduled runs with `gh run list --workflow <file> --event schedule --limit 100 --json createdAt,conclusion`. The check dates a run by `createdAt`, which a re-run keeps; the plain listing shows a re-run's latest start instead. If runs were created in the day before the alert and failed or have not finished, read the latest one. If there were none, the schedule is late or has stopped, since GitHub has left more than a day between a watch's runs (DEBT-543). Dispatch the watch by hand meanwhile (`gh workflow run <file> --ref main`); neither a dispatch nor a re-run of an old run clears the alert. In this no-run case only, a successful scheduled run created after the alert means the schedule was late, and nothing needs repair until another daily check alerts; a failed one is read as above. If none comes, the next promotion's merge into `main` usually resyncs GitHub's schedules. A workflow other than the watcher and the two watches that is disabled by hand is not alerted on. |
 | `preview_login_unconfirmed` | The daily check could not confirm that Vercel Authentication guards the `dev` preview. Every preview shares the real question bank. | Keep the incident private. Check Deployment Protection immediately. If Vercel Authentication is off, restore it and tell the owner privately. Run the signed-out check above and visit the health route in a signed-out private window. The app's own health JSON means the preview is reachable now. Tell the owner privately at once. Never print the Vercel project record. It holds the bypass value. Read "Preview login check" in the renewal job's runtime logs within one hour of the alert. This response target still applies with [longer retention](#retention-and-verification). If the line is unavailable, continue with the configuration checks. Count the Production entry with `vercel env ls production 2>/dev/null \| grep -c '^ *PREVIEW_LOGIN_CHECK_ORIGIN '`. Expect 1. Confirm in the dashboard that its value matches this project's current `dev` alias and was in place before the running Production deployment was built. Correct a missing or wrong setting and redeploy Production. An error page, an expired log, or a later login leaves the earlier response unconfirmed. Tell the owner and watch for the next renewal invocation scheduled for 09:00 UTC (`vercel.json`), allowing for a delayed start. Make the signed-out request during that invocation and compare its result with the job log. Both requests must reach the login to close the alert. If they disagree, investigate how the function sent its request. A `failed` line points to the job or reader. If Vercel appears to have changed its redirect, independently verify the new destination as Vercel's sign-in page before updating the rule. |
-| `page_request_refused.<request>` | The server refused what a page or form of ours sent for a signed-in visitor (DEBT-559). Learners type very little and the page checks it first, so that part of the page probably fails for everyone who uses it that way. Changed terms on Pricing or Add a card are not counted: a working page can meet them. | In Vercel's logs, find `page_request_refused` with that `request`. Its `message` and `fields` say what was refused, never what was sent; `_root` is the input as a whole. Search `app/` and `lib/` for the request's name, open the page that uses it and try it. If it began with a deploy, compare what the page sends with the input check of that request, then fix forward, or roll back to a release that [may still serve](../guides/release/promote-to-production.md#keyed-action-output-compatibility). If `fields` names something that the page does not send, our own reply failed its check, and the request may have been carried out. If the page works, the cause was harmless: a tab open since [before the last release](../guides/release/promote-to-production.md#input-compatibility), a browser extension that changes what the page sends, or a made-up request. Any account can send one, and this alert accepts that because a real one means a broken page. |
+| `page_request_refused.<request>` | The server refused what a page or form of ours sent for a signed-in visitor (DEBT-559). Learners type very little and the page checks it first, so that part of the page probably fails for everyone who uses it that way. Changed terms on Pricing or Add a card are not counted: a working page can meet them once (`page_shows_old_terms`). | In Vercel's logs, find `page_request_refused` with that `request`. Its `message` and `fields` say what was refused, never what was sent; `_root` is the input as a whole. Search `app/` and `lib/` for the request's name, open the page that uses it and try it. If it began with a deploy, compare what the page sends with the input check of that request, then fix forward, or roll back to a release that [may still serve](../guides/release/promote-to-production.md#keyed-action-output-compatibility). If the page works, the cause was harmless: a tab open since [before the last release](../guides/release/promote-to-production.md#input-compatibility), a browser extension that changes what the page sends, or a made-up request. Any account can send one, and this alert accepts that because a real one means a broken page. |
+| `page_request_failed.<request>` | A page or form of ours asked for something, and our own code, the database, Clerk or Stripe failed it (DEBT-559). The visitor got an error instead. The first one alerts, signed in or not, because the fault is ours. | In Vercel's logs, find `Unhandled error in controller` with that request as its `action`. In `err`, `sqlState` or `constraint` point at the database, `networkCode` at a lost connection, `vendorCode` at Stripe or Clerk. `fields` means that our own reply failed its check: the request may have been carried out, and the learner's data may hold something that the check does not expect. If it happened once and the same button works, it was a passing fault. If it began with a deploy, fix forward, or roll back to a release that [may still serve](../guides/release/promote-to-production.md#keyed-action-output-compatibility). |
+| `webhook_failed.<provider>` | Stripe, Clerk or Resend sent us an event with a good signature, and our own code failed it (DEBT-559). Two failures before the signature check alert too: our limiter could not count the request, or Resend's webhook has no signing secret. A bad signature never does, since anyone can send one. | In Vercel's logs, find the provider's line: "Stripe webhook failed", "… validation failed", "… payload invalid", "… rate limiter failed" or "… is not configured". All three providers send an event again for hours or days until we accept it, so after a fix, check in the provider's dashboard that the event went through, and resend it if not. An event that we cannot read is answered with 400 and keeps failing: compare its shape with our schema. |
+| `database_unavailable` | A request or a webhook failed, and the database did not answer the alert's own count within a second (DEBT-559). So probably every request fails. This one alert stands for all of them. | Check Neon's status page and the database's compute and connections. In Vercel's logs, `Unhandled error in controller` shows what fails and since when. If the site works, the database was slow for a moment, and the failure has another cause: find that line and follow `page_request_failed`. |
+| `completed_checkout_unconfirmed` | Stripe says that a subscription Checkout is complete, but the page that it sent the buyer back to said that the checkout failed (DEBT-559). The buyer may try to buy again. | In Vercel's logs, find "Checkout success validation failed". Its `reason` says what was missing, such as `unknown_plan` for a price that our settings do not name. Check the buyer's subscription row: the webhook usually records the purchase by itself. Every buyer may meet the same fault, so fix it first, then write to the buyer. |
+| `page_shows_old_terms.<request>` | The server refused to sell under terms that had changed, twice within the same half hour to the same learner (DEBT-559). Once is ordinary: the page then shows the new terms. Twice means that it still shows the old ones, so nobody can subscribe or add a card there. | Open Pricing, or Add a card in Billing, signed in and after a reload. The trial end must be the current one. If the page is served from a cache, or was made static by a deploy, make it dynamic again. Two tabs that were both open since before a change of terms can also cause it, and need nothing. |
 | `operational_alert_drill` | A drill: the renewal job sends one per fixed 30-day cycle, through the same path as the deadline alerts. | None; its email proves the path works. If the workflow sends none for 32 days, the watcher's issue says so; treat the alert path as broken: check the server project's recent issues for `alert.kind:operational_alert_drill`, its "Operational alerts — email the owner (DEBT-505)" workflow, and `SENTRY_DSN`. |
 
 ## Practices

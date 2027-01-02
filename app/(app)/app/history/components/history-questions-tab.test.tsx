@@ -8,6 +8,7 @@ import {
 import { toQuestionRoute } from '@/lib/routes';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { GetAttemptedQuestionsOutput } from '@/src/adapters/controllers/review-controller';
+import { MAX_PAGINATION_OFFSET } from '@/src/adapters/shared/validation-limits';
 import { createAvailableAttemptedQuestionRow as createAvailableAttemptedQuestionRowShared } from '@/src/application/test-helpers/view-rows';
 import { findAnchorByHref } from '@/tests/shared/dom-helpers';
 
@@ -598,6 +599,33 @@ describe('HistoryQuestionsTab', () => {
     expect(html).toContain(
       '/app/history?tab=questions&amp;offset=4&amp;limit=2',
     );
+  });
+
+  it('offers no Next past the last place that the server reads', () => {
+    const linksAt = (offset: number) => {
+      const result: ActionResult<GetAttemptedQuestionsOutput> = {
+        ok: true,
+        data: {
+          rows: [
+            createAvailableAttemptedQuestionRow({
+              questionId: fixtureQuestion1Id,
+            }),
+          ],
+          totalCount: 2 * MAX_PAGINATION_OFFSET,
+          limit: 20,
+          offset,
+        },
+      };
+      const doc = new DOMParser().parseFromString(
+        renderToStaticMarkup(<HistoryQuestionsTab result={result} />),
+        'text/html',
+      );
+      return Array.from(doc.querySelectorAll('a'), (link) => link.textContent);
+    };
+
+    expect(linksAt(MAX_PAGINATION_OFFSET - 20)).toContain('Next');
+    expect(linksAt(MAX_PAGINATION_OFFSET)).not.toContain('Next');
+    expect(linksAt(MAX_PAGINATION_OFFSET)).toContain('Previous');
   });
 
   it('preserves source filters in the back-to-first-page link when a page is empty', () => {

@@ -356,3 +356,9 @@ Every application log boundary, including browser console calls, projects error 
 Our own pages build almost every request that reaches a controller, from choices that they offer. So a `VALIDATION_ERROR` without a `details.reason` means that the page is wrong, not its visitor (DEBT-559). The controller boundary now writes one warning for it, `page_request_refused`: the request's name, our public message and the names of the refused fields, never what was sent. A form or route that checks its own fields writes the same warning. If the visitor is signed in, the owner gets an operational alert.
 
 For this one outcome, two rules of 2026-10-19 no longer hold: that routine validation produces no diagnostic, and that public messages and field errors stay out of logs. A refusal that a correct page can meet carries a reason, and the boundary still leaves it unlogged. Subscribe and Add a card still write a line of their own after the warning.
+
+## Amendment — 2027-01-02: Our own failures
+
+What the controller boundary logs as an error now also reaches the owner as an operational alert, whoever sent the request (DEBT-559). One function, `isOwnFailure`, decides both, so the log and the alert agree.
+
+A reply of ours that fails its own check is an `INTERNAL_ERROR`. It was a `VALIDATION_ERROR`, which told the visitor that their input was wrong although the request was fine and may have been carried out. The diagnostic names the refused fields of our reply, never what was in them. So for this outcome too, field names no longer stay out of logs.

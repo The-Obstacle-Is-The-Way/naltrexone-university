@@ -30,6 +30,7 @@ import type {
 import { getStemPreview } from '@/src/adapters/shared/stem-preview';
 import {
   buildHistoryQuestionsHref,
+  hasNextPage,
   type QuestionsFilters,
   type SourceFilter,
 } from '../history-search-params';
@@ -158,7 +159,6 @@ export function HistoryQuestionsTab({
 
   const prevOffset = Math.max(0, offset - limit);
   const nextOffset = offset + limit;
-  const hasNextPage = offset + rows.length < totalCount;
   const showingStart = rows.length > 0 ? offset + 1 : 0;
   const showingEnd = offset + rows.length;
   const historyHref = buildHistoryQuestionsHref({ limit, offset, filters });
@@ -583,7 +583,12 @@ export function HistoryQuestionsTab({
               <span />
             )}
 
-            {hasNextPage ? (
+            {hasNextPage({
+              offset,
+              limit,
+              shown: rows.length,
+              total: totalCount,
+            }) ? (
               <Button
                 asChild
                 variant="link"
