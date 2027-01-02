@@ -1,6 +1,6 @@
 # DEBT-558: The Practice Session Page Pieces Its Stage Together From Flags
 
-**Status:** Open — fix the three faults that its table shows; due 2027-01-15
+**Status:** Verifying — promotion remains; due 2027-01-15
 **Priority:** P3
 **Date:** 2027-01-01
 
@@ -10,7 +10,9 @@
 
 The server says which stage a session is in (DEBT-557). The page still works out its own from flags in several hooks: a question, **Review & Submit**, the results, or an exam that is gone. A new case means a new flag, or a second meaning for an old one, and a check of how it mixes with the rest.
 
-This was step 3 of DEBT-557. It waited for a change that adds a stage, or a ref or flag that decides what the page shows. BUG-412's fix adds such a ref.
+A table of tests now makes that check: it says what the page shows after each event in each stage. It found three faults, and they are fixed.
+
+This was step 3 of DEBT-557. It waited for a change that adds a stage, or a ref or flag that decides what the page shows. BUG-412's fix added such a ref.
 
 ## Evidence
 
@@ -19,14 +21,14 @@ Paths that begin with `components/` or `hooks/` are under `app/(app)/app/practic
 - **The screen depends on the order of the checks.** `components/practice-session-page-view.tsx` looks for exam results, then a tutor summary, then a review that is loading, has failed or is ready. Whatever is left becomes the question screen. BUG-399's fully answered exam ended up there, as an empty tutor session.
 - **Refs decide what a late reply may still change, what a return opens, and whether zero sends a second submission.** `hooks/use-practice-session-page-model.ts` has `currentSessionIdRef`, `sessionGenerationRef`, `completedSessionId`, `resultsSessionId`, `expiryAttemptRef` and `keptRef`. The review hooks add `pendingSubmission`, `pendingReview` and `latestPostExamReviewRequestIdRef`.
 - **State decides the rest.** The page model has `serverExpiry`, which also holds the choice from a refused save. The question flow has `sessionMode` and `loadState`. The review hooks have `summary`, `review`, `reviewLoadState`, `isInReviewStage`, `isReviewQuestionActive`, `pendingExamSummary` and `examResultsSubstage`.
-- **Two stages look the same.** BUG-405's fix gave `completedSessionId` a second meaning: the exam is gone. Such a page holds the same values as one whose results failed to load, apart from the message. So both offer **Try again**, which cannot help an exam that is gone. When the page learns it on the review screen, that screen stays: it offers **Submit exam** and no **Return to dashboard**.
-- **The same fact is held twice.** The question holds its mark, and so does the list for **Review & Submit**. Suppose the reply to **Mark for review** is lost after the learner has left the page, and the question has an unsaved choice. On return the page keeps the question and reads the list again. The button then offers **Mark for review**, though the server and the list have the mark.
-- **A late reply changes a page that has moved on.** Suppose the learner leaves while a request is on its way, and comes back. The page loads what it needs again. If the first request then fails, its error message stands where "Loading question…" should be, until the new reply arrives. This happens with a save of time alone, with the end of a tutor session, and with the submission of an exam that is gone.
+- **Two stages looked the same (fixed).** BUG-405's fix gave `completedSessionId` a second meaning: the exam is gone. Such a page held the same values as one whose results failed to load, apart from the message. So both offered **Try again**, which cannot help an exam that is gone. After **Next** or **Mark for review** the question stayed, with its buttons. When the page learned it on the review screen, that screen stayed: it offered **Submit exam** and no **Return to dashboard**.
+- **The same fact was held twice (fixed).** The question held its mark, and so did the list for **Review & Submit**. Suppose the reply to **Mark for review** was lost after the learner had left the page, and the question had an unsaved choice. On return the page kept the question and read the list again. The button then offered **Mark for review**, though the server and the list had the mark.
+- **A late reply changed a page that had moved on (fixed).** Suppose the learner left while a request was on its way, and came back. The page loaded what it needed again. If the first request then failed, its error message stood where "Loading question…" should be, until the new reply arrived. This happened with a save of time alone, with the end of a tutor session, and with the submission of an exam that is gone.
 - **Combinations get missed.** The review of BUG-405's fix found that leaving at the wrong moment brought the exam back as a review. The review of DEBT-557's fix found several of this kind on leaving and returning.
 
 ## Impact
 
-Three small open faults are known to come from this: that **Try again**, the lost mark, and the early error message. Pressing **Mark for review** again puts the button right, and the question replaces the message. The cost is in each change to the page: someone has to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
+The three faults were small: buttons that could not work, a mark that the learner had to set again, and an error message that the question soon replaced. The cost was in each change to the page: someone had to work out the combinations by hand. This page runs the timed exams, where a miss can cost a learner an answer.
 
 ## Options
 
@@ -35,27 +37,27 @@ Three small open faults are known to come from this: that **Try again**, the los
 3. Only the table test, around today's flags, and a value of its own for an exam that is gone. It catches regressions and ends that **Try again**. The next flag still needs a check by hand.
 4. Wait for the next case, as BUG-405's fix did.
 
-## Resolution (decided)
+## Resolution (built 2027-01-02)
 
-The owner's delegate decided on 2027-01-01 to do first what options 1 and 3 share, and to let the result choose between them. The table is built: `practice-session-stages-exam.browser.spec.tsx` and `practice-session-stages-tutor.browser.spec.tsx`, in the page's folder. It names 41 stages and ten events, and tests the 218 pairs that can happen. What the page waits for is held back, so that each late reply has its turn. Where two replies are on their way, both orders must end in the same stage. Twelve mistakes were planted in the page's guards, and the table notices eleven. Two guards prevent the last one, and an older test notices when both are gone.
+The owner's delegate decided on 2027-01-01 to do first what options 1 and 3 share, and to let the result choose between them. The table is `practice-session-stages-exam.browser.spec.tsx` and `practice-session-stages-tutor.browser.spec.tsx`, in the page's folder. It names 42 stages and ten events, and tests the 228 pairs that can happen. What the page waits for is held back, so that each late reply has its turn. Where two replies are on their way, both orders must end in the same stage. Twelve mistakes were planted in the page's guards, and the table notices eleven. Two guards prevent the last one, and an older test notices when both are gone.
 
-**Option 3 follows, not the reducer.** 214 pairs are right. The four wrong ones, and the buttons of an exam that is gone, have the three causes named under Evidence, and none of these needs a reducer. Option 1 would move code that holds unsaved choices. What it was for, the table now does: it shows what a change does to every other stage. A change that adds a stage, or another request that can end a session, brings option 1 back.
+**Option 3 followed, not the reducer.** On its first run four pairs were wrong. They, and the buttons of an exam that is gone, had the three causes named under Evidence, and none of these needed a reducer. Option 1 would move code that holds unsaved choices. What it was for, the table now does: it shows what a change does to every other stage. A change that adds a stage, or another request that can end a session, brings option 1 back.
 
-What is left, as one pull request:
+**The fixes.**
 
-1. Give an exam that is gone a value of its own, wherever the page learns of it. The page then offers only the way to the dashboard.
-2. Let a request report only to the visit that sent it.
-3. Take a question's mark from the list, so that the button and the list cannot differ.
+1. The server's `NOT_FOUND` for a session has a reason of its own, `practice_session_not_found`, which a missing question does not have. Every request of the page about its session goes through `hooks/use-session-requests.ts`. The first one to hear that reason closes the page, which then offers only the way to the dashboard (R45).
+2. A request that saves an answer's time, or ends the session, reports only to the visit that sent it (`forThisVisit` in `hooks/use-practice-session-page-model.ts`). A question or review that the page keeps for the learner's return still gets the report.
+3. Each time the list arrives, the question takes its mark from it.
 
-Each turns its `notYet` or `it.fails` into an ordinary expectation. Nothing else changes for the learner.
+Twelve mistakes were planted in these fixes. The table notices ten, and two tests in `hooks/use-practice-session-page-model-abandoned-exam.browser.spec.tsx` the others.
 
 **What stays.** Each request keeps its own guard, key and retries (DEBT-461, DEBT-529). The server judges expiry (BUG-347). A page that the learner leaves and reopens keeps an unsaved choice.
 
 ## Verification
 
 - [x] The table covers every event in every stage, and fails if a late reply gets through (2027-01-02). This record says which option follows, and why.
-- [ ] An exam that is gone offers **Return to dashboard**, and nothing that would act on the exam, wherever the page learns of it.
-- [ ] No `notYet` is left in the table. The browser tests of the page and the clock (`hooks/use-practice-session-page-model*.browser.spec.tsx`, `hooks/use-exam-timer*.browser.spec.tsx`) and `tests/e2e/exam-timing.spec.ts` keep their expectations, except for **Try again** on an exam that is gone.
+- [x] An exam that is gone offers **Return to dashboard**, and nothing that would act on the exam, wherever the page learns of it (2027-01-02).
+- [x] The table has no exceptions. The browser tests of the page and the clock (`hooks/use-practice-session-page-model*.browser.spec.tsx`, `hooks/use-exam-timer*.browser.spec.tsx`) and `tests/e2e/exam-timing.spec.ts` keep their expectations, except for **Try again** on an exam that is gone (2027-01-02).
 - [ ] Random exams that leave, return and reach zero on a bad network lose a last choice only if its submission arrives more than 15 seconds late, as now (BUG-412). The runner imitates Next's internals, so it is not in the repository. It is in `.git/claude-ops/practice-session-fuzz/` of the clone that built it, with instructions.
 - [ ] The fix passes [Practice Core Flows](../guides/qa/practice-core-flows.md) on the dev preview before its promotion.
 
