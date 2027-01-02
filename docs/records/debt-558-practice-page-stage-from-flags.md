@@ -62,10 +62,12 @@ Fifty mistakes were planted one at a time, in the page's older guards and in the
 - [x] The table covers every event in every stage, and fails if a late reply gets through (2027-01-02). This record says which option follows, and why.
 - [x] An exam that is gone offers **Return to dashboard**, and nothing that would act on the exam, wherever the page learns of it (2027-01-02).
 - [x] The table has no exceptions. The browser tests of the page and the clock (`hooks/use-practice-session-page-model*.browser.spec.tsx`, `hooks/use-exam-timer*.browser.spec.tsx`) and `tests/e2e/exam-timing.spec.ts` keep their expectations, except for **Try again** on an exam that is gone (2027-01-02).
-- [ ] Random exams that leave, return and reach zero on a bad network lose a last choice only if its submission arrives more than 15 seconds late, as now (BUG-412). The runner imitates Next's internals, so it is not in the repository. It is in `.git/claude-ops/practice-session-fuzz/` of the clone that built it, with instructions.
+- [x] Random exams that leave, return and reach zero on a bad network lose a last choice only if its submission arrives more than 15 seconds late, as before (BUG-412): 2,800 exams and 500 tutor sessions on 2027-01-02. In 400 more, a second tab could end the exam first, and then that submission counted (R40). The runner imitates Next's internals, so it is not in the repository. It is in `.git/claude-ops/practice-session-fuzz/` of the clone that built it, with instructions.
 - [ ] The fix passes [Practice Core Flows](../guides/qa/practice-core-flows.md) on the dev preview before its promotion.
 
 Corrected 2027-01-01: the record knew one small fault. It now names three, and says why the lost mark and the early error message happen.
+
+Corrected 2027-01-02: the review of the fix found two more, a page that could load for good and a wrong sentence for a moment. The record now names five.
 
 ## Related
 
