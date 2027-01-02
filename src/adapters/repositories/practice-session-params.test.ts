@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
+import { toIdempotencyPublicError } from '@/src/adapters/shared/to-idempotency-public-error';
 import type { PracticeSession } from '@/src/domain/entities';
 import {
   parsePracticeSessionParamsJson,
@@ -45,6 +47,30 @@ describe('parsePracticeSessionParamsJson', () => {
         questionIds: [questionId, secondQuestionId],
       }),
     ).toThrow(ourOwnFailure);
+  });
+
+  it('names the refused fields in the log only, and never what was in them', () => {
+    let refusal: unknown;
+    try {
+      parsePracticeSessionParamsJson({
+        count: 'sentinel',
+        tagSlugs: [],
+        difficulties: ['sentinel'],
+        questionIds: [questionId],
+      });
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(projectSafeErrorDiagnostics(refusal)).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['count', 'difficulties'],
+    });
+    expect(toIdempotencyPublicError(refusal)).toEqual({
+      code: 'INTERNAL_ERROR',
+      message: 'Internal error',
+    });
   });
 
   it('ignores stale questionStates when parsing immutable session metadata', () => {

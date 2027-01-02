@@ -18,10 +18,10 @@ type HidesAType<Value> = unknown extends Value
       ? HidesAType<Item>
       : { [Part in keyof Value]-?: HidesAType<Value[Part]> }[keyof Value];
 
-// Each request takes its type from the server's own input check. A page or form
-// that leaves a field out, or sends a value of another type, does not compile:
-// `pnpm typecheck` names the line. These mistakes all compiled before, and a
-// learner would have met them.
+// Each request takes its type from the server's own input check. Code that
+// leaves out a field that is always required, or sends a value of another type,
+// does not compile: `pnpm typecheck` names the line. These mistakes all compiled
+// before, and a learner would have met them.
 describe('what a page or form sends', () => {
   const questionId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
@@ -43,7 +43,7 @@ describe('what a page or form sends', () => {
     expectTypeOf<Requests['submitExpiredExam']>().toBeCallableWith(exam);
   });
 
-  it('does not compile without a field that the server needs', () => {
+  it('does not compile without a field that is always required', () => {
     expectTypeOf<Requests['setPracticeSessionQuestionMark']>().toBeCallableWith(
       // @ts-expect-error The mark itself is missing.
       { sessionId, questionId },

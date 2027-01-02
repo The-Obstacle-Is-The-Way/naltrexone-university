@@ -297,7 +297,7 @@ describe('app/pricing/subscribe-actions', () => {
       expect(reported).toEqual([
         {
           request: 'createCheckoutSession',
-          message: 'The trial came without its end or signature',
+          message: 'The trial came without a readable end or a signature',
           fields: ['trialEndsAt', 'trialOfferSignature'],
         },
       ]);
@@ -390,9 +390,10 @@ describe('app/pricing/subscribe-actions', () => {
     }
   });
 
-  // BUG-325: a refused input is the caller's mistake, a forgery, or an offer
-  // that changed since the page loaded. It is not a checkout failure, so it is
-  // a warning with bounded content, never the caller's text.
+  // BUG-325: a refused input comes from a page that is broken or out of date, a
+  // forgery, or an offer that changed since the page loaded. It is not a
+  // checkout failure, so it is a warning with bounded content, never the
+  // caller's text.
   it('warns about a refused input instead of logging an error', async () => {
     const logError = vi.fn();
     const logWarn = vi.fn();

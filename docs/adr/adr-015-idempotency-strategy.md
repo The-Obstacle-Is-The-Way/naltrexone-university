@@ -164,4 +164,8 @@ The gateway gives a cancellation review a fresh `portal_cancel:` key, reused onl
 
 ## Amendment — 2027-01-02
 
-A change to what a cached error says, not to when one is cached (DEBT-559). An output that fails its schema used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns that `ZodError` into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong. An error that an earlier release stored keeps its old words until it expires, within 24 hours.
+A change to what a cached error says (DEBT-559). Two keyed actions, finalizing an exam and opening the billing portal, check their own fresh reply inside `execute()`. The `ZodError` of such a check used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns it into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong. An error that an earlier release stored keeps its old words until it expires, within 24 hours.
+
+`outputSchema` is applied only when a stored result is replayed, never to a fresh one. A stored result that fails it is an `INTERNAL_ERROR`, as before.
+
+One error is no longer cached at all. Starting a session checks the record that our server has built for it. A failure there used to be stored as `VALIDATION_ERROR`. It is an `INTERNAL_ERROR` now, which that action's cache policy does not store, so a retry runs again.

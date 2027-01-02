@@ -87,4 +87,4 @@ We implement defense-in-depth controls aligned with OWASP principles.
 
 ## Amendment — 2027-01-01
 
-"Controllers accept `unknown`" still holds when the app runs: a browser can send anything, so each controller checks its input with Zod first. In the code, a request now has the type that this check takes (DEBT-560), so our own code cannot call a controller without a field that it requires. A form can still leave one out, because `FormData` has no types. [ADR-011](./adr-011-api-design-principles.md#amendment--2027-01-01-a-requests-type) says how.
+"Controllers accept `unknown`" still holds when the app runs: a browser can send anything, so each controller checks its input with Zod first. In the code, a request now has the type that this check takes (DEBT-560), so a page's own code cannot leave out a field that is always required. A form still can, because `FormData` has no types. [ADR-011](./adr-011-api-design-principles.md#amendment--2027-01-01-a-requests-type) says how.

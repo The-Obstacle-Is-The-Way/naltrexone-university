@@ -154,6 +154,7 @@ export class UserEmailOwnershipConflictError extends ApplicationError {
         },
       },
     );
+    this.name = 'UserEmailOwnershipConflictError';
   }
 }
 

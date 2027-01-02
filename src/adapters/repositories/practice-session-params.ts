@@ -59,28 +59,15 @@ export type PracticeSessionParamsJson = z.infer<
 export function parsePracticeSessionParamsJson(
   paramsJson: unknown,
 ): PracticeSessionParamsJson {
-  let parsed: PracticeSessionParamsJson;
-  try {
-    parsed = practiceSessionParamsSchema.parse(paramsJson);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const cleanedFieldErrors: Record<string, string[]> = {};
-      for (const [field, messages] of Object.entries(
-        z.flattenError(error).fieldErrors,
-      )) {
-        if (Array.isArray(messages)) cleanedFieldErrors[field] = messages;
-      }
+  const parsed = practiceSessionParamsSchema.safeParse(paramsJson);
+  if (parsed.success) return parsed.data;
 
-      throw new ApplicationError(
-        'INTERNAL_ERROR',
-        `Invalid practice session parameters: ${error.message}`,
-        cleanedFieldErrors,
-      );
-    }
-    throw error;
-  }
-
-  return parsed;
+  throw new ApplicationError(
+    'INTERNAL_ERROR',
+    `Invalid practice session parameters: ${parsed.error.message}`,
+    undefined,
+    { cause: parsed.error },
+  );
 }
 
 export function toPracticeSessionParamsJson(
