@@ -23,7 +23,7 @@ Read from the code and the providers' documents on 2027-01-02.
    | Provider | What we miss | What notices today |
    |---|---|---|
    | Stripe | Agreements made at Checkout, the copy for the buyer, renewals | The daily check for purchases without an agreement (`checkout_consent_missing`), within a day. The daily reconcile repairs each subscription. Both read only the subscriptions that we have stored. |
-   | Stripe | A first purchase by someone who never got back to our page, which also stores it. They pay and have no access. | Nothing |
+   | Stripe | A first purchase by someone who never got back to our page, which also stores it. They have no access until they press **Subscribe** again: that finds the purchase and stores it (BUG-321). | Nothing |
    | Clerk | A deleted account, whose subscription then goes on renewing. A changed email, so legal notices go to the old one (DEBT-511). | Nothing |
    | Resend | That a notice was delivered or bounced | Nothing |
 
