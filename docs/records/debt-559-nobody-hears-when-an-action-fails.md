@@ -1,6 +1,6 @@
 # DEBT-559: A Button Can Fail for Every Learner and Nobody Hears
 
-**Status:** In Progress — promote step 1's alert on refused requests, then build step 2; due 2027-01-05
+**Status:** Verifying — the dev preview, promotion and the first day's log remain; due 2027-01-15
 **Priority:** P2
 **Date:** 2027-01-01
 
@@ -11,6 +11,8 @@
 When one of our pages sends something the server does not accept, the server refuses it and counts that as the visitor's mistake. Nobody is told. But learners type very little, and the forms check it first. So a refusal nearly always means that the page itself is wrong, and that its button fails for everyone who uses it that way. Two such buttons were live for over six months (BUG-403, BUG-406). The owner asked on 2027-01-01 for an alert.
 
 Two independent challenges on 2027-01-01 changed the plan. The first led to one alert per request instead of two for all. The second found that some forms refuse before any reply exists, that two requests would have shared one email, and a smaller place for the code. A review of the built code then found that five refusals could hide a broken payment button.
+
+Corrected 2027-01-02: step 1 does not go live by 2027-01-05. It changes the code behind Subscribe and adding a card, so its release needs the owner to try a payment on the dev preview first. Step 2 goes live with it.
 
 ## Evidence
 
@@ -45,9 +47,9 @@ A broken button is found when a learner complains or someone tries it by hand. T
 
 ## Resolution (decided)
 
-Option 1, in two steps. Each is a pull request of its own.
+Option 1, in two steps. Each is a pull request of its own. They go live together.
 
-**Step 1, by 2027-01-05: refusals.**
+**Step 1: refusals.**
 
 1. **One place.** `createAction` must be given the request's name. A new request without one does not compile.
 2. **What counts** is a `VALIDATION_ERROR` without a reason. So a refusal that a correct page can meet needs a reason: the changed card terms get one.
@@ -59,7 +61,7 @@ Option 1, in two steps. Each is a pull request of its own.
 8. **The alert is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after`, the log or the alert fails, the reply stays as it was.
 9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored, and History's place stops at the last one the server takes.
 
-**Step 2, by 2027-01-15: failures.**
+**Step 2: failures.**
 
 1. **What counts** is a reply that the log already calls an error. It counts for every visitor, signed in or not, because the fault is ours.
 2. **The first one raises** `page_request_failed.<request>`. Production's log held no such error from 2026-12-08 to 2027-01-02, so even a single lost connection is worth an email. The plan used to wait for a second failure in a day. An independent challenge on 2027-01-02 showed why that is worse: a page that tries again by itself makes two out of one, and a button that is used once a day never gets to two.

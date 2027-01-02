@@ -5,7 +5,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 **Now** — 2027-01-01.
 - **Next.** DEBT-540's first mutation wave.
 - **Practice.** Verify BUG-415, BUG-416 and BUG-417 through promotion by 2027-01-12, and DEBT-558 and DEBT-560 by 2027-01-15.
-- **Alerts.** Promote DEBT-559's step 1 by 2027-01-05 and build its step 2 by 2027-01-15.
+- **Alerts.** Verify DEBT-559 through promotion by 2027-01-15.
 - **Paying.** Verify BUG-411, BUG-413 and BUG-414 through the owner's payment check and promotion by 2027-01-15.
 - **Dated checks.** Ship DEBT-555's driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. DEBT-554's v4 release, BUG-391's 100 CI runs, DEBT-414 F21's first tagged report and BUG-398's production check are due 2027-01-12. DEBT-511's count and DEBT-561 are due 2027-02-12.
 - **Launch review.** Review the Vercel project pause before the first live sale or a big announcement (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
@@ -35,7 +35,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Open — move `postgres` to 3.4.12 and promote it before 2027-01-07; due 2027-01-02|
 |[DEBT-558](./debt-558-practice-page-stage-from-flags.md)|The practice session page pieces its stage together from flags|P3|Verifying — promotion remains; due 2027-01-15|
-|[DEBT-559](./debt-559-nobody-hears-when-an-action-fails.md)|A button can fail for every learner and nobody hears|P2|In Progress — promote step 1's alert on refused requests, then build step 2; due 2027-01-05|
+|[DEBT-559](./debt-559-nobody-hears-when-an-action-fails.md)|A button can fail for every learner and nobody hears|P2|Verifying — the dev preview, promotion and the first day's log remain; due 2027-01-15|
 |[DEBT-560](./debt-560-page-tests-accept-what-the-server-refuses.md)|Page tests accept what the server refuses|P2|Verifying — promotion remains; due 2027-01-15|
 |[DEBT-561](./debt-561-refused-webhooks-go-unheard.md)|A provider's webhooks can all be refused and nobody hears|P3|Open — challenge the options, then build one before the first live sale; due 2027-02-12|
 
