@@ -1,6 +1,7 @@
 import {
   ApplicationError,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import type {
   PracticeSessionRepository,
@@ -38,7 +39,7 @@ export class SaveExamDraftAnswerUseCase {
       input.userId,
     );
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     if (session.mode !== 'exam') {

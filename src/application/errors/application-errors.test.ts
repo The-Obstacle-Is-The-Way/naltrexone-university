@@ -7,6 +7,7 @@ import {
   isApplicationError,
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
   practiceSessionStateChangedConcurrentlyError,
 } from './application-errors';
 
@@ -96,6 +97,17 @@ describe('ApplicationError', () => {
         reason: PracticeSessionConflictReasons.AlreadyEnded,
       },
     });
+  });
+
+  it('names a missing practice session, which a missing question does not', () => {
+    const error = practiceSessionNotFoundError();
+
+    expect(error).toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Practice session not found',
+      details: { reason: 'practice_session_not_found' },
+    });
+    expect(isApplicationConflictReason(error.details?.reason)).toBe(true);
   });
 
   it('creates a structured concurrent practice-session state conflict with an optional cause', () => {

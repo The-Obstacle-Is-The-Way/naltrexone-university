@@ -17,6 +17,7 @@ import {
   isApplicationError,
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
 } from '../errors';
 import type {
   AttemptMostRecentAnsweredAtReader,
@@ -225,7 +226,7 @@ export class GetNextQuestionUseCase {
   ): Promise<SessionQuestionReply> {
     const session = await this.sessions.findByIdAndUserId(sessionId, userId);
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
     if (session.endedAt) {
       if (contract === 'legacy') throw practiceSessionAlreadyEndedError();

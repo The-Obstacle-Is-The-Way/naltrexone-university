@@ -283,8 +283,9 @@ Interactive hooks typically wrap async calls in try/catch and check `ActionResul
 | Error | Display | Recovery |
 |-------|---------|---------|
 | Question load failure | `ErrorCard` + "Try again" + "Return to dashboard" | Retry or navigate |
-| Answer submit failure | Same `ErrorCard` | Same |
-| Exam draft save error while active | Same `ErrorCard`, with the question and its choice below it | "Try again" saves again and reloads that question |
+| The learner no longer has the session: they abandoned it, most likely in another tab | `ErrorCard` in place of the whole page | "Return to dashboard" |
+| Answer submit failure | Same `ErrorCard` as for a question | Same |
+| Exam draft save error while active | The same, with the question and its choice below it | "Try again" saves again and reloads that question |
 | Exam draft conflict or a different choice kept by the server | Notice on the current question | Try the navigation again |
 | Session start failure | `role="alert"` inline error | Retry |
 | Bookmark toggle failure | Notification message | Auto-clears |

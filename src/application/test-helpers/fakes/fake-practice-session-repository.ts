@@ -3,6 +3,7 @@ import {
   ApplicationError,
   PracticeSessionConflictMessages,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
   practiceSessionStateChangedConcurrentlyError,
 } from '@/src/application/errors';
 import type { PracticeSessionRepository } from '@/src/application/ports/repositories';
@@ -139,7 +140,7 @@ export class FakePracticeSessionRepository
   ): Promise<PracticeSession> {
     const session = await this.findByIdAndUserId(sessionId, userId);
     if (!session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
     if (session.endedAt) {
       throw practiceSessionAlreadyEndedError();
@@ -473,7 +474,7 @@ export class FakePracticeSessionRepository
   ): Promise<PracticeSession> {
     const existing = await this.findByIdAndUserId(id, userId);
     if (!existing) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     if (existing.endedAt) {

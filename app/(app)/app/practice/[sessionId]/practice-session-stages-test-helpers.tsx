@@ -218,7 +218,10 @@ export function stageOnScreen(): string {
   const offers = (name: string) => offeredOnScreen().includes(name);
   const hasError = [...document.querySelectorAll('[role=alert]')].some(isShown);
 
-  if (shows('Practice session not found')) return 'gone';
+  if (shows('Practice session not found'))
+    return offeredOnScreen().join() === 'Return to dashboard'
+      ? 'gone'
+      : 'gone, but offers more';
   if (shows('Session Summary')) return 'summary';
   if (shows('Exam complete')) return 'answers';
   if (offers('Retry review')) return 'answers failed';

@@ -1,10 +1,14 @@
 import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { type render, renderHook } from 'vitest-browser-react';
-import type {
-  ActionErrorCode,
-  ActionResult,
+import {
+  type ActionErrorCode,
+  type ActionResult,
+  handleError,
 } from '@/src/adapters/controllers/action-result';
-import type { ApplicationErrorDetails } from '@/src/application/errors';
+import {
+  type ApplicationErrorDetails,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import { ok } from '@/tests/test-helpers/ok';
 import {
   BROWSER_CHOICE_1_ID,
@@ -88,6 +92,9 @@ export function errorResult(
     error: { code, message, ...(details !== undefined ? { details } : {}) },
   };
 }
+
+/** What the server says about a session that the learner abandoned. */
+export const missingSession = handleError(practiceSessionNotFoundError());
 
 export function mockBookmarksAndReview(
   review: ReturnType<typeof createReviewResponse>,

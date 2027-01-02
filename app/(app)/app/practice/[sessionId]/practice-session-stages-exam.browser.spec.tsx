@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 import {
   type EventKey,
-  notYet,
   SECONDS_LEFT,
   type Stage,
   testEveryPair,
@@ -60,7 +60,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedLook: ['loading', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['loading', 'gone'],
-    abandonedBack: ['loading', 'loading', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
   },
   'the first question loads': {
     reach: (start) => first({ ...start, hold: 'getSessionQuestion' }),
@@ -74,7 +74,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedLook: ['loading', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['loading', 'gone'],
-    abandonedBack: ['loading', 'loading', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
   },
   'a choice is being saved': {
     reach: async (start) => {
@@ -116,7 +116,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedLook: ['question 1, loading, off', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['question 1, loading, off', 'gone'],
-    abandonedBack: ['loading', 'loading', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
   },
   'the time on a question is being saved': {
     reach: async (start) => {
@@ -130,7 +130,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     reply: ['question 2'],
     replyWhileAway: ['loading', 'question 1'],
     noReply: ['question 1, failed', 'question 1, failed'],
-    backLater: notYet('loading', 'loading', 'question 1'),
+    backLater: ['loading', 'loading', 'question 1'],
     back: ['loading', 'question 1, loading, off', 'question 2'],
     zero: ['time is up', 'time is up', 'summary'],
     endedLook: ['question 1, off', 'summary'],
@@ -152,11 +152,11 @@ const waitingStages: Record<string, Stage<EventKey>> = {
       'question 1, chosen, marked',
     ],
     noReply: ['question 1, chosen, failed', 'question 1, chosen, failed'],
-    backLater: notYet(
+    backLater: [
       'question 1, chosen, failed',
       'question 1, chosen, failed',
       'question 1, chosen, marked, failed',
-    ),
+    ],
     back: [
       'question 1, chosen',
       'question 1, chosen, marked',
@@ -167,6 +167,25 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedBack: ['summary', 'summary', 'summary'],
     abandonedLook: ['question 1, chosen', 'gone'],
     abandonedBack: ['gone', 'gone', 'gone'],
+  },
+  'a mark is being saved on a question without a choice': {
+    reach: async (start) => {
+      const exam = await first(start);
+      exam.hold('setPracticeSessionQuestionMark');
+      await exam.press('Mark for review');
+      return exam;
+    },
+    shows: 'question 1',
+    reply: ['question 1, marked'],
+    replyWhileAway: ['loading', 'question 1, marked'],
+    noReply: ['question 1, failed', 'question 1, failed'],
+    backLater: ['loading', 'loading', 'question 1, marked'],
+    back: ['loading', 'loading', 'question 1, marked'],
+    zero: ['time is up', 'time is up', 'summary'],
+    endedLook: ['question 1', 'summary'],
+    endedBack: ['loading', 'loading', 'summary'],
+    abandonedLook: ['question 1', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
   },
   'the review loads': {
     reach: async (start) => {
@@ -185,7 +204,7 @@ const waitingStages: Record<string, Stage<EventKey>> = {
     endedLook: ['review loading', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],
     abandonedLook: ['review loading', 'gone'],
-    abandonedBack: ['loading', 'loading', 'gone'],
+    abandonedBack: ['loading', 'gone', 'gone'],
   },
   'the exam is being submitted': {
     reach: submitting,
@@ -358,7 +377,7 @@ const endingStages: Record<string, Stage<WhenEnded>> = {
     reply: ['gone'],
     replyWhileAway: ['loading', 'gone'],
     noReply: ['gone', 'gone'],
-    backLater: notYet('loading', 'loading', 'gone'),
+    backLater: ['loading', 'gone', 'gone'],
     back: ['loading', 'gone', 'gone'],
   },
   'the results load': {
@@ -453,11 +472,7 @@ testEveryPair('an exam page', {
   ...endedStages,
 });
 
-// DEBT-558: the page also offers buttons that cannot help, and on the review
-// screen it does not offer the way to the dashboard.
-it.fails.each<
-  [string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]
->([
+it.each<[string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]>([
   ['the learner looks at a question again', chosen, (exam) => exam.lookAgain()],
   [
     'the learner asks for the next question',
@@ -489,6 +504,15 @@ it.fails.each<
   ],
 ])(
   'an exam page offers only the way out when the exam is gone and %s',
+  {
+    meta: {
+      ruleProof: {
+        file: 'app/(app)/app/practice/[sessionId]/practice-session-stages-exam.browser.spec.tsx',
+        title:
+          'an exam page offers only the way out when the exam is gone and %s',
+      },
+    },
+  },
   async (_, reach, learns) => {
     const exam = await reach();
     await exam.abandonElsewhere();
@@ -496,9 +520,10 @@ it.fails.each<
     exam.server.takeRefusals();
 
     expect(stageOnScreen()).toBe('gone');
-    expect(offeredOnScreen()).toEqual([
-      'Back to Dashboard',
-      'Return to dashboard',
-    ]);
+    expect(offeredOnScreen()).toEqual(['Return to dashboard']);
+    // The dialog that confirms a submission blocks the page while it is open.
+    await page
+      .getByRole('link', { name: 'Return to dashboard' })
+      .click({ trial: true });
   },
 );

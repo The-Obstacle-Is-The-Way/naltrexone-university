@@ -4,6 +4,7 @@ import {
   AttemptConflictMessages,
   PracticeSessionConflictMessages,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import {
   FakeAttemptRepository,
@@ -335,9 +336,7 @@ describe('FinalizeExamAnswersUseCase', () => {
         userId: 'user-1',
         sessionId: 'missing',
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   it('rejects tutor sessions', async () => {

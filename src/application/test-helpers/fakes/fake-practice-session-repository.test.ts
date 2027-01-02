@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApplicationConflictReasons,
-  ApplicationError,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import {
   createPracticeSession,
@@ -135,7 +135,7 @@ describe('FakePracticeSessionRepository', () => {
     const repo = new FakePracticeSessionRepository();
 
     await expect(repo.end('missing', 'user-1')).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
+      practiceSessionNotFoundError(),
     );
   });
 

@@ -17,6 +17,7 @@ export {
   type PracticeSessionConflictReason,
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
   practiceSessionStateChangedConcurrentlyError,
   RollbackCertainPersistenceError,
   rollbackCertainPersistenceError,

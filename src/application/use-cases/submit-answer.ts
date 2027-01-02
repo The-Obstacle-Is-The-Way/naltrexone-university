@@ -7,7 +7,11 @@ import type {
 import { isValidAttemptProvenance } from '@/src/domain/entities';
 import { gradeAnswer, SECONDS_PER_DAY } from '@/src/domain/services';
 import { answeredOutcome } from '@/src/domain/value-objects';
-import { ApplicationError, practiceSessionAlreadyEndedError } from '../errors';
+import {
+  ApplicationError,
+  practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
+} from '../errors';
 import type {
   AttemptSingleQuestionReader,
   AttemptWriter,
@@ -174,7 +178,7 @@ export class SubmitAnswerUseCase {
     }
 
     if (input.sessionId && !session) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
 
     if (session && !session.questionIds.includes(question.id)) {

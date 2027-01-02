@@ -3,6 +3,7 @@
 // WHY large-file: this hook owns the coupled practice-session question flow state machine; splitting it would scatter timing, draft, navigation, and answer-submission invariants.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type ForThisVisit,
   loadNextQuestion,
   submitAnswerForQuestion,
   type UnavailableSessionItem,
@@ -46,6 +47,7 @@ export type UsePracticeSessionQuestionFlowInput = {
     finalDraftAnswer: ExamDraftAnswer | null,
   ) => Promise<void>;
   recoverSession?: SessionRecovery | undefined;
+  forThisVisit?: ForThisVisit;
 };
 
 type SubmitOptions = {
@@ -296,7 +298,7 @@ export function usePracticeSessionQuestionFlow(
         lastSavedDraftCumulativeMs: savedMs,
         saveExamDraftAnswerFn: input.saveExamDraftAnswerFn,
         isMounted: input.isMounted,
-        setLoadState,
+        setLoadState: input.forThisVisit?.(setLoadState) ?? setLoadState,
         isExamExpiring: input.isExamExpiring,
         onExamEnded: input.onExamEnded,
         onSaved: (saved) => {
@@ -343,6 +345,7 @@ export function usePracticeSessionQuestionFlow(
     }, [
       input.isMounted,
       input.isExamExpiring,
+      input.forThisVisit,
       input.onExamEnded,
       input.onExamServerExpiry,
       input.saveExamDraftAnswerFn,

@@ -255,6 +255,11 @@ export async function submitAnswerForQuestion(input: {
   });
 }
 
+/** Shows a state only if the visit that asked for it still lasts. */
+export type ForThisVisit = (
+  show: (state: LoadState) => void,
+) => (state: LoadState) => void;
+
 export type EndSessionEffects = {
   onExamEnded?: (() => void) | undefined;
   onResultsUnavailable?: (() => void) | undefined;

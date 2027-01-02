@@ -11,6 +11,11 @@ import { useExamTimer } from '@/app/(app)/app/practice/[sessionId]/hooks/use-exa
 import { usePracticeSessionMarkForReview } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-mark-for-review';
 import { usePracticeSessionQuestionFlow } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-question-flow';
 import { usePracticeSessionReviewStage } from '@/app/(app)/app/practice/[sessionId]/hooks/use-practice-session-review-stage';
+import {
+  isPracticeSessionNotFound,
+  useSessionRequests,
+} from '@/app/(app)/app/practice/[sessionId]/hooks/use-session-requests';
+import type { ForThisVisit } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import { ExamTimer } from '@/app/(app)/app/practice/components/exam-timer';
 import {
   fireAndForget,
@@ -23,19 +28,6 @@ import type {
   SessionRecovery,
 } from '@/app/(app)/app/practice/shared/question-flow-actions';
 import {
-  endPracticeSession,
-  finalizeExamAnswers,
-  getCompletedSessionQuestionsWithFeedback,
-  getPracticeSessionReview,
-  getPracticeSessionSummary,
-  getPracticeSessionTiming,
-  getSessionQuestion,
-  saveExamDraftAnswer,
-  setPracticeSessionQuestionMark,
-  submitAnswer,
-  submitExpiredExam,
-} from '@/app/(app)/app/shared/client-actions';
-import {
   getActionResultErrorMessage,
   getThrownErrorMessage,
 } from '@/app/(app)/app/shared/error-message-helpers';
@@ -43,11 +35,15 @@ import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import { reportClientError } from '@/lib/report-client-error';
 import { useIsMounted } from '@/lib/use-is-mounted';
 import { withTimeout } from '@/lib/with-timeout';
-import type { GetPracticeSessionSummaryOutput } from '@/src/adapters/controllers/practice-controller';
+import type { ActionResult } from '@/src/adapters/controllers/action-result';
+import type {
+  GetPracticeSessionReviewOutput,
+  GetPracticeSessionSummaryOutput,
+} from '@/src/adapters/controllers/practice-controller';
 
 type SummaryRecovery = {
   sessionId: string;
-  promise: ReturnType<typeof getPracticeSessionSummary>;
+  promise: Promise<ActionResult<GetPracticeSessionSummaryOutput>>;
 };
 
 type PracticeSessionPageModelOutput = Omit<
@@ -75,6 +71,15 @@ export function usePracticeSessionPageModel(
   );
   // Leaving and reopening the same session also invalidates its old reads.
   const sessionGenerationRef = useRef(0);
+  // Next keeps a page that the learner leaves, so a request can outlast the
+  // visit that sent it. What it reports then is about a screen that is gone.
+  const endedVisitsRef = useRef(0);
+  const forThisVisit = useCallback<ForThisVisit>((show) => {
+    const endedVisits = endedVisitsRef.current;
+    return (state) => {
+      if (endedVisitsRef.current === endedVisits) show(state);
+    };
+  }, []);
   const expiryAttemptRef = useRef<{
     sessionId: string;
     deadlineAt: string | null;
@@ -90,6 +95,18 @@ export function usePracticeSessionPageModel(
     () => isMounted() && completedSessionId.current !== sessionId,
     [isMounted, sessionId],
   );
+  // BUG-405: the learner no longer has this session, most likely because they
+  // abandoned the exam in another tab. Nothing on the page can help then, and
+  // the timer would submit the exam every few seconds until the tab closes.
+  const [goneSessionId, setGoneSessionId] = useState<string | null>(null);
+  const isSessionGone = goneSessionId === sessionId;
+  const onSessionGone = useCallback(() => {
+    // `isMounted` is also false once the page has moved to another session.
+    if (!isMounted()) return;
+    completedSessionId.current = sessionId;
+    setGoneSessionId(sessionId);
+  }, [isMounted, sessionId]);
+  const requests = useSessionRequests(onSessionGone);
   const isExamExpiring = useCallback(
     () =>
       expiryAttemptRef.current?.sessionId === sessionId ||
@@ -135,12 +152,13 @@ export function usePracticeSessionPageModel(
     autoload: false,
     isMounted,
     isExamExpiring,
-    getSessionQuestionFn: getSessionQuestion,
-    submitAnswerFn: submitAnswer,
-    saveExamDraftAnswerFn: saveExamDraftAnswer,
+    getSessionQuestionFn: requests.getSessionQuestion,
+    submitAnswerFn: requests.submitAnswer,
+    saveExamDraftAnswerFn: requests.saveExamDraftAnswer,
     onExamEnded,
     onExamServerExpiry,
     recoverSession,
+    forThisVisit,
   });
 
   const lockCompletedSession = useCallback(() => {
@@ -167,6 +185,20 @@ export function usePracticeSessionPageModel(
     [recoverSession],
   );
 
+  // The list and the question both hold the question's mark. The list is newer:
+  // the reply to a mark can be lost, or come after the learner has left.
+  const takeMarkFromList = useCallback(
+    (list: GetPracticeSessionReviewOutput) => {
+      questionFlow.applySessionInfo((info) => {
+        const row = list.rows.find(({ order }) => order - 1 === info?.index);
+        return info && row && row.markedForReview !== info.isMarkedForReview
+          ? { ...info, isMarkedForReview: row.markedForReview }
+          : info;
+      });
+    },
+    [questionFlow.applySessionInfo],
+  );
+
   const reviewStage = usePracticeSessionReviewStage({
     onReviewEnded,
     onResultsUnavailable: lockCompletedSession,
@@ -183,13 +215,15 @@ export function usePracticeSessionPageModel(
     setLoadState: questionFlow.setLoadState,
     resetQuestionState: questionFlow.resetQuestionState,
     loadSpecificQuestion: questionFlow.onNavigateQuestion,
-    endPracticeSessionFn: endPracticeSession,
-    finalizeExamAnswersFn: finalizeExamAnswers,
-    getPracticeSessionReviewFn: getPracticeSessionReview,
+    endPracticeSessionFn: requests.endPracticeSession,
+    finalizeExamAnswersFn: requests.finalizeExamAnswers,
+    getPracticeSessionReviewFn: requests.getPracticeSessionReview,
     getCompletedSessionQuestionsWithFeedbackFn:
-      getCompletedSessionQuestionsWithFeedback,
-    getPracticeSessionSummaryFn: getPracticeSessionSummary,
+      requests.getCompletedSessionQuestionsWithFeedback,
+    getPracticeSessionSummaryFn: requests.getPracticeSessionSummary,
     saveCurrentExamDraft: questionFlow.saveCurrentExamDraft,
+    forThisVisit,
+    onNavigatorLoaded: takeMarkFromList,
   });
 
   const currentPostExamBookmarkQuestion = useMemo(() => {
@@ -296,7 +330,7 @@ export function usePracticeSessionPageModel(
       // BUG-254, BUG-347: send the draft directly within the grace window.
       return await reviewStage.finalizeExamSession(attempt.draft, {
         onlyIfExpired: true,
-        finalizeSessionFn: submitExpiredExam,
+        finalizeSessionFn: requests.submitExpiredExam,
         canShowResults: isMounted,
         setSummary: showSummary,
       });
@@ -320,12 +354,14 @@ export function usePracticeSessionPageModel(
     isMounted,
     questionFlow.getCurrentExamDraft,
     questionFlow.setLoadState,
+    requests.submitExpiredExam,
     reviewStage.finalizeExamSession,
     sessionId,
     showSummary,
   ]);
 
   const isTimerActive =
+    !isSessionGone &&
     questionFlow.sessionMode === 'exam' &&
     questionFlow.sessionInfo?.sessionId === sessionId &&
     typeof questionFlow.sessionInfo.deadlineAt === 'string' &&
@@ -334,27 +370,11 @@ export function usePracticeSessionPageModel(
     !reviewStage.postExamSummary &&
     !reviewStage.postExamReview;
   const readExamTiming = useCallback(async () => {
-    const result = await getPracticeSessionTiming({ sessionId });
+    const result = await requests.getPracticeSessionTiming({ sessionId });
     if (result.ok) return result.data;
-    if (result.error.code !== 'NOT_FOUND')
-      throw new Error(getActionResultErrorMessage(result));
-    // BUG-405: this read asks only about the session, so NOT_FOUND means the
-    // learner no longer has this exam, most likely because they abandoned it.
-    // Close it here too, or the timer would submit it every few seconds until
-    // the tab closes.
-    if (canUpdateExam()) {
-      lockCompletedSession();
-      reviewStage.resetReview();
-      showReadError(getActionResultErrorMessage(result));
-    }
-    return null;
-  }, [
-    canUpdateExam,
-    lockCompletedSession,
-    reviewStage.resetReview,
-    sessionId,
-    showReadError,
-  ]);
+    if (isPracticeSessionNotFound(result)) return null;
+    throw new Error(getActionResultErrorMessage(result));
+  }, [requests.getPracticeSessionTiming, sessionId]);
   const timerState = useExamTimer({
     deadlineAt,
     remainingMs: questionFlow.sessionInfo?.remainingMs ?? null,
@@ -381,7 +401,7 @@ export function usePracticeSessionPageModel(
     const current = summaryRecoveryRef.current;
     if (current?.sessionId === sessionId) return current.promise;
     const promise = withTimeout(
-      getPracticeSessionSummary({ sessionId }),
+      requests.getPracticeSessionSummary({ sessionId }),
       STANDARD_READ_TIMEOUT_MS,
     ).finally(() => {
       if (summaryRecoveryRef.current?.promise === promise) {
@@ -390,7 +410,7 @@ export function usePracticeSessionPageModel(
     });
     summaryRecoveryRef.current = { sessionId, promise };
     return promise;
-  }, [sessionId]);
+  }, [requests.getPracticeSessionSummary, sessionId]);
 
   const recoverSessionView = useCallback<SessionRecovery>(
     async (destination) => {
@@ -456,7 +476,7 @@ export function usePracticeSessionPageModel(
         }
 
         const review = await withTimeout(
-          getPracticeSessionReview({ sessionId }),
+          requests.getPracticeSessionReview({ sessionId }),
           STANDARD_READ_TIMEOUT_MS,
         );
         if (!canApply(review.ok && Boolean(review.data.endedAt))) return true;
@@ -481,6 +501,7 @@ export function usePracticeSessionPageModel(
       questionFlow.setLoadState,
       questionFlow.setSessionMode,
       readRecoverySummary,
+      requests.getPracticeSessionReview,
       lockCompletedSession,
       reviewStage.enterReview,
       reviewStage.resetReview,
@@ -519,12 +540,14 @@ export function usePracticeSessionPageModel(
     const wasClosed = completedSessionId.current === leftSessionId;
     completedSessionId.current = null;
     resultsSessionId.current = null;
+    setGoneSessionId(null);
     // The page can also be moving on to another session.
     const canReturn = currentSessionIdRef.current === leftSessionId;
     const unsavedChoiceId =
       questionFlow.getCurrentExamDraft()?.selectedChoiceId ?? null;
     if (
       canReturn &&
+      !wasClosed &&
       (unsavedChoiceId !== null || (isTimerActive && isExamExpiring()))
     ) {
       keptRef.current = 'question';
@@ -543,6 +566,7 @@ export function usePracticeSessionPageModel(
       keptRef.current = 'review';
       return;
     }
+    endedVisitsRef.current += 1;
     reviewStage.resetReview();
     questionFlow.setSessionMode(null);
   }
@@ -599,12 +623,13 @@ export function usePracticeSessionPageModel(
       setLoadState: questionFlow.setLoadState,
       setReview: reviewStage.setReview,
       isMounted: canUpdateExam,
-      setPracticeSessionQuestionMarkFn: setPracticeSessionQuestionMark,
+      setPracticeSessionQuestionMarkFn: requests.setPracticeSessionQuestionMark,
       onExamEnded,
       recoverServerExpiredExam: questionFlow.recoverServerExpiredExam,
     });
 
   return {
+    isSessionGone,
     summary: reviewStage.summary,
     postExamSummary: reviewStage.postExamSummary,
     examResultsSubstage: reviewStage.examResultsSubstage,

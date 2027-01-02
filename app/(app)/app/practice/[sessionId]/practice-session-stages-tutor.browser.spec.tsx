@@ -3,7 +3,6 @@ import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import * as questionActions from '@/src/adapters/controllers/question-actions';
 import {
   type EventKey,
-  notYet,
   type Stage,
   testEveryPair,
   type WhenEnded,
@@ -103,7 +102,7 @@ const waitingStages: Record<string, Stage<WhenRunning>> = {
       'question 1, chosen, off, explained, failed',
       'question 1, chosen, off, explained, failed',
     ],
-    backLater: notYet('loading', 'loading', 'summary'),
+    backLater: ['loading', 'loading', 'summary'],
     back: ['loading', 'summary', 'summary'],
     endedLook: ['question 1, loading, chosen, off, explained', 'summary'],
     endedBack: ['loading', 'loading', 'summary'],

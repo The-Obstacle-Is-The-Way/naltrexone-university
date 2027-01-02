@@ -3,6 +3,7 @@ import {
   ApplicationError,
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
   practiceSessionStateChangedConcurrentlyError,
 } from '@/src/application/errors';
 import {
@@ -87,9 +88,7 @@ describe('shouldCachePracticeSessionLifecycleError', () => {
       ),
     ).toBe(false);
     expect(
-      shouldCachePracticeSessionLifecycleError(
-        new ApplicationError('NOT_FOUND', 'Practice session not found'),
-      ),
+      shouldCachePracticeSessionLifecycleError(practiceSessionNotFoundError()),
     ).toBe(false);
     expect(shouldCachePracticeSessionLifecycleError(new Error('40P01'))).toBe(
       false,

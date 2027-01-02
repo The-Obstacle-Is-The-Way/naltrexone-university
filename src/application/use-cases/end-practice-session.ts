@@ -1,4 +1,8 @@
-import { ApplicationError, practiceSessionAlreadyEndedError } from '../errors';
+import {
+  ApplicationError,
+  practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
+} from '../errors';
 import type {
   PracticeSessionRepository,
   QuestionRepository,
@@ -29,7 +33,7 @@ export class EndPracticeSessionUseCase {
       input.userId,
     );
     if (!existing) {
-      throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+      throw practiceSessionNotFoundError();
     }
     if (existing.endedAt) {
       throw practiceSessionAlreadyEndedError();

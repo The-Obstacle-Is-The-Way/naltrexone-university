@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import {
   type ReactNode,
   useCallback,
@@ -20,6 +21,7 @@ import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { ErrorCard } from '@/components/error-card';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ROUTES } from '@/lib/routes';
 import type { EndPracticeSessionOutput } from '@/src/adapters/controllers/practice-controller';
 import type { GetCompletedSessionQuestionsWithFeedbackOutput } from '@/src/application/use-cases';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
@@ -32,6 +34,8 @@ import { findAdjacentAvailableQuestionId } from './practice-session-question-nav
 import { SessionSummaryView } from './session-summary-view';
 import { SubmitExamButton } from './submit-exam-button';
 export type PracticeSessionPageViewProps = {
+  /** The learner no longer has this session. Nothing else counts then. */
+  isSessionGone?: boolean | undefined;
   summary: EndPracticeSessionOutput | null;
   postExamSummary?: EndPracticeSessionOutput | null | undefined;
   examResultsSubstage?:
@@ -90,6 +94,24 @@ export type PracticeSessionPageViewProps = {
   onViewSummary?: (() => void) | undefined;
   onFinalizeReview?: (() => Promise<boolean | undefined>) | undefined;
 };
+
+function SessionGoneView() {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold font-heading tracking-tight text-foreground">
+        Practice Session
+      </h1>
+      <ErrorCard>
+        <div>Practice session not found</div>
+        <div className="mt-4">
+          <Button asChild variant="outline">
+            <Link href={ROUTES.APP_DASHBOARD}>Return to dashboard</Link>
+          </Button>
+        </div>
+      </ErrorCard>
+    </div>
+  );
+}
 
 export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
   const review = props.review ?? null;
@@ -162,6 +184,7 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
     shouldRestoreQuestionPanelRef.current = false;
     restoreQuestionPanel();
   }, [currentQuestionId, props.loadState.status, restoreQuestionPanel]);
+  if (props.isSessionGone) return <SessionGoneView />;
   const examResults = renderPracticeSessionExamResults({
     summary: props.summary,
     postExamSummary: props.postExamSummary,

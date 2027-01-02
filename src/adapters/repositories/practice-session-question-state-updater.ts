@@ -3,6 +3,7 @@ import { practiceSessionQuestionStates, practiceSessions } from '@/db/schema';
 import {
   ApplicationError,
   practiceSessionAlreadyEndedError,
+  practiceSessionNotFoundError,
   practiceSessionStateChangedConcurrentlyError,
 } from '@/src/application/errors';
 import type { PracticeSessionQuestionState } from '@/src/domain/entities';
@@ -70,7 +71,7 @@ async function findQuestionStateSnapshot(input: {
     .limit(1);
 
   if (!snapshot) {
-    throw new ApplicationError('NOT_FOUND', 'Practice session not found');
+    throw practiceSessionNotFoundError();
   }
 
   const row = snapshot.state;

@@ -10,16 +10,17 @@ import {
   getPracticeSessionSummaryMock,
   getPracticeSessionTimingMock,
   getSessionQuestionMock,
+  missingSession,
   mockActiveTimedExam,
   mockCompletedTutorSession,
   PracticeSessionPageModelViewProbe,
   renderExamPageModel,
+  saveExamDraftAnswerMock,
   setupPracticeSessionPageModelBrowserSpec,
 } from './use-practice-session-page-model-test-helpers';
 
 const DEADLINE_AT = '2026-05-22T12:00:10.000Z';
 const MINUTE_MS = 60_000;
-const MISSING_SESSION = 'Practice session not found';
 
 setupPracticeSessionPageModelBrowserSpec();
 
@@ -41,25 +42,25 @@ async function renderExam() {
 
 /** Abandoning an exam deletes its session, so the server finds nothing. */
 function abandonInAnotherTab() {
-  const missing = errorResult('NOT_FOUND', MISSING_SESSION);
-  getPracticeSessionTimingMock.mockReset().mockResolvedValue(missing);
-  getSessionQuestionMock.mockReset().mockResolvedValue(missing);
-  getPracticeSessionReviewMock.mockReset().mockResolvedValue(missing);
-  getPracticeSessionSummaryMock.mockReset().mockResolvedValue(missing);
-  finalizeExamAnswersMock.mockReset().mockResolvedValue(missing);
+  getPracticeSessionTimingMock.mockReset().mockResolvedValue(missingSession);
+  getSessionQuestionMock.mockReset().mockResolvedValue(missingSession);
+  getPracticeSessionReviewMock.mockReset().mockResolvedValue(missingSession);
+  getPracticeSessionSummaryMock.mockReset().mockResolvedValue(missingSession);
+  finalizeExamAnswersMock.mockReset().mockResolvedValue(missingSession);
 }
 
 async function expectClosed(
   screen: Awaited<ReturnType<typeof renderExam>>,
 ): Promise<void> {
-  await expect.element(screen.getByText(MISSING_SESSION)).toBeVisible();
+  await expect
+    .element(screen.getByText('Practice session not found'))
+    .toBeVisible();
   await expect.element(screen.getByRole('timer')).not.toBeInTheDocument();
   await expect
     .element(screen.getByText('Time is up. Submitting your exam.'))
     .not.toBeInTheDocument();
-  await expect
-    .element(screen.getByRole('button', { name: 'Review & Submit' }))
-    .not.toBeInTheDocument();
+  // No button can help with an exam that is gone.
+  await expect.element(screen.getByRole('button')).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole('link', { name: 'Return to dashboard' }))
     .toBeVisible();
@@ -96,9 +97,26 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     window.dispatchEvent(new Event('focus'));
 
     await expectClosed(screen);
+    await vi.advanceTimersByTimeAsync(1_000);
+    window.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
     expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when the server misses only a question', async () => {
+    const screen = await renderExam();
+    saveExamDraftAnswerMock.mockResolvedValue(
+      errorResult('NOT_FOUND', 'Question not found'),
+    );
+    const choice = screen.getByRole('radio', { name: 'Option A' });
+    await choice.click();
+
+    await screen.getByRole('button', { name: 'Review & Submit' }).click();
+
+    await expect.element(screen.getByText('Question not found')).toBeVisible();
+    await expect.element(choice).toBeChecked();
+    await expect.element(screen.getByRole('timer')).toBeVisible();
   });
 
   it('closes after one refused submission when the learner returns after zero', async () => {
@@ -129,24 +147,11 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     await expectClosed(screen);
   });
 
-  it('answers Try again', async () => {
-    const screen = await renderExam();
-    abandonInAnotherTab();
-    await advanceClockTo(DEADLINE_AT);
-    await expectClosed(screen);
-
-    await screen.getByRole('button', { name: 'Try again' }).click();
-
-    await expectClosed(screen);
-    expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-  });
-
   it.each(['away', 'back'])(
     'stays closed when a submission it sent is refused once the learner is %s',
     async (learner) => {
       const screen = await renderExam();
       abandonInAnotherTab();
-      const missing = errorResult('NOT_FOUND', MISSING_SESSION);
       const clock =
         createDeferred<
           Awaited<ReturnType<typeof getPracticeSessionTimingMock>>
@@ -160,15 +165,15 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
       window.dispatchEvent(new Event('focus'));
       await advanceClockTo(DEADLINE_AT);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-      clock.resolve(missing);
+      clock.resolve(missingSession);
       await expectClosed(screen);
 
       await screen.rerender(sessionPage('hidden'));
-      if (learner === 'away') submission.resolve(missing);
+      if (learner === 'away') submission.resolve(missingSession);
       await vi.advanceTimersByTimeAsync(0);
       await screen.rerender(sessionPage('visible'));
       await expectClosed(screen);
-      submission.resolve(missing);
+      submission.resolve(missingSession);
       await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
 
       await expectClosed(screen);
@@ -189,7 +194,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     await page.rerender({ sessionId: next.sessionId });
     await expect.poll(() => page.result.current.summary).toEqual(next);
 
-    late.resolve(errorResult('NOT_FOUND', MISSING_SESSION));
+    late.resolve(missingSession);
     await vi.advanceTimersByTimeAsync(0);
     await page.rerender({ sessionId: next.sessionId });
 

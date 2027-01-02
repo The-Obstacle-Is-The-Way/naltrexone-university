@@ -3,6 +3,7 @@ import {
   AttemptConflictMessages,
   PracticeSessionConflictMessages,
   PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
 } from '@/src/application/errors';
 import {
   ApplicationError,
@@ -352,9 +353,7 @@ describe('SubmitAnswerUseCase', () => {
         choiceId: 'c1',
         sessionId: 'missing',
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
 
     expect(attempts.getAll()).toHaveLength(0);
   });
@@ -399,9 +398,7 @@ describe('SubmitAnswerUseCase', () => {
         choiceId: 'c1',
         sessionId,
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
 
     expect(attempts.getAll()).toHaveLength(0);
   });

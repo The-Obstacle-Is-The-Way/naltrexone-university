@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import {
   FakePracticeSessionRepository,
   FakeQuestionRepository,
@@ -577,9 +580,7 @@ describe('SaveExamDraftAnswerUseCase', () => {
         selectedChoiceId: 'choice-1',
         cumulativeMs: 5_000,
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   it('rejects draft choices that do not belong to the question', async () => {

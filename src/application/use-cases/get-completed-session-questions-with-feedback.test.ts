@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ApplicationError } from '@/src/application/errors';
+import {
+  ApplicationError,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import {
   FakeAttemptRepository,
   FakeLogger,
@@ -593,9 +596,7 @@ describe('GetCompletedSessionQuestionsWithFeedbackUseCase', () => {
         userId: 'user-1',
         sessionId: 'missing',
       }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 
   // ADR-021 §3: an attempt in the session is enough to show a withdrawn

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PracticeSessionConflictReasons } from '@/src/application/errors';
+import {
+  PracticeSessionConflictReasons,
+  practiceSessionNotFoundError,
+} from '@/src/application/errors';
 import {
   ANSWERED_AT,
   ApplicationError,
@@ -669,8 +672,6 @@ describe('GetNextQuestionUseCase', () => {
 
     await expect(
       getNextQuestion.execute({ userId: USER_ID, sessionId: 'missing' }),
-    ).rejects.toEqual(
-      new ApplicationError('NOT_FOUND', 'Practice session not found'),
-    );
+    ).rejects.toEqual(practiceSessionNotFoundError());
   });
 });

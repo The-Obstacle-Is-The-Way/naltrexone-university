@@ -88,20 +88,15 @@ export type WhenEnded = WhenWaiting | 'back';
  */
 export type Outcome = [then: string, ...afterEachReply: string[]];
 
-/** What the page should show, and does not yet. */
-type NotYet = { notYet: Outcome };
-export const notYet = (...outcome: Outcome): NotYet => ({ notYet: outcome });
-
 export type Stage<TEvent extends EventKey> = {
   /** Takes a learner there. The clock starts with this many seconds. */
   reach: (start?: { secondsLeft: number }) => Promise<OpenSession>;
   shows: string;
-} & Record<TEvent, Outcome | NotYet>;
+} & Record<TEvent, Outcome>;
 
 type Stages = Record<
   string,
-  Pick<Stage<never>, 'reach' | 'shows'> &
-    Partial<Record<EventKey, Outcome | NotYet>>
+  Pick<Stage<never>, 'reach' | 'shows'> & Partial<Record<EventKey, Outcome>>
 >;
 
 /**
@@ -122,8 +117,7 @@ export function testEveryPair(page: string, stages: Stages): void {
     for (const [key, [event, happens]] of Object.entries(events)) {
       const expected = stage[key as EventKey];
       if (!expected) continue;
-      const isRight = Array.isArray(expected);
-      const [then, ...afterEachReply] = isRight ? expected : expected.notYet;
+      const [then, ...afterEachReply] = expected;
 
       async function arrive() {
         const session = await stage.reach(
@@ -134,7 +128,7 @@ export function testEveryPair(page: string, stages: Stages): void {
         return session;
       }
 
-      (isRight ? it : it.fails)(`and ${event}`, async () => {
+      it(`and ${event}`, async () => {
         const session = await arrive();
         await expect.poll(stageOnScreen).toBe(then);
         for (const shown of afterEachReply) {
@@ -147,8 +141,7 @@ export function testEveryPair(page: string, stages: Stages): void {
 
       // Once the page has given up on a request, the order decides what the
       // server has stored when it answers the next one.
-      const hasOneEnd = isRight && key !== 'backLater';
-      if (!hasOneEnd || afterEachReply.length < 2) continue;
+      if (key === 'backLater' || afterEachReply.length < 2) continue;
       it(`and ${event}, with the replies in reverse`, async () => {
         const session = await arrive();
         while (session.isWaiting()) await session.reply('newest');
