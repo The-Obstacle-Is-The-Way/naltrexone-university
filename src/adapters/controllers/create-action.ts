@@ -17,6 +17,7 @@ import { ApplicationConflictReasons } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type { PageRequest } from '@/src/application/ports/operational-alerts';
 import { asBrokenReply } from '../shared/broken-reply-error';
+import { refuseUnstorableText } from '../shared/storable-text';
 import type { ActionResult } from './action-result';
 import { handleError, isOwnFailure, ok } from './action-result';
 
@@ -98,6 +99,10 @@ export function createAction<
   options?: ActionOptions<TContainer>,
 ) => Promise<ActionResult<TOutput>> {
   const { action } = config;
+  // A request cannot nest deeper than its own schema, so this walk ends.
+  const schema = config.schema.superRefine((value, ctx) =>
+    refuseUnstorableText(value, ctx),
+  );
   return async (input, deps, options) => {
     const depsSource: DepsResolutionSource = deps
       ? 'injected'
@@ -123,7 +128,7 @@ export function createAction<
       return reply;
     }
 
-    const parsed = config.schema.safeParse(input);
+    const parsed = schema.safeParse(input);
     if (!parsed.success) return fail(parsed.error);
 
     try {

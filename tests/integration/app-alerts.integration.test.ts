@@ -17,6 +17,15 @@ import { POST as receiveFromResend } from '@/app/api/webhooks/resend/route';
 import * as schema from '@/db/schema';
 import { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
 import { setBookmark } from '@/src/adapters/controllers/bookmark-controller';
+import {
+  countAvailableQuestions,
+  countAvailableQuestionsByStatus,
+  startPracticeSession,
+} from '@/src/adapters/controllers/practice-controller';
+import { getNextQuestion } from '@/src/adapters/controllers/question-controller';
+import { submitQuestionReport } from '@/src/adapters/controllers/question-feedback-controller';
+import { getQuestionBySlug } from '@/src/adapters/controllers/question-view-controller';
+import { getAttemptedQuestions } from '@/src/adapters/controllers/review-controller';
 import { OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX } from '@/src/adapters/gateways/cooldown-operational-alerts';
 import {
   restoreProcessEnv,
@@ -27,6 +36,8 @@ import {
   closeConnection,
   createCleanupState,
   createIntegrationDb,
+  createQuestion,
+  createTag,
   createUser,
 } from './helpers';
 
@@ -117,6 +128,24 @@ async function alertsCounted(
   return rows.reduce((total, row) => total + row.count, 0);
 }
 
+/** Someone with an account, whom Clerk knows. */
+async function signIn() {
+  const learner = await createUser(db, cleanup);
+  const [row] = await db
+    .select({ clerkUserId: schema.users.clerkUserId })
+    .from(schema.users)
+    .where(eq(schema.users.id, learner.id));
+  const clerkUserId = row?.clerkUserId ?? '';
+  clerk.userId = clerkUserId;
+  clerk.getUser = async () => ({
+    id: clerkUserId,
+    primaryEmailAddressId: 'idn_1',
+    emailAddresses: [{ id: 'idn_1', emailAddress: learner.email }],
+    updatedAt: Date.now(),
+  });
+  return { id: learner.id, clerkUserId };
+}
+
 // DEBT-559: every other test hands in a report of its own. These prove that
 // the app's own reach the alerts that email the owner.
 describe('a request that the server refuses', () => {
@@ -183,25 +212,56 @@ describe('a request that fails on our side', () => {
     expect(await alertsCounted('page_request_failed')).toBe(1);
     expect(await alertsCounted('page_request_refused')).toBe(0);
   });
+
+  // These take text. Five failures would use up the limit that they share, and
+  // hide a real one.
+  it.each([
+    ['a NUL character', 'a\u0000b'],
+    ['half of a surrogate pair', 'a\uD83D'],
+  ])('is not one that a learner sends with %s', async (_case, text) => {
+    const learner = await signIn();
+    await db.insert(schema.stripeSubscriptions).values({
+      userId: learner.id,
+      stripeSubscriptionId: `sub_${randomUUID().replaceAll('-', '')}`,
+      status: 'trialing',
+      priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_MONTHLY ?? '',
+      currentPeriodEnd: new Date(Date.now() + 60_000),
+    });
+    const slug = `it-app-alerts-${randomUUID()}`;
+    const tag = await createTag(db, cleanup, { slug, kind: 'topic' });
+    const question = await createQuestion(db, cleanup, {
+      slug,
+      status: 'published',
+      difficulty: 'easy',
+      tagIds: [tag.id],
+    });
+    const filters = { tagSlugs: [tag.slug, text], difficulties: [] };
+
+    const replies = await Promise.all([
+      countAvailableQuestions({ ...filters, statuses: [] }),
+      countAvailableQuestionsByStatus(filters),
+      startPracticeSession({ ...filters, mode: 'tutor', count: 1 }),
+      getNextQuestion({ filters }),
+      getQuestionBySlug({ slug: text }),
+      getAttemptedQuestions({ limit: 1, offset: 0, tagSlug: text }),
+      submitQuestionReport({
+        questionId: question.id,
+        category: 'other',
+        comment: text,
+      }),
+    ]);
+
+    expect(replies.map((reply) => !reply.ok && reply.error.code)).toEqual(
+      Array.from({ length: 7 }, () => 'VALIDATION_ERROR'),
+    );
+  });
 });
 
 describe('terms that have changed', () => {
   it('count an alert only when the same learner meets them again', async () => {
-    const learner = await createUser(db, cleanup);
-    const [row] = await db
-      .select({ clerkUserId: schema.users.clerkUserId })
-      .from(schema.users)
-      .where(eq(schema.users.id, learner.id));
-    const clerkUserId = row?.clerkUserId ?? '';
-    clerk.userId = clerkUserId;
-    clerk.getUser = async () => ({
-      id: clerkUserId,
-      primaryEmailAddressId: 'idn_1',
-      emailAddresses: [{ id: 'idn_1', emailAddress: learner.email }],
-      updatedAt: Date.now(),
-    });
+    const learner = await signIn();
     cleanup.rateLimitKeys.push(
-      `changed-offer:createCheckoutSession:${clerkUserId}`,
+      `changed-offer:createCheckoutSession:${learner.clerkUserId}`,
     );
     // The learner has had no trial yet, and this page shows none.
     const subscribeUnderOldTerms = async () => {
@@ -209,7 +269,11 @@ describe('terms that have changed', () => {
         createCheckoutSession({
           plan: 'monthly',
           renewalOptIn: true,
-          expectedOffer: { hasTrial: false, disclosureVersion: '2020-01-01' },
+          expectedOffer: {
+            shownTo: learner.id,
+            hasTrial: false,
+            disclosureVersion: '2020-01-01',
+          },
         }),
       ).resolves.toMatchObject({
         ok: false,

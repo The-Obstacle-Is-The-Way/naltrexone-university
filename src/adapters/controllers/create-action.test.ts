@@ -36,6 +36,61 @@ describe('createAction', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  // DEBT-559: the database would fail, and a made-up request would count as a
+  // failure of our own.
+  it.each([
+    ['a NUL character', 'a\u0000b'],
+    ['half of a surrogate pair', 'a\uD83D'],
+  ])('refuses text with %s, and names the field', async (_case, text) => {
+    const execute = vi.fn(async () => ({}));
+    const reported: string[] = [];
+    const action = createAction({
+      action: 'getNextQuestion',
+      schema: z.object({ filters: z.object({ tags: z.array(z.string()) }) }),
+      getDeps: async () => ({}),
+      execute,
+    });
+
+    const reply = await action(
+      { filters: { tags: ['opioids', text] } },
+      {},
+      {
+        reportFailure: async () => void reported.push('failed'),
+        reportRefusal: async ({ fields }) => void reported.push(...fields),
+      },
+    );
+
+    expect(reply).toEqual({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid input',
+        fieldErrors: { filters: ['Has characters that cannot be stored'] },
+      },
+    });
+    expect(reported).toEqual(['filters']);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('takes any other text as it is, such as an emoji or a line break', async () => {
+    const action = createAction({
+      action: 'getTags',
+      schema: z.object({ comment: z.string().nullish() }),
+      getDeps: async () => ({}),
+      execute: async (input: { comment?: string | null | undefined }) => input,
+    });
+    const comment = 'Dose\n\t“5 µg” \u{1F48A} \uFFFD 100% \\ é';
+
+    await expect(action({ comment }, {})).resolves.toEqual({
+      ok: true,
+      data: { comment },
+    });
+    await expect(action({ comment: null }, {})).resolves.toEqual({
+      ok: true,
+      data: { comment: null },
+    });
+  });
+
   it('returns ok(result) when execute succeeds', async () => {
     type Deps = { value: string };
     const deps: Deps = { value: 'deps' };
