@@ -22,6 +22,10 @@ import * as billing from '@/src/adapters/controllers/billing-controller';
 import { createTestTrialCheckoutConsent } from '@/src/application/test-helpers/trial-checkout-consent';
 import { DAY_MS } from '@/src/domain/services/time-constants';
 import { createSubscription, createUser } from '@/src/domain/test-helpers';
+import {
+  createRedirect,
+  untilRedirect,
+} from '@/tests/test-helpers/create-redirect';
 
 vi.mock('server-only', () => ({}));
 
@@ -46,9 +50,9 @@ const ended = createSubscription({
 function connectForms(subscription: typeof active | null) {
   const server = createInMemoryServer({ user, subscription });
   const deps = server.controllers.createBillingControllerDeps();
-  const openedPages: string[] = [];
+  const { openedPages, redirectFn } = createRedirect();
   const forms = {
-    redirectFn: ((url: string) => openedPages.push(url)) as never,
+    redirectFn,
     reportRefusal: async (refused: unknown) => {
       throw new Error(`The form is incomplete: ${JSON.stringify(refused)}`);
     },
@@ -82,8 +86,12 @@ function pricingPage(
     <PricingView
       isEntitled={false}
       banner={null}
-      subscribeMonthlyAction={(form) => subscribeToPlan('monthly', form, forms)}
-      subscribeAnnualAction={(form) => subscribeToPlan('annual', form, forms)}
+      subscribeMonthlyAction={(form) =>
+        untilRedirect(subscribeToPlan('monthly', form, forms))
+      }
+      subscribeAnnualAction={(form) =>
+        untilRedirect(subscribeToPlan('annual', form, forms))
+      }
       {...props}
     />
   );
@@ -179,7 +187,7 @@ it('adds a card to the trial that the banner names', async () => {
       authNavFn: async () => null,
       mobileNav: null,
       createTrialPaymentMethodActionFn: (form) =>
-        executeCreateTrialPaymentMethodAction(form, forms),
+        untilRedirect(executeCreateTrialPaymentMethodAction(form, forms)),
     }),
   );
 
@@ -203,7 +211,9 @@ it.each([
       <BillingContent
         subscription={active}
         manageBillingAction={(form) =>
-          submitManageBilling(form, APP_MANAGE_BILLING_REDIRECTS, forms)
+          untilRedirect(
+            submitManageBilling(form, APP_MANAGE_BILLING_REDIRECTS, forms),
+          )
         }
       />
     ),
@@ -215,7 +225,9 @@ it.each([
       <BillingContent
         subscription={active}
         manageBillingAction={async () => {}}
-        cancelSubscriptionAction={() => submitCancelSubscription(forms)}
+        cancelSubscriptionAction={() =>
+          untilRedirect(submitCancelSubscription(forms))
+        }
       />
     ),
   },
@@ -225,7 +237,9 @@ it.each([
     page: (forms: ReturnType<typeof connectForms>['forms']) =>
       pricingPage(forms, {
         manageBillingAction: (form) =>
-          submitManageBilling(form, PRICING_MANAGE_BILLING_REDIRECTS, forms),
+          untilRedirect(
+            submitManageBilling(form, PRICING_MANAGE_BILLING_REDIRECTS, forms),
+          ),
       }),
   },
 ])('opens the billing pages with $button', async ({ button, page, asked }) => {
