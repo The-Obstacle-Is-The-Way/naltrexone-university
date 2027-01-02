@@ -572,7 +572,7 @@ describe('usePracticeQuestionAnswerFlow (browser)', () => {
       action: 'submitAnswer',
     });
     expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });

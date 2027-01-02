@@ -13,7 +13,7 @@ vi.mock('@sentry/nextjs', () => ({
   captureException: captureExceptionMock,
 }));
 
-import type { QuestionPageSubmitResult } from '@/app/(app)/app/questions/[slug]/question-page-logic';
+import type { QuestionPageAnswer } from '@/app/(app)/app/questions/[slug]/question-page-logic';
 import { loadPreviousAttempt } from '@/app/(app)/app/questions/[slug]/question-page-logic';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { err, ok } from '@/src/adapters/controllers/action-result';
@@ -83,7 +83,8 @@ describe('question-page-logic', () => {
         explanationMd: 'Explanation',
         referenceMd: 'Anton RF et al. JAMA. 2006;295(17):2003-2017.',
         choiceExplanations: [],
-      } satisfies QuestionPageSubmitResult);
+        sessionId: null,
+      } satisfies QuestionPageAnswer);
       expect(setReviewHydrationState).toHaveBeenCalledWith('attempt');
     });
 

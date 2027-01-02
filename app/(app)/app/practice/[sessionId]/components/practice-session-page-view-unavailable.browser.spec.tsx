@@ -194,8 +194,37 @@ test('ends an exam from the last question still available', async () => {
   expect(on.onEndSession).toHaveBeenCalledTimes(1);
 });
 
-// Without the navigator, Next can return to this same item. That is every
-// time when the learner has answered all the others.
+// Only the navigator knows which question follows in an exam. Nothing else has
+// to wait for it.
+test.each([
+  ['exam', 'Review & Submit', { canGoOn: false }],
+  ['tutor', 'End session', { canGoOn: true }],
+] as const)(
+  'waits for the navigator only to go on in an exam, from an unavailable item in %s mode',
+  async (mode, label, { canGoOn }) => {
+    const screen = await renderUnavailableItem({
+      mode,
+      unavailableQuestionId: fixtureQ1Id,
+      index: 0,
+      availableAfter: true,
+      handlers: handlers(),
+      overrides: {
+        navigator: null,
+        navigatorLoadState: { status: 'loading' },
+      },
+    });
+    const bar = screen.getByTestId('bottom-action-bar');
+    const isOn = (name: string) =>
+      !(bar.getByRole('button', { name }).element() as HTMLButtonElement)
+        .disabled;
+
+    expect(isOn(label)).toBe(true);
+    expect(isOn('Next')).toBe(canGoOn);
+  },
+);
+
+// When the navigator has failed, Next can return to this same item. That is
+// every time when the learner has answered all the others.
 test.each([
   ['exam', 'Review & Submit'],
   ['tutor', 'End session'],
@@ -209,7 +238,10 @@ test.each([
       index: 0,
       availableAfter: true,
       handlers: on,
-      overrides: { navigator: null },
+      overrides: {
+        navigator: null,
+        navigatorLoadState: { status: 'error', message: 'Could not load' },
+      },
     });
     const bar = screen.getByTestId('bottom-action-bar');
 

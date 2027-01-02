@@ -10,7 +10,6 @@ import {
 } from '@/components/question/question-availability-notice';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -45,6 +44,7 @@ import {
   BookmarksContent,
   BookmarksHeading,
 } from './bookmarks-heading';
+import { RemoveBookmarkButton } from './remove-bookmark-button';
 
 export const maxDuration = 30;
 
@@ -87,13 +87,7 @@ function RemoveBookmarkControl({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              type="submit"
-              form={removeFormId}
-              variant="destructive"
-            >
-              Remove bookmark
-            </AlertDialogAction>
+            <RemoveBookmarkButton formId={removeFormId} />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

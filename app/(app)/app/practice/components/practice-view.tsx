@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { focusElementWithoutScroll } from '@/app/(app)/app/practice/components/focus-element-without-scroll';
+import { usePressGuard } from '@/app/(app)/app/practice/hooks/use-press-guard';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
 import { ErrorCard } from '@/components/error-card';
 import type { ChoiceSelectionOrigin } from '@/components/question/choice-selection';
@@ -22,6 +23,7 @@ import { Card } from '@/components/ui/card';
 import { useNotification } from '@/components/ui/notification-provider';
 import { ROUTES } from '@/lib/routes';
 import { headerActionLinkClasses } from '@/lib/shared-styles';
+import { cn } from '@/lib/utils';
 import type { NextQuestion } from '@/src/application/use-cases/get-next-question';
 import { ungradedReason } from '@/src/domain/services';
 import type { UnavailableQuestionAvailability } from '@/src/domain/value-objects';
@@ -85,6 +87,7 @@ export type PracticeViewProps = {
   hasPreviousQuestion?: boolean | undefined;
   canNavigatePrevious?: boolean | undefined;
   hasNextQuestion?: boolean | undefined;
+  canNavigateNext?: boolean | undefined;
 };
 
 export function getBookmarkNotificationTransition(input: {
@@ -255,6 +258,7 @@ type ExamActionBarProps = Pick<
   PracticeViewProps,
   | 'hasPreviousQuestion'
   | 'canNavigatePrevious'
+  | 'canNavigateNext'
   | 'isPending'
   | 'loadState'
   | 'onEndSession'
@@ -271,6 +275,8 @@ function ExamActionBar(props: ExamActionBarProps) {
     isNavigationDisabled || props.canNavigatePrevious === false;
   const nextActionDescriptionId = useId();
   const onReview = props.hasNextQuestion ? undefined : props.onEndSession;
+  const isNextDisabled =
+    isNavigationDisabled || (!onReview && props.canNavigateNext === false);
   const navigationGroup = (
     <div
       className="flex flex-wrap items-center gap-3"
@@ -297,7 +303,7 @@ function ExamActionBar(props: ExamActionBarProps) {
       <Button
         type="button"
         className="rounded-full"
-        disabled={isNavigationDisabled}
+        disabled={isNextDisabled}
         onClick={onReview ?? props.onNextQuestion}
         aria-describedby={onReview ? nextActionDescriptionId : undefined}
       >
@@ -312,6 +318,7 @@ function ExamActionBar(props: ExamActionBarProps) {
 type UnavailableActionBarProps = Pick<
   PracticeViewProps,
   | 'canNavigatePrevious'
+  | 'canNavigateNext'
   | 'hasNextQuestion'
   | 'hasPreviousQuestion'
   | 'isPending'
@@ -353,7 +360,7 @@ function UnavailableActionBar(props: UnavailableActionBarProps) {
         <Button
           type="button"
           className="rounded-full"
-          disabled={isNavigationDisabled}
+          disabled={isNavigationDisabled || props.canNavigateNext === false}
           onClick={props.onNextQuestion}
         >
           Next
@@ -421,6 +428,8 @@ export function PracticeView(props: PracticeViewProps) {
       : null;
   const lastNotifiedBookmarkKeyRef = useRef<string | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLDivElement>(null);
+  const ignoresPresses = usePressGuard(props.loadState.status, questionRef);
 
   useEffect(() => {
     const transition = getBookmarkNotificationTransition({
@@ -458,6 +467,7 @@ export function PracticeView(props: PracticeViewProps) {
       {isExamMode ? (
         <ExamActionBar
           canNavigatePrevious={props.canNavigatePrevious}
+          canNavigateNext={props.canNavigateNext}
           hasPreviousQuestion={props.hasPreviousQuestion}
           hasNextQuestion={hasNextQuestion}
           isPending={props.isPending}
@@ -493,6 +503,7 @@ export function PracticeView(props: PracticeViewProps) {
     >
       <UnavailableActionBar
         canNavigatePrevious={props.canNavigatePrevious}
+        canNavigateNext={props.canNavigateNext}
         endLabel={isExamMode ? 'Review & Submit' : endSessionLabel}
         hasNextQuestion={props.hasNextQuestion}
         hasPreviousQuestion={props.hasPreviousQuestion}
@@ -506,7 +517,7 @@ export function PracticeView(props: PracticeViewProps) {
   ) : null;
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', ignoresPresses && 'pointer-events-none')}>
       {props.topContent}
       <div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
@@ -657,37 +668,39 @@ export function PracticeView(props: PracticeViewProps) {
         ) : null}
 
         {props.question || feedbackResult ? (
-          <QuestionSurfaceBody
-            question={props.question}
-            selectedChoiceId={props.selectedChoiceId}
-            correctChoiceId={correctChoiceId}
-            disabled={
-              props.isPending ||
-              props.loadState.status === 'loading' ||
-              isAnswerLocked
-            }
-            canSubmitSelectedChoice={canSubmitSelectedChoice}
-            onSelectChoice={props.onSelectChoice}
-            onSubmitSelectedChoice={
-              props.onSubmit
-                ? () => {
-                    props.onSubmit?.();
-                  }
-                : undefined
-            }
-            feedback={feedbackResult ? { ...feedbackResult, ungraded } : null}
-            feedbackRef={feedbackRef}
-            beforeQuestionCard={
-              // Pattern Registry F-12: the session keeps the revision its
-              // item was bound to after a newer one became current.
-              props.question?.superseded ? (
-                <QuestionUpdateNotice
-                  variant="session"
-                  keyCorrected={props.question.answerKeyChanged}
-                />
-              ) : undefined
-            }
-          />
+          <div ref={questionRef} className="space-y-6">
+            <QuestionSurfaceBody
+              question={props.question}
+              selectedChoiceId={props.selectedChoiceId}
+              correctChoiceId={correctChoiceId}
+              disabled={
+                props.isPending ||
+                props.loadState.status === 'loading' ||
+                isAnswerLocked
+              }
+              canSubmitSelectedChoice={canSubmitSelectedChoice}
+              onSelectChoice={props.onSelectChoice}
+              onSubmitSelectedChoice={
+                props.onSubmit
+                  ? () => {
+                      props.onSubmit?.();
+                    }
+                  : undefined
+              }
+              feedback={feedbackResult ? { ...feedbackResult, ungraded } : null}
+              feedbackRef={feedbackRef}
+              beforeQuestionCard={
+                // Pattern Registry F-12: the session keeps the revision its
+                // item was bound to after a newer one became current.
+                props.question?.superseded ? (
+                  <QuestionUpdateNotice
+                    variant="session"
+                    keyCorrected={props.question.answerKeyChanged}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
         ) : null}
       </section>
 

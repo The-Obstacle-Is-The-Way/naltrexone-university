@@ -23,13 +23,6 @@ export {
   QUESTION_PAGE_QUESTION_2_ID,
 } from './question-page-model.browser.fixtures';
 
-vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-feedback-actions', {
-  spy: true,
-});
 vi.mock('@/lib/report-client-error', { spy: true });
 
 export const getQuestionBySlug = vi.mocked(

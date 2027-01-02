@@ -11,8 +11,6 @@ import { usePracticeQuestionBookmarks } from './use-practice-question-bookmarks'
 const fixtureQuestion1Id = crypto.randomUUID();
 const fixtureQuestion2Id = crypto.randomUUID();
 
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-
 const getBookmarkQuestionIds = vi.mocked(
   bookmarkActions.getBookmarkQuestionIds,
 );

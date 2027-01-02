@@ -148,7 +148,7 @@ Question-page review state distinguishes:
 
 `hydration_error` shows explicit UI with `Retry load` and `Answer as new`; there is no silent degrade-to-submit. A version since replaced gets a link to the current version in place of `Answer as new`, and a question no longer available gets `Retry load` alone.
 
-The question's own read says which attempt it shows (`review.attemptId`), and hydration reads that attempt, so both describe one version (BUG-401). When the address names no session or attempt and the learner has no answer to show, the page makes no hydration request. Once the entitlement check passes, the server logs each hydration's outcome as `review_hydration_outcome` (`src/adapters/controllers/question-view-controller.ts`); an unauthenticated or unsubscribed request throws before it and logs none.
+The question's own read says which attempt it shows (`review.attemptId`), and hydration reads that attempt, so both describe one version (BUG-401) unless the exam ends between the two reads. Then the question read shows the published version with no attempt, and hydration reads the session's attempt, which can belong to an older version. When the address names no session or attempt and the learner has no answer to show, the page makes no hydration request. Once the entitlement check passes, the server logs each hydration's outcome as `review_hydration_outcome` (`src/adapters/controllers/question-view-controller.ts`); an unauthenticated or unsubscribed request throws before it and logs none.
 
 ### 7.2 Mixed `attemptId + sessionId`
 

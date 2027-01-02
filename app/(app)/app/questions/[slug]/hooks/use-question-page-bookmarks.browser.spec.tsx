@@ -13,7 +13,6 @@ import {
 } from './question-page-model.browser.fixtures';
 import { useQuestionPageBookmarks } from './use-question-page-bookmarks';
 
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getBookmarkStatus = vi.mocked(bookmarkActions.getBookmarkStatus);

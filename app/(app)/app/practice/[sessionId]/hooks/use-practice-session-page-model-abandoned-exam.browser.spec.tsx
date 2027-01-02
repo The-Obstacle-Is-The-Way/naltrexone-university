@@ -1,6 +1,7 @@
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import {
   errorResult,
@@ -79,7 +80,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     const screen = await renderExam();
     abandonInAnotherTab();
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advanceClockTo(DEADLINE_AT);
 
     await expectClosed(screen);
     await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
@@ -131,7 +132,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
   it('answers Try again', async () => {
     const screen = await renderExam();
     abandonInAnotherTab();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advanceClockTo(DEADLINE_AT);
     await expectClosed(screen);
 
     await screen.getByRole('button', { name: 'Try again' }).click();
@@ -155,9 +156,9 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
       getPracticeSessionTimingMock.mockReturnValueOnce(clock.promise);
       finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
       // A clock read just before zero, so the page closes while it submits.
-      await vi.advanceTimersByTimeAsync(9_500);
+      await advanceClockTo('2026-05-22T12:00:09.500Z');
       window.dispatchEvent(new Event('focus'));
-      await vi.advanceTimersByTimeAsync(500);
+      await advanceClockTo(DEADLINE_AT);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       clock.resolve(missing);
       await expectClosed(screen);

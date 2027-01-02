@@ -1,25 +1,28 @@
 'use client';
 
 // WHY large-file: this presentation model coordinates the question page's retry, feedback, bookmark, hydration, and navigation state as one UI state machine.
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   canSubmitQuestionAnswer,
-  createLoadQuestionAction,
-  createSubmitSelectedAnswerAction,
   type LoadState,
+  loadQuestion,
   normalizeReviewIdentifiers,
+  type QuestionPageAnswer,
   type QuestionPageSubmitResult,
   type RetryProvenance,
   type ReviewHydrationState,
   reattemptQuestion,
   type SessionNavigation,
   type SessionUnansweredReveal,
+  submitSelectedAnswer,
 } from '@/app/(app)/app/questions/[slug]/question-page-logic';
 import {
   getQuestionBySlug,
   submitAnswer,
 } from '@/app/(app)/app/shared/client-actions';
+import { useForegroundRequests } from '@/app/(app)/app/shared/hooks/use-foreground-requests';
 import { selectChoiceIfAllowed } from '@/app/(app)/app/shared/question-guards';
+import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { SubmitAnswerRequestToken } from '@/app/(app)/app/shared/submit-answer-request-key';
 import { reportClientError } from '@/lib/report-client-error';
 import type { QuestionMode, QuestionOrigin } from '@/lib/routes';
@@ -95,8 +98,9 @@ export function useQuestionPageModel(
     null,
   );
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] =
-    useState<QuestionPageSubmitResult | null>(null);
+  const [submitResult, setSubmitResult] = useState<QuestionPageAnswer | null>(
+    null,
+  );
   const [sessionUnansweredReveal, setSessionUnansweredReveal] =
     useState<SessionUnansweredReveal | null>(null);
   const [questionLoadedAt, setQuestionLoadedAt] = useState<number | null>(null);
@@ -112,15 +116,15 @@ export function useQuestionPageModel(
   const [submitState, setSubmitState] = useState<LoadState>(READY);
   const loadState =
     questionLoadState.status === 'ready' ? submitState : questionLoadState;
-  const [isPending, startTransition] = useTransition();
+  const { isPending, runInForeground } = useForegroundRequests();
   const isMounted = useIsMounted();
   const latestSlugRef = useRef(input.slug);
   latestSlugRef.current = input.slug;
   const latestLoadQuestionRequestId = useRef(0);
   const latestSubmitRequestId = useRef(0);
   const submitInFlightRef = useRef<{
-    requestId: number;
     slug: string;
+    submission: Promise<void>;
   } | null>(null);
   const pendingRetryProvenanceRef = useRef<RetryProvenance | null>(null);
   const normalizedReviewIds = useMemo(
@@ -146,42 +150,51 @@ export function useQuestionPageModel(
     [input.mode, normalizedAttemptId, normalizedSessionId],
   );
 
-  const loadQuestion = useMemo(
+  const onLoadQuestion = useMemo(
     () => () => {
       latestLoadQuestionRequestId.current += 1;
       const requestId = latestLoadQuestionRequestId.current;
       const requestSlug = input.slug;
+      const isStale = () =>
+        latestLoadQuestionRequestId.current !== requestId ||
+        latestSlugRef.current !== requestSlug;
       pendingRetryProvenanceRef.current = null;
 
-      const runLoadQuestion = createLoadQuestionAction({
-        slug: input.slug,
-        review,
-        startTransition,
-        getQuestionBySlugFn: getQuestionBySlug,
-        nowMs: Date.now,
-        // Whatever the load reports, the last submit's error is over.
-        setLoadState: (state) => {
-          setQuestionLoadState(state);
-          setSubmitState(READY);
-        },
-        setSelectedChoiceId,
-        setSubmitResult,
-        setSubmitRequestToken,
-        setQuestionLoadedAt,
-        setQuestion,
-        setSessionUnansweredReveal,
-        isMounted,
-        isStale: () =>
-          latestLoadQuestionRequestId.current !== requestId ||
-          latestSlugRef.current !== requestSlug,
-      });
+      void runInForeground(async () => {
+        // The learner can be back before their answer is stored. Next does not
+        // hold this read back until then (BUG-417).
+        const inFlight = submitInFlightRef.current;
+        const isAnswerInFlight = inFlight?.slug === requestSlug;
+        if (isAnswerInFlight) await inFlight.submission;
+        // A newer load may have begun meanwhile. This one would clear its question.
+        if (isStale()) return;
 
-      runLoadQuestion();
+        await loadQuestion({
+          slug: input.slug,
+          review,
+          getQuestionBySlugFn: getQuestionBySlug,
+          nowMs: Date.now,
+          // Whatever the load reports, the last submit's error is over, unless
+          // it came just now: the learner has not seen it yet.
+          setLoadState: (state) => {
+            setQuestionLoadState(state);
+            if (!isAnswerInFlight) setSubmitState(READY);
+          },
+          setSelectedChoiceId,
+          setSubmitResult,
+          setSubmitRequestToken,
+          setQuestionLoadedAt,
+          setQuestion,
+          setSessionUnansweredReveal,
+          isMounted,
+          isStale,
+        });
+      });
     },
-    [input.slug, review, isMounted],
+    [input.slug, review, isMounted, runInForeground],
   );
 
-  useEffect(loadQuestion, [loadQuestion]);
+  useEffect(onLoadQuestion, [onLoadQuestion]);
 
   useEffect(() => {
     if (!normalizedReviewIds.normalized) return;
@@ -219,7 +232,7 @@ export function useQuestionPageModel(
     setSubmitResult,
     setSessionUnansweredReveal,
     isMounted,
-    startTransition,
+    runInForeground,
   });
   const { bookmarkStatus, isBookmarkHydrated, isBookmarked, onToggleBookmark } =
     useQuestionPageBookmarks({
@@ -230,8 +243,15 @@ export function useQuestionPageModel(
   const questionFeedback = useQuestionPageFeedback({
     mode: input.mode,
     question,
-    attemptId: submitResult?.attemptId ?? normalizedAttemptId ?? null,
-    practiceSessionId: normalizedSessionId ?? null,
+    ...(submitResult
+      ? {
+          attemptId: submitResult.attemptId,
+          practiceSessionId: submitResult.sessionId,
+        }
+      : {
+          attemptId: normalizedAttemptId ?? null,
+          practiceSessionId: normalizedSessionId ?? null,
+        }),
     isMounted,
   });
   const { sessionNavigation, markCurrentQuestionRetried } =
@@ -242,7 +262,6 @@ export function useQuestionPageModel(
       historySequence: input.historySequence,
       historyIndex: input.historyIndex,
       isMounted,
-      startTransition,
     });
 
   const canSubmit = useMemo(() => {
@@ -281,55 +300,52 @@ export function useQuestionPageModel(
       const requestId = latestSubmitRequestId.current;
       const requestSlug = input.slug;
       const retryProvenance = pendingRetryProvenanceRef.current;
-      submitInFlightRef.current = { requestId, slug: requestSlug };
-      // Clear the last error now, outside the transition, which React holds
-      // back. Its Try again would reload the question under this submit.
-      // Hiding the error on `isPending` would hide a timeout's too: Next.js
-      // keeps that true until the server answers.
-      setSubmitState(READY);
 
-      const runSubmit = createSubmitSelectedAnswerAction({
-        startTransition,
-        question,
-        selectedChoiceId,
-        mode: input.mode,
-        sessionId: normalizedSessionId,
-        questionLoadedAtMs: questionLoadedAt,
-        submitRequestToken,
-        createIdempotencyKey: () => crypto.randomUUID(),
-        setSubmitRequestToken,
-        retryProvenance,
-        submitAnswerFn: submitAnswer,
-        nowMs: Date.now,
-        setLoadState: setSubmitState,
-        setSubmitResult,
-        onSuccess: () => {
-          if (
-            retryProvenance?.retryOrigin === 'session_review' &&
-            normalizedSessionId
-          ) {
-            markCurrentQuestionRetried();
-          }
+      const submission = runInForeground(() =>
+        runReportedAsyncAction({
+          run: () =>
+            submitSelectedAnswer({
+              question,
+              selectedChoiceId,
+              mode: input.mode,
+              sessionId: normalizedSessionId,
+              questionLoadedAtMs: questionLoadedAt,
+              submitRequestToken,
+              createIdempotencyKey: () => crypto.randomUUID(),
+              setSubmitRequestToken,
+              retryProvenance,
+              submitAnswerFn: submitAnswer,
+              nowMs: Date.now,
+              setLoadState: setSubmitState,
+              setSubmitResult,
+              onSuccess: () => {
+                if (
+                  retryProvenance?.retryOrigin === 'session_review' &&
+                  normalizedSessionId
+                ) {
+                  markCurrentQuestionRetried();
+                }
 
-          pendingRetryProvenanceRef.current = null;
-        },
-        onUnhandledError: (error) => {
-          reportClientError(error, {
-            component: 'UseQuestionPageModel',
-            action: 'submitAnswer',
-          });
-        },
-        isMounted,
-        isStale: () =>
-          latestSubmitRequestId.current !== requestId ||
-          latestSlugRef.current !== requestSlug,
-      });
-
-      void runSubmit().finally(() => {
-        if (submitInFlightRef.current?.requestId === requestId) {
+                pendingRetryProvenanceRef.current = null;
+              },
+              isMounted,
+              isStale: () =>
+                latestSubmitRequestId.current !== requestId ||
+                latestSlugRef.current !== requestSlug,
+            }),
+          onUnhandledError: (error) => {
+            reportClientError(error, {
+              component: 'UseQuestionPageModel',
+              action: 'submitAnswer',
+            });
+          },
+        }),
+      ).finally(() => {
+        if (submitInFlightRef.current?.submission === submission) {
           submitInFlightRef.current = null;
         }
       });
+      submitInFlightRef.current = { slug: requestSlug, submission };
     },
     [
       input.slug,
@@ -341,6 +357,7 @@ export function useQuestionPageModel(
       normalizedSessionId,
       isMounted,
       markCurrentQuestionRetried,
+      runInForeground,
     ],
   );
 
@@ -406,7 +423,7 @@ export function useQuestionPageModel(
     isBookmarkHydrated,
     isBookmarked,
     questionFeedback,
-    onTryAgain: loadQuestion,
+    onTryAgain: onLoadQuestion,
     onToggleBookmark,
     onSelectChoice,
     onSubmit,

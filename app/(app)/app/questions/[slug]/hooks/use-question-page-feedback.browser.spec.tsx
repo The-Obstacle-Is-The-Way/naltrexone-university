@@ -5,9 +5,6 @@ import type { GetQuestionBySlugOutput } from '@/src/adapters/controllers/questio
 import { ok } from '@/tests/test-helpers/ok';
 import { useQuestionPageFeedback } from './use-question-page-feedback';
 
-vi.mock('@/src/adapters/controllers/question-feedback-actions', {
-  spy: true,
-});
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getQuestionRating = vi.mocked(questionFeedbackActions.getQuestionRating);

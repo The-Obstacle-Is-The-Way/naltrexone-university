@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createLoadNextQuestionAction,
-  loadNextQuestion,
-} from '@/app/(app)/app/practice/practice-page-logic';
+import { loadNextQuestion } from '@/app/(app)/app/practice/practice-page-logic';
 import { createRequestSequencing } from '@/app/(app)/app/practice/shared/request-sequencing-test-helpers';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import { err, ok } from '@/src/adapters/controllers/action-result';
@@ -268,32 +265,6 @@ describe('practice-page-logic loading', () => {
       expect(setQuestionLoadedAt).not.toHaveBeenCalledWith(1234);
       expect(setSubmitRequestToken).toHaveBeenCalledTimes(1);
       expect(setLoadState).not.toHaveBeenCalledWith({ status: 'ready' });
-    });
-  });
-
-  describe('createLoadNextQuestionAction', () => {
-    it('runs load inside startTransition', () => {
-      const startTransition = vi.fn((fn: () => void) => fn());
-      const setLoadState = vi.fn();
-
-      const action = createLoadNextQuestionAction({
-        ...createRequestSequencing(),
-        startTransition,
-        getNextQuestionFn: async () => ok(createFixtureNextQuestion()),
-        filters: { tagSlugs: [], difficulty: null, status: 'unanswered' },
-        nowMs: () => 1234,
-        setLoadState,
-        setSelectedChoiceId: vi.fn(),
-        setSubmitResult: vi.fn(),
-        setSubmitRequestToken: vi.fn(),
-        setQuestionLoadedAt: vi.fn(),
-        setQuestion: vi.fn(),
-      });
-
-      action();
-
-      expect(startTransition).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
     });
   });
 });

@@ -1,12 +1,5 @@
 import { Activity, type ReactNode } from 'react';
-import {
-  afterEach,
-  beforeEach,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, type RenderResult, render } from 'vitest-browser-react';
 import { NotificationProvider } from '@/components/ui/notification-provider';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
@@ -31,12 +24,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => noSearchParams,
 }));
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-feedback-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
 
 const getNextQuestion = vi.mocked(questionActions.getNextQuestion);
 const submitAnswer = vi.mocked(questionActions.submitAnswer);
@@ -277,13 +264,10 @@ const controls: {
   },
 ];
 
-const cases = controls.flatMap((control) => {
-  // An answer is sent in a transition, and React keeps a hidden page hidden
-  // until that ends. Its reply always arrives before the learner is back.
-  const whens: When[] =
-    control.request === submitAnswer ? ['before'] : ['before', 'after'];
-  return whens.map((when) => ({ ...control, when }));
-});
+const whens: When[] = ['before', 'after'];
+const cases = controls.flatMap((control) =>
+  whens.map((when) => ({ ...control, when })),
+);
 
 // Next keeps the last few pages a learner leaves inside a hidden Activity.
 function shown(page: ReactNode, mode: 'visible' | 'hidden') {
@@ -306,9 +290,6 @@ test.each(cases)(
       // Let the page finish with the reply.
       await new Promise((resolve) => setTimeout(resolve));
     };
-    // That transition also holds back later updates, so a failure here must not
-    // leave an answer waiting for the next test.
-    onTestFinished(settle);
     const screen = await render(shown(page, 'visible'));
     await steps?.(screen);
     const control =

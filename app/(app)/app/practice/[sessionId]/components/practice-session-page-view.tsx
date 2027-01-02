@@ -336,6 +336,13 @@ export function PracticeSessionPageView(props: PracticeSessionPageViewProps) {
       canNavigatePrevious={previousQuestionId !== null}
       hasPreviousQuestion={(props.sessionInfo?.index ?? 0) > 0}
       hasNextQuestion={navigator ? nextQuestionId !== null : undefined}
+      // In an exam, Next goes to the question that follows, which only the
+      // navigator knows. Without it, the server skips the answered ones.
+      canNavigateNext={
+        mode !== 'exam' ||
+        navigator !== null ||
+        navigatorLoadState.status === 'error'
+      }
     />
   );
 }

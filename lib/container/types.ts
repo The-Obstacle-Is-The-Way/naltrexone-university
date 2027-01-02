@@ -18,6 +18,7 @@ import type {
   PaymentGateway,
   RateLimiter,
 } from '@/src/application/ports/gateways';
+import type { Logger } from '@/src/application/ports/logger';
 import type { OperationalAlerts } from '@/src/application/ports/operational-alerts';
 import type {
   AttemptRepository,
@@ -97,54 +98,67 @@ export type ContainerPrimitives = {
   sha256Hasher: Sha256Hasher;
 };
 
+/**
+ * What the use cases and controllers take from the primitives. They only hand
+ * the database on to the repositories, so a page test can wire them the same
+ * way with its data in memory.
+ */
+export type ServerPrimitives<TDb = DrizzleDb> = {
+  db: {
+    transaction: <T>(
+      action: (tx: TDb) => Promise<T>,
+      config?: Parameters<DrizzleDb['transaction']>[1],
+    ) => Promise<T>;
+  };
+  env: Pick<typeof env, 'NEXT_PUBLIC_APP_URL'>;
+  logger: Logger;
+  now: () => Date;
+};
+
 export type StripePriceIds = {
   monthly: string;
   annual: string;
 };
 
-export type RepositoryFactories = {
-  createAttemptRepository: (dbOverride?: DrizzleDb) => AttemptRepository;
-  createBookmarkRepository: (dbOverride?: DrizzleDb) => BookmarkRepository;
-  createClerkEventRepository: (dbOverride?: DrizzleDb) => ClerkEventRepository;
+export type RepositoryFactories<TDb = DrizzleDb> = {
+  createAttemptRepository: (dbOverride?: TDb) => AttemptRepository;
+  createBookmarkRepository: (dbOverride?: TDb) => BookmarkRepository;
+  createClerkEventRepository: (dbOverride?: TDb) => ClerkEventRepository;
   createDeletedClerkUserRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => DeletedClerkUserRepository;
   createIdempotencyKeyRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => IdempotencyKeyRepository;
   createPendingStripeCustomerCleanupRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => PendingStripeCustomerCleanupRepository;
   createStripeReconcileRunRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => StripeReconcileRunRepository;
   createPracticeSessionRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => PracticeSessionRepository;
   createQuestionFeedbackRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => QuestionFeedbackRepository;
-  createQuestionRepository: (dbOverride?: DrizzleDb) => QuestionRepository;
+  createQuestionRepository: (dbOverride?: TDb) => QuestionRepository;
   createRenewalConsentRecordRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => RenewalConsentRecordRepository;
   createRenewalNoticeDeliveryRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => RenewalNoticeDeliveryRepository;
-  createTagRepository: (dbOverride?: DrizzleDb) => TagRepository;
+  createTagRepository: (dbOverride?: TDb) => TagRepository;
   createTrialPaymentMethodSetupOperationRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => TrialPaymentMethodSetupOperationRepository;
-  createSubscriptionRepository: (
-    dbOverride?: DrizzleDb,
-  ) => SubscriptionRepository;
+  createSubscriptionRepository: (dbOverride?: TDb) => SubscriptionRepository;
   createStripeCustomerRepository: (
-    dbOverride?: DrizzleDb,
+    dbOverride?: TDb,
   ) => StripeCustomerRepository;
-  createStripeEventRepository: (
-    dbOverride?: DrizzleDb,
-  ) => StripeEventRepository;
-  createUserRepository: (dbOverride?: DrizzleDb) => UserRepository;
+  createStripeEventRepository: (dbOverride?: TDb) => StripeEventRepository;
+  createUserRepository: (dbOverride?: TDb) => UserRepository;
 };
 
 export type GatewayFactories = {

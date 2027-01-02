@@ -152,6 +152,17 @@ A test may assert a public path as a literal: production reads `ROUTES`, so a te
 - Every error state MUST have an escape hatch (navigation away, not just "Try again")
 - Loading states must be shown for all async operations
 
+## Waiting for the server
+
+Next sends a page's server actions one at a time, and keeps a React transition open until the last one is answered. A transition that the page starts meanwhile stays pending until then, and React holds back what was set in it.
+
+- Don't ask `useTransition` whether a page is busy, and don't set a page's state in a transition. Run the requests the learner is waiting for with `useForegroundRequests` (`app/(app)/app/shared/hooks/`), and turn buttons off on its `isPending`.
+- A background read, such as bookmarks, a rating or the exam's clock, turns off only a button that needs its answer.
+- Put the read the learner waits for first. A later one waits for every one before it.
+- A link ends that order: what is sent after it can overtake the request on its way. So a page that reads its question again on return first waits for the answer it is still sending, as `use-practice-question-answer-flow.ts` does.
+- Give every request that a page waits for a time limit (`withTimeout`), also one that only follows up on another. Without it, the page can wait for ever.
+- A press can land on what has just appeared or moved under the learner's finger. So a practice page ignores presses for a moment after its question has loaded or moved (`usePressGuard`).
+
 ## Leaving a page and coming back
 
 Next.js hides a page the learner leaves instead of closing it, and shows the same one if they return soon ([its guide](https://nextjs.org/docs/app/guides/preserving-ui-state)). Effects stop, then run again on return. State and refs survive, and a reply can arrive while the page is hidden or after the learner is back.

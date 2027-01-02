@@ -21,7 +21,6 @@ export type UseQuestionPageSessionNavigationInput = {
   historySequence?: readonly string[] | null | undefined;
   historyIndex?: number | null | undefined;
   isMounted: () => boolean;
-  startTransition: (fn: () => void) => void;
 };
 
 export type UseQuestionPageSessionNavigationOutput = {
@@ -60,8 +59,6 @@ export function useQuestionPageSessionNavigation(
   >(new Map());
   const isMountedRef = useRef(input.isMounted);
   isMountedRef.current = input.isMounted;
-  const startTransitionRef = useRef(input.startTransition);
-  startTransitionRef.current = input.startTransition;
 
   useEffect(() => {
     const isMounted = () => isMountedRef.current();
@@ -125,52 +122,50 @@ export function useQuestionPageSessionNavigation(
 
     setSessionNavigation(null);
 
-    startTransitionRef.current(() => {
-      void withTimeout(
-        getPracticeSessionReview({ sessionId }),
-        SESSION_REVIEW_TIMEOUT_MS,
-      )
-        .then((result) => {
-          if (isStale || !isMounted()) return;
-          if (!result.ok) {
-            if (shouldReportClientError(result.error)) {
-              reportClientError(result.error, {
-                component: 'UseQuestionPageModel',
-                action: 'loadSessionNavigation',
-              });
-            }
-            setSessionNavigation(null);
-            return;
+    void withTimeout(
+      getPracticeSessionReview({ sessionId }),
+      SESSION_REVIEW_TIMEOUT_MS,
+    )
+      .then((result) => {
+        if (isStale || !isMounted()) return;
+        if (!result.ok) {
+          if (shouldReportClientError(result.error)) {
+            reportClientError(result.error, {
+              component: 'UseQuestionPageModel',
+              action: 'loadSessionNavigation',
+            });
           }
-
-          const questions = sessionNavigationQuestions(result.data.rows);
-
-          const currentIndex = questions.findIndex(
-            (question) => question.slug === input.slug,
-          );
-          if (currentIndex === -1) {
-            setSessionNavigation(null);
-            return;
-          }
-
-          sessionQuestionsBySessionIdRef.current.set(sessionId, questions);
-          setSessionNavigation({
-            questions: withRetriedMarks(sessionId, questions),
-            currentIndex,
-            sessionId,
-            from: input.from ?? 'practice',
-            historySequence: null,
-          });
-        })
-        .catch((error: unknown) => {
-          if (isStale || !isMounted()) return;
-          reportClientError(error, {
-            component: 'UseQuestionPageModel',
-            action: 'loadSessionNavigation',
-          });
           setSessionNavigation(null);
+          return;
+        }
+
+        const questions = sessionNavigationQuestions(result.data.rows);
+
+        const currentIndex = questions.findIndex(
+          (question) => question.slug === input.slug,
+        );
+        if (currentIndex === -1) {
+          setSessionNavigation(null);
+          return;
+        }
+
+        sessionQuestionsBySessionIdRef.current.set(sessionId, questions);
+        setSessionNavigation({
+          questions: withRetriedMarks(sessionId, questions),
+          currentIndex,
+          sessionId,
+          from: input.from ?? 'practice',
+          historySequence: null,
         });
-    });
+      })
+      .catch((error: unknown) => {
+        if (isStale || !isMounted()) return;
+        reportClientError(error, {
+          component: 'UseQuestionPageModel',
+          action: 'loadSessionNavigation',
+        });
+        setSessionNavigation(null);
+      });
 
     return () => {
       isStale = true;

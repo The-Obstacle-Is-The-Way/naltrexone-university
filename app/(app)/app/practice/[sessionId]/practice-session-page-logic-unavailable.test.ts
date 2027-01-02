@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   loadNextQuestion,
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
 import { createRequestSequencing } from '@/app/(app)/app/practice/shared/request-sequencing-test-helpers';
+import { STANDARD_READ_TIMEOUT_MS } from '@/app/(app)/app/shared/timeout-tiers';
 import { err, ok } from '@/src/adapters/controllers/action-result';
 import { createNextQuestion } from '@/src/application/test-helpers/create-next-question';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
@@ -31,6 +32,10 @@ function createFixtureNextQuestion() {
     ],
   });
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ADR-021 §3, ADR-022 Decision 5 and Pattern Registry F-11: a session item
 // whose question became unavailable after the session began.
@@ -307,6 +312,21 @@ describe('practice-session-page-logic, unavailable session items', () => {
       });
 
       await submitNotFound(reload, setLoadState);
+
+      expect(setLoadState).toHaveBeenLastCalledWith({
+        status: 'error',
+        message: 'Question not found',
+      });
+    });
+
+    it('keeps the error when asking for the item gets no reply', async () => {
+      vi.useFakeTimers();
+      const setLoadState = vi.fn();
+      const { reload } = reloadWith(() => new Promise(() => undefined));
+
+      const submit = submitNotFound(reload, setLoadState);
+      await vi.advanceTimersByTimeAsync(STANDARD_READ_TIMEOUT_MS);
+      await submit;
 
       expect(setLoadState).toHaveBeenLastCalledWith({
         status: 'error',

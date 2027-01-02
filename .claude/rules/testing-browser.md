@@ -40,16 +40,36 @@ test('hook updates state correctly', async () => {
 - No `// @vitest-environment jsdom` directive needed
 - Config: `vitest.browser.config.mts`
 
-## Controller mocking in Browser Mode
+## The server behind a page
 
-Server-action controllers are Node-only and can't execute in Chromium. Use `vi.mock()` with `{ spy: true }`:
+A server action cannot run in a browser. `vitest.browser.setup.ts` therefore replaces the action modules that the signed-in pages call (`vi.mock(path, { spy: true })`), and each test says what answers them.
 
-```typescript
-vi.mock('@/src/adapters/controllers/practice-controller', { spy: true });
-vi.mocked(practiceController.getSessionHistory).mockResolvedValue(ok({...}));
+**What a page sends, and what it does with the answer: use the in-memory server.** It runs the real controllers and use cases, wired as in production, over the maintained fakes. So it refuses a request for the server's own reasons.
+
+```tsx
+const server = createInMemoryServer({ user, questions: [question] });
+connectPageTo(server);
+const screen = await render(<QuestionPageClient slug={question.slug} />, {
+  wrapper: PageShell,
+});
+// Use the page as a learner does, then check what is stored.
+await expect(server.attempts.countByUserId(user.id)).resolves.toBe(1);
 ```
 
-`{ spy: true }` preserves unstubbed real exports; factory mocks replace all exports. This is a targeted exception for non-injectable module boundaries.
+- Both helpers are in `app/(app)/app/shared/`: `in-memory-server-test-helpers.ts` and `page-shell-test-helpers.tsx`.
+- `PageShell` stands in for Next's router. Server actions are answered one at a time, and never in the same turn of the browser. (The submission of an exam at zero is no server action, and waits for none.) That is when a page shows that it waits, and when its requests can hold each other up. To leave the page as a link does, use `navigateAsNextDoes`. From then on Next no longer waits for the request on its way, so a later one can overtake it.
+- `server.hold('getBookmarkQuestionIds')` keeps this request on its way until you call the function it returns. What is still on its way when the test ends is done then, so its refusal fails the test too.
+- A request that the server refuses fails the test. If the test is about a refusal, take it: `expect(server.takeRefusals()).toEqual([{ request: 'submitAnswer', code: 'NOT_FOUND' }])`. To wait for one first, poll `server.refusals`, which takes nothing.
+- This server never refuses for too many requests or a lapsed subscription, never undoes the first half of a change whose second half fails, and ignores the learner's status filter (Unanswered, Incorrect, Bookmarked) in every list and count.
+- `app/(app)/app/learner-paths.browser.spec.tsx` carries each action of these modules, and the submission of an exam at zero, to this server. A new one needs a path there. A path proves that the server takes the request, not that the page understands the reply.
+
+**A reply that the test makes up** is for an error, or an order of replies, that this server cannot give: `vi.mocked(action).mockResolvedValueOnce(...)`. It accepts any request and comes at once, so it cannot show that a request works.
+
+After every test, `tests/shared/refused-page-requests.ts` passes each request that went through a replaced action module to the server's own input check, and fails the test if the server would refuse one. It sees neither a request function that a test hands to a hook itself, nor a form, nor what a use case refuses, such as feedback that names a session its answer is not part of.
+
+## Time
+
+While a click or `expect.element` waits, Vitest moves a faked clock along. On a busy computer that can be more than a second. So after one, don't go on by a number of seconds: go to a time on the clock, such as the deadline, with `advanceClockTo` (`tests/test-helpers/`). Give a countdown that a click must beat at least 5 seconds.
 
 ## Stability tips
 

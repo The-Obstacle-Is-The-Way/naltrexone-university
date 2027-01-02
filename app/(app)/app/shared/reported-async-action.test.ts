@@ -1,33 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runTransitionedAsyncAction } from './transitioned-async-action';
+import { runReportedAsyncAction } from './reported-async-action';
 
-describe('shared/transitioned-async-action', () => {
+describe('shared/reported-async-action', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('resolves transitioned async action after completion', async () => {
-    let transitioned = false;
+  it('resolves after the action has ended', async () => {
+    let ended = false;
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        transitioned = true;
-        fn();
+    await runReportedAsyncAction({
+      run: async () => {
+        await Promise.resolve();
+        ended = true;
       },
-      run: async () => {},
     });
 
-    await expect(promise).resolves.toBeUndefined();
-    expect(transitioned).toBe(true);
+    expect(ended).toBe(true);
   });
 
-  it('resolves transitioned async action even when it throws', async () => {
+  it('resolves even when the action throws', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        fn();
-      },
+    const promise = runReportedAsyncAction({
       run: async () => {
         throw new Error('boom');
       },
@@ -36,7 +31,7 @@ describe('shared/transitioned-async-action', () => {
     await expect(promise).resolves.toBeUndefined();
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });
@@ -46,10 +41,7 @@ describe('shared/transitioned-async-action', () => {
     const error = new Error('boom');
     const onUnhandledError = vi.fn();
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        fn();
-      },
+    const promise = runReportedAsyncAction({
       run: async () => {
         throw error;
       },
@@ -60,7 +52,7 @@ describe('shared/transitioned-async-action', () => {
 
     expect(onUnhandledError).toHaveBeenCalledWith(error);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });
@@ -72,10 +64,7 @@ describe('shared/transitioned-async-action', () => {
       throw new Error('reporter failed');
     });
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        fn();
-      },
+    const promise = runReportedAsyncAction({
       run: async () => {
         throw error;
       },
@@ -86,7 +75,7 @@ describe('shared/transitioned-async-action', () => {
 
     expect(onUnhandledError).toHaveBeenCalledWith(error);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });
@@ -111,10 +100,7 @@ describe('shared/transitioned-async-action', () => {
     })();
     let resolved = false;
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        fn();
-      },
+    const promise = runReportedAsyncAction({
       run: async () => {
         throw error;
       },
@@ -135,7 +121,7 @@ describe('shared/transitioned-async-action', () => {
     reporter.resolve();
     await expect(promise).resolves.toBeUndefined();
     expect(consoleSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });
@@ -147,10 +133,7 @@ describe('shared/transitioned-async-action', () => {
       throw new Error('reporter failed');
     });
 
-    const promise = runTransitionedAsyncAction({
-      startTransition: (fn) => {
-        fn();
-      },
+    const promise = runReportedAsyncAction({
       run: async () => {
         throw error;
       },
@@ -161,7 +144,7 @@ describe('shared/transitioned-async-action', () => {
 
     expect(onUnhandledError).toHaveBeenCalledWith(error);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'runTransitionedAsyncAction: unhandled error in run()',
+      'runReportedAsyncAction: unhandled error in run()',
       { name: 'Error' },
     );
   });

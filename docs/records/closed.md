@@ -385,8 +385,18 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-396 · Removing a Bookmark Drops Keyboard Focus, and Only the First Removal Is Announced · Resolved · 2026-12-28 · docs/records/bug-396-removing-a-bookmark-drops-focus.md · #1919 · 6372e54cd95c050295227fe521fb5b74fe98a719
 - BUG-397 · CI's PgBouncer Image Lacks 1.26.2's Security Fixes · Resolved · 2026-12-25 · docs/records/bug-397-ci-pgbouncer-image-lacks-1-26-2-security-fixes.md · #1909 · db73bb8468db7ef97e6708aee5f727eec03c7b7d
 - BUG-399 · A Fully Answered Exam Reopens as an Empty Tutor Session · Resolved · 2026-12-31 · docs/records/bug-399-answered-exam-reopens-as-an-empty-tutor-session.md · #1931 · 9b2fbf93b1643f94c1f06ea9f0119e106b994566
+- BUG-400 · Practice Again Submits a Choice From an Older Revision · Resolved · 2027-01-01 · docs/records/bug-400-retry-submits-an-old-choice.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-401 · Review Can Pair an Older Question With a Newer Explanation · Resolved · 2027-01-01 · docs/records/bug-401-review-mixes-question-revisions.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
 - BUG-402 · The Subscription Sync Test Expires on June 1, 2027 · Resolved · 2026-12-31 · docs/records/bug-402-subscription-sync-test-expires.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
+- BUG-403 · Ratings and Reports Fail on a Reopened Question · Resolved · 2027-01-01 · docs/records/bug-403-rating-a-reopened-question-fails.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
 - BUG-404 · Leaving a Page While It Saves Leaves a Control Stuck or Wrong · Resolved · 2026-12-31 · docs/records/bug-404-leaving-a-page-while-it-saves.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
+- BUG-405 · A Tab Left on an Abandoned Exam Submits It Forever · Resolved · 2027-01-01 · docs/records/bug-405-abandoned-exam-keeps-submitting.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-406 · A Feedback Report With No Details Is Refused · Resolved · 2027-01-01 · docs/records/bug-406-report-without-details-is-refused.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-407 · The Exam Clock Can Show Too Much Time After a Sleep · Resolved · 2027-01-01 · docs/records/bug-407-exam-clock-after-a-sleep.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-408 · Retried Marks Vanish on the Next Question · Resolved · 2027-01-01 · docs/records/bug-408-retried-marks-vanish.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-409 · Leaving the Page Loses a Half-Written Report · Resolved · 2027-01-01 · docs/records/bug-409-half-written-report-is-lost.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-410 · The Feedback Form Hides Its Error, and Submit on a Small Phone · Resolved · 2027-01-01 · docs/records/bug-410-feedback-form-hides-its-error.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-412 · A Slow Request Can Hold Back an Exam's Last Answer · Resolved · 2027-01-01 · docs/records/bug-412-exam-submission-waits.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
 
 ## Debt
 
@@ -936,6 +946,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - DEBT-549 · Billing Opens a General Portal for Cancellation · Resolved · 2026-12-29 · docs/records/debt-549-billing-opens-a-general-portal-for-cancellation.md · #1923 · e3da2caed495f3df93a3769c01de1f51c6e363e3
 - DEBT-552 · A Checkout With Missing Consent Evidence Can Finish Without an Acknowledgment · Resolved · 2026-12-30 · docs/records/debt-552-checkout-can-finish-without-consent-evidence.md · #1928 · a948e15dc1c6c38a12d6958cb9b8fe46ee8e823a
 - DEBT-553 · Commercial Terms Have No Single Owner · Resolved · 2026-12-28 · docs/records/debt-553-commercial-terms-have-no-single-owner.md · #1920 · 02fe7adad75e98ebe3e4a23f9e9d06f8c5aae6b6
+- DEBT-556 · Monitor Database Availability · Reclassified · 2026-12-31 · docs/records/debt-556-monitor-database-availability.md · #1934 · e88333ccc918c412ea4007a348a0eb8dd8a51b19
 - DEBT-557 · The Practice Session Page Has No Named Stage · Resolved · 2026-12-31 · docs/records/debt-557-practice-session-page-has-no-named-stage.md · #1936 · 25ec470475c491381dfc2a839e5cd764039c5b64
 
 ## Frontend (FE prefix, retired)

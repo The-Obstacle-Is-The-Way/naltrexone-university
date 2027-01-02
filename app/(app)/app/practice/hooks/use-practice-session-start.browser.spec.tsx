@@ -18,7 +18,6 @@ import { usePracticeSessionStart } from './use-practice-session-start';
 
 const fixtureSession1Id = crypto.randomUUID();
 
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 vi.mock('../client-navigation', { spy: true });
 
