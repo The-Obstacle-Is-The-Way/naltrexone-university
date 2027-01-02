@@ -33,6 +33,7 @@ import {
   selectedChoiceIdOrNull,
 } from '@/src/domain/value-objects';
 import type { DrizzleDb } from '../shared/database-types';
+import { projectSafeErrorDiagnostics } from '../shared/safe-error-diagnostics';
 import {
   getPostgresConstraintName,
   isPostgresUniqueViolation,
@@ -59,7 +60,7 @@ type PracticeSessionQuestionStateRow =
 
 class CorruptPracticeSessionRowError extends ApplicationError {
   constructor(cause: ApplicationError) {
-    super('INTERNAL_ERROR', cause.message, cause.fieldErrors, { cause });
+    super('INTERNAL_ERROR', cause.message, undefined, { cause });
     this.name = 'CorruptPracticeSessionRowError';
   }
 }
@@ -294,7 +295,7 @@ export class DrizzlePracticeSessionRepository
         sessionId: input.row.id,
         mode: input.mode ?? null,
         rowMode: input.row.mode,
-        error: input.error,
+        error: projectSafeErrorDiagnostics(input.error),
       },
       input.msg,
     );

@@ -97,7 +97,7 @@ export async function subscribeToPlan(
   if (hasTrial && !trialOffer) {
     await d.reportRefusal({
       request: 'createCheckoutSession',
-      message: 'The trial came without its end or signature',
+      message: 'The trial came without a readable end or a signature',
       fields: ['trialEndsAt', 'trialOfferSignature'],
     });
   }

@@ -12,8 +12,8 @@ import { redirectOnUnsubscribed } from './redirect-on-unsubscribed';
 // tests/app-client-action-imports.test.ts keeps app code from importing the
 // actions directly. Each call reads its module at call time, so test spies on
 // the action modules still apply. Each takes the type that the server's input
-// check takes, so a page that leaves out a field the server needs does not
-// compile.
+// check takes, so a page that leaves out a field the server always needs does
+// not compile.
 
 export const startPracticeSession = redirectOnUnsubscribed(
   () => practiceActions.startPracticeSession,

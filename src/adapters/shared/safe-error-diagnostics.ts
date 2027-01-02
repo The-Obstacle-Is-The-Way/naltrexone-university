@@ -51,7 +51,7 @@ export type SafeErrorDiagnostics = Readonly<{
   networkCode?: string;
   requestId?: string;
   statusCode?: number;
-  /** The names of the fields that a check of ours refused. */
+  /** The fields that a check of ours refused; `_root` is the whole. */
   fields?: readonly string[];
 }>;
 
@@ -67,7 +67,11 @@ function safelyInspect<T>(inspect: () => T): T | null {
 function getErrorClassName(value: object): string | null {
   return safelyInspect(() => {
     if (!(value instanceof Error)) return null;
-    const name = value.constructor.name;
+    // The production build shortens the names of classes, so each error of ours
+    // carries its own as text. Another's text can be anything.
+    const name = isApplicationError(value)
+      ? value.name
+      : value.constructor.name;
     return IDENTIFIER_PATTERN.test(name) ? name : null;
   });
 }
@@ -113,7 +117,11 @@ function getRefusedFields(value: object): string[] | null {
   return safelyInspect(() => {
     const { name, issues } = value as { name?: unknown; issues?: unknown };
     if (name !== 'ZodError' || !Array.isArray(issues)) return null;
-    const fields = issues.map((issue) => issue?.path?.[0]);
+    const fields = issues.map((issue) => {
+      const path = issue?.path;
+      // Nothing inside it is to blame: it is missing, or holds a field too many.
+      return Array.isArray(path) && path.length === 0 ? '_root' : path?.[0];
+    });
     return [...new Set(fields)].filter(
       (field) => typeof field === 'string' && IDENTIFIER_PATTERN.test(field),
     );

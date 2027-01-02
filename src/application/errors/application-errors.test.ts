@@ -8,6 +8,10 @@ import {
   PracticeSessionConflictReasons,
   practiceSessionAlreadyEndedError,
   practiceSessionStateChangedConcurrentlyError,
+  RollbackCertainPersistenceError,
+  SubscriptionObservationAttemptsExhaustedError,
+  SubscriptionUserMissingError,
+  UserEmailOwnershipConflictError,
 } from './application-errors';
 
 describe('ApplicationErrorCodes', () => {
@@ -32,6 +36,28 @@ describe('ApplicationError', () => {
     expect(error._tag).toBe('ApplicationError');
     expect(error.code).toBe('NOT_FOUND');
     expect(error.message).toBe('Question not found');
+  });
+
+  // The production build shortens the names of classes, so the log reads this.
+  it.each([
+    {
+      errorClass: RollbackCertainPersistenceError,
+      error: new RollbackCertainPersistenceError(),
+    },
+    {
+      errorClass: UserEmailOwnershipConflictError,
+      error: new UserEmailOwnershipConflictError('user_other'),
+    },
+    {
+      errorClass: SubscriptionUserMissingError,
+      error: new SubscriptionUserMissingError(crypto.randomUUID()),
+    },
+    {
+      errorClass: SubscriptionObservationAttemptsExhaustedError,
+      error: new SubscriptionObservationAttemptsExhaustedError(3),
+    },
+  ])('$errorClass.name carries its name as text', ({ errorClass, error }) => {
+    expect(error.name).toBe(errorClass.name);
   });
 
   it('preserves fieldErrors when provided', () => {

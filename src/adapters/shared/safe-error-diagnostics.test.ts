@@ -49,6 +49,21 @@ describe('projectSafeErrorDiagnostics', () => {
     expect(serialized).not.toContain('params');
   });
 
+  // The production build shortens class names, for example to `q4`.
+  it('names an error of ours by the name that it carries', () => {
+    class Q4 extends ApplicationError {
+      constructor() {
+        super('INTERNAL_ERROR', 'raw message');
+        this.name = 'BrokenReplyError';
+      }
+    }
+
+    expect(projectSafeErrorDiagnostics(new Q4())).toEqual({
+      name: 'BrokenReplyError',
+      code: 'INTERNAL_ERROR',
+    });
+  });
+
   // DEBT-559: our own reply can fail its check, and only the log says where.
   it('names the fields that a check refused, and never what was in them', () => {
     const schema = z.object({
@@ -74,6 +89,25 @@ describe('projectSafeErrorDiagnostics', () => {
     });
   });
 
+  it.each([
+    ['holds a field too many', { id: 1, extra: 'sentinel' }],
+    ['is missing', undefined],
+  ])('names a reply as a whole when it %s', (_case, reply) => {
+    const refused = z.strictObject({ id: z.int() }).safeParse(reply);
+
+    const diagnostics = projectSafeErrorDiagnostics(
+      new ApplicationError('INTERNAL_ERROR', 'raw message', undefined, {
+        cause: refused.error,
+      }),
+    );
+
+    expect(diagnostics).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['_root'],
+    });
+  });
+
   it('reads no fields from another error that has issues', () => {
     const error = Object.assign(new TypeError('raw message'), {
       issues: [{ path: ['email'] }],
@@ -88,7 +122,7 @@ describe('projectSafeErrorDiagnostics', () => {
       name: 'ZodError',
       issues: [
         null,
-        { path: [] },
+        {},
         { path: [0] },
         { path: ['sentinel@example.com'] },
         { path: ['email', 'sentinel'] },

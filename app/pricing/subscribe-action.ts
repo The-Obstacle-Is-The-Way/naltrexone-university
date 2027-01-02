@@ -55,8 +55,9 @@ export async function runSubscribeAction(
   }
 
   // BUG-325: never the caller's text; the messages are the app's own. A
-  // refused input is the caller's mistake, a forgery, or an offer that changed
-  // since the page loaded, so it is a warning, not a checkout failure.
+  // refused input comes from a page that is broken or out of date, a forgery,
+  // or an offer that changed since the page loaded, so it is a warning, not a
+  // checkout failure.
   const context = {
     plan: input.plan,
     errorCode: result.error.code,

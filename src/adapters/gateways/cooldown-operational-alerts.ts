@@ -102,7 +102,8 @@ export type CooldownOperationalAlertsDeps = {
 // window on the Postgres limiter, makes it one event per kind per window
 // across instances. When the limiter fails the event is still sent, tagged,
 // since BUG-323's alert reports that same database failing; the in-process
-// cooldown then bounds it to one per kind per instance.
+// cooldown then bounds it to one per kind per instance. For refused page
+// requests, the limit that they share holds then too, counted per instance.
 export class CooldownOperationalAlerts implements OperationalAlerts {
   constructor(private readonly deps: CooldownOperationalAlertsDeps) {}
 
