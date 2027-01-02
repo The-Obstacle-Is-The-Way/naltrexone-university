@@ -12,6 +12,7 @@ import {
 } from 'vitest';
 import { POST as submitExam } from '@/app/api/practice/exam-submission/route';
 import { POST as receiveFromStripe } from '@/app/api/stripe/webhook/route';
+import { POST as receiveFromClerk } from '@/app/api/webhooks/clerk/route';
 import { POST as receiveFromResend } from '@/app/api/webhooks/resend/route';
 import * as schema from '@/db/schema';
 import { createCheckoutSession } from '@/src/adapters/controllers/billing-controller';
@@ -45,6 +46,10 @@ vi.mock('@clerk/nextjs/server', () => ({
   auth: async () => ({ userId: clerk.userId }),
   clerkClient: async () => ({ users: { getUser: clerk.getUser } }),
 }));
+// A user without an email address, which our code refuses to store.
+vi.mock('@clerk/nextjs/webhooks', () => ({
+  verifyWebhook: async () => ({ type: 'user.updated', data: { id: 'user_1' } }),
+}));
 vi.mock('next/server', async (importActual) => ({
   ...(await importActual<typeof import('next/server')>()),
   after: (work: () => Promise<void>) => {
@@ -62,6 +67,7 @@ const ALERT_KINDS = [
   'page_request_failed',
   'page_request_failed.setBookmark',
   'page_shows_old_terms.createCheckoutSession',
+  'webhook_failed.clerk',
   'webhook_failed.resend',
   'webhook_failed.stripe',
 ] as const;
@@ -251,6 +257,26 @@ describe('a webhook that fails on our side', () => {
 
     expect(response.status).toBe(400);
     expect(await alertsCounted('webhook_failed.stripe')).toBe(1);
+  });
+
+  it('counts an alert when Clerk sends a user that we cannot store', async () => {
+    const eventId = `msg_${randomUUID()}`;
+    cleanup.rateLimitKeys.push('webhook:clerk:198.51.100.59');
+
+    const response = await receiveFromClerk(
+      new Request('https://example.org/api/webhooks/clerk', {
+        method: 'POST',
+        headers: { 'svix-id': eventId, 'x-forwarded-for': '198.51.100.59' },
+        body: '{}',
+      }),
+    );
+    await reply();
+    await db
+      .delete(schema.clerkEvents)
+      .where(eq(schema.clerkEvents.id, eventId));
+
+    expect(response.status).toBe(400);
+    expect(await alertsCounted('webhook_failed.clerk')).toBe(1);
   });
 
   // .env.test has no Resend settings.
