@@ -1,6 +1,7 @@
 import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import {
@@ -485,17 +486,19 @@ describe('returning to a cached session', () => {
 
   it('shows a clock that kept running while the learner was away', async () => {
     vi.useFakeTimers();
+    const startedAtMs = Date.now();
     const screen = await openExam();
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await expect.element(screen.getByRole('timer')).toMatchTextContent('1:1');
     await screen.rerender(sessionPage('hidden'));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advanceClockTo(startedAtMs + 30_000);
     await screen.rerender(sessionPage('visible'));
     await expect.element(screen.getByRole('timer')).toMatchTextContent('0:4');
   });
 
   it('closes an exam that the learner abandoned while away (BUG-405)', async () => {
     vi.useFakeTimers();
+    const startedAtMs = Date.now();
     const screen = await openExam();
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await screen.rerender(sessionPage('hidden'));
@@ -509,7 +512,7 @@ describe('returning to a cached session', () => {
       .element(screen.getByText('Practice session not found'))
       .toBeVisible();
     await expect.element(screen.getByRole('timer')).not.toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(120_000);
+    await advanceClockTo(startedAtMs + 120_000);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
   });
 
@@ -526,6 +529,7 @@ describe('returning to a cached session', () => {
     },
     async (left) => {
       vi.useFakeTimers();
+      const startedAtMs = Date.now();
       // A faked clock runs on while a click waits, so leave time for the click.
       startExam({ remainingMs: 5_000 });
       const screen = await render(sessionPage('visible'));
@@ -534,7 +538,7 @@ describe('returning to a cached session', () => {
         createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
       if (left !== 'before') {
         finalizeExamAnswersMock.mockReturnValueOnce(submission.promise);
-        await vi.advanceTimersByTimeAsync(5_000);
+        await advanceClockTo(startedAtMs + 5_000);
         expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       }
       if (left === 'after') {
@@ -546,7 +550,7 @@ describe('returning to a cached session', () => {
       await screen.rerender(sessionPage('hidden'));
       const results = completedExam();
       if (left === 'during') submission.resolve(results);
-      await vi.advanceTimersByTimeAsync(6_000);
+      await advanceClockTo(startedAtMs + 11_000);
       finalizeExamAnswersMock.mockClear();
       getBookmarkQuestionIdsMock.mockClear();
       getPracticeSessionReviewMock.mockClear();

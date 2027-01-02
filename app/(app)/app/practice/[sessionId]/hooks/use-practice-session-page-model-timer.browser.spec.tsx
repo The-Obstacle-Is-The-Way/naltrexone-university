@@ -123,7 +123,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       }),
     );
 
-    await vi.advanceTimersByTimeAsync(3_000);
+    await advanceClockTo('2026-05-22T12:00:08.000Z');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   });
 
@@ -156,7 +156,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
         .poll(() => getPracticeSessionTimingMock.mock.calls.length)
         .toBe(2);
       expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(5_000);
+      await advanceClockTo(serverNowMs + (skewSeconds + 5) * 1_000);
 
       await expect
         .poll(() => finalizeExamAnswersMock.mock.calls.length)
@@ -289,7 +289,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     await expect
       .poll(() => getPracticeSessionTimingMock.mock.calls.length)
       .toBe(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo(deadlineAt);
     await expect.poll(() => finalizeExamAnswersMock.mock.calls.length).toBe(1);
     expect(finalizeExamAnswersMock).toHaveBeenLastCalledWith({
       sessionId: BROWSER_SESSION_ID,
@@ -319,7 +319,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     if (!(other instanceof HTMLElement)) throw new Error('Missing choice');
     const disabledAtZero = other.matches(':disabled');
     other.click();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:06.000Z');
     await expect.poll(() => finalizeExamAnswersMock.mock.calls.length).toBe(2);
     const atZero = {
       questionId: BROWSER_QUESTION_1_ID,
@@ -359,7 +359,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
     await vi.advanceTimersByTimeAsync(0);
     const other = screen.getByRole('radio', { name: 'Option B' });
     await expect.element(other).toBeDisabled();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:06.000Z');
 
     const atZero = {
       questionId: BROWSER_QUESTION_1_ID,
@@ -399,13 +399,13 @@ describe('usePracticeSessionPageModel timer expiry', () => {
         .toMatchTextContent(
           'Could not submit your exam. Retrying automatically.',
         );
-      await vi.advanceTimersByTimeAsync(1_000);
+      await advanceClockTo('2026-05-22T12:00:06.000Z');
       await expect
         .element(screen.getByRole('alert'))
         .toMatchTextContent('Finalize failed');
-      await vi.advanceTimersByTimeAsync(4_000);
+      await advanceClockTo('2026-05-22T12:00:10.000Z');
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await advanceClockTo('2026-05-22T12:00:12.000Z');
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
@@ -436,7 +436,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
     finalizeExamAnswersMock.mockReturnValueOnce(pending.promise);
     const page = await renderExamPageModel();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:01.000Z');
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
 
     const next = mockCompletedTutorSession();
@@ -538,7 +538,7 @@ describe('usePracticeSessionPageModel timer expiry', () => {
       }),
     );
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await advanceClockTo('2026-05-22T12:00:06.000Z');
 
     await expect
       .element(screen.getByTestId('active-view'))

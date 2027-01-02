@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import {
@@ -37,10 +38,15 @@ import {
 
 setupPracticeSessionPageModelBrowserSpec();
 
-// A faked clock runs on while a click waits, so leave time for the clicks.
+const STARTED_AT_MS = Date.parse('2026-05-22T12:00:00.000Z');
+
+/** The exam runs out at second 5, which leaves time for the clicks. */
+const goToSecond = (second: number) =>
+  advanceClockTo(STARTED_AT_MS + second * 1_000);
+
 function startExam(total: 1 | 2 = 2) {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
+  vi.setSystemTime(STARTED_AT_MS);
   getSessionQuestionMock.mockResolvedValueOnce(timedQuestion(0, total));
   mockBookmarksAndReview(
     createReviewResponse({
@@ -108,7 +114,7 @@ async function finishQuestionsAtZero(read: 'stage' | 'review') {
   expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
     read === 'stage' ? 1 : 2,
   );
-  await vi.advanceTimersByTimeAsync(5_000);
+  await goToSecond(5);
   expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
   return { screen, stage, review };
 }
@@ -169,7 +175,7 @@ describe('exam expiry during navigation', () => {
     expect(getPracticeSessionSummaryMock).toHaveBeenLastCalledWith({
       sessionId: next.sessionId,
     });
-    await vi.advanceTimersByTimeAsync(5_000);
+    await goToSecond(5);
     expect(finalizeExamAnswersMock).not.toHaveBeenCalled();
     pending.resolve(ok(next));
     await expect.poll(() => page.result.current.summary).toEqual(next);
@@ -229,7 +235,7 @@ describe('exam expiry during navigation', () => {
         await screen.getByRole('button', { name: 'Submit exam' }).click();
         await screen.getByRole('button', { name: 'Confirm submit' }).click();
       }
-      await vi.advanceTimersByTimeAsync(12_000);
+      await goToSecond(12);
       const expectedSubmissions =
         action === 'expiry' || action === 'submission' ? 1 : 0;
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(
@@ -336,7 +342,7 @@ describe('exam expiry during navigation', () => {
           exact: true,
         })
         .click();
-      await vi.advanceTimersByTimeAsync(5_000);
+      await goToSecond(5);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       getPracticeSessionSummaryMock.mockResolvedValueOnce(
         errorResult('INTERNAL_ERROR', 'Results unavailable'),
@@ -372,7 +378,7 @@ describe('exam expiry during navigation', () => {
       await vi.advanceTimersByTimeAsync(50);
       expect(getPracticeSessionSummaryMock).toHaveBeenCalledTimes(1);
       expiry.resolve(errorResult('INTERNAL_ERROR', 'Late submission failed'));
-      await vi.advanceTimersByTimeAsync(7_000);
+      await goToSecond(12);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       await expect
         .element(screen.getByText('Results unavailable'))
@@ -431,7 +437,7 @@ describe('exam expiry during navigation', () => {
           review.resolve(answeredReview(null));
           break;
       }
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
       expect(getPracticeSessionReviewMock).toHaveBeenCalledTimes(
         read === 'stage' ? 1 : 2,
@@ -450,7 +456,7 @@ describe('exam expiry during navigation', () => {
       getPracticeSessionSummaryMock.mockResolvedValueOnce(completed);
       if (read === 'stage') stage.resolve(ok({ stage: 'over', mode: 'exam' }));
       else review.resolve(answeredReview(completed.data.endedAt));
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11);
       await expect
         .element(screen.getByRole('heading', { name: 'Session Summary' }))
         .toBeVisible();
@@ -474,13 +480,13 @@ describe('exam expiry during navigation', () => {
       createDeferred<Awaited<ReturnType<typeof finalizeExamAnswersMock>>>();
     finalizeExamAnswersMock.mockReturnValueOnce(expiry.promise);
     await screen.getByRole('button', { name: 'Try again' }).click();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await goToSecond(5);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     retry.reject(new Error('Offline'));
     await vi.advanceTimersByTimeAsync(0);
     expiry.resolve(errorResult('INTERNAL_ERROR', 'Finalize failed'));
     finalizeExamAnswersMock.mockResolvedValueOnce(twoQuestionSummary(1));
-    await vi.advanceTimersByTimeAsync(6_000);
+    await goToSecond(11);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
     await expect
       .element(screen.getByRole('heading', { name: 'Session Summary' }))
@@ -498,7 +504,7 @@ describe('exam expiry during navigation', () => {
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await vi.advanceTimersByTimeAsync(250);
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
-    await vi.advanceTimersByTimeAsync(4_750);
+    await goToSecond(5);
     expect(getSessionQuestionMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     const readsAtZero = getPracticeSessionTimingMock.mock.calls.length;
@@ -511,7 +517,7 @@ describe('exam expiry during navigation', () => {
     await vi.advanceTimersByTimeAsync(100);
     await expect.element(choice).toBeDisabled();
     expect(getPracticeSessionTimingMock).toHaveBeenCalledTimes(readsAtZero);
-    await vi.advanceTimersByTimeAsync(6_000);
+    await goToSecond(11);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
     expect(finalizeExamAnswersMock.mock.calls[1]?.[0]).toMatchObject({
       finalDraftAnswer: { questionId: BROWSER_QUESTION_1_ID },
@@ -534,7 +540,7 @@ describe('exam expiry during navigation', () => {
         .getByRole('button', { name: 'Review & Submit', exact: true })
         .click();
       await expect.element(screen.getByText('Loading review...')).toBeVisible();
-      await vi.advanceTimersByTimeAsync(4_750);
+      await goToSecond(5);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       if (outcome === 'fails') review.reject(new Error('Review unavailable'));
       else
@@ -559,7 +565,7 @@ describe('exam expiry during navigation', () => {
       await expect
         .element(screen.getByRole('alert'))
         .toMatchTextContent('Finalize failed');
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(2);
     },
   );
@@ -574,7 +580,7 @@ describe('exam expiry during navigation', () => {
     const screen = await render(<PracticeSessionPageModelViewProbe />);
     await screen.getByRole('radio', { name: 'Option A' }).click();
     await screen.getByRole('button', { name: 'Mark for review' }).click();
-    await vi.advanceTimersByTimeAsync(5_250);
+    await goToSecond(5.25);
     expect(setPracticeSessionQuestionMarkMock).toHaveBeenCalledTimes(1);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     mark.resolve(
@@ -584,7 +590,7 @@ describe('exam expiry during navigation', () => {
     );
     await vi.advanceTimersByTimeAsync(0);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(6_000);
+    await goToSecond(11.25);
     expect(finalizeExamAnswersMock.mock.calls).toMatchObject([
       [{ finalDraftAnswer: { cumulativeMs: 5_000 } }],
       [{ finalDraftAnswer: { cumulativeMs: 5_000 } }],
@@ -612,7 +618,7 @@ describe('exam expiry during navigation', () => {
       expect(finalizeExamAnswersMock.mock.calls[0]?.[0]).not.toHaveProperty(
         'onlyIfExpired',
       );
-      await vi.advanceTimersByTimeAsync(5_000);
+      await goToSecond(5);
       const submissionsAtZero = finalizeExamAnswersMock.mock.calls.length;
       if (outcome === 'succeeds') {
         getCompletedSessionQuestionsWithFeedbackMock.mockResolvedValueOnce(
@@ -646,7 +652,7 @@ describe('exam expiry during navigation', () => {
           errorResult('INTERNAL_ERROR', 'Manual submission failed'),
         );
       }
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11);
       expect(submissionsAtZero).toBe(1);
       if (outcome === 'succeeds') {
         expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
@@ -689,11 +695,11 @@ describe('exam expiry during navigation', () => {
         .toBe(1);
       const readsBeforeSubmission =
         getPracticeSessionTimingMock.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(5_000);
+      await goToSecond(5.5);
       const submissionsBeforeResponse =
         finalizeExamAnswersMock.mock.calls.length;
       expiry.resolve(errorResult('INTERNAL_ERROR', 'Finalize failed'));
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11.5);
       expect(submissionsBeforeResponse).toBe(1);
       expect(readsBeforeSubmission).toBe(readsBeforeRefusal);
       // Browser interaction can advance fake time. Compare both submissions
@@ -729,7 +735,7 @@ describe('exam expiry during navigation', () => {
       await screen.getByRole('radio', { name: 'Option A' }).click();
       await vi.advanceTimersByTimeAsync(250);
       await screen.getByRole('button', { name: button, exact: true }).click();
-      await vi.advanceTimersByTimeAsync(5_000);
+      await goToSecond(5.25);
       expect(saveExamDraftAnswerMock).toHaveBeenCalledTimes(1);
       expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
       save.resolve(
@@ -741,7 +747,7 @@ describe('exam expiry during navigation', () => {
       const submissionsBeforeResponse =
         finalizeExamAnswersMock.mock.calls.length;
       expiry.resolve(errorResult('INTERNAL_ERROR', 'Finalize failed'));
-      await vi.advanceTimersByTimeAsync(6_000);
+      await goToSecond(11.25);
       expect(submissionsBeforeResponse).toBe(1);
       const atZero = {
         questionId: BROWSER_QUESTION_1_ID,
@@ -758,7 +764,7 @@ describe('exam expiry during navigation', () => {
   it('retries a failed stage when returning to an exam after a failed expiry', async () => {
     startExam();
     const page = await renderExamPageModel();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await goToSecond(5);
     expect(finalizeExamAnswersMock).toHaveBeenCalledTimes(1);
     getSessionQuestionMock.mockResolvedValueOnce(
       ok({ stage: 'all-answered', mode: 'tutor' }),
