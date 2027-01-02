@@ -379,7 +379,7 @@ const quietStages: Record<
   },
 };
 
-/** The exam has ended, and a request is on its way. */
+/** Time is up, or the exam has ended, and a request is on its way. */
 const endingStages: Record<string, WaitingStage<WhenEnded>> = {
   'the last answer is being submitted at zero': {
     reach: async (start) => {
@@ -534,6 +534,35 @@ it('an exam page offers to read the results again when a late save says that the
   expect(stageOnScreen()).toBe('failed');
   await exam.press('Try again');
   expect(stageOnScreen()).toBe('summary');
+});
+
+it('an exam page submits the choice on the screen when a mark of another question hears first that time is up', async () => {
+  const exam = await second({ secondsLeft: 13 });
+  await exam.press('Review & Submit', /First stem/);
+  await exam.wait(1);
+  exam.hold('setPracticeSessionQuestionMark');
+  await exam.press('Mark for review');
+  await exam.leave();
+  // The page's clock is as late as these two replies.
+  const questionArrives = exam.server.holdReply('getSessionQuestion');
+  exam.server.holdReply('getPracticeSessionTiming');
+  await exam.comeBack();
+  await exam.wait(4);
+  questionArrives();
+  await exam.wait(1);
+  await exam.choose();
+
+  await exam.runOutOfTime();
+  expect(stageOnScreen()).toBe('question 2, chosen');
+  await exam.reply();
+  await exam.wait(4);
+
+  await expect.poll(stageOnScreen).toBe('summary');
+  // Both choices are right, so both have arrived.
+  expect(document.body.textContent).toContain('Accuracy100%');
+  expect(exam.server.takeRefusals()).toEqual([
+    { request: 'setPracticeSessionQuestionMark', code: 'CONFLICT' },
+  ]);
 });
 
 it('an exam page shows each question its own mark', async () => {

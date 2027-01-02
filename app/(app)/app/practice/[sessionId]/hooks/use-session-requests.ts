@@ -27,8 +27,8 @@ export function isPracticeSessionNotFound(
 }
 
 /**
- * The requests that this page sends about its session. Whichever of them hears
- * first that the learner no longer has it, calls `onSessionGone`.
+ * The requests that this page sends about its session. Each one that hears that
+ * the learner no longer has it calls `onSessionGone`.
  */
 export function useSessionRequests(onSessionGone: () => void) {
   return useMemo(() => {

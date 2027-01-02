@@ -268,7 +268,8 @@ export function stageOnScreen(): string {
 
   const isLoading = shows('Loading question');
   const index = questions.findIndex(({ stemMd }) => shows(stemMd));
-  if (index === -1) return isLoading ? 'loading' : 'failed';
+  if (index === -1)
+    return isLoading ? 'loading' : offers('Try again') ? 'failed' : 'blank';
   const choices = [...document.querySelectorAll('input')].filter(
     ({ type }) => type === 'radio',
   );

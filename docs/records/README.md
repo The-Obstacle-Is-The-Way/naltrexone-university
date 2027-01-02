@@ -30,7 +30,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[DEBT-551](./debt-551-exam-timing-cannot-be-adjusted-per-session.md)|Exam timing cannot be adjusted per session|P3|Open — test whether the timed exam has an equivalent accessible path|
 |[DEBT-554](./debt-554-postgres-driver-v4-waits-for-two-fixes.md)|The Postgres driver's v4 waits for two upstream fixes|P3|Open — check for a v4 release with both fixes; push it only after BUG-391’s CI count; due 2027-01-12|
 |[DEBT-555](./debt-555-postgres-driver-security-update.md)|The Postgres driver needs a v3 security update|P3|Verifying — promotion before 2027-01-07, then the advisory's affected range; due 2027-01-08|
-|[DEBT-558](./debt-558-practice-page-stage-from-flags.md)|The practice session page pieces its stage together from flags|P3|Verifying — promotion remains; due 2027-01-15|
+|[DEBT-558](./debt-558-practice-page-stage-from-flags.md)|The practice session page pieces its stage together from flags|P3|Verifying — the Practice check on the dev preview and promotion remain; due 2027-01-15|
 |[DEBT-559](./debt-559-nobody-hears-when-an-action-fails.md)|A button can fail for every learner and nobody hears|P2|In Progress — promote step 1's alert on refused requests, due 2027-01-05; then build step 2 by 2027-01-15|
 |[DEBT-560](./debt-560-page-tests-accept-what-the-server-refuses.md)|Page tests accept what the server refuses|P2|Verifying — promotion remains; due 2027-01-15|
 

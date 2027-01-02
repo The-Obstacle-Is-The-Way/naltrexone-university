@@ -196,7 +196,7 @@ export function testEveryPair(page: string, stages: Record<string, Stage>) {
 async function expectNothingLost(session: OpenSession) {
   expect(await session.isChoiceKept()).toBe(true);
 
-  // The server refuses a session that is over, and nothing else.
+  // If the server refused anything, the session must be over by now.
   const { server } = session;
   const refusals = server.refusals.length > 0 ? server.takeRefusals() : [];
   const expected = (await session.isOver()) ? ['NOT_FOUND', 'CONFLICT'] : [];

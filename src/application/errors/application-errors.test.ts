@@ -125,7 +125,7 @@ describe('ApplicationError', () => {
     });
   });
 
-  it('names a missing practice session, which a missing question does not', () => {
+  it('names a missing practice session as the reason', () => {
     const error = practiceSessionNotFoundError();
 
     expect(error).toMatchObject({
