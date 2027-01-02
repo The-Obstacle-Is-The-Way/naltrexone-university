@@ -8,8 +8,11 @@ import { err, ok } from '@/src/adapters/controllers/action-result';
 
 // DEBT-414 F03b: the add-card dialog posts the displayed terms' version and
 // the separate renewal opt-in.
+const shownTo = crypto.randomUUID();
+
 function createConsentForm(): FormData {
   const formData = new FormData();
+  formData.set('shownTo', shownTo);
   formData.set('plan', 'annual');
   formData.set('disclosureVersion', '2026-12-24');
   formData.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
@@ -56,6 +59,7 @@ describe('trial-payment-method-actions', () => {
 
     expect(createSessionFn).toHaveBeenCalledWith({
       idempotencyKey: '11111111-1111-1111-1111-111111111111',
+      termsShownTo: shownTo,
       expectedPlan: 'annual',
       expectedDisclosureVersion: '2026-12-24',
       expectedTrialEndsAt: new Date('2027-01-02T14:07:31.000Z'),
@@ -90,15 +94,14 @@ describe('trial-payment-method-actions', () => {
         redirectFn: createRedirectFn(),
         ...createRefusalReport(),
       }),
-    ).rejects.toThrow(
-      `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
-    );
+    ).resolves.toEqual({ refused: true });
     expect(createSessionFn).not.toHaveBeenCalled();
   });
 
   it.each([
     ['the renewal opt-in is missing', 'renewalOptIn', null],
     ['the renewal opt-in is not affirmative', 'renewalOptIn', 'no'],
+    ['whom the terms were shown to is malformed', 'shownTo', 'someone'],
     ['the displayed plan is missing', 'plan', null],
     ['the displayed plan is invalid', 'plan', 'weekly'],
     ['the displayed version is missing', 'disclosureVersion', null],
@@ -106,7 +109,7 @@ describe('trial-payment-method-actions', () => {
     ['the displayed trial end is missing', 'trialEndsAt', null],
     ['the displayed trial end is malformed', 'trialEndsAt', 'soon'],
   ])(
-    'returns to Billing without a setup session when %s',
+    'refuses without a setup session, and reports it, when %s',
     async (_case, field, value) => {
       const createSessionFn = vi.fn(async () =>
         ok({ url: 'https://stripe.test/setup' }),
@@ -122,9 +125,7 @@ describe('trial-payment-method-actions', () => {
           redirectFn: createRedirectFn(),
           reportRefusal,
         }),
-      ).rejects.toThrow(
-        `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
-      );
+      ).resolves.toEqual({ refused: true });
       expect(createSessionFn).not.toHaveBeenCalled();
       // DEBT-559: the form refuses before any request exists, so nothing else
       // can tell the owner that adding a card is broken.
@@ -138,7 +139,61 @@ describe('trial-payment-method-actions', () => {
     },
   );
 
-  it('redirects setup failures to Billing without exposing error details', async () => {
+  it('reports an empty form, which no page of ours ever sent', async () => {
+    const { reported, reportRefusal } = createRefusalReport();
+
+    await expect(
+      executeCreateTrialPaymentMethodAction(new FormData(), {
+        createSessionFn: async () => ok({ url: 'https://stripe.test/setup' }),
+        redirectFn: createRedirectFn(),
+        reportRefusal,
+      }),
+    ).resolves.toEqual({ refused: true });
+
+    expect(reported).toMatchObject([
+      {
+        request: 'createTrialPaymentMethodSetupSession',
+        message: 'The form is incomplete',
+      },
+    ]);
+  });
+
+  // A complete form without this field comes from a page opened before the
+  // release that added it. Such a page cannot read the answer, so it gets the
+  // redirect it knows.
+  it('still moves a page from an older release to Billing when it refuses', async () => {
+    const createSessionFn = vi.fn(async () =>
+      ok({ url: 'https://stripe.test/setup' }),
+    );
+    const formData = createConsentForm();
+    formData.delete('shownTo');
+    const { reported, reportRefusal } = createRefusalReport();
+
+    await expect(
+      executeCreateTrialPaymentMethodAction(formData, {
+        createSessionFn,
+        redirectFn: createRedirectFn(),
+        reportRefusal,
+      }),
+    ).rejects.toThrow(
+      `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
+    );
+    expect(createSessionFn).not.toHaveBeenCalled();
+    expect(reported).toEqual([]);
+  });
+
+  it('answers that it refused terms that changed after they were shown', async () => {
+    await expect(
+      executeCreateTrialPaymentMethodAction(createConsentForm(), {
+        createSessionFn: async () =>
+          err('VALIDATION_ERROR', 'The displayed add-card terms have changed.'),
+        redirectFn: createRedirectFn(),
+        ...createRefusalReport(),
+      }),
+    ).resolves.toEqual({ refused: true });
+  });
+
+  it('answers a setup failure without its details', async () => {
     const createSessionFn = vi.fn(async () =>
       err('INTERNAL_ERROR', 'provider secret'),
     );
@@ -149,8 +204,6 @@ describe('trial-payment-method-actions', () => {
         redirectFn: createRedirectFn(),
         ...createRefusalReport(),
       }),
-    ).rejects.toThrow(
-      `redirect:${ROUTES.APP_BILLING}?error=trial_payment_method_failed`,
-    );
+    ).resolves.toEqual({ refused: true });
   });
 });

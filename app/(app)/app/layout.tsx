@@ -190,17 +190,19 @@ function ManageBillingLink() {
 }
 
 export function TrialCountdownBanner({
+  userId,
   now,
   plan,
   trialEndsAt,
   ending,
   createTrialPaymentMethodActionFn,
 }: {
+  userId: string;
   now: Date;
   plan: SubscriptionPlan;
   trialEndsAt: Date;
   ending: TrialEnding;
-  createTrialPaymentMethodActionFn: (formData: FormData) => Promise<void>;
+  createTrialPaymentMethodActionFn: typeof createTrialPaymentMethodAction;
 }) {
   const pricing = PRICING_DATA[plan];
   return (
@@ -235,6 +237,7 @@ export function TrialCountdownBanner({
             </span>
             {/* DEBT-414 F03b: the add-card terms and opt-in live in this dialog. */}
             <TrialPaymentConsentDialog
+              shownTo={userId}
               terms={{
                 plan,
                 consent: createTrialPaymentConsent(plan, trialEndsAt),
@@ -273,7 +276,7 @@ export async function renderAppLayout(input: {
   enforceEntitledAppUserFn?: () => Promise<EntitledAppUser>;
   authNavFn?: () => Promise<React.ReactNode>;
   mobileNav?: React.ReactNode;
-  createTrialPaymentMethodActionFn?: (formData: FormData) => Promise<void>;
+  createTrialPaymentMethodActionFn?: typeof createTrialPaymentMethodAction;
   nowFn?: () => Date;
 }): Promise<React.ReactElement> {
   const enforceEntitledAppUserFn =
@@ -297,6 +300,7 @@ export async function renderAppLayout(input: {
       trialEndsAt &&
       trialEnding ? (
       <TrialCountdownBanner
+        userId={userId}
         now={nowFn()}
         plan={plan}
         trialEndsAt={trialEndsAt}

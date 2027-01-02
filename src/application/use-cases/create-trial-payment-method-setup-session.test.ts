@@ -150,6 +150,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        termsShownTo: userId,
         expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
@@ -204,6 +205,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     const { operations, useCase } = await createUseCase();
     const input = {
       userId,
+      termsShownTo: userId,
       expectedPlan: 'monthly' as const,
       expectedDisclosureVersion: '2026-08-05',
       expectedTrialEndsAt: trialEndsAt,
@@ -256,6 +258,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        termsShownTo: userId,
         expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-01-01',
         expectedTrialEndsAt: trialEndsAt,
@@ -275,6 +278,15 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({ ...setupInput, expectedPlan: 'annual' }),
     ).rejects.toMatchObject(OFFER_CHANGED);
+    expect(payments.trialSetupInputs).toEqual([]);
+  });
+
+  // BUG-411: trial ends are whole minutes, so two people can share one.
+  it('refuses terms that someone else was shown, even with the same plan and end', async () => {
+    const { payments, useCase } = await createUseCase();
+    await expect(
+      useCase.execute({ ...setupInput, termsShownTo: 'another-user' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(payments.trialSetupInputs).toEqual([]);
   });
 
@@ -348,6 +360,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     });
     const input = {
       userId,
+      termsShownTo: userId,
       expectedPlan: 'monthly' as const,
       expectedDisclosureVersion: '2026-08-05',
       expectedTrialEndsAt: trialEndsAt,
@@ -383,6 +396,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        termsShownTo: userId,
         expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
@@ -407,6 +421,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
     await expect(
       useCase.execute({
         userId,
+        termsShownTo: userId,
         expectedPlan: 'monthly' as const,
         expectedDisclosureVersion: '2026-08-05',
         expectedTrialEndsAt: trialEndsAt,
@@ -429,6 +444,7 @@ describe('CreateTrialPaymentMethodSetupSessionUseCase', () => {
 
   const setupInput = {
     userId,
+    termsShownTo: userId,
     expectedPlan: 'monthly' as const,
     expectedDisclosureVersion: '2026-08-05',
     expectedTrialEndsAt: trialEndsAt,

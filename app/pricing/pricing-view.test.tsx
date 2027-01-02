@@ -29,6 +29,7 @@ describe('app/pricing/pricing-view', () => {
 
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={banner}
         subscribeMonthlyAction={async () => undefined}
@@ -46,6 +47,7 @@ describe('app/pricing/pricing-view', () => {
   it('puts the banner Manage billing button beside the plans', () => {
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={{ tone: 'info', message: 'Stripe shows a subscription.' }}
         bannerManageBillingAction={async () => undefined}
@@ -63,6 +65,7 @@ describe('app/pricing/pricing-view', () => {
     const doc = parseHtml(
       renderToStaticMarkup(
         <PricingView
+          userId="user-1"
           isEntitled={false}
           banner={null}
           subscribeMonthlyAction={async () => undefined}
@@ -85,7 +88,7 @@ describe('app/pricing/pricing-view', () => {
       const doc = parseHtml(
         renderToStaticMarkup(
           <PricingView
-            isAuthenticated
+            userId="user-1"
             isEntitled={false}
             banner={null}
             trialOffers={trialEligible ? createTestTrialOffers() : null}
@@ -124,7 +127,7 @@ describe('app/pricing/pricing-view', () => {
     ({ isAuthenticated, trialEligible, visible }) => {
       const html = renderToStaticMarkup(
         <PricingView
-          isAuthenticated={isAuthenticated}
+          userId={isAuthenticated ? 'user-1' : null}
           isEntitled={false}
           banner={null}
           showTrialCtas={trialEligible}
@@ -147,7 +150,7 @@ describe('app/pricing/pricing-view', () => {
     const doc = parseHtml(
       renderToStaticMarkup(
         <PricingView
-          isAuthenticated
+          userId="user-1"
           isEntitled={false}
           banner={null}
           subscribeMonthlyAction={async () => undefined}
@@ -168,6 +171,7 @@ describe('app/pricing/pricing-view', () => {
 
     const html = renderToStaticMarkup(
       <PricingView
+        userId="user-1"
         isEntitled={false}
         banner={banner}
         manageBillingAction={async () => undefined}

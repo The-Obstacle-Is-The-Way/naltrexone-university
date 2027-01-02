@@ -33,6 +33,9 @@ export type CreateTrialPaymentMethodSetupSessionInput = {
   userId: string;
   // BUG-308: prefilled on Stripe's setup page.
   email: string;
+  // BUG-411: the user the page showed the terms to. Someone else can be signed
+  // in by the time they are accepted.
+  termsShownTo: string;
   expectedPlan: SubscriptionPlan;
   // DEBT-414 F03b: the disclosure version the learner was shown.
   expectedDisclosureVersion: string;
@@ -101,9 +104,11 @@ export class CreateTrialPaymentMethodSetupSessionUseCase {
         'Trial renewal terms do not match the subscription plan',
       );
     }
-    // A page loaded before the terms or the trial's end changed would otherwise
-    // record consent to text the learner never saw (DEBT-414 F03b and F19b).
+    // A page loaded before the terms or the trial's end changed, or for someone
+    // else, would otherwise record consent to text the learner never saw
+    // (DEBT-414 F03b and F19b, BUG-411).
     if (
+      input.termsShownTo !== input.userId ||
       input.expectedPlan !== subscription.plan ||
       input.expectedDisclosureVersion !== terms.disclosureVersion ||
       input.expectedTrialEndsAt.getTime() !== trialEndsAt.getTime()

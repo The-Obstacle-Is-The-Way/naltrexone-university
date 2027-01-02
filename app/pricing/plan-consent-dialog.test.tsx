@@ -27,6 +27,7 @@ describe('plan consent rendering', () => {
         const doc = parseHtml(
           renderToStaticMarkup(
             <PlanConsentDialog
+              shownTo="user-1"
               plan={plan}
               trialOffer={trialOffer}
               subscribeAction={async () => undefined}

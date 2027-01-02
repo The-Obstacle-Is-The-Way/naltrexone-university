@@ -197,10 +197,12 @@ export const UNKNOWN_DOUBLE_CAST_FLOORS = new Map<string, number>([
 // sites across 6 files.
 // 2026-12-28 UTC: DEBT-549 moves all three rate-limit stubs in the Stripe
 // controller integration tests to FakeRateLimiter.
+// 2027-01-01 UTC: BUG-411 edits the three loadPricingData cases, so their
+// AuthGateway literals move onto FakeAuthGateway. The signed-out case still
+// fails if the loader calls requireUser, which throws without a user.
 export const HAND_ROLLED_PORT_DOUBLE_FLOORS = new Map<string, number>([
   ['app/(app)/app/layout.test.ts', 6],
   ['app/api/webhooks/clerk/route.test.ts', 2],
-  ['app/pricing/page-actions.test.tsx', 3],
   ['app/pricing/page.test.tsx', 3],
   [
     'src/adapters/controllers/test-helpers/stripe-webhook-renewal-acknowledgment.ts',

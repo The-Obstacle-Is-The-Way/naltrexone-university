@@ -181,6 +181,7 @@ export async function runCheckoutSuccessProviderContract(
       ...(trialOffer
         ? {
             expectedOffer: {
+              shownTo: user.id,
               hasTrial: true,
               disclosureVersion: trialOffer.disclosureVersion,
               trialOffer: {

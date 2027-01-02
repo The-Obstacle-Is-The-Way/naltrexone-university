@@ -409,10 +409,12 @@ remain separate protections; a rate limit is not an authorization mechanism.
 const CreateCheckoutSessionInputSchema = z.object({
   plan: zSubscriptionPlan,
   idempotencyKey: zUuid.optional(),
-  // The offer the learner was shown: whether it included the free trial, the
-  // version of the renewal disclosure displayed with it and, for a trial, its
-  // exact end with the server's signature of the whole offer (DEBT-414 F19b).
+  // The offer the learner was shown: whom the page showed it to (BUG-411),
+  // whether it included the free trial, the version of the renewal disclosure
+  // displayed with it and, for a trial, its exact end with the server's
+  // signature of the whole offer (DEBT-414 F19b).
   expectedOffer: z.object({
+    shownTo: zUuid,
     hasTrial: z.boolean(),
     disclosureVersion: zDisclosureVersion,
     trialOffer: z.object({
@@ -437,7 +439,7 @@ export type CreateCheckoutSessionOutput = {
 
 * `UNAUTHENTICATED` if no Clerk session
 * `ALREADY_SUBSCRIBED` if the user's recorded subscription, or Stripe, already has a blocking subscription for the customer
-* `VALIDATION_ERROR` if input invalid (including a missing renewal opt-in), or if the displayed offer (`expectedOffer`) no longer matches the current one
+* `VALIDATION_ERROR` if input invalid (including a missing renewal opt-in), or if the displayed offer (`expectedOffer`) is not the current one, or was shown to someone else
 * `CONFLICT` if the signed-in account changed during the request
 * `RATE_LIMITED` if checkout session creation limit is exceeded
 * `STRIPE_ERROR` on Stripe API failure
@@ -450,7 +452,7 @@ export type CreateCheckoutSessionOutput = {
 3. Check the user's recorded subscription and the displayed offer:
 
    * If the user's `stripe_subscriptions` row is in a blocking status (`active`, `inTrial`, `pastDue`, `unpaid`, `paymentProcessing`, `paused`) and `current_period_end > now()`, return `ALREADY_SUBSCRIBED`.
-   * The offer includes the free trial only when the user has no subscription row. Return `VALIDATION_ERROR` if `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms, or if a trial offer is missing, its signature does not match, or its end no longer leaves seven full days ([ADR-027](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end)).
+   * The offer includes the free trial only when the user has no subscription row. Return `VALIDATION_ERROR` if `expectedOffer.shownTo` is not this user, since a tab can outlast the person who used it (BUG-411); if `expectedOffer.hasTrial` or `expectedOffer.disclosureVersion` differs from the current offer and its renewal terms; or if a trial offer is missing, its signature does not match, or its end no longer leaves seven full days ([ADR-027](../adr/adr-027-free-trial-renewal-consent-and-notices.md#amendment--2026-12-24-the-trials-exact-end)).
 4. Ensure `stripe_customers` exists:
 
    * If none: reuse the Stripe Customer whose `metadata.user_id` is the user (more than one => `STRIPE_ERROR`), else create a Stripe Customer with the current email and metadata `{ user_id, clerk_user_id }`.
@@ -481,7 +483,7 @@ export type CreateCheckoutSessionOutput = {
    * `subscription_data.metadata.user_id = <users.id>`
    * trial offer only: `payment_method_collection: 'if_required'`, `subscription_data.trial_end: <the exact end the buyer agreed to, in Unix seconds>`, `subscription_data.trial_settings.end_behavior.missing_payment_method: 'cancel'`, `metadata.renewal_trial_end` and `subscription_data.metadata.offered_trial_end`
 8. Return `{ url: session.url }` (must be non-null; if null => STRIPE_ERROR)
-9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again. The pricing form sends no key, because a replayed URL can lead to a page that a later checkout expired; the gateway gives repeated submits of one offer the same live page ([ADR-015](../adr/adr-015-idempotency-strategy.md)).
+9. If `idempotencyKey` is provided, wrap steps 2-8 with application-level idempotency (`action='billing:createCheckoutSession'`), keyed by the request key together with the plan, whom the offer was shown to, the offer variant, the disclosure version and the trial's end, so retries replay cached results instead of re-executing the flow. No error outcome is cached: a retry after a failure runs again. The pricing form sends no key, because a replayed URL can lead to a page that a later checkout expired; the gateway gives repeated submits of one offer the same live page ([ADR-015](../adr/adr-015-idempotency-strategy.md)).
 
 ---
 

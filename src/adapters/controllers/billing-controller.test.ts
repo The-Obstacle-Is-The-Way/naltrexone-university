@@ -11,6 +11,7 @@ import { createBillingControllerDeps } from './test-helpers/billing-controller-d
 describe('billing-controller', () => {
   describe('createTrialPaymentMethodSetupSession', () => {
     const displayedSetupTerms = {
+      termsShownTo: crypto.randomUUID(),
       expectedPlan: 'monthly',
       expectedDisclosureVersion: '2026-12-24',
       expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
@@ -36,6 +37,7 @@ describe('billing-controller', () => {
           userId: deps._fixtures.userId,
           // BUG-308: prefilled on Stripe's setup page.
           email: 'user@example.com',
+          termsShownTo: displayedSetupTerms.termsShownTo,
           expectedPlan: 'monthly',
           expectedDisclosureVersion: '2026-12-24',
           expectedTrialEndsAt: new Date('2027-01-02T03:04:05.000Z'),
@@ -113,6 +115,7 @@ describe('billing-controller', () => {
 
   describe('createCheckoutSession', () => {
     const expectedOffer = {
+      shownTo: crypto.randomUUID(),
       hasTrial: true,
       disclosureVersion: '2026-09-16',
     };
@@ -166,7 +169,10 @@ describe('billing-controller', () => {
       const result = await createCheckoutSession(
         {
           plan: 'monthly',
-          expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-28.2' },
+          expectedOffer: {
+            ...expectedOffer,
+            disclosureVersion: '2026-09-28.2',
+          },
           renewalOptIn: true,
         },
         deps,
@@ -186,7 +192,10 @@ describe('billing-controller', () => {
       const result = await createCheckoutSession(
         {
           plan: 'monthly',
-          expectedOffer: { hasTrial: true, disclosureVersion: '2026-09-28.x' },
+          expectedOffer: {
+            ...expectedOffer,
+            disclosureVersion: '2026-09-28.x',
+          },
           renewalOptIn: true,
         },
         deps,
@@ -198,6 +207,36 @@ describe('billing-controller', () => {
       });
       expect(deps.createCheckoutSessionUseCase.inputs).toEqual([]);
     });
+
+    // BUG-411: the use case refuses terms that someone else was shown.
+    it.each([
+      ['missing', undefined],
+      ['not a user ID', 'someone'],
+    ])(
+      'returns VALIDATION_ERROR when whom the offer was shown to is %s',
+      async (_case, shownTo) => {
+        const deps = createBillingControllerDeps();
+
+        const result = await createCheckoutSession(
+          {
+            plan: 'monthly',
+            // @ts-expect-error A form may name nobody.
+            expectedOffer: { ...expectedOffer, shownTo },
+            renewalOptIn: true,
+          },
+          deps,
+        );
+
+        expect(result).toMatchObject({
+          ok: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            fieldErrors: { expectedOffer: expect.any(Array) },
+          },
+        });
+        expect(deps.createCheckoutSessionUseCase.inputs).toEqual([]);
+      },
+    );
 
     // DEBT-414 F19b: a trial offer names the exact end that was displayed.
     const trialOffer = {
@@ -364,7 +403,7 @@ describe('billing-controller', () => {
       const deps = createBillingControllerDeps();
       const idempotencyKey = '11111111-1111-1111-1111-111111111111';
       const trial = { ...expectedOffer, trialOffer };
-      const paid = { hasTrial: false, disclosureVersion: '2026-09-16' };
+      const paid = { ...expectedOffer, hasTrial: false };
       const first = { plan: 'monthly', expectedOffer: trial } as const;
       const annual = { plan: 'annual' } as const;
       const offers = [
@@ -385,6 +424,10 @@ describe('billing-controller', () => {
           ...annual,
           expectedOffer: { ...paid, disclosureVersion: '2026-09-17' },
         },
+        {
+          ...annual,
+          expectedOffer: { ...paid, shownTo: crypto.randomUUID() },
+        },
       ];
       for (const offer of [...offers, first]) {
         expect(
@@ -394,14 +437,14 @@ describe('billing-controller', () => {
           ),
         ).toMatchObject({ ok: true });
       }
-      expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(5);
+      expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(6);
       expect(
         new Set(
           deps.createCheckoutSessionUseCase.inputs.map(
             (input) => input.idempotencyKey,
           ),
         ).size,
-      ).toBe(5);
+      ).toBe(6);
       expect(
         deps.createCheckoutSessionUseCase.inputs[0]?.expectedOffer,
       ).toEqual(first.expectedOffer);
@@ -504,8 +547,7 @@ describe('billing-controller', () => {
       expect(second).toEqual(first);
       expect(deps.createCheckoutSessionUseCase.inputs).toHaveLength(1);
       expect(deps.createCheckoutSessionUseCase.inputs[0]).toMatchObject({
-        idempotencyKey:
-          '11111111-1111-1111-1111-111111111111:monthly:trial:2026-09-16',
+        idempotencyKey: `11111111-1111-1111-1111-111111111111:monthly:${expectedOffer.shownTo}:trial:2026-09-16`,
       });
     });
 

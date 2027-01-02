@@ -1,10 +1,13 @@
 'use server';
 
-import { executeCreateTrialPaymentMethodAction } from '@/app/(app)/app/trial-payment-method-action-handler';
+import {
+  executeCreateTrialPaymentMethodAction,
+  type TrialPaymentMethodOutcome,
+} from '@/app/(app)/app/trial-payment-method-action-handler';
 
 export async function createTrialPaymentMethodAction(
   formData: FormData,
-): Promise<void> {
+): Promise<TrialPaymentMethodOutcome> {
   // BUG-324: a client chooses this argument, and only a submitted form gives
   // FormData. Anything else is not from our page, so do nothing and log
   // nothing.

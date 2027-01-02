@@ -16,7 +16,8 @@ import { SUPPORT_EMAIL } from '@/lib/support';
 import { TRIAL_DAYS } from '@/src/domain/value-objects/commercial-offer';
 
 export type PricingViewProps = {
-  isAuthenticated?: boolean;
+  /** Who the page is for; null when signed out. */
+  userId: string | null;
   isEntitled: boolean;
   banner: PricingBanner | null;
   selectedPlan?: PricingPlan | null;
@@ -54,7 +55,7 @@ function getManageBillingSignUpHref(
 }
 
 export function PricingView({
-  isAuthenticated = true,
+  userId,
   isEntitled,
   banner,
   selectedPlan = null,
@@ -67,6 +68,7 @@ export function PricingView({
   subscribeMonthlyAction,
   subscribeAnnualAction,
 }: PricingViewProps) {
+  const isAuthenticated = userId !== null;
   const bannerAction = manageBillingAction ?? bannerManageBillingAction;
   const isMonthlySelected = selectedPlan === 'monthly';
   const isAnnualSelected = selectedPlan === 'annual';
@@ -190,9 +192,10 @@ export function PricingView({
                     <li key={feature}>{feature}</li>
                   ))}
                 </ul>
-                {isAuthenticated ? (
+                {userId !== null ? (
                   <PlanConsentDialog
                     key={`monthly:${selectedPlan ?? 'none'}`}
+                    shownTo={userId}
                     plan="monthly"
                     trialOffer={trialOffers?.monthly ?? null}
                     initiallyOpen={isMonthlySelected}
@@ -240,9 +243,10 @@ export function PricingView({
                     <li key={feature}>{feature}</li>
                   ))}
                 </ul>
-                {isAuthenticated ? (
+                {userId !== null ? (
                   <PlanConsentDialog
                     key={`annual:${selectedPlan ?? 'none'}`}
+                    shownTo={userId}
                     plan="annual"
                     trialOffer={trialOffers?.annual ?? null}
                     initiallyOpen={isAnnualSelected}

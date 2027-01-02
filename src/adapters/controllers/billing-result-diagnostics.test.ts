@@ -13,7 +13,11 @@ vi.mock('server-only', () => ({}));
 
 const request = {
   plan: 'monthly',
-  expectedOffer: { hasTrial: false, disclosureVersion: '2026-12-24' },
+  expectedOffer: {
+    shownTo: crypto.randomUUID(),
+    hasTrial: false,
+    disclosureVersion: '2026-12-24',
+  },
   renewalOptIn: true,
 } as const;
 
@@ -41,6 +45,7 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
+    form.set('shownTo', crypto.randomUUID());
     form.set('plan', 'monthly');
     form.set('disclosureVersion', '2026-12-24');
     form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
@@ -56,7 +61,7 @@ describe('billing result diagnostics', () => {
           throw new Error('redirect');
         },
       }),
-    ).rejects.toThrow('redirect');
+    ).resolves.toEqual({ refused: true });
     expect(serialized.lines).toHaveLength(1);
     expect(log).not.toHaveBeenCalled();
   });
@@ -89,6 +94,7 @@ describe('billing result diagnostics', () => {
     const log = vi.spyOn(logger, 'error');
     const serialized = createSerializedLogger();
     const form = new FormData();
+    form.set('shownTo', crypto.randomUUID());
     form.set('plan', 'monthly');
     form.set('disclosureVersion', '2026-12-24');
     form.set('trialEndsAt', '2027-01-02T14:07:31.000Z');
@@ -104,7 +110,7 @@ describe('billing result diagnostics', () => {
           throw new Error('redirect');
         },
       }),
-    ).rejects.toThrow('redirect');
+    ).resolves.toEqual({ refused: true });
     expect(serialized.lines).toHaveLength(0);
     expect(log).toHaveBeenCalledExactlyOnceWith(
       { errorCode: 'NOT_FOUND' },

@@ -25,6 +25,8 @@ export function AccountSignOutButton({
     setStatus('signing-out');
     try {
       await signOut({ redirectUrl });
+      // Next.js hides the page this leaves and may show it again (BUG-413).
+      setStatus('idle');
     } catch {
       setStatus('failed');
     }

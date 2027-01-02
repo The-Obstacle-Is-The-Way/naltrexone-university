@@ -56,7 +56,8 @@ export type PricingPageDeps = {
 };
 
 export type PricingData = {
-  isAuthenticated: boolean;
+  /** Who the page is for; null when signed out. */
+  userId: string | null;
   isEntitled: boolean;
   reason: NonEntitledReason | null;
   /** null means no subscription record exists (trial-eligible per DEBT-410 D9). */
@@ -109,7 +110,7 @@ export async function loadPricingData(
   const authState = await getRequestAuthState({ deps });
   if (!authState.user) {
     return {
-      isAuthenticated: false,
+      userId: null,
       // Anonymous pricing visits should not show a banner (DEBT-410 PR-1).
       isEntitled: false,
       reason: null,
@@ -122,7 +123,7 @@ export async function loadPricingData(
   const { isEntitled } = authState.entitlement;
   const subscriptionStatus = authState.entitlement.subscriptionStatus ?? null;
   return {
-    isAuthenticated: true,
+    userId: authState.user.id,
     isEntitled,
     reason: authState.entitlement.reason ?? null,
     subscriptionStatus,
@@ -292,7 +293,8 @@ export function buildPricingPresentation(
   const reason = normalizeSearchParam(resolvedSearchParams.reason);
   const selectedPlan = normalizePricingPlanParam(resolvedSearchParams.plan);
   const checkout = normalizeSearchParam(resolvedSearchParams.checkout);
-  const effectiveReason = pricingData.isAuthenticated
+  const isAuthenticated = pricingData.userId !== null;
+  const effectiveReason = isAuthenticated
     ? (pricingData.reason ?? undefined)
     : (reason ?? undefined);
   const manageBillingReason = normalizeBillingRecoveryReason(effectiveReason);
@@ -310,7 +312,7 @@ export function buildPricingPresentation(
   // The database decides what the page offers; a stale copy of this
   // parameter can only add the notice, never change the offer (BUG-275).
   const stripeHoldsUnrecordedSubscription =
-    pricingData.isAuthenticated &&
+    isAuthenticated &&
     !pricingData.isEntitled &&
     manageBillingReason === null &&
     checkout === 'already_subscribed';
@@ -352,7 +354,11 @@ export async function DeferredPricingView({
 
   return (
     <PricingView
-      isAuthenticated={pricingData.isAuthenticated}
+      // Next.js keeps the page a person left, and what they entered, through a
+      // sign-out. The key drops it when someone else signs in, in this tab or
+      // another: the terms they accept must be their own (BUG-411).
+      key={pricingData.userId}
+      userId={pricingData.userId}
       isEntitled={pricingData.isEntitled}
       banner={banner}
       dialogErrorMessage={dialogErrorMessage}
@@ -384,42 +390,15 @@ async function renderInjectedPricingPage(input: {
       );
       return <MarketingAuthNavFallback />;
     });
-  const [pricingData, resolvedSearchParams, authNavSlot] = await Promise.all([
-    loadPricingData(input.deps),
-    input.searchParams,
+  const [pricingView, authNavSlot] = await Promise.all([
+    DeferredPricingView(input),
     resolvedAuthNavFn(),
   ]);
-  const {
-    banner,
-    dialogErrorMessage,
-    manageBillingReason,
-    offerManageBillingInBanner,
-    selectedPlan,
-    showTrialCtas,
-  } = buildPricingPresentation(pricingData, resolvedSearchParams);
 
   return MarketingLayout({
     authNavSlot,
     featuresHref: `${ROUTES.HOME}#features`,
-    children: (
-      <PricingView
-        isAuthenticated={pricingData.isAuthenticated}
-        isEntitled={pricingData.isEntitled}
-        banner={banner}
-        dialogErrorMessage={dialogErrorMessage}
-        selectedPlan={selectedPlan}
-        showTrialCtas={showTrialCtas}
-        trialOffers={pricingData.trialOffers}
-        {...(manageBillingReason
-          ? { manageBillingAction, manageBillingReason }
-          : {})}
-        {...(offerManageBillingInBanner
-          ? { bannerManageBillingAction: manageBillingAction }
-          : {})}
-        subscribeMonthlyAction={subscribeMonthlyAction}
-        subscribeAnnualAction={subscribeAnnualAction}
-      />
-    ),
+    children: pricingView,
   });
 }
 

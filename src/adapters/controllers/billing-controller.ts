@@ -46,6 +46,8 @@ const CreateCheckoutSessionInputSchema = z
     idempotencyKey: zIdempotencyKey.optional(),
     expectedOffer: z
       .object({
+        // BUG-411: the user the page showed it to.
+        shownTo: zUuid,
         hasTrial: z.boolean(),
         disclosureVersion: zDisclosureVersion,
         // DEBT-414 F19b: absent from a paid offer, and from a form that a
@@ -76,7 +78,8 @@ const CreateTrialPaymentMethodSetupSessionInputSchema = z
     idempotencyKey: zIdempotencyKey.optional(),
     // DEBT-414 F03b: the add-card terms the learner was shown, with the trial
     // end they name (F19b), and the same separate, affirmative renewal opt-in
-    // as checkout.
+    // as checkout. BUG-411: the user the page showed them to.
+    termsShownTo: zUuid,
     expectedPlan: zSubscriptionPlan,
     expectedDisclosureVersion: zDisclosureVersion,
     expectedTrialEndsAt: z.date(),
@@ -194,16 +197,27 @@ export const createTrialPaymentMethodSetupSession = createAction({
     const user = await d.authGateway.requireUser();
     // As checkout does, a replay is scoped to the displayed terms, so other
     // terms always reach the use case's current-terms check.
-    const { expectedPlan, expectedDisclosureVersion, expectedTrialEndsAt } =
-      input;
+    const {
+      termsShownTo,
+      expectedPlan,
+      expectedDisclosureVersion,
+      expectedTrialEndsAt,
+    } = input;
     const idempotencyKey = input.idempotencyKey
-      ? `${input.idempotencyKey}:${expectedPlan}:${expectedDisclosureVersion}:${expectedTrialEndsAt.getTime()}`
+      ? [
+          input.idempotencyKey,
+          termsShownTo,
+          expectedPlan,
+          expectedDisclosureVersion,
+          expectedTrialEndsAt.getTime(),
+        ].join(':')
       : input.idempotencyKey;
 
     async function createNewSession(): Promise<CreateTrialPaymentMethodSetupSessionOutput> {
       const setupInput = {
         userId: user.id,
         email: await requireCurrentEmailFor(d, user.id),
+        termsShownTo,
         expectedPlan,
         expectedDisclosureVersion,
         expectedTrialEndsAt,
@@ -259,6 +273,7 @@ export const createCheckoutSession = createAction({
       ? [
           input.idempotencyKey,
           plan,
+          expectedOffer.shownTo,
           expectedOffer.hasTrial ? 'trial' : 'standard',
           expectedOffer.disclosureVersion,
           // DEBT-414 F19b: another trial end is another offer.
