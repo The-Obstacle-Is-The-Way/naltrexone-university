@@ -32,6 +32,13 @@ const DATABASE_RECOVERY_MS = 5 * 60 * 1000;
 // The caller may be answering a user, and the limiter's database may be what
 // is failing: past this, the shared cooldown counts as unavailable.
 export const SHARED_COOLDOWN_TIMEOUT_MS = 1_000;
+// The count itself goes on, and can still land. Then it keeps every server
+// silent until the window ends, so a server that has not sent the alert yet
+// waits this much longer for the answer. Nobody waits for that server: the
+// alerts about failures go out after the reply.
+const LATE_COUNT_TIMEOUT_MS = 10_000;
+
+type SharedCooldown = 'held' | 'taken' | 'unavailable';
 
 class SharedCooldownTimeout extends Error {
   constructor() {
@@ -131,28 +138,32 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
     try {
       const nowMs = this.deps.now().getTime();
       if (!localCooldown.admit(alert.kind, nowMs)) return 'suppressed';
-      const sharedCooldown = await this.takeSharedCooldown(alert.kind);
-      if (sharedCooldown === 'unavailable' && needsTheDatabase(alert.kind)) {
-        localCooldown.holdUntil(alert.kind, nowMs + DATABASE_RECOVERY_MS);
-        if (!localCooldown.admit('database_unavailable', nowMs)) {
-          return 'suppressed';
-        }
+      const counted = this.holdSharedLimits(alert.kind);
+      const sharedCooldown = await this.sharedCooldownOnceCounted(
+        counted,
+        alert.kind,
+      );
+      if (sharedCooldown !== 'unavailable' || !needsTheDatabase(alert.kind)) {
+        return await this.sendUnlessHeldBack(alert, sharedCooldown, nowMs);
+      }
+
+      localCooldown.holdUntil(alert.kind, nowMs + DATABASE_RECOVERY_MS);
+      const isFirst = localCooldown.admit('database_unavailable', nowMs);
+      if (isFirst) {
         await this.send('database_unavailable', 1, sharedCooldown, nowMs);
-        return 'sent';
       }
-      if (
-        sharedCooldown === 'taken' ||
-        (sharedLimitOf(alert.kind) === 'page_request_refused' &&
-          !localCooldown.admitRefusedRequest(nowMs))
-      ) {
-        localCooldown.holdUntil(
-          alert.kind,
-          windowStart(nowMs) + OPERATIONAL_ALERT_COOLDOWN_MS,
-        );
-        return 'suppressed';
-      }
-      await this.send(alert.kind, alert.count, sharedCooldown, nowMs);
-      return 'sent';
+      const isHeld = await withinTimeout(counted, LATE_COUNT_TIMEOUT_MS).catch(
+        () => undefined,
+      );
+      const outcome =
+        isHeld === undefined
+          ? 'suppressed'
+          : await this.sendUnlessHeldBack(
+              alert,
+              isHeld ? 'held' : 'taken',
+              nowMs,
+            );
+      return isFirst ? 'sent' : outcome;
     } catch (error) {
       try {
         this.deps.logger.error(
@@ -164,6 +175,28 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
       }
       return 'failed';
     }
+  }
+
+  private async sendUnlessHeldBack(
+    { kind, count }: OperationalAlert,
+    sharedCooldown: SharedCooldown,
+    nowMs: number,
+  ): Promise<'sent' | 'suppressed'> {
+    const { localCooldown } = this.deps;
+    if (
+      sharedCooldown === 'taken' ||
+      (sharedLimitOf(kind) === 'page_request_refused' &&
+        !localCooldown.admitRefusedRequest(nowMs))
+    ) {
+      localCooldown.holdUntil(
+        kind,
+        windowStart(nowMs) + OPERATIONAL_ALERT_COOLDOWN_MS,
+      );
+      return 'suppressed';
+    }
+    localCooldown.holdUntil(kind, nowMs + OPERATIONAL_ALERT_COOLDOWN_MS);
+    await this.send(kind, count, sharedCooldown, nowMs);
+    return 'sent';
   }
 
   private send(
@@ -181,15 +214,13 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
     });
   }
 
-  private async takeSharedCooldown(
+  private async sharedCooldownOnceCounted(
+    counted: Promise<boolean>,
     kind: OperationalAlertKind,
-  ): Promise<'held' | 'taken' | 'unavailable'> {
+  ): Promise<SharedCooldown> {
     try {
-      const held = await withinTimeout(
-        this.holdSharedLimits(kind),
-        SHARED_COOLDOWN_TIMEOUT_MS,
-      );
-      return held ? 'held' : 'taken';
+      const isHeld = await withinTimeout(counted, SHARED_COOLDOWN_TIMEOUT_MS);
+      return isHeld ? 'held' : 'taken';
     } catch (error) {
       this.deps.logger.warn(
         { alertKind: kind, error: projectSafeErrorDiagnostics(error) },

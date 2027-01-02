@@ -4,6 +4,7 @@ import {
   FakeLogger,
   FakeRateLimiter,
 } from '@/src/application/test-helpers/fakes';
+import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import type { OperationalAlertEvent } from '../shared/operational-alert-events';
 import {
   CooldownOperationalAlerts,
@@ -271,6 +272,73 @@ describe('CooldownOperationalAlerts', () => {
       'database_unavailable',
       'page_request_failed.getNextQuestion',
     ]);
+  });
+
+  // The count is not taken back after a second. It can land later, and then no
+  // server would name this request until the window ends.
+  describe('when the database counts the alert late', () => {
+    const failed = { kind: 'webhook_failed.stripe', count: 1 } as const;
+    const kindsOf = (sent: OperationalAlertEvent[]) =>
+      sent.map((event) => event.kind);
+
+    async function raiseWithLateCount() {
+      vi.useFakeTimers();
+      const count = createDeferred<ReturnType<typeof allowed>>();
+      const test = setup([count.promise, allowed()]);
+      const raised = test.alerts.raise(failed);
+      await vi.advanceTimersByTimeAsync(SHARED_COOLDOWN_TIMEOUT_MS);
+      expect(kindsOf(test.sent)).toEqual(['database_unavailable']);
+      return { ...test, count, raised };
+    }
+
+    it('still names what failed, and only once', async () => {
+      const { alerts, sent, rateLimiter, advance, count, raised } =
+        await raiseWithLateCount();
+
+      await vi.advanceTimersByTimeAsync(10_000 - 1);
+      count.resolve(allowed());
+      await raised;
+      expect(sent.slice(1)).toEqual([
+        {
+          kind: 'webhook_failed.stripe',
+          count: 1,
+          sharedCooldown: 'held',
+          window: '2026-10-08T00:00:00.000Z',
+        },
+      ]);
+
+      advance(5 * 60_000);
+      await expect(alerts.raise(failed)).resolves.toBe('suppressed');
+      expect(rateLimiter.inputs).toHaveLength(1);
+    });
+
+    it('sends no more when another server has named it', async () => {
+      const { alerts, sent, rateLimiter, advance, count, raised } =
+        await raiseWithLateCount();
+
+      count.resolve(taken());
+      await raised;
+      advance(5 * 60_000);
+      await expect(alerts.raise(failed)).resolves.toBe('suppressed');
+
+      expect(kindsOf(sent)).toEqual(['database_unavailable']);
+      expect(rateLimiter.inputs).toHaveLength(1);
+    });
+
+    it('waits ten more seconds, and asks again five minutes after the failure', async () => {
+      const { alerts, sent, advance, raised } = await raiseWithLateCount();
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(raised).resolves.toBe('sent');
+      expect(kindsOf(sent)).toEqual(['database_unavailable']);
+
+      advance(5 * 60_000);
+      await expect(alerts.raise(failed)).resolves.toBe('sent');
+      expect(kindsOf(sent)).toEqual([
+        'database_unavailable',
+        'webhook_failed.stripe',
+      ]);
+    });
   });
 
   // BUG-323's alert reports the same database failing, so suppressing the
