@@ -382,12 +382,14 @@ test('a slow save does not keep the learner in an exam', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
 
+  await expect(page).toHaveURL('/app/dashboard');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   const overtakesTheSave = page.waitForRequest(
     (request) =>
       actions.isServerAction(request) && !actions.isDraftSave(request),
   );
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await expect(page).toHaveURL('/app/practice');
   await overtakesTheSave;
   answerSave();
 });

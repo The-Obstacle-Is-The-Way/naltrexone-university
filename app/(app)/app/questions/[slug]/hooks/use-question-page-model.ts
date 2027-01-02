@@ -155,6 +155,9 @@ export function useQuestionPageModel(
       latestLoadQuestionRequestId.current += 1;
       const requestId = latestLoadQuestionRequestId.current;
       const requestSlug = input.slug;
+      const isStale = () =>
+        latestLoadQuestionRequestId.current !== requestId ||
+        latestSlugRef.current !== requestSlug;
       pendingRetryProvenanceRef.current = null;
 
       void runInForeground(async () => {
@@ -163,6 +166,9 @@ export function useQuestionPageModel(
         const inFlight = submitInFlightRef.current;
         const isAnswerInFlight = inFlight?.slug === requestSlug;
         if (isAnswerInFlight) await inFlight.submission;
+        // A newer load may have begun meanwhile. This one would clear its question.
+        if (isStale()) return;
+
         await loadQuestion({
           slug: input.slug,
           review,
@@ -181,9 +187,7 @@ export function useQuestionPageModel(
           setQuestion,
           setSessionUnansweredReveal,
           isMounted,
-          isStale: () =>
-            latestLoadQuestionRequestId.current !== requestId ||
-            latestSlugRef.current !== requestSlug,
+          isStale,
         });
       });
     },

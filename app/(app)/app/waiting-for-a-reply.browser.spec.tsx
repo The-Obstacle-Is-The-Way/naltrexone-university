@@ -1,4 +1,11 @@
-import { Activity, type ReactElement, type ReactNode, useState } from 'react';
+import {
+  Activity,
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  use,
+  useState,
+} from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { err } from '@/src/adapters/controllers/action-result';
 import { submitAnswer } from '@/src/adapters/controllers/question-actions';
@@ -26,9 +33,11 @@ import {
   STANDARD_READ_TIMEOUT_MS,
 } from './shared/timeout-tiers';
 
+const Address = createContext({ search: '', push: (_href: string) => {} });
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: () => undefined }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: use(Address).push }),
+  useSearchParams: () => new URLSearchParams(use(Address).search),
 }));
 
 const user = createUser({ id: crypto.randomUUID() });
@@ -86,6 +95,14 @@ function PageThatCanBeLeft({ children }: { children: ReactNode }) {
       <Activity mode={hasLeft ? 'hidden' : 'visible'}>{children}</Activity>
     </>
   );
+}
+
+/** Next keeps the page when only the part after the question mark changes. */
+function PageWithAddress({ children }: { children: ReactNode }) {
+  const [search, setSearch] = useState('');
+  const push = (href: string) =>
+    navigateAsNextDoes(() => setSearch(new URL(href, location.href).search));
+  return <Address value={{ search, push }}>{children}</Address>;
 }
 
 async function open(page: ReactElement) {
@@ -292,6 +309,25 @@ describe('a page that sends an answer', () => {
   });
 });
 
+/** A learner tries a question again that they had wrong, and is yet to submit. */
+async function chooseAgainInReview() {
+  const reviewed = answerTo(question, { isCorrect: false });
+  const server = createServer({ questions, attempts: [reviewed] });
+  const page = await open(
+    <PageThatCanBeLeft>
+      <QuestionPageClient
+        slug={question.slug}
+        mode="review"
+        from="history"
+        attemptId={reviewed.id}
+      />
+    </PageThatCanBeLeft>,
+  );
+  await page.button('Try Again').click();
+  await page.choice.click();
+  return { server, page };
+}
+
 // The learner can be back before the answer is stored. The page must not read
 // its question again until then.
 describe('a page that is left and reopened while it sends an answer', () => {
@@ -333,20 +369,7 @@ describe('a page that is left and reopened while it sends an answer', () => {
   });
 
   it('shows the reviewed answer, not the new one', async () => {
-    const reviewed = answerTo(question, { isCorrect: false });
-    const server = createServer({ questions, attempts: [reviewed] });
-    const page = await open(
-      <PageThatCanBeLeft>
-        <QuestionPageClient
-          slug={question.slug}
-          mode="review"
-          from="history"
-          attemptId={reviewed.id}
-        />
-      </PageThatCanBeLeft>,
-    );
-    await page.button('Try Again').click();
-    await page.choice.click();
+    const { server, page } = await chooseAgainInReview();
     const release = server.hold('submitAnswer');
     await page.button('Submit').click();
 
@@ -357,21 +380,23 @@ describe('a page that is left and reopened while it sends an answer', () => {
     await expect.element(page.wrongChoice).toBeChecked();
   });
 
+  it('reads the question once, however often the learner returns', async () => {
+    const { server, page } = await chooseAgainInReview();
+    const release = server.hold('submitAnswer');
+    await page.button('Submit').click();
+
+    await leaveAndReturn(server, page);
+    await leaveAndReturn(server, page);
+    release();
+
+    await expect.element(page.button('Try Again')).toBeEnabled();
+    expect(
+      server.received.filter((request) => request === 'getQuestionBySlug'),
+    ).toHaveLength(2);
+  });
+
   it('says that the answer was refused', async () => {
-    const reviewed = answerTo(question, { isCorrect: false });
-    const server = createServer({ questions, attempts: [reviewed] });
-    const page = await open(
-      <PageThatCanBeLeft>
-        <QuestionPageClient
-          slug={question.slug}
-          mode="review"
-          from="history"
-          attemptId={reviewed.id}
-        />
-      </PageThatCanBeLeft>,
-    );
-    await page.button('Try Again').click();
-    await page.choice.click();
+    const { server, page } = await chooseAgainInReview();
     vi.mocked(submitAnswer).mockImplementationOnce(() =>
       server.answer(
         'submitAnswer',
@@ -392,6 +417,28 @@ describe('a page that is left and reopened while it sends an answer', () => {
       { request: 'submitAnswer', code: 'RATE_LIMITED' },
     ]);
   });
+});
+
+// Another status is another address, so its read does not wait either.
+it('reads for another status in Quick Practice once the answer is stored', async () => {
+  const server = createServer({ questions });
+  const release = server.hold('submitAnswer');
+  const { screen, choice, loading } = await open(
+    <PageWithAddress>
+      <QuickPracticeClient />
+    </PageWithAddress>,
+  );
+  const stem = screen.getByText(/ stem$/);
+  await choice.click();
+  const answered = stem.element().textContent;
+  await expect.poll(() => server.received).toContain('submitAnswer');
+
+  await screen.getByRole('button', { name: /^Incorrect/ }).click();
+  await expect.element(loading).toBeVisible();
+  release();
+
+  await expect.element(choice).toBeEnabled();
+  await expect.element(stem).not.toHaveTextContent(answered);
 });
 
 // Next goes on waiting for a reply after the page has given up on it.

@@ -56,6 +56,8 @@ Either way, an exam that is gone stops offering **Try again** and keeps its way 
 - [ ] Step 3. The refs and state under Evidence are gone, or hold only one request's own state.
 - [ ] Steps 2 and 3 each pass [Practice Core Flows](../guides/qa/practice-core-flows.md) on the dev preview before their promotion.
 
+Corrected 2027-01-01: the record knew one small fault. It now names three, and says why the lost mark and the early error message happen.
+
 ## Related
 
 DEBT-557's other remainder, the old session input of `getNextQuestion`, still waits in the index.

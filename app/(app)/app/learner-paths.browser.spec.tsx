@@ -62,12 +62,14 @@ function examAlmostOver(): PracticeSession {
   });
 }
 
-/** The countdown ticks once a second, so it reaches zero up to a second late. */
-async function runOutOfTime({ startedAt }: PracticeSession): Promise<void> {
+async function goPastTheEnd({ startedAt }: PracticeSession, seconds: number) {
   await advanceClockTo(
-    startedAt.getTime() + (EXAM_SECONDS_PER_QUESTION + 1) * 1_000,
+    startedAt.getTime() + (EXAM_SECONDS_PER_QUESTION + seconds) * 1_000,
   );
 }
+
+/** The countdown ticks once a second, so it reaches zero up to a second late. */
+const runOutOfTime = (exam: PracticeSession) => goPastTheEnd(exam, 1);
 
 function wrongAnswer() {
   const wrong = question.choices.find(({ isCorrect }) => !isCorrect);
@@ -424,7 +426,7 @@ describe('a refusal that the page understands', () => {
     expect(server.takeRefusals()).toEqual([
       { request: 'submitExpiredExam', code: 'CONFLICT' },
     ]);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await goPastTheEnd(session, 11);
 
     await expect.element(screen.getByText('100%')).toBeVisible();
   });

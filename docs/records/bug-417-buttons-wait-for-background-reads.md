@@ -59,7 +59,7 @@ Option 1. `useForegroundRequests` counts the requests the learner is waiting for
 
 ## Verification
 
-- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its first ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…". Six others cover points 2 and 3 above, and each fails without its correction.
+- [x] `app/(app)/app/waiting-for-a-reply.browser.spec.tsx`, with the page's requests queued as Next queues them: nine of its first ten tests failed before the fix. The tenth checks that sending an answer does not say "Loading question…". Eight others cover points 2 and 3 above, and each fails without its correction.
 - [x] `practice-view-second-press.browser.spec.tsx`: for 0.3 seconds after a question has loaded, or has moved because something appeared above it, a press reaches neither a choice nor a button. In a review's runs with a real mouse and finger, no second press chose, answered or skipped anything.
 - [x] `app/(app)/app/leaving-a-page.browser.spec.tsx`: a learner who returns before the reply to an answer finds the page working. Before the fix it stayed hidden.
 - [x] `use-foreground-requests.browser.spec.tsx`: busy until the last of the page's own requests has ended, also after a failure, and not during a background one.

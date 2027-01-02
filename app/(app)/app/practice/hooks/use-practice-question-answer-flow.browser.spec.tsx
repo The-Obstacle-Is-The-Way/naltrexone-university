@@ -34,11 +34,6 @@ const TEST_FILTERS = {
   status: 'unanswered',
 } satisfies PracticeFilters;
 
-const INCORRECT_FILTERS = {
-  ...TEST_FILTERS,
-  status: 'incorrect',
-} satisfies PracticeFilters;
-
 function createSubmitOutput(
   correctChoiceId: string = fixtureChoice1Id,
 ): SubmitAnswerOutput {
@@ -52,19 +47,12 @@ function createSubmitOutput(
   };
 }
 
-function PracticeQuestionAnswerFlowProbe({
-  filters = TEST_FILTERS,
-  onQuestionAnswered,
-}: {
-  filters?: PracticeFilters;
-  onQuestionAnswered?: () => void;
-}) {
+function PracticeQuestionAnswerFlowProbe() {
   const output = usePracticeQuestionAnswerFlow({
-    filters,
+    filters: TEST_FILTERS,
     isMounted: isMountedMock,
     getNextQuestionFn: getNextQuestionMock,
     submitAnswerFn: submitAnswerMock,
-    onQuestionAnswered,
   });
 
   const errorMessage =
@@ -215,41 +203,6 @@ describe('usePracticeQuestionAnswerFlow (browser)', () => {
     await expect
       .element(screen.getByTestId('question-id'))
       .toMatchTextContent(fixtureQ2Id);
-  });
-
-  it('stores the answer on its way before it reads for another status', async () => {
-    const submitted = createDeferred<ActionResult<SubmitAnswerOutput>>();
-    getNextQuestionMock
-      .mockResolvedValueOnce(ok(createNextQuestion()))
-      .mockResolvedValueOnce(
-        ok(createNextQuestion({ questionId: fixtureQ2Id })),
-      );
-    submitAnswerMock.mockReturnValueOnce(submitted.promise);
-    const onQuestionAnswered = vi.fn();
-    const screen = await render(
-      <PracticeQuestionAnswerFlowProbe
-        onQuestionAnswered={onQuestionAnswered}
-      />,
-    );
-    await screen
-      .getByRole('button', { name: 'select-choice-1', exact: true })
-      .click();
-
-    await screen.rerender(
-      <PracticeQuestionAnswerFlowProbe
-        filters={INCORRECT_FILTERS}
-        onQuestionAnswered={onQuestionAnswered}
-      />,
-    );
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('load-status')).toHaveTextContent('loading');
-    submitted.resolve(ok(createSubmitOutput()));
-
-    await expect
-      .element(screen.getByTestId('question-id'))
-      .toHaveTextContent(fixtureQ2Id);
-    expect(getNextQuestionMock).toHaveBeenCalledTimes(2);
-    expect(onQuestionAnswered).toHaveBeenCalledTimes(1);
   });
 
   it('commits the clicked choice without waiting for selectedChoiceId to re-render', async () => {

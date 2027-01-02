@@ -5,9 +5,15 @@ import * as reportClientError from '@/lib/report-client-error';
 import type { QuestionOrigin } from '@/lib/routes';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import type { GetPracticeSessionReviewOutput } from '@/src/application/use-cases/get-practice-session-review';
+import { createPracticeSession, createUser } from '@/src/domain/test-helpers';
 import { ok } from '@/tests/test-helpers/ok';
 import { installReportClientErrorMocks } from '@/tests/test-helpers/report-client-error-mocks';
-import { nextTurn } from '../../../shared/page-shell-test-helpers';
+import {
+  connectPageTo,
+  createInMemoryServer,
+} from '../../../shared/in-memory-server-test-helpers';
+import { questionWithStem } from '../../../shared/learner-page-test-helpers';
+import { nextTurn, PageShell } from '../../../shared/page-shell-test-helpers';
 import {
   QUESTION_PAGE_QUESTION_1_ID,
   QUESTION_PAGE_QUESTION_2_ID,
@@ -132,13 +138,27 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
   });
 
   it('shows no session navigation for a question that the session does not hold', async () => {
-    const sessionId = crypto.randomUUID();
-    getPracticeSessionReview.mockResolvedValue(ok(reviewOf(sessionId)));
+    const user = createUser({ id: crypto.randomUUID() });
+    const questions = [questionWithStem('First'), questionWithStem('Second')];
+    const session = createPracticeSession({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      mode: 'tutor',
+      questionIds: questions.map(({ id }) => id),
+    });
+    const server = createInMemoryServer({
+      user,
+      questions,
+      sessions: [session],
+    });
+    connectPageTo(server);
 
-    const screen = await render(<Probe slug="q-3" sessionId={sessionId} />);
+    const screen = await render(<Probe slug="q-3" sessionId={session.id} />, {
+      wrapper: PageShell,
+    });
     await expect
-      .poll(() => getPracticeSessionReview.mock.settledResults)
-      .toHaveLength(1);
+      .poll(() => server.answered)
+      .toContain('getPracticeSessionReview');
     await nextTurn();
 
     expect(

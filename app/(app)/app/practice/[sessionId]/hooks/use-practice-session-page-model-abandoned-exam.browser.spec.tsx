@@ -80,7 +80,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
     const screen = await renderExam();
     abandonInAnotherTab();
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advanceClockTo(DEADLINE_AT);
 
     await expectClosed(screen);
     await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
@@ -132,7 +132,7 @@ describe('an exam abandoned in another tab (BUG-405)', () => {
   it('answers Try again', async () => {
     const screen = await renderExam();
     abandonInAnotherTab();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advanceClockTo(DEADLINE_AT);
     await expectClosed(screen);
 
     await screen.getByRole('button', { name: 'Try again' }).click();

@@ -2,6 +2,7 @@ import '@/app/globals.css';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { NotificationProvider, useNotification } from './notification-provider';
 
 type Notice = Parameters<ReturnType<typeof useNotification>['notify']>[0];
@@ -77,9 +78,9 @@ test.each(['info', 'success', 'error'] as const)(
   },
 );
 
-/** Lets time pass on the faked clock, then lets React draw what changed. */
-async function pass(ms: number) {
-  vi.advanceTimersByTime(ms);
+/** Moves the faked clock on, then lets React draw what changed. */
+async function goTo(time: number) {
+  await advanceClockTo(time);
   for (const _frame of [1, 2]) await new Promise(requestAnimationFrame);
 }
 
@@ -97,14 +98,15 @@ describe('how long a message stays', () => {
       9_000,
     ],
   ])('%s', async (_which, message, stillThereMs, goneMs) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const shownAt = Date.now();
     const screen = await show({ message, tone: 'error' });
     await expect.element(screen.getByText(message)).toBeVisible();
 
-    await pass(stillThereMs);
+    await goTo(shownAt + stillThereMs);
     expect(screen.getByText(message).query()).not.toBeNull();
 
-    await pass(goneMs - stillThereMs);
+    await goTo(shownAt + goneMs);
     expect(screen.getByText(message).query()).toBeNull();
   });
 });

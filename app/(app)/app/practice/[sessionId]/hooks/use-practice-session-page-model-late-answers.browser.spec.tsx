@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import {
@@ -27,6 +28,8 @@ import {
 
 setupPracticeSessionPageModelBrowserSpec();
 
+// A faked clock runs on while a click waits, so leave time for the clicks.
+const DEADLINE_AT = '2026-05-22T12:00:05.000Z';
 const finishedExam = ok(createSummary({ sessionId: BROWSER_SESSION_ID }));
 const alreadyEnded = errorResult('CONFLICT', 'Practice session already ended', {
   reason: 'practice_session_already_ended',
@@ -36,8 +39,7 @@ const alreadyEnded = errorResult('CONFLICT', 'Practice session already ended', {
 async function runOutDuring(action: 'save' | 'question' | 'mark') {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-05-22T12:00:00.000Z'));
-  // A faked clock runs on while a click waits, so leave time for the clicks.
-  mockActiveTimedExam('2026-05-22T12:00:05.000Z', [
+  mockActiveTimedExam(DEADLINE_AT, [
     BROWSER_QUESTION_1_ID,
     BROWSER_QUESTION_2_ID,
   ]);
@@ -67,7 +69,7 @@ async function runOutDuring(action: 'save' | 'question' | 'mark') {
       exact: true,
     })
     .click();
-  await vi.advanceTimersByTimeAsync(5_000);
+  await advanceClockTo(DEADLINE_AT);
   expect(examSubmissionRouteMock).toHaveBeenCalledTimes(1);
 
   const results = screen.getByRole('heading', { name: 'Session Summary' });
@@ -104,7 +106,7 @@ describe('an answer that comes after the results of an exam', () => {
       await expect.element(results).toBeVisible();
 
       refuse(pending);
-      await vi.advanceTimersByTimeAsync(6_000);
+      await advanceClockTo('2026-05-22T12:00:11.000Z');
 
       await expect.element(results).toBeVisible();
       await expect
@@ -135,7 +137,7 @@ describe('an answer that comes after the results of an exam', () => {
       });
       save.resolve(stored);
       mark.resolve(stored);
-      await vi.advanceTimersByTimeAsync(6_000);
+      await advanceClockTo('2026-05-22T12:00:11.000Z');
 
       await expect.element(results).toBeVisible();
       expect(getSessionQuestionMock).toHaveBeenCalledTimes(questionReads);
@@ -173,7 +175,7 @@ describe('a refusal that comes before the results of an exam', () => {
       await expect.element(results).toBeVisible();
 
       // The page's own read gives up after 10 seconds.
-      await vi.advanceTimersByTimeAsync(11_000);
+      await advanceClockTo('2026-05-22T12:00:16.000Z');
       await expect.element(results).toBeVisible();
       await expect
         .element(screen.getByRole('button', { name: 'Review Answers' }))
