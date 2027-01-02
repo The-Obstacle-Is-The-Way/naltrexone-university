@@ -70,8 +70,9 @@ export const OPERATIONAL_ALERT_KINDS = [
   // the alert about it either. Then every request fails, and this one kind
   // says so for all of them.
   'database_unavailable',
-  // DEBT-559: Stripe says that a purchase went through, but the page that it
-  // sends the buyer back to said that the checkout failed.
+  // DEBT-559: the page that Stripe sends a buyer back to said that the checkout
+  // failed, or that it cannot confirm it. Stripe says that the purchase went
+  // through, or something of ours failed before Stripe could say so.
   'completed_checkout_unconfirmed',
   // A periodic drill that proves the alert path works; no action needed.
   'operational_alert_drill',

@@ -8,6 +8,7 @@ import {
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
 } from '@/src/application/test-helpers/fakes';
+import type { User } from '@/src/domain/entities';
 import { createUser } from '@/src/domain/test-helpers';
 import { syncCheckoutSuccess } from './checkout-success-sync';
 import type {
@@ -56,17 +57,29 @@ class AlwaysOvertakenSubscriptions extends FakeSubscriptionRepository {
   }
 }
 
+/** Cannot say which of our users this is. */
+class FailingAuthGateway extends FakeAuthGateway {
+  constructor(private readonly failure: Error) {
+    super(buyer);
+  }
+
+  override async requireUser(): Promise<User> {
+    throw this.failure;
+  }
+}
+
 /** The alerts after someone returns from Stripe to this session's page. */
 async function alertsAfterVisit(
-  session: StripeCheckoutSessionLike,
+  session: StripeCheckoutSessionLike | Error,
   subscription: StripeSubscriptionLike | Error = subscribed,
   sessionId: string | null = 'cs_test',
   subscriptions = new FakeSubscriptionRepository(),
+  authGateway = new FakeAuthGateway(buyer),
 ) {
   const alerts: string[] = [];
   const stripeCustomers = new FakeStripeCustomerRepository();
   const deps: CheckoutSuccessDeps = {
-    authGateway: new FakeAuthGateway(buyer),
+    authGateway,
     subscriptionVersions: subscriptions,
     getClerkAuth: async () => ({
       userId: 'clerk_user_1',
@@ -77,7 +90,14 @@ async function alertsAfterVisit(
     logger: new FakeLogger(),
     rateLimiter: new FakeRateLimiter(),
     stripe: {
-      checkout: { sessions: { retrieve: async () => session } },
+      checkout: {
+        sessions: {
+          retrieve: async () => {
+            if (session instanceof Error) throw session;
+            return session;
+          },
+        },
+      },
       subscriptions: {
         retrieve: async () => {
           if (subscription instanceof Error) throw subscription;
@@ -142,6 +162,51 @@ describe('the alert about a completed checkout that the page cannot confirm', ()
       });
     },
   );
+
+  // Nobody knows then whether the visitor paid.
+  it('goes out when the database fails before Stripe is asked', async () => {
+    const down = new FailingAuthGateway(new Error('connection refused'));
+
+    await expect(
+      alertsAfterVisit(purchase, subscribed, 'cs_test', undefined, down),
+    ).resolves.toEqual({
+      alerts: ['completed_checkout_unconfirmed'],
+      outcome: 'connection refused',
+    });
+  });
+
+  it('goes out when Stripe does not answer', async () => {
+    await expect(
+      alertsAfterVisit(new Error('Stripe is down')),
+    ).resolves.toEqual({
+      alerts: ['completed_checkout_unconfirmed'],
+      outcome: 'Stripe is down',
+    });
+  });
+
+  it('does not go out for a learner whom we refuse, whatever address they open', async () => {
+    const refused = new FailingAuthGateway(
+      new ApplicationError('CONFLICT', 'Email belongs to another account'),
+    );
+
+    await expect(
+      alertsAfterVisit(purchase, subscribed, 'cs_test', undefined, refused),
+    ).resolves.toEqual({
+      alerts: [],
+      outcome: 'Email belongs to another account',
+    });
+  });
+
+  it('does not go out for an ID that Stripe does not know', async () => {
+    const unknown = Object.assign(new Error('No such checkout.session'), {
+      code: 'resource_missing',
+    });
+
+    await expect(alertsAfterVisit(unknown)).resolves.toEqual({
+      alerts: [],
+      outcome: '/pricing?checkout=error',
+    });
+  });
 
   it.each([
     ['that is unfinished', { ...purchase, status: 'open', subscription: null }],

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ROUTES } from '@/lib/routes';
 import { getSubscriptionPlanFromPriceId } from '@/src/adapters/config/stripe-prices';
+import { isOwnFailure } from '@/src/adapters/controllers/action-result';
 import {
   stripeSubscriptionEndsByPeriodEnd,
   stripeSubscriptionStatusToSubscriptionStatus,
@@ -93,12 +94,12 @@ export async function syncCheckoutSuccess(
   redirectFn: (url: string) => never = redirect,
 ): Promise<CheckoutSuccessSyncResult> {
   const d = await getCheckoutSuccessDeps(deps);
-  let isPurchaseComplete = false;
+  let mayHavePaid = false;
 
   // DEBT-559: the buyer now reads that the checkout failed, and may buy again.
   let isReported = false;
   const reportUnconfirmedPurchase = () => {
-    if (!isPurchaseComplete || isReported) return;
+    if (!mayHavePaid || isReported) return;
     isReported = true;
     d.alertAfterReply?.('completed_checkout_unconfirmed');
   };
@@ -137,6 +138,11 @@ export async function syncCheckoutSuccess(
       'Checkout success redirected to checkout error',
     );
     return redirectFn(CHECKOUT_ERROR_ROUTE);
+  };
+
+  const failOnError = (error: unknown): never => {
+    if (isOwnFailure(error)) reportUnconfirmedPurchase();
+    throw error;
   };
 
   const assertions: CheckoutSuccessAssertions =
@@ -180,7 +186,9 @@ export async function syncCheckoutSuccess(
     return failQuietly('rate_limited', {});
   }
 
-  const user = await d.authGateway.requireUser();
+  // Until Stripe answers, nobody knows whether this visitor paid.
+  mayHavePaid = true;
+  const user = await d.authGateway.requireUser().catch(failOnError);
 
   const retryLogger = {
     warn: (context: Record<string, unknown>, message: string) => {
@@ -214,9 +222,9 @@ export async function syncCheckoutSuccess(
         sessionIdLength: sessionId.length,
       });
     }
-    throw error;
+    return failOnError(error);
   });
-  isPurchaseComplete =
+  mayHavePaid =
     session.mode === 'subscription' && session.status === 'complete';
 
   const stripeCustomerId = getStripeId(session.customer);
