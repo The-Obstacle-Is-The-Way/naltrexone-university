@@ -59,7 +59,7 @@ afterEach(() => {
 
 it.each(Object.entries(sends))(
   'hears from %s that the learner no longer has the session',
-  async (_, send) => {
+  async (request, send) => {
     const server = createInMemoryServer({
       user: createUser({ id: crypto.randomUUID() }),
       questions: [question],
@@ -80,7 +80,7 @@ it.each(Object.entries(sends))(
 
     await send(requests);
 
-    expect(server.takeRefusals()).toHaveLength(1);
+    expect(server.takeRefusals()).toEqual([{ request, code: 'NOT_FOUND' }]);
     expect(onSessionGone).toHaveBeenCalledOnce();
   },
 );

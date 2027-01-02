@@ -181,6 +181,14 @@ export async function openSession(
         answer?.latestSelectedChoiceId ?? answer?.draftSelectedChoiceId;
       return choiceId === questions[0]?.choices[0]?.id;
     },
+    /** Whether the server has ended this session, or has no trace of it. */
+    async isOver(): Promise<boolean> {
+      const stored = await server.sessions.findByIdAndUserId(
+        session.id,
+        user.id,
+      );
+      return !stored || stored.endedAt !== null;
+    },
     /** From now on these requests stay on their way, until their `reply`. */
     hold: holdBack,
     failOnce,

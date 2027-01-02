@@ -275,7 +275,9 @@ it.each([
     await session.reply();
     questionArrives();
     await session.wait(1);
-    session.server.takeRefusals();
+    expect(session.server.takeRefusals()).toEqual([
+      { request: 'endPracticeSession', code: 'CONFLICT' },
+    ]);
 
     expect(stageOnScreen()).toBe(shows);
   },

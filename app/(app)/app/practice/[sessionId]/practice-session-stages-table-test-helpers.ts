@@ -196,11 +196,9 @@ export function testEveryPair(page: string, stages: Record<string, Stage>) {
 async function expectNothingLost(session: OpenSession) {
   expect(await session.isChoiceKept()).toBe(true);
 
-  // The server refuses a session that has ended, and nothing else.
+  // The server refuses a session that is over, and nothing else.
   const { server } = session;
-  const codes = new Set(server.refusals.map(({ code }) => code));
-  if (codes.size > 0) server.takeRefusals();
-  codes.delete('NOT_FOUND');
-  codes.delete('CONFLICT');
-  expect([...codes]).toEqual([]);
+  const refusals = server.refusals.length > 0 ? server.takeRefusals() : [];
+  const expected = (await session.isOver()) ? ['NOT_FOUND', 'CONFLICT'] : [];
+  expect(refusals.filter(({ code }) => !expected.includes(code))).toEqual([]);
 }

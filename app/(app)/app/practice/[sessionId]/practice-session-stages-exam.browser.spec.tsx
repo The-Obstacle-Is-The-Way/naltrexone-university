@@ -527,7 +527,9 @@ it('an exam page offers to read the results again when a late save says that the
   await exam.reply();
   questionArrives();
   await exam.wait(1);
-  exam.server.takeRefusals();
+  expect(exam.server.takeRefusals()).toEqual([
+    { request: 'saveExamDraftAnswer', code: 'CONFLICT' },
+  ]);
 
   expect(stageOnScreen()).toBe('failed');
   await exam.press('Try again');
@@ -599,22 +601,37 @@ it('an exam page says that it loads while a question opens from the review', asy
   expect([...shown]).toEqual(['loading', 'question 1, chosen']);
 });
 
-it.each<[string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]>([
-  ['the learner looks at a question again', chosen, (exam) => exam.lookAgain()],
+it.each<
+  [
+    string,
+    () => Promise<OpenSession>,
+    (exam: OpenSession) => unknown,
+    request: string,
+  ]
+>([
+  [
+    'the learner looks at a question again',
+    chosen,
+    (exam) => exam.lookAgain(),
+    'getPracticeSessionTiming',
+  ],
   [
     'the learner asks for the next question',
     chosen,
     (exam) => exam.press('Next'),
+    'saveExamDraftAnswer',
   ],
   [
     'the learner marks a question',
     chosen,
     (exam) => exam.press('Mark for review'),
+    'setPracticeSessionQuestionMark',
   ],
   [
     'the learner opens the review',
     second,
     (exam) => exam.press('Review & Submit'),
+    'getPracticeSessionReview',
   ],
   [
     'the learner comes back to the review',
@@ -623,11 +640,13 @@ it.each<[string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]>([
       await exam.leave();
       await exam.comeBack();
     },
+    'getPracticeSessionReview',
   ],
   [
     'the learner submits the exam',
     review,
     (exam) => exam.press('Submit exam', 'Confirm submit'),
+    'finalizeExamAnswers',
   ],
 ])(
   'an exam page offers only the way out when the exam is gone and %s',
@@ -640,11 +659,13 @@ it.each<[string, () => Promise<OpenSession>, (exam: OpenSession) => unknown]>([
       },
     },
   },
-  async (_, reach, learns) => {
+  async (_, reach, learns, request) => {
     const exam = await reach();
     await exam.abandonElsewhere();
     await learns(exam);
-    exam.server.takeRefusals();
+    expect(exam.server.takeRefusals()).toEqual([
+      { request, code: 'NOT_FOUND' },
+    ]);
 
     expect(stageOnScreen()).toBe('gone');
     expect(offeredOnScreen()).toEqual(['Return to dashboard']);
