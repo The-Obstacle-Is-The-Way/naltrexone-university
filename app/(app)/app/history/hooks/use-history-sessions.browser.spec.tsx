@@ -13,7 +13,6 @@ import { useHistorySessions } from './use-history-sessions';
 const fixtureQ1Id = crypto.randomUUID();
 const fixtureSession1Id = crypto.randomUUID();
 const fixtureSession2Id = crypto.randomUUID();
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getPracticeSessionReview = vi.mocked(

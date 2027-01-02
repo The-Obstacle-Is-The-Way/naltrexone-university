@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import {
   HTTP_BAD_REQUEST,
@@ -18,21 +17,18 @@ export function createExamSubmissionHandler<TOutput>(
 ) {
   return async function submitExam(request: Request): Promise<Response> {
     if (!isFromThisSite(request))
-      return NextResponse.json(
-        { error: 'Forbidden' },
-        { status: HTTP_FORBIDDEN },
-      );
+      return Response.json({ error: 'Forbidden' }, { status: HTTP_FORBIDDEN });
 
     let input: unknown;
     try {
       input = await request.json();
     } catch {
       // Not JSON, so not from the exam page. Nothing was submitted.
-      return NextResponse.json(
+      return Response.json(
         { error: 'Bad request' },
         { status: HTTP_BAD_REQUEST },
       );
     }
-    return NextResponse.json(await finalizeExamAnswers(input));
+    return Response.json(await finalizeExamAnswers(input));
   };
 }

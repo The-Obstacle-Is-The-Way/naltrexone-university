@@ -5,15 +5,21 @@ import * as reportClientError from '@/lib/report-client-error';
 import type { QuestionOrigin } from '@/lib/routes';
 import * as practiceActions from '@/src/adapters/controllers/practice-actions';
 import type { GetPracticeSessionReviewOutput } from '@/src/application/use-cases/get-practice-session-review';
+import { createPracticeSession, createUser } from '@/src/domain/test-helpers';
 import { ok } from '@/tests/test-helpers/ok';
 import { installReportClientErrorMocks } from '@/tests/test-helpers/report-client-error-mocks';
+import {
+  connectPageTo,
+  createInMemoryServer,
+} from '../../../shared/in-memory-server-test-helpers';
+import { questionWithStem } from '../../../shared/learner-page-test-helpers';
+import { nextTurn, PageShell } from '../../../shared/page-shell-test-helpers';
 import {
   QUESTION_PAGE_QUESTION_1_ID,
   QUESTION_PAGE_QUESTION_2_ID,
 } from './question-page-model.browser.fixtures';
 import { useQuestionPageSessionNavigation } from './use-question-page-session-navigation';
 
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getPracticeSessionReview = vi.mocked(
@@ -42,7 +48,6 @@ function Probe({
     historySequence,
     historyIndex,
     isMounted: () => true,
-    startTransition: (fn) => fn(),
   });
 
   const total = output.sessionNavigation?.questions.length ?? null;
@@ -130,6 +135,57 @@ describe('useQuestionPageSessionNavigation (browser)', () => {
     await expect
       .element(screen.getByTestId('session-nav-current-was-retried'))
       .toMatchTextContent('true');
+  });
+
+  it('shows no session navigation for a question that the session does not hold', async () => {
+    const user = createUser({ id: crypto.randomUUID() });
+    const questions = [questionWithStem('First'), questionWithStem('Second')];
+    const session = createPracticeSession({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      mode: 'tutor',
+      questionIds: questions.map(({ id }) => id),
+    });
+    const server = createInMemoryServer({
+      user,
+      questions,
+      sessions: [session],
+    });
+    connectPageTo(server);
+
+    const screen = await render(<Probe slug="q-3" sessionId={session.id} />, {
+      wrapper: PageShell,
+    });
+    await expect
+      .poll(() => server.answered)
+      .toContain('getPracticeSessionReview');
+    await nextTurn();
+
+    expect(
+      screen.getByTestId('session-nav-total').element(),
+    ).toBeEmptyDOMElement();
+  });
+
+  it('reports a session that cannot be read, and shows no session navigation', async () => {
+    const offline = new Error('Failed to fetch');
+    getPracticeSessionReview.mockRejectedValue(offline);
+
+    const screen = await render(<Probe sessionId={crypto.randomUUID()} />);
+
+    await expect
+      .poll(() => vi.mocked(reportClientError.reportClientError).mock.calls)
+      .toEqual([
+        [
+          offline,
+          {
+            component: 'UseQuestionPageModel',
+            action: 'loadSessionNavigation',
+          },
+        ],
+      ]);
+    await expect
+      .element(screen.getByTestId('session-nav-total'))
+      .toBeEmptyDOMElement();
   });
 
   // BUG-408: Next.js gives each question its own page, as the keys do here.

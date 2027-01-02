@@ -11,8 +11,6 @@ import { usePracticeSessionControls } from './use-practice-session-controls';
 
 const fixtureTag1Id = crypto.randomUUID();
 
-vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getTags = vi.mocked(tagActions.getTags);

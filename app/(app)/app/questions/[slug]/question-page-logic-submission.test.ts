@@ -18,7 +18,6 @@ vi.mock('@sentry/nextjs', () => ({
 
 import {
   canSubmitQuestionAnswer,
-  createSubmitSelectedAnswerAction,
   reattemptQuestion,
   submitSelectedAnswer,
 } from '@/app/(app)/app/questions/[slug]/question-page-logic';
@@ -138,77 +137,6 @@ describe('question-page-logic', () => {
     });
   });
 
-  describe('createSubmitSelectedAnswerAction', () => {
-    it('runs submit inside startTransition', async () => {
-      const startTransition = vi.fn((fn: () => void) => fn());
-      const setLoadState = vi.fn();
-      const setSubmitResult = vi.fn();
-      const submitResult = {
-        attemptId: fixtureAttempt1Id,
-        isCorrect: true,
-        correctChoiceId: fixtureChoice1Id,
-        explanationMd: null,
-        referenceMd: null,
-        choiceExplanations: [],
-      } satisfies SubmitAnswerOutput;
-
-      const action = createSubmitSelectedAnswerAction({
-        startTransition,
-        question: createQuestionOutput(),
-        selectedChoiceId: fixtureChoice1Id,
-        questionLoadedAtMs: 0,
-        submitRequestToken: null,
-        createIdempotencyKey: () => 'idem_1',
-        setSubmitRequestToken: vi.fn(),
-        submitAnswerFn: async () => ok(submitResult),
-        nowMs: () => 1000,
-        setLoadState,
-        setSubmitResult,
-      });
-
-      await action();
-
-      expect(startTransition).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
-      expect(setSubmitResult).toHaveBeenCalledWith(submitResult);
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'ready' });
-    });
-
-    it('calls onSuccess with the submit result after a successful submit', async () => {
-      const startTransition = vi.fn((fn: () => void) => fn());
-      const setLoadState = vi.fn();
-      const setSubmitResult = vi.fn();
-      const onSuccess = vi.fn();
-      const submitResult = {
-        attemptId: fixtureAttempt1Id,
-        isCorrect: true,
-        correctChoiceId: fixtureChoice1Id,
-        explanationMd: null,
-        referenceMd: null,
-        choiceExplanations: [],
-      } satisfies SubmitAnswerOutput;
-
-      const action = createSubmitSelectedAnswerAction({
-        startTransition,
-        question: createQuestionOutput(),
-        selectedChoiceId: fixtureChoice1Id,
-        questionLoadedAtMs: 0,
-        submitRequestToken: null,
-        createIdempotencyKey: () => 'idem_1',
-        setSubmitRequestToken: vi.fn(),
-        submitAnswerFn: async () => ok(submitResult),
-        nowMs: () => 1000,
-        setLoadState,
-        setSubmitResult,
-        onSuccess,
-      });
-
-      await action();
-
-      expect(onSuccess).toHaveBeenCalledWith(submitResult);
-    });
-  });
-
   describe('submitSelectedAnswer', () => {
     it('does nothing when question is null', async () => {
       const submitAnswerFn = vi.fn(async () =>
@@ -239,19 +167,19 @@ describe('question-page-logic', () => {
     });
 
     it('submits the selected answer and updates state on success', async () => {
-      const submitAnswerFn = vi.fn(async () =>
-        ok({
-          attemptId: fixtureAttempt1Id,
-          isCorrect: true,
-          correctChoiceId: fixtureChoice1Id,
-          explanationMd: 'Because...',
-          referenceMd: null,
-          choiceExplanations: [],
-        } satisfies SubmitAnswerOutput),
-      );
+      const result = {
+        attemptId: fixtureAttempt1Id,
+        isCorrect: true,
+        correctChoiceId: fixtureChoice1Id,
+        explanationMd: 'Because...',
+        referenceMd: null,
+        choiceExplanations: [],
+      } satisfies SubmitAnswerOutput;
+      const submitAnswerFn = vi.fn(async () => ok(result));
 
       const setLoadState = vi.fn();
       const setSubmitResult = vi.fn();
+      const onSuccess = vi.fn();
 
       await submitSelectedAnswer({
         question: createQuestionOutput(),
@@ -264,6 +192,7 @@ describe('question-page-logic', () => {
         nowMs: () => 5000,
         setLoadState,
         setSubmitResult,
+        onSuccess,
       });
 
       expect(submitAnswerFn).toHaveBeenCalledWith({
@@ -272,10 +201,12 @@ describe('question-page-logic', () => {
         idempotencyKey: 'idem_1',
         timeSpentSeconds: 4,
       });
-      expect(setSubmitResult).toHaveBeenCalledWith(
-        expect.objectContaining({ isCorrect: true }),
-      );
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'ready' });
+      expect(setSubmitResult).toHaveBeenCalledWith({
+        ...result,
+        sessionId: null,
+      });
+      expect(onSuccess).toHaveBeenCalledWith(result);
+      expect(setLoadState).toHaveBeenLastCalledWith({ status: 'ready' });
     });
 
     it('mints an identity-bound idempotency key when no key is preserved', async () => {
@@ -531,6 +462,7 @@ describe('question-page-logic', () => {
       });
 
       stale = true;
+      setLoadState.mockClear();
       deferred.resolve(
         ok({
           attemptId: fixtureAttempt1Id,
@@ -544,7 +476,7 @@ describe('question-page-logic', () => {
       await promise;
 
       expect(setSubmitResult).not.toHaveBeenCalled();
-      expect(setLoadState).not.toHaveBeenCalledWith({ status: 'ready' });
+      expect(setLoadState).not.toHaveBeenCalled();
     });
 
     it('returns no state updates when unmounted during submitSelectedAnswer', async () => {
@@ -569,6 +501,7 @@ describe('question-page-logic', () => {
       });
 
       mounted = false;
+      setLoadState.mockClear();
       deferred.resolve(
         ok({
           attemptId: fixtureAttempt1Id,
@@ -582,7 +515,7 @@ describe('question-page-logic', () => {
       await promise;
 
       expect(setSubmitResult).not.toHaveBeenCalled();
-      expect(setLoadState).not.toHaveBeenCalledWith({ status: 'ready' });
+      expect(setLoadState).not.toHaveBeenCalled();
     });
 
     it('returns error state when submit throws', async () => {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
-import { vi } from 'vitest';
+import { afterEach, beforeAll, vi } from 'vitest';
 import 'vitest-browser-react';
 
 type BrowserProcess = {
@@ -30,6 +30,30 @@ vi.mock('next/link', () => ({
     children: ReactNode;
   }) => createElement('a', { href, ...props }, children),
 }));
+
+// A server action cannot run in a browser. A page test connects its page to the
+// in-memory server in app/(app)/app/shared/in-memory-server-test-helpers.ts, or
+// makes up a reply to each action that the page calls. The actions are replaced
+// here because a mock must come before any file that imports them.
+vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-feedback-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
+vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
+// The one request that is not a server action. Its own code still runs.
+vi.mock('@/app/(app)/app/shared/exam-submission', { spy: true });
+
+// A reply that a test makes up accepts anything the page sends, so the server's
+// own input check sees every request too.
+let failOnRefusedPageRequests: () => Promise<void>;
+beforeAll(async () => {
+  // Not a static import: this code reads the process that is set above.
+  ({ failOnRefusedPageRequests } = await import(
+    '@/tests/shared/refused-page-requests'
+  ));
+});
+afterEach(() => failOnRefusedPageRequests());
 
 const VITEST_MOTION_STYLE_ID = 'vitest-motion-style';
 

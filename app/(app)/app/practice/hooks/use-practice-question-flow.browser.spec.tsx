@@ -11,11 +11,9 @@ import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import { usePracticeQuestionFlow } from './use-practice-question-flow';
 
+const fixtureQuestion1Id = crypto.randomUUID();
 const fixtureAttempt1Id = crypto.randomUUID();
 const fixtureChoice1Id = crypto.randomUUID();
-
-vi.mock('@/src/adapters/controllers/bookmark-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/question-actions', { spy: true });
 
 const getBookmarkQuestionIds = vi.mocked(
   bookmarkActions.getBookmarkQuestionIds,
@@ -140,6 +138,7 @@ describe('usePracticeQuestionFlow (browser)', () => {
     getNextQuestion.mockResolvedValue(
       ok(
         createNextQuestion({
+          questionId: fixtureQuestion1Id,
           slug: 'question-1',
           stemMd: 'What is the best next step?',
         }),
@@ -165,10 +164,12 @@ describe('usePracticeQuestionFlow (browser)', () => {
       .toMatchTextContent('2');
   });
 
-  it('uses transition pending state for answer submit without switching to loading status', async () => {
+  it('is pending, not loading, while it sends an answer', async () => {
     const deferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
 
-    getNextQuestion.mockResolvedValue(ok(createNextQuestion()));
+    getNextQuestion.mockResolvedValue(
+      ok(createNextQuestion({ questionId: fixtureQuestion1Id })),
+    );
     getBookmarkQuestionIds.mockResolvedValue(ok({ questionIds: [] }));
     submitAnswer.mockImplementation(async () => deferred.promise);
 

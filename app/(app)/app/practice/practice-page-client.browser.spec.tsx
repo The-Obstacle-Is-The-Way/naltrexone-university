@@ -7,9 +7,6 @@ import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { ok } from '@/tests/test-helpers/ok';
 import PracticePageClient from './practice-page-client';
 
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
-
 const startPracticeSession = vi.mocked(practiceActions.startPracticeSession);
 
 beforeEach(() => {

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
-  createLoadNextQuestionAction,
   type LoadState,
+  loadNextQuestion,
   type PracticeFilters,
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/practice-page-logic';
 import { useQuestionFlowCore } from '@/app/(app)/app/practice/shared/use-question-flow-core';
+import { runReportedAsyncAction } from '@/app/(app)/app/shared/reported-async-action';
 import type { ShownAnswer } from '@/app/(app)/app/shared/shown-answer';
-import { runTransitionedAsyncAction } from '@/app/(app)/app/shared/transitioned-async-action';
 import {
   type ChoiceSelectionOrigin,
   shouldCommitChoiceSelection,
@@ -73,7 +73,7 @@ export function usePracticeQuestionAnswerFlow(
     submitResult,
     loadState,
     isPending,
-    startTransition,
+    runInForeground,
     questionLoadedAt,
     submitRequestToken,
     setLoadState,
@@ -91,12 +91,17 @@ export function usePracticeQuestionAnswerFlow(
   } = useQuestionFlowCore({ isMounted: input.isMounted });
   const questionAreaRef = useRef<HTMLElement | null>(null);
   const pendingFocusAfterError = useRef(false);
-  const commitInFlightRef = useRef(false);
+  const commitInFlightRef = useRef<Promise<void> | null>(null);
 
-  const onTryAgain = useMemo(
-    () =>
-      createLoadNextQuestionAction({
-        startTransition,
+  const onTryAgain = useCallback(() => {
+    void runInForeground(async () => {
+      // The learner can be back, or choose another status, before their answer
+      // is stored. Next does not hold this read back until then (BUG-417).
+      if (commitInFlightRef.current) {
+        setLoadState({ status: 'loading' });
+        await commitInFlightRef.current;
+      }
+      await loadNextQuestion({
         getNextQuestionFn: input.getNextQuestionFn,
         filters: input.filters,
         nowMs: Date.now,
@@ -109,22 +114,22 @@ export function usePracticeQuestionAnswerFlow(
         createRequestSequenceId,
         isLatestRequest,
         isMounted,
-      }),
-    [
-      createRequestSequenceId,
-      input.filters,
-      input.getNextQuestionFn,
-      isLatestRequest,
-      isMounted,
-      setLoadState,
-      setQuestion,
-      setQuestionLoadedAt,
-      setSelectedChoiceId,
-      setSubmitRequestToken,
-      setSubmitResult,
-      startTransition,
-    ],
-  );
+      });
+    });
+  }, [
+    createRequestSequenceId,
+    input.filters,
+    input.getNextQuestionFn,
+    isLatestRequest,
+    isMounted,
+    setLoadState,
+    setQuestion,
+    setQuestionLoadedAt,
+    setSelectedChoiceId,
+    setSubmitRequestToken,
+    setSubmitResult,
+    runInForeground,
+  ]);
 
   useEffect(onTryAgain, [onTryAgain]);
 
@@ -145,35 +150,37 @@ export function usePracticeQuestionAnswerFlow(
     (choiceId: string | null) => {
       if (commitInFlightRef.current) return Promise.resolve();
 
-      commitInFlightRef.current = true;
-      return runTransitionedAsyncAction({
-        startTransition,
-        run: () =>
-          submitAnswerForQuestion({
-            question,
-            selectedChoiceId: choiceId,
-            questionLoadedAtMs: questionLoadedAt,
-            submitRequestToken,
-            createIdempotencyKey,
-            setSubmitRequestToken,
-            submitAnswerFn: input.submitAnswerFn,
-            nowMs: Date.now,
-            setLoadState,
-            setSubmitResult,
-            onSuccess: input.onQuestionAnswered,
-            createRequestSequenceId,
-            isLatestRequest,
-            isMounted,
-          }),
-        onUnhandledError: (error) => {
-          reportClientError(error, {
-            component: 'UsePracticeQuestionAnswerFlow',
-            action: 'submitAnswer',
-          });
-        },
-      }).finally(() => {
-        commitInFlightRef.current = false;
+      const commit = runInForeground(() =>
+        runReportedAsyncAction({
+          run: () =>
+            submitAnswerForQuestion({
+              question,
+              selectedChoiceId: choiceId,
+              questionLoadedAtMs: questionLoadedAt,
+              submitRequestToken,
+              createIdempotencyKey,
+              setSubmitRequestToken,
+              submitAnswerFn: input.submitAnswerFn,
+              nowMs: Date.now,
+              setLoadState,
+              setSubmitResult,
+              onSuccess: input.onQuestionAnswered,
+              createRequestSequenceId,
+              isLatestRequest,
+              isMounted,
+            }),
+          onUnhandledError: (error) => {
+            reportClientError(error, {
+              component: 'UsePracticeQuestionAnswerFlow',
+              action: 'submitAnswer',
+            });
+          },
+        }),
+      ).finally(() => {
+        commitInFlightRef.current = null;
       });
+      commitInFlightRef.current = commit;
+      return commit;
     },
     [
       createRequestSequenceId,
@@ -188,7 +195,7 @@ export function usePracticeQuestionAnswerFlow(
       setLoadState,
       setSubmitRequestToken,
       setSubmitResult,
-      startTransition,
+      runInForeground,
     ],
   );
 

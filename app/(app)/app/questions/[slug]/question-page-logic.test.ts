@@ -13,7 +13,6 @@ vi.mock('@sentry/nextjs', () => ({
 }));
 
 import {
-  createLoadQuestionAction,
   loadQuestion,
   normalizeReviewIdentifiers,
   sessionNavigationQuestions,
@@ -353,31 +352,6 @@ describe('question-page-logic', () => {
           action: 'loadQuestion',
         },
       });
-    });
-  });
-
-  describe('createLoadQuestionAction', () => {
-    it('runs load inside startTransition', async () => {
-      const startTransition = vi.fn((fn: () => void) => fn());
-      const setLoadState = vi.fn();
-
-      const action = createLoadQuestionAction({
-        slug: 'q-1',
-        startTransition,
-        getQuestionBySlugFn: async () => ok(createQuestionOutput()),
-        nowMs: () => 1234,
-        setLoadState,
-        setSelectedChoiceId: vi.fn(),
-        setSubmitResult: vi.fn(),
-        setSubmitRequestToken: vi.fn(),
-        setQuestionLoadedAt: vi.fn(),
-        setQuestion: vi.fn(),
-      });
-
-      action();
-
-      expect(startTransition).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
     });
   });
 });

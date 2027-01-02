@@ -612,6 +612,8 @@ Active exam sessions defer correctness until `Review & Submit`, so the footer is
 
 All active exam footer buttons live in `data-testid="exam-action-primary-group"`; there is no footer right group. `data-testid="exam-action-cta-group"` and `data-testid="exam-action-secondary-group"` are intentionally absent after DEBT-380. Mark for review continues to live in the question header rail.
 
+In an exam, `Next` stays disabled until the question navigator has loaded or failed: only the navigator knows which question follows. In every mode, the page takes no pointer press for 0.3 seconds after a question has loaded, or after something above the question has moved it (`usePressGuard`). So neither the second of two quick presses on `Next` nor a press on a choice that has just moved chooses an answer. Nothing looks disabled meanwhile, and the keyboard works at once.
+
 ### Header Rail / Persistent Header Actions
 
 **Source:** header action rail in `PracticeView` (`data-testid="question-header-actions"`)
@@ -723,19 +725,28 @@ Transient feedback notification via `useNotification()`.
 
 **Region positioning:**
 ```
-pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4
+pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4
 ```
 
 **Shell:**
 ```
-block rounded-xl border px-4 py-3 text-sm shadow-sm
+block overflow-hidden rounded-xl border bg-card text-foreground text-sm shadow-sm
 ```
 
-| Tone | Border + Background |
-|------|-------------------|
-| `info` | `border-border bg-card text-foreground dark:border-foreground/40` |
-| `success` | `border-success/60 bg-success/10 text-foreground` |
-| `error` | `border-destructive bg-destructive/10 text-foreground` |
+**Text, inside the shell:**
+```
+block px-4 py-3
+```
+
+| Tone | Shell border | Tint, on the text |
+|------|--------------|-------------------|
+| `info` | `border-border dark:border-foreground/40` | none |
+| `success` | `border-success/60` | `bg-success/10` |
+| `error` | `border-destructive` | `bg-destructive/10` |
+
+The shell stays solid. A toast lies over the page, and a tint alone lets the page's text through.
+
+**Duration:** 1.5 seconds plus 70 ms for each character, so a longer message stays longer. `durationMs` overrides it.
 
 **Source:** `components/ui/notification-provider.tsx`
 
@@ -1461,7 +1472,7 @@ Four tiers, cleanly separated by element type:
 | Layer | Class | Used By | Source |
 |------|-------|---------|--------|
 | Overlays + popovers | `z-50` | AlertDialog overlay/content, SelectContent, DropdownMenu content/sub-content | `components/ui/alert-dialog.tsx:39`, `components/ui/alert-dialog.tsx:57`, `components/ui/select.tsx:59`, `components/ui/dropdown-menu.tsx:45`, `components/ui/dropdown-menu.tsx:233` |
-| Notifications | `z-50` | Toast region | `components/ui/notification-provider.tsx:125` |
+| Notifications | `z-50` | Toast region | `components/ui/notification-provider.tsx` |
 
 **Known limitation:** Since all overlays and toasts share `z-50`, a toast fired while a dialog is open can render behind the dialog overlay. Tracked as out-of-scope in DEBT-250. So show an open dialog's errors inside it (BUG-322, BUG-410).
 

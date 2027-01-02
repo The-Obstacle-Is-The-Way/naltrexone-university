@@ -18,8 +18,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
-
 const getPracticeSessionReview = vi.mocked(
   practiceActions.getPracticeSessionReview,
 );

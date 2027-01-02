@@ -6,7 +6,6 @@ import {
   getPostgresErrorCode,
   toRollbackCertainPersistenceError,
 } from '@/src/adapters/repositories/postgres-errors';
-import type { DrizzleDb } from '@/src/adapters/shared/database-types';
 import {
   SERVER_SPAN_FAMILIES,
   startServerSpan,
@@ -59,9 +58,9 @@ import {
   SubmitQuestionReportUseCase,
 } from '@/src/application/use-cases';
 import type {
-  ContainerPrimitives,
   GatewayFactories,
   RepositoryFactories,
+  ServerPrimitives,
   UseCaseFactories,
 } from './types';
 
@@ -105,9 +104,9 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function runPracticeSessionStateWriteTransaction<T>(
-  primitives: ContainerPrimitives,
-  action: (tx: DrizzleDb) => Promise<T>,
+async function runPracticeSessionStateWriteTransaction<T, TDb>(
+  primitives: ServerPrimitives<TDb>,
+  action: (tx: TDb) => Promise<T>,
   options?: { classifyStatementCancellation?: boolean },
 ): Promise<T> {
   // This is intentionally separate from the generic adapter retry helper: each
@@ -124,7 +123,7 @@ async function runPracticeSessionStateWriteTransaction<T>(
     try {
       return await primitives.db.transaction(async (tx) => {
         try {
-          return await action(tx as unknown as DrizzleDb);
+          return await action(tx);
         } catch (error) {
           const rollbackCertainError = options?.classifyStatementCancellation
             ? toRollbackCertainPersistenceError(error, {
@@ -165,9 +164,9 @@ async function runPracticeSessionStateWriteTransaction<T>(
   });
 }
 
-export function createUseCaseFactories(input: {
-  primitives: ContainerPrimitives;
-  repositories: RepositoryFactories;
+export function createUseCaseFactories<TDb>(input: {
+  primitives: ServerPrimitives<TDb>;
+  repositories: RepositoryFactories<TDb>;
   gateways: GatewayFactories;
 }): UseCaseFactories {
   const { primitives, repositories, gateways } = input;

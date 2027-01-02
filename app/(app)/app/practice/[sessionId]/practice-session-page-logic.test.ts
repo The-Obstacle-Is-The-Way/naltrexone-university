@@ -18,7 +18,6 @@ vi.mock('@sentry/nextjs', () => ({
 }));
 
 import {
-  createLoadNextQuestionAction,
   loadNextQuestion,
   submitAnswerForQuestion,
 } from '@/app/(app)/app/practice/[sessionId]/practice-session-page-logic';
@@ -396,35 +395,6 @@ describe('practice-session-page-logic', () => {
       expect(setSubmitRequestToken).toHaveBeenCalledTimes(1);
       expect(setSessionInfo).not.toHaveBeenCalled();
       expect(setLoadState).not.toHaveBeenCalledWith({ status: 'ready' });
-    });
-  });
-
-  describe('createLoadNextQuestionAction', () => {
-    it('runs load inside startTransition', () => {
-      const startTransition = vi.fn((fn: () => void) => fn());
-      const setLoadState = vi.fn();
-
-      const action = createLoadNextQuestionAction({
-        ...createRequestSequencing(),
-        sessionId: fixtureSession1Id,
-        startTransition,
-        getSessionQuestionFn: async () =>
-          sessionQuestionResult(createFixtureNextQuestion()),
-        nowMs: () => 0,
-        setLoadState,
-        setSelectedChoiceId: vi.fn(),
-        setSubmitResult: vi.fn(),
-        setSubmitRequestToken: vi.fn(),
-        setQuestionLoadedAt: vi.fn(),
-        setQuestion: vi.fn(),
-        setSessionInfo: vi.fn(),
-        setUnavailableItem: vi.fn(),
-      });
-
-      action();
-
-      expect(startTransition).toHaveBeenCalledTimes(1);
-      expect(setLoadState).toHaveBeenCalledWith({ status: 'loading' });
     });
   });
 

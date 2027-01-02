@@ -5,6 +5,7 @@ import type {
   LoadState,
   SessionUnansweredReveal,
 } from '@/app/(app)/app/questions/[slug]/question-page-logic';
+import type { RunInForeground } from '@/app/(app)/app/shared/hooks/use-foreground-requests';
 import * as reportClientError from '@/lib/report-client-error';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import * as questionViewActions from '@/src/adapters/controllers/question-view-actions';
@@ -21,7 +22,6 @@ import {
 } from './question-page-model.browser.fixtures';
 import { useQuestionPagePreviousAttempt } from './use-question-page-previous-attempt';
 
-vi.mock('@/src/adapters/controllers/question-view-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getPreviousAttempt = vi.mocked(questionViewActions.getPreviousAttempt);
@@ -55,6 +55,8 @@ const savedAnswer: GetPreviousAttemptOutput = {
   choiceExplanations: [],
   answeredAt: '2026-02-01T00:00:00.000Z',
 };
+
+const runInForeground: RunInForeground = (request) => request();
 
 function Probe({
   mode,
@@ -96,7 +98,7 @@ function Probe({
     setSubmitResult,
     setSessionUnansweredReveal,
     isMounted: () => true,
-    startTransition: (fn) => fn(),
+    runInForeground,
   });
 
   onRender?.({

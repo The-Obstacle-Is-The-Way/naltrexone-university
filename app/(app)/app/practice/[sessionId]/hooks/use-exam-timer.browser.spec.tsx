@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { advanceClockTo } from '@/tests/test-helpers/advance-clock-to';
 import { createDeferred } from '@/tests/test-helpers/create-deferred';
 import { type UseExamTimerInput, useExamTimer } from './use-exam-timer';
 
@@ -576,7 +577,7 @@ describe('useExamTimer', () => {
       await screen
         .getByRole('button', { name: 'move-deadline-future' })
         .click();
-      await vi.advanceTimersByTimeAsync(1_000);
+      await advanceClockTo('2026-05-22T12:00:36.000Z');
       await expect
         .element(screen.getByTestId('milestone'))
         .toMatchTextContent(/^$/);
@@ -588,7 +589,7 @@ describe('useExamTimer', () => {
 
     await expect
       .element(screen.getByTestId('remaining'))
-      .toHaveTextContent('289');
+      .toHaveTextContent('285');
     await expect
       .element(screen.getByTestId('milestone'))
       .toMatchTextContent(/^$/);

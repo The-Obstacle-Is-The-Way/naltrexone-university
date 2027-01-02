@@ -501,20 +501,13 @@ export function usePracticeSessionPageModel(
     };
   }, [recoverSessionView]);
 
-  const openSession = useCallback(() => {
-    // The read runs in a transition, and React holds back what one sets until
-    // Next has the reply. Show that it is loading first.
-    questionFlow.setLoadState({ status: 'loading' });
-    questionFlow.onTryAgain();
-  }, [questionFlow.onTryAgain, questionFlow.setLoadState]);
-
   function startVisit() {
     const kept = keptRef.current;
     keptRef.current = null;
     // A kept question goes on as it was. At zero the timer has already sent
     // its choice, and a question read would grade the exam without it.
     if (kept === 'review') reviewStage.resumeReview();
-    else if (kept === null) openSession();
+    else if (kept === null) questionFlow.onTryAgain();
   }
 
   // Next keeps hidden routes mounted. Clear this visit on departure so its
@@ -571,14 +564,9 @@ export function usePracticeSessionPageModel(
       return;
     }
 
-    if (!questionFlow.question) {
-      openSession();
-      return;
-    }
-
     // An exam question still on screen after a failed load may hold an
     // unsaved choice, which loading would drop.
-    if (questionFlow.question.session?.mode === 'exam') {
+    if (questionFlow.question?.session?.mode === 'exam') {
       questionFlow.onNavigateQuestion(questionFlow.question.questionId);
       return;
     }
@@ -588,7 +576,6 @@ export function usePracticeSessionPageModel(
     sessionId,
     onReviewEnded,
     isMounted,
-    openSession,
     questionFlow.onNavigateQuestion,
     questionFlow.onTryAgain,
     questionFlow.question,

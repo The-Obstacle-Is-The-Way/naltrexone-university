@@ -13,8 +13,6 @@ import { ok } from '@/tests/test-helpers/ok';
 import { installReportClientErrorMocks } from '@/tests/test-helpers/report-client-error-mocks';
 import { usePracticeSessionControls } from './use-practice-session-controls';
 
-vi.mock('@/src/adapters/controllers/tag-actions', { spy: true });
-vi.mock('@/src/adapters/controllers/practice-actions', { spy: true });
 vi.mock('@/lib/report-client-error', { spy: true });
 
 const getTags = vi.mocked(tagActions.getTags);

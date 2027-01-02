@@ -184,7 +184,7 @@ describe('usePracticeSessionPageModel (browser)', () => {
     );
   });
 
-  it('uses transition pending state for session answer submit without switching to loading status', async () => {
+  it('is pending, not loading, while it sends an answer', async () => {
     const deferred = createDeferred<ActionResult<SubmitAnswerOutput>>();
 
     getSessionQuestionMock.mockResolvedValue(

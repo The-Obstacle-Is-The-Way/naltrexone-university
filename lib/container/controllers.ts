@@ -1,14 +1,14 @@
 import type {
-  ContainerPrimitives,
   ControllerFactories,
   GatewayFactories,
   RepositoryFactories,
+  ServerPrimitives,
   UseCaseFactories,
 } from './types';
 
-export function createControllerFactories(input: {
-  primitives: ContainerPrimitives;
-  repositories: RepositoryFactories;
+export function createControllerFactories<TDb>(input: {
+  primitives: ServerPrimitives<TDb>;
+  repositories: RepositoryFactories<TDb>;
   gateways: GatewayFactories;
   useCases: UseCaseFactories;
   getSessionClerkUserId: () => Promise<string | null>;
