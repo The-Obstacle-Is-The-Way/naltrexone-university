@@ -5,7 +5,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 **Now** — 2027-01-01.
 - **Next.** DEBT-540's first mutation wave.
 - **Practice.** Verify BUG-415, BUG-416 and BUG-417 through promotion by 2027-01-12, and DEBT-558 and DEBT-560 by 2027-01-15.
-- **Alerts.** Verify DEBT-559 through promotion by 2027-01-15.
+- **Alerts.** Verify DEBT-559 and BUG-418 through promotion by 2027-01-15.
 - **Paying.** Verify BUG-411, BUG-413 and BUG-414 through the owner's payment check and promotion by 2027-01-15.
 - **Dated checks.** Ship DEBT-555's driver update from 2027-01-02 and before 2027-01-07, then read its advisory on 2027-01-08. DEBT-554's v4 release, BUG-391's 100 CI runs, DEBT-414 F21's first tagged report and BUG-398's production check are due 2027-01-12. DEBT-511's count and DEBT-561 are due 2027-02-12.
 - **Launch review.** Review the Vercel project pause before the first live sale or a big announcement (DEBT-512). Check tax and exam timing (DEBT-550, DEBT-551). The owner and counsel still have the [response to unrecoverable consent and the cancellation review](../business/README.md#before-the-first-live-sale) (DEBT-414 Q1 and Q6).
@@ -26,6 +26,7 @@ Open bugs and debt that a change to this repository can fix. Each has one file, 
 |[BUG-415](./bug-415-feedback-on-an-answer-outside-the-session.md)|Feedback fails on an answer given outside the session|P3|Verifying — promotion remains; due 2027-01-12|
 |[BUG-416](./bug-416-messages-are-see-through.md)|Messages at the bottom of the page are see-through|P3|Verifying — promotion remains; due 2027-01-12|
 |[BUG-417](./bug-417-buttons-wait-for-background-reads.md)|A practice page's buttons wait for its background reads|P3|Verifying — promotion remains; due 2027-01-12|
+|[BUG-418](./bug-418-address-with-a-file-ending-skips-sign-in.md)|An address with a file ending skips the sign-in check|P4|Verifying — promotion remains; due 2027-01-15|
 |[DEBT-414](./debt-414-public-legal-pages-privacy-terms.md)|Trial dates, renewal notices and delivery evidence|P1|Open — F19a before the first annual notice window, F21 tag check due 2027-01-12|
 |[DEBT-502](./debt-502-account-identity-and-action-hardening.md)|Rare account states can lock a person out, and payment actions expose test seams|P3|Open — ship items 3, 1, 2 by 39 days before the first annual renewal or monthly renewal crossing twelve months, dated from DEBT-511|
 |[DEBT-511](./debt-511-legal-notices-use-a-stored-email-clerk-may-have-changed.md)|Legal notices go to a stored email that Clerk may have changed|P2|Open — refresh before queuing (option B) after DEBT-502 items 3 and 2, ship 39 days before the first qualifying renewal, owner’s count due 2027-02-12|
