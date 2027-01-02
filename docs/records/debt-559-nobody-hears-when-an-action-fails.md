@@ -73,7 +73,6 @@ Option 1, in two steps. Each is a pull request of its own. They go live together
 6. **Webhooks** that pass their signature check and then fail raise `webhook_failed.<provider>`. Nobody but the provider can send those. Two failures before that check count too, because they are ours: our limiter cannot count the request, or Resend's signing secret is missing. A wrong signature, or too many requests, raises nothing.
 7. **Terms that always seem to have changed.** Subscribe and adding a card refuse terms that changed after the page showed them, and the page then shows the new ones. A page that always shows old terms would refuse everyone, and no test would notice: a stored page with a trial offer works for its first 50 minutes. So a second such refusal of the same learner within half an hour raises `page_shows_old_terms.<request>`. Two tabs that were both open since before the change can set it off too. That is rare, and the guide says so.
 8. **History's Next.** Step 1 stops an address at the last place that the server reads. So for a learner with more than 10,020 answers or sessions, **Next** showed that same page again. It is no longer offered there.
-
 9. **Text that the database cannot hold** is refused before any other code runs: a NUL character, or half of an emoji. Otherwise the database fails on it, and seven requests would blame us for a made-up one. The check sits in `createAction`, so a new request cannot forget it. None of our pages sends such text.
 
 **Limits.**
@@ -98,7 +97,8 @@ Option 1, in two steps. Each is a pull request of its own. They go live together
 - [x] Step 2. A reply that breaks our own check reads "Internal error" and raises the alert of a failure, and so does a repeat of the same request.
 - [x] Step 2. An alert when a purchase went through and its page failed, and none for a made-up or unfinished one. One for each provider whose signed webhook fails, and none for a wrong signature.
 - [x] Step 2. Changed terms raise no alert the first time, nor for two learners once each, and one the second time for the same learner.
-- [x] Step 2. The app's own routes and actions, against the real database: a request that fails, terms refused twice, and a webhook of each provider each count their alert. 49 planted mistakes, one at a time, all fail a test.
+- [x] Step 2. The app's own routes and actions, against the real database: a request that fails, terms refused twice, and a webhook of each provider each count their alert. 67 planted mistakes, one at a time, all fail a test.
+- [x] Step 2. What its review found, each with a test that failed first: an alert when a completed purchase ends in any error; one that still names what failed when the database counts it late, also behind a real lock; and a refusal, not a failure of ours, for text that Postgres cannot hold.
 - [ ] Step 2. After its promotion, the log of the first day holds no alert that nobody can explain.
 
 ## Related
