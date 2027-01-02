@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod';
+import { ZodError, type ZodType } from 'zod';
 import type { LoadContainerFn } from '@/lib/controller-helpers';
 import {
   type RefusedRequest,
@@ -83,11 +83,14 @@ export function createAction<
       options?.reportRefusal ??
       (depsSource === 'default_container' ? reportRefusedRequest : undefined);
 
-    async function fail(error: unknown): Promise<ActionResult<never>> {
-      const reply = handleError(error, {
+    const toReply = (error: unknown) =>
+      handleError(error, {
         action,
         ...(options?.logger ? { logger: options.logger } : {}),
       });
+
+    async function fail(error: unknown): Promise<ActionResult<never>> {
+      const reply = toReply(error);
       const fault = pageFault(action, reply);
       if (fault) await reportRefusal?.(fault);
       return reply;
@@ -103,7 +106,9 @@ export function createAction<
       });
       return ok(output);
     } catch (error) {
-      return fail(error);
+      // The request passed its check, so what a schema refuses from here on is
+      // our own reply, not what the page sent.
+      return error instanceof ZodError ? toReply(error) : fail(error);
     }
   };
 }

@@ -61,7 +61,7 @@ function windowStart(nowMs: number): number {
  */
 export class LocalAlertCooldown {
   private readonly lastAdmittedAt = new Map<OperationalAlertKind, number>();
-  private refusedRequests = { window: 0, admitted: 0 };
+  private readonly refusedRequestsByWindow = new Map<number, number>();
 
   admit(kind: OperationalAlertKind, nowMs: number): boolean {
     const last = this.lastAdmittedAt.get(kind);
@@ -78,14 +78,12 @@ export class LocalAlertCooldown {
   }
 
   admitRefusedRequest(nowMs: number): boolean {
+    // An alert can wait for the shared limiter until the next window has begun.
+    // It still counts in its own, so both counts stay: four numbers a day.
     const window = windowStart(nowMs);
-    if (window > this.refusedRequests.window) {
-      this.refusedRequests = { window, admitted: 0 };
-    }
-    if (this.refusedRequests.admitted === REFUSED_REQUEST_ALERTS_PER_WINDOW) {
-      return false;
-    }
-    this.refusedRequests.admitted += 1;
+    const admitted = this.refusedRequestsByWindow.get(window) ?? 0;
+    if (admitted === REFUSED_REQUEST_ALERTS_PER_WINDOW) return false;
+    this.refusedRequestsByWindow.set(window, admitted + 1);
     return true;
   }
 }

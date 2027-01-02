@@ -1,6 +1,6 @@
 # DEBT-559: A Button Can Fail for Every Learner and Nobody Hears
 
-**Status:** In Progress — promote step 1's alert on refused requests, then build step 2; due 2027-01-05
+**Status:** In Progress — promote step 1's alert on refused requests, due 2027-01-05; then build step 2 by 2027-01-15
 **Priority:** P2
 **Date:** 2027-01-01
 
@@ -57,9 +57,9 @@ Option 1, in two steps. Each is a pull request of its own.
 6. **Every refusal writes one warning to the log:** the request, our own message and the names of the refused fields. Never what was sent.
 7. **The alert goes out only for a signed-in visitor,** read from the request by Clerk's `auth()`. Anyone can send a malformed request to a public page.
 8. **The alert is sent after the reply** (Next's `after`), so the learner does not wait for it. If the sign-in check, `after`, the log or the alert fails, the reply stays as it was.
-9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored, and History's place stops at the last one the server takes.
+9. **Addresses.** The practice page with an address that is not an ID, and a question page with a slug that is too long, say that the page does not exist. A broken `attemptId` or `sessionId` in a question's address is ignored. History's place stops at the last one the server takes, and **Next** is no longer offered there.
 
-**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and it sets off step 1's alert. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
+**Step 2, by 2027-01-15: failures.** The same place raises `page_request_failed` when a request fails with an internal or Stripe error a second time in a day. One brief failure needs nobody. If the counter itself cannot be read, one alert without a name goes out, since every request would fail that way. A reply of ours that breaks our own check becomes an internal error. Until then the learner reads "Invalid input" for it, though their request may have been carried out, and nobody hears of it: step 1's alert leaves it out, since the page sent nothing wrong. The same counter also counts "the offer changed" on Subscribe and adding a card. A page that shows the current terms is refused for that once at most, so a page that always shows old ones would otherwise fail in silence. This step also decides what should happen when one provider's webhooks keep failing their signature check: a wrong secret refuses every delivery, and only the log shows it.
 
 **Limits.**
 

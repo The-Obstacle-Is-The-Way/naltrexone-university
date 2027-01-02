@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildHistorySessionsHref } from '@/app/(app)/app/history/history-search-params';
 import type { ActionResult } from '@/src/adapters/controllers/action-result';
 import type { GetSessionHistoryOutput } from '@/src/adapters/controllers/practice-controller';
+import { MAX_PAGINATION_OFFSET } from '@/src/adapters/shared/validation-limits';
 import { createSessionHistoryRow as createSessionHistoryRowShared } from '@/src/application/test-helpers/view-rows';
 import { findAnchorByHref, parseHtml } from '@/tests/shared/dom-helpers';
 
@@ -201,6 +202,28 @@ describe('HistorySessionsTab', () => {
     expect(nextClassName).toContain('no-underline');
     expect(nextClassName).toContain('hover:text-foreground');
     expect(nextClassName).toContain('hover:no-underline');
+  });
+
+  it('offers no Next past the last place that the server reads', () => {
+    const linksAt = (offset: number) => {
+      const result: SessionHistoryResult = {
+        ok: true,
+        data: {
+          rows: [makeSessionHistoryRow({ sessionId: fixtureSession1Id })],
+          total: 2 * MAX_PAGINATION_OFFSET,
+          limit: 20,
+          offset,
+        },
+      };
+      const doc = parseHtml(
+        renderToStaticMarkup(<HistorySessionsTab result={result} />),
+      );
+      return Array.from(doc.querySelectorAll('a'), (link) => link.textContent);
+    };
+
+    expect(linksAt(MAX_PAGINATION_OFFSET - 20)).toContain('Next');
+    expect(linksAt(MAX_PAGINATION_OFFSET)).not.toContain('Next');
+    expect(linksAt(MAX_PAGINATION_OFFSET)).toContain('Previous');
   });
 
   it('renders the session summary as a primary review link when a first question exists', () => {
