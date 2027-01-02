@@ -1,16 +1,13 @@
 import { type ZodError, z } from 'zod';
-import { logger as appLogger } from '@/lib/logger';
-import {
-  loadContainerOperationalAlerts,
-  raiseOperationalAlert,
-} from '@/lib/operational-alerts';
 import { getSessionClerkUserId } from '@/lib/session-clerk-user-id';
-import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import type { Logger } from '@/src/application/ports/logger';
-import type {
-  OperationalAlerts,
-  PageRequest,
-} from '@/src/application/ports/operational-alerts';
+import type { PageRequest } from '@/src/application/ports/operational-alerts';
+import {
+  type AfterReplyDeps,
+  alertAfterReply,
+  appAfterReplyDeps,
+  withoutFailing,
+} from './alert-after-reply';
 
 export type RefusedRequest = {
   request: PageRequest;
@@ -37,22 +34,12 @@ export function incompleteForm(
 
 export type ReportRefusal = (refused: RefusedRequest) => Promise<void>;
 
-type ReportDeps = {
+type ReportDeps = AfterReplyDeps & {
   getSessionClerkUserId: () => Promise<string | null>;
-  runAfterReply: (work: () => Promise<void>) => Promise<void>;
-  loadAlerts: () => Promise<OperationalAlerts>;
   logger: Pick<Logger, 'warn' | 'error'>;
 };
 
-const defaultDeps: ReportDeps = {
-  getSessionClerkUserId,
-  async runAfterReply(work) {
-    const { after } = await import('next/server');
-    after(work);
-  },
-  loadAlerts: loadContainerOperationalAlerts,
-  logger: appLogger,
-};
+const defaultDeps: ReportDeps = { ...appAfterReplyDeps, getSessionClerkUserId };
 
 /**
  * DEBT-559: the server refused what one of our pages or forms sent. Learners
@@ -63,30 +50,14 @@ const defaultDeps: ReportDeps = {
  * visitor, since anyone can send a made-up request to a public page. Nothing
  * here can fail the caller, who has a reply to give.
  */
-export async function reportRefusedRequest(
+export function reportRefusedRequest(
   refused: RefusedRequest,
   deps: ReportDeps = defaultDeps,
 ): Promise<void> {
-  try {
+  const { request } = refused;
+  return withoutFailing(deps.logger, { request }, async () => {
     deps.logger.warn(refused, 'page_request_refused');
     if (!(await deps.getSessionClerkUserId())) return;
-    await deps.runAfterReply(() =>
-      raiseOperationalAlert(
-        deps.loadAlerts,
-        `page_request_refused.${refused.request}`,
-      ),
-    );
-  } catch (error) {
-    try {
-      deps.logger.error(
-        {
-          request: refused.request,
-          error: projectSafeErrorDiagnostics(error),
-        },
-        'page_request_refusal_not_reported',
-      );
-    } catch {
-      // A report that cannot be made must not change the caller's reply.
-    }
-  }
+    await alertAfterReply(`page_request_refused.${request}`, deps);
+  });
 }

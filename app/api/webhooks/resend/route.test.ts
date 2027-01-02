@@ -5,6 +5,7 @@ import {
   type ResendWebhookRouteContainer,
 } from '@/app/api/webhooks/resend/handler';
 import { createResendWebhookVerifier } from '@/src/adapters/gateways/resend-webhook-verifier';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 import {
   createTransactionalEmailPayloadSnapshot,
   getRenewalNoticeProviderIdempotencyKey,
@@ -107,10 +108,17 @@ async function setup({
           alerts,
         ),
   };
+  const failures: FailedWebhookKind[] = [];
   return {
-    POST: createResendWebhookHandler(() => container),
+    POST: createResendWebhookHandler(
+      () => container,
+      async (kind) => {
+        failures.push(kind);
+      },
+    ),
     deliveries,
     alerts,
+    failures,
     logger,
   };
 }
@@ -294,5 +302,36 @@ describe('POST /api/webhooks/resend', () => {
     await expect(deliveries.findById(deliveryId)).resolves.toMatchObject({
       status: 'accepted',
     });
+  });
+
+  // DEBT-559: the failure is ours, so the owner hears of it. Anyone can send a
+  // bad signature, so nobody hears of that.
+  it.each([
+    ['a report that we fail', { recordingFails: true }],
+    ['a report that we cannot count', { rateLimiterFails: true }],
+    ['any report while the webhook is not configured', { configured: false }],
+  ])('alerts about %s', async (_case, options) => {
+    const { POST, failures } = await setup(options);
+
+    await POST(signedRequest(delivered));
+
+    expect(failures).toEqual(['webhook_failed.resend']);
+  });
+
+  it('alerts about a signed report that we cannot read', async () => {
+    const { POST, failures } = await setup();
+
+    await POST(signedRequest({ ...delivered, data: { email_id: '' } }));
+
+    expect(failures).toEqual(['webhook_failed.resend']);
+  });
+
+  it('does not alert about a bad signature, nor about a report that it records', async () => {
+    const { POST, failures } = await setup();
+
+    await POST(signedRequest(delivered, { key: randomBytes(24) }));
+    await POST(signedRequest(delivered));
+
+    expect(failures).toEqual([]);
   });
 });

@@ -90,8 +90,9 @@ describe('operational alert cooldown on Postgres', () => {
     expect(sent).toHaveLength(1);
   });
 
-  // DEBT-559: one account can send a made-up request of every kind.
-  it('sends five alerts about refused requests in a window, and no sixth', async () => {
+  // DEBT-559: one account can send a made-up request of every kind. That must
+  // not use up the five that real failures have.
+  it('sends five alerts about refused requests in a window, no sixth, and then still five about failed ones', async () => {
     const keyPrefix = `operational-alert-test-${randomUUID()}:`;
     const requests = [
       'setBookmark',
@@ -101,24 +102,28 @@ describe('operational alert cooldown on Postgres', () => {
       'startPracticeSession',
       'endPracticeSession',
     ] as const;
-    cleanup.rateLimitKeys.push(
-      `${keyPrefix}page_request_refused`,
-      ...requests.map((name) => `${keyPrefix}page_request_refused.${name}`),
-    );
     const sent: OperationalAlertEvent[] = [];
-
-    const outcomes: string[] = [];
-    for (const name of [...requests.slice(0, 1), ...requests]) {
-      outcomes.push(
-        await serverInstance(keyPrefix, sent).raise({
-          kind: `page_request_refused.${name}`,
-          count: 1,
-        }),
+    const outcomesOf = async (
+      group: 'page_request_refused' | 'page_request_failed',
+    ) => {
+      cleanup.rateLimitKeys.push(
+        `${keyPrefix}${group}`,
+        ...requests.map((name) => `${keyPrefix}${group}.${name}`),
       );
-    }
+      const outcomes: string[] = [];
+      for (const name of [...requests.slice(0, 1), ...requests]) {
+        outcomes.push(
+          await serverInstance(keyPrefix, sent).raise({
+            kind: `${group}.${name}`,
+            count: 1,
+          }),
+        );
+      }
+      return outcomes;
+    };
 
     // The first is raised twice: a repeat does not use up the five.
-    expect(outcomes).toEqual([
+    const fiveOfSix = [
       'sent',
       'suppressed',
       'sent',
@@ -126,7 +131,9 @@ describe('operational alert cooldown on Postgres', () => {
       'sent',
       'sent',
       'suppressed',
-    ]);
-    expect(sent).toHaveLength(5);
+    ];
+    expect(await outcomesOf('page_request_refused')).toEqual(fiveOfSix);
+    expect(await outcomesOf('page_request_failed')).toEqual(fiveOfSix);
+    expect(sent).toHaveLength(10);
   });
 });

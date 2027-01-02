@@ -1,3 +1,4 @@
+import { ZodError, z } from 'zod';
 import {
   type ApplicationErrorCode,
   isApplicationError,
@@ -33,6 +34,11 @@ const NETWORK_CODES = new Set([
   'ECONNREFUSED',
   'EHOSTUNREACH',
   'EPIPE',
+  // What postgres.js calls a lost connection to the database.
+  'CONNECT_TIMEOUT',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+  'CONNECTION_ENDED',
 ]);
 const REQUEST_ID_PATTERN = /^req_[A-Za-z0-9]{1,128}$/;
 
@@ -51,6 +57,8 @@ export type SafeErrorDiagnostics = Readonly<{
   networkCode?: string;
   requestId?: string;
   statusCode?: number;
+  /** The names of the fields that a check of ours refused. */
+  fields?: readonly string[];
 }>;
 
 function safelyInspect<T>(inspect: () => T): T | null {
@@ -105,6 +113,14 @@ function getConstraint(value: object): string | null {
     : null;
 }
 
+function getRefusedFields(value: object): string[] | null {
+  return safelyInspect(() =>
+    value instanceof ZodError
+      ? Object.keys(z.flattenError(value).fieldErrors)
+      : null,
+  );
+}
+
 function getCause(value: object): { found: boolean; value?: unknown } | null {
   return safelyInspect(() =>
     'cause' in value
@@ -149,6 +165,7 @@ export function projectSafeErrorDiagnostics(
   let code: ApplicationErrorCode | null = null;
   let sqlState: string | null = null;
   let constraint: string | null = null;
+  let fields: string[] | null = null;
   let current = error;
   let vendor: Partial<SafeErrorDiagnostics> = {};
 
@@ -159,6 +176,7 @@ export function projectSafeErrorDiagnostics(
     code ??= getApplicationErrorCode(current);
     sqlState ??= getSqlState(current);
     constraint ??= getConstraint(current);
+    fields ??= getRefusedFields(current);
     vendor = { ...vendorDiagnostics(current), ...vendor };
 
     const cause = getCause(current);
@@ -172,5 +190,6 @@ export function projectSafeErrorDiagnostics(
     ...(code ? { code } : {}),
     ...(sqlState ? { sqlState } : {}),
     ...(constraint ? { constraint } : {}),
+    ...(fields ? { fields } : {}),
   };
 }

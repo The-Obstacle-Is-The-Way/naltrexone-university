@@ -263,6 +263,166 @@ describe('createAction', () => {
     });
   });
 
+  // DEBT-559: the fault is ours, whoever sent it.
+  describe('a failed request', () => {
+    async function send(execute: () => Promise<unknown>) {
+      const failed: string[] = [];
+      const refused: RefusedRequest[] = [];
+      const logger = new FakeLogger();
+      const action = createAction({
+        action: 'setBookmark',
+        schema: z.object({}).strict(),
+        getDeps: async () => ({}),
+        execute,
+      });
+      const reply = await action(
+        {},
+        {},
+        {
+          logger,
+          reportFailure: async (request) => {
+            failed.push(request);
+          },
+          reportRefusal: async (refusal) => {
+            refused.push(refusal);
+          },
+        },
+      );
+      return { reply, failed, refused, logger };
+    }
+
+    it.each([
+      ['something that nobody expected', new Error('boom')],
+      ['a failure of our own', new ApplicationError('INTERNAL_ERROR', 'Row')],
+      ['a failure at Stripe', new ApplicationError('STRIPE_ERROR', 'Down')],
+    ])('is reported after %s', async (_case, error) => {
+      const { failed, refused } = await send(async () => {
+        throw error;
+      });
+
+      expect(failed).toEqual(['setBookmark']);
+      expect(refused).toEqual([]);
+    });
+
+    it.each([
+      'UNAUTHENTICATED',
+      'ALREADY_SUBSCRIBED',
+      'UNSUBSCRIBED',
+      'VALIDATION_ERROR',
+      'NOT_FOUND',
+      'CONFLICT',
+      'RATE_LIMITED',
+    ] as const)('is not what a learner meets with %s', async (code) => {
+      const { failed } = await send(async () => {
+        throw new ApplicationError(code, 'No');
+      });
+
+      expect(failed).toEqual([]);
+    });
+
+    // Next throws this during a build, to learn that a page is dynamic.
+    it("is not Next's own signal about a dynamic page", async () => {
+      const { failed } = await send(async () => {
+        throw Object.assign(new Error('Dynamic server usage'), {
+          digest: 'DYNAMIC_SERVER_USAGE',
+        });
+      });
+
+      expect(failed).toEqual([]);
+    });
+
+    it('is a reply of ours that breaks our own check, not a refusal', async () => {
+      const replySchema = z.object({ rows: z.array(z.string()) });
+
+      const { reply, failed, refused, logger } = await send(async () =>
+        replySchema.parse({ rows: [1] }),
+      );
+
+      expect(reply).toEqual({
+        ok: false,
+        error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
+      });
+      expect(failed).toEqual(['setBookmark']);
+      expect(refused).toEqual([]);
+      expect(logger.errorCalls).toEqual([
+        {
+          context: {
+            action: 'setBookmark',
+            err: expect.objectContaining({
+              code: 'INTERNAL_ERROR',
+              fields: ['rows'],
+            }),
+          },
+          msg: 'Unhandled error in controller',
+        },
+      ]);
+    });
+
+    it('is reported before the visitor has their reply', async () => {
+      const report = createDeferred<void>();
+      let replied = false;
+      const action = createAction({
+        action: 'setBookmark',
+        schema: z.object({}).strict(),
+        getDeps: async (): Promise<object> => {
+          throw new Error('no database');
+        },
+        execute: async () => ({}),
+      });
+      const reply = action({}, {}, { reportFailure: () => report.promise });
+      void reply.then(() => {
+        replied = true;
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(replied).toBe(false);
+
+      report.resolve();
+      await expect(reply).resolves.toMatchObject({ ok: false });
+    });
+  });
+
+  // DEBT-559: met once, it is ordinary. The report counts how often.
+  it.each([
+    [
+      'changed terms',
+      ApplicationConflictReasons.SubscriptionOfferChanged,
+      ['createCheckoutSession'],
+    ],
+    [
+      'any other reason',
+      ApplicationConflictReasons.ConcurrentRequestInProgress,
+      [],
+    ],
+  ])(
+    'reports a refusal for %s as it should',
+    async (_case, reason, expected) => {
+      const reported: string[] = [];
+      const action = createAction({
+        action: 'createCheckoutSession',
+        schema: z.object({}).strict(),
+        getDeps: async () => ({}),
+        execute: async () => {
+          throw new ApplicationError('CONFLICT', 'Changed', undefined, {
+            details: { reason },
+          });
+        },
+      });
+
+      await action(
+        {},
+        {},
+        {
+          reportChangedOffer: async (request) => {
+            reported.push(request);
+          },
+        },
+      );
+
+      expect(reported).toEqual(expected);
+    },
+  );
+
   describe('in a production build', () => {
     afterEach(() => {
       vi.unstubAllEnvs();

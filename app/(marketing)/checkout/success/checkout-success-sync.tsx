@@ -93,6 +93,7 @@ export async function syncCheckoutSuccess(
   redirectFn: (url: string) => never = redirect,
 ): Promise<CheckoutSuccessSyncResult> {
   const d = await getCheckoutSuccessDeps(deps);
+  let isPurchaseComplete = false;
 
   const fail = (
     reason: string,
@@ -113,6 +114,9 @@ export async function syncCheckoutSuccess(
       },
       'Checkout success validation failed',
     );
+    // DEBT-559: the buyer now reads "Checkout failed", and may buy again.
+    if (isPurchaseComplete)
+      d.alertAfterReply?.('completed_checkout_unconfirmed');
     return redirectFn(CHECKOUT_ERROR_ROUTE);
   };
 
@@ -206,6 +210,8 @@ export async function syncCheckoutSuccess(
     }
     throw error;
   });
+  isPurchaseComplete =
+    session.mode === 'subscription' && session.status === 'complete';
 
   const stripeCustomerId = getStripeId(session.customer);
   const subscriptionId = getStripeId(session.subscription);

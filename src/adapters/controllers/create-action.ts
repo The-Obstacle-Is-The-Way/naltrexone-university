@@ -1,19 +1,37 @@
 import type { ZodType } from 'zod';
 import type { LoadContainerFn } from '@/lib/controller-helpers';
 import {
+  type ReportChangedOffer,
+  reportChangedOffer,
+} from '@/lib/report-changed-offer';
+import {
+  type ReportFailure,
+  reportFailedRequest,
+} from '@/lib/report-failed-request';
+import {
   type RefusedRequest,
   type ReportRefusal,
   reportRefusedRequest,
 } from '@/lib/report-refused-request';
+import { ApplicationConflictReasons } from '@/src/application/errors';
 import type { Logger } from '@/src/application/ports/logger';
 import type { PageRequest } from '@/src/application/ports/operational-alerts';
+import { asBrokenReply } from '../shared/broken-reply-error';
 import type { ActionResult } from './action-result';
-import { handleError, ok } from './action-result';
+import { handleError, isOwnFailure, ok } from './action-result';
 
 export type ActionOptions<TContainer> = {
   loadContainer?: LoadContainerFn<TContainer>;
   logger?: Logger;
+  reportChangedOffer?: ReportChangedOffer;
+  reportFailure?: ReportFailure;
   reportRefusal?: ReportRefusal;
+};
+
+const OWN_REPORTS = {
+  reportChangedOffer,
+  reportFailure: reportFailedRequest,
+  reportRefusal: reportRefusedRequest,
 };
 
 export type DepsResolutionSource =
@@ -50,6 +68,14 @@ function pageFault(
     : { request, message, fields: Object.keys(fieldErrors ?? {}) };
 }
 
+function isChangedOffer(reply: ActionResult<never>): boolean {
+  return (
+    !reply.ok &&
+    reply.error.details?.reason ===
+      ApplicationConflictReasons.SubscriptionOfferChanged
+  );
+}
+
 export function createAction<
   TRequest,
   TInput,
@@ -78,10 +104,11 @@ export function createAction<
       : options?.loadContainer
         ? 'custom_container'
         : 'default_container';
-    // A caller with dependencies of its own hands in its own report as well.
-    const reportRefusal =
-      options?.reportRefusal ??
-      (depsSource === 'default_container' ? reportRefusedRequest : undefined);
+    // A caller with dependencies of its own hands in its own reports as well.
+    const reports: Partial<typeof OWN_REPORTS> = {
+      ...(depsSource === 'default_container' ? OWN_REPORTS : {}),
+      ...options,
+    };
 
     async function fail(error: unknown): Promise<ActionResult<never>> {
       const reply = handleError(error, {
@@ -89,7 +116,10 @@ export function createAction<
         ...(options?.logger ? { logger: options.logger } : {}),
       });
       const fault = pageFault(action, reply);
-      if (fault) await reportRefusal?.(fault);
+      if (fault) await reports.reportRefusal?.(fault);
+      else if (isOwnFailure(error)) await reports.reportFailure?.(action);
+      else if (isChangedOffer(reply))
+        await reports.reportChangedOffer?.(action);
       return reply;
     }
 
@@ -103,7 +133,7 @@ export function createAction<
       });
       return ok(output);
     } catch (error) {
-      return fail(error);
+      return fail(asBrokenReply(error));
     }
   };
 }

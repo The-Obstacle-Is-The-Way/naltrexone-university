@@ -36,12 +36,15 @@ const priceIds = {
 } as const;
 
 afterEach(async () => {
+  alerts.length = 0;
   await cleanupAfterEach(db, cleanup);
 });
 
 afterAll(async () => {
   await closeConnection(sql);
 });
+
+const alerts: string[] = [];
 
 function createPost(deps: StripeWebhookDeps, logger: FakeLogger) {
   return createWebhookHandler(
@@ -51,6 +54,9 @@ function createPost(deps: StripeWebhookDeps, logger: FakeLogger) {
       createStripeWebhookDeps: () => deps,
     }),
     processStripeWebhook,
+    async (kind) => {
+      alerts.push(kind);
+    },
   );
 }
 
@@ -139,6 +145,7 @@ describe('BUG-296 post-deletion Stripe subscription webhook', () => {
       error: null,
     });
     expect(event?.processedAt).toBeInstanceOf(Date);
+    expect(alerts).toEqual([]);
   });
 
   it('returns 500 and records INTERNAL_ERROR for a different user foreign-key violation', async () => {
@@ -203,5 +210,6 @@ describe('BUG-296 post-deletion Stripe subscription webhook', () => {
       processedAt: null,
     });
     expect(event?.error).toContain('"code":"INTERNAL_ERROR"');
+    expect(alerts).toEqual(['webhook_failed.stripe']);
   });
 });

@@ -7,6 +7,7 @@ import { StripeCallBudget } from '@/src/adapters/gateways/stripe/stripe-call-bud
 import {
   FakeAuthGateway,
   FakeLogger,
+  FakeOperationalAlerts,
   FakeRateLimiter,
   FakeStripeCustomerRepository,
   FakeSubscriptionRepository,
@@ -585,6 +586,8 @@ describe('getCheckoutSuccessDeps', () => {
     };
 
     const rateLimiter = new FakeRateLimiter();
+    const alerts = new FakeOperationalAlerts();
+    const afterReply: (() => Promise<void>)[] = [];
     const scopedStripe = {
       checkout: {
         sessions: {
@@ -611,6 +614,7 @@ describe('getCheckoutSuccessDeps', () => {
       },
       createStripeCustomerRepository: () => stripeCustomers,
       createSubscriptionRepository: () => subscriptions,
+      createOperationalAlerts: () => alerts,
     };
 
     const deps = await getCheckoutSuccessDeps(undefined, {
@@ -624,6 +628,11 @@ describe('getCheckoutSuccessDeps', () => {
             throw new Error('should not redirect');
           },
         }),
+      }),
+      loadNextServer: async () => ({
+        after: (work) => {
+          afterReply.push(work);
+        },
       }),
     });
 
@@ -644,5 +653,12 @@ describe('getCheckoutSuccessDeps', () => {
     });
 
     expect(result).toBe('ok');
+
+    deps.alertAfterReply?.('completed_checkout_unconfirmed');
+    expect(alerts.raised).toEqual([]);
+    for (const work of afterReply) await work();
+    expect(alerts.raised).toEqual([
+      { kind: 'completed_checkout_unconfirmed', count: 1 },
+    ]);
   });
 });

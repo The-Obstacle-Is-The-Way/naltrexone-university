@@ -743,7 +743,7 @@ describe('practice-controller', () => {
       expect(rateLimiter.inputs).toHaveLength(1);
     });
 
-    it('returns VALIDATION_ERROR when finalize output is invalid without idempotency', async () => {
+    it('returns INTERNAL_ERROR when finalize output is invalid without idempotency', async () => {
       const invalidFinalizeOutput = {
         sessionId: '22222222-2222-2222-2222-222222222222',
         endedAt: '2026-02-01T00:00:00.000Z',
@@ -764,11 +764,9 @@ describe('practice-controller', () => {
         deps,
       );
 
-      expect(result).toMatchObject({
+      expect(result).toEqual({
         ok: false,
-        error: {
-          code: 'VALIDATION_ERROR',
-        },
+        error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
       });
     });
   });

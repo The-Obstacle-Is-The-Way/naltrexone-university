@@ -1,3 +1,4 @@
+import { raiseOperationalAlert } from '@/lib/operational-alerts';
 import type {
   CheckoutSuccessContainerLike,
   CheckoutSuccessDeps,
@@ -7,6 +8,7 @@ import type {
 const defaultModuleLoaders: CheckoutSuccessModuleLoaders = {
   loadContainer: () => import('@/lib/container'),
   loadClerkServer: () => import('@clerk/nextjs/server'),
+  loadNextServer: () => import('next/server'),
 };
 
 export async function getCheckoutSuccessDeps(
@@ -17,6 +19,7 @@ export async function getCheckoutSuccessDeps(
 
   const { createRequestContainer } = await loaders.loadContainer();
   const { auth } = await loaders.loadClerkServer();
+  const { after } = await loaders.loadNextServer();
 
   const container = createRequestContainer() as CheckoutSuccessContainerLike;
 
@@ -39,6 +42,13 @@ export async function getCheckoutSuccessDeps(
           stripeCustomers: container.createStripeCustomerRepository(tx),
           subscriptions: container.createSubscriptionRepository(tx),
         }),
+      ),
+    alertAfterReply: (kind) =>
+      after(() =>
+        raiseOperationalAlert(
+          async () => container.createOperationalAlerts(),
+          kind,
+        ),
       ),
   };
 }

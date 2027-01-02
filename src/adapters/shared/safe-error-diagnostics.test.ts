@@ -1,5 +1,6 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ApplicationError } from '@/src/application/errors';
 import { projectSafeErrorDiagnostics } from './safe-error-diagnostics';
 
@@ -46,6 +47,31 @@ describe('projectSafeErrorDiagnostics', () => {
     expect(serialized).not.toContain('arbitrary');
     expect(serialized).not.toContain('stack');
     expect(serialized).not.toContain('params');
+  });
+
+  // DEBT-559: our own reply can fail its check, and only the log says where.
+  it('names the fields that a check refused, and never what was in them', () => {
+    const schema = z.object({
+      email: z.string().max(3),
+      rows: z.array(z.int()),
+    });
+    const refused = schema.safeParse({
+      email: 'sentinel@example.com',
+      rows: ['sentinel'],
+      extra: 'sentinel',
+    });
+
+    const diagnostics = projectSafeErrorDiagnostics(
+      new ApplicationError('INTERNAL_ERROR', 'raw message', undefined, {
+        cause: refused.error,
+      }),
+    );
+
+    expect(diagnostics).toEqual({
+      name: 'ApplicationError',
+      code: 'INTERNAL_ERROR',
+      fields: ['email', 'rows'],
+    });
   });
 
   it('projects an ordinary error class without its raw values', () => {
@@ -183,5 +209,17 @@ describe('vendor diagnostics allow-list', () => {
         Object.assign(new Error('private'), { code: 'EPIPE' }),
       ),
     ).toEqual({ name: 'Error', networkCode: 'EPIPE' });
+  });
+
+  // DEBT-559: the codes that postgres.js gives a lost database connection.
+  it.each([
+    'CONNECT_TIMEOUT',
+    'CONNECTION_CLOSED',
+    'CONNECTION_DESTROYED',
+    'CONNECTION_ENDED',
+  ])('names a lost database connection, %s', (code) => {
+    expect(
+      projectSafeErrorDiagnostics(Object.assign(new Error('raw'), { code })),
+    ).toEqual({ name: 'Error', networkCode: code });
   });
 });

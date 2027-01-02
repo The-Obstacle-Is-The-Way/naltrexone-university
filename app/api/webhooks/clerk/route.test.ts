@@ -8,6 +8,7 @@ import type {
 import { StripeCallBudget } from '@/src/adapters/gateways/stripe/stripe-call-budget';
 import { ApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 import {
   FakeClerkEventRepository,
   FakeDeletedClerkUserRepository,
@@ -68,6 +69,7 @@ function createTestDeps() {
       (deps: ClerkWebhookDeps, event: ClerkWebhookEvent) => Promise<void>
     >();
   const deleteStripeCustomer = vi.fn(async () => undefined);
+  const alerts: FailedWebhookKind[] = [];
 
   return {
     POST: createWebhookHandler(
@@ -75,7 +77,11 @@ function createTestDeps() {
       verifyWebhook,
       processClerkWebhook,
       deleteStripeCustomer,
+      async (kind) => {
+        alerts.push(kind);
+      },
     ),
+    alerts,
     createContainer,
     verifyWebhook,
     processClerkWebhook,
@@ -301,6 +307,52 @@ describe('POST /api/webhooks/clerk', () => {
     expect(logger.errorCalls).toHaveLength(1);
     expect(logger.errorCalls[0]?.context).toEqual({
       error: { name: 'Error' },
+    });
+  });
+
+  // DEBT-559: the failure is ours, so the owner hears of it. Anyone can send a
+  // bad signature, so nobody hears of that.
+  describe('the alert', () => {
+    const request = () =>
+      new Request('http://localhost/api/webhooks/clerk', {
+        method: 'POST',
+        body: 'raw',
+      });
+    const event = { eventId: 'evt_1', type: 'user.updated', data: {} };
+
+    it.each([
+      [
+        'an event that we cannot read',
+        new ApplicationError('INVALID_WEBHOOK_PAYLOAD', 'Invalid payload'),
+      ],
+      ['an event that we fail', new Error('boom')],
+    ])('goes out for %s', async (_case, error) => {
+      const { POST, alerts, verifyWebhook, processClerkWebhook } =
+        createTestDeps();
+      verifyWebhook.mockResolvedValue(event);
+      processClerkWebhook.mockRejectedValue(error);
+
+      await POST(request());
+
+      expect(alerts).toEqual(['webhook_failed.clerk']);
+    });
+
+    it('goes out when the request cannot be counted', async () => {
+      const { POST, alerts, rateLimiter } = createTestDeps();
+      rateLimiter.limit.mockRejectedValue(new Error('no database'));
+
+      await POST(request());
+
+      expect(alerts).toEqual(['webhook_failed.clerk']);
+    });
+
+    it('does not go out for a bad signature', async () => {
+      const { POST, alerts, verifyWebhook } = createTestDeps();
+      verifyWebhook.mockRejectedValue(new Error('bad signature'));
+
+      await POST(request());
+
+      expect(alerts).toEqual([]);
     });
   });
 });

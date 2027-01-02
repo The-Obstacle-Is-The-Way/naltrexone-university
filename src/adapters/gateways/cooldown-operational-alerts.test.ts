@@ -119,34 +119,42 @@ describe('CooldownOperationalAlerts', () => {
     ]);
   });
 
-  // DEBT-559: any account can set these off, and each request has a kind of
-  // its own. Together they get five in a window.
-  it('sends no alert about a refused request once five others have gone out', async () => {
-    const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
+  // DEBT-559: each request has a kind of its own. The refused ones get five in
+  // a window together, since any account can set them off, and the failed ones
+  // get five of their own.
+  it.each(['page_request_refused', 'page_request_failed'] as const)(
+    'sends no alert of %s once five others have gone out',
+    async (group) => {
+      const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
 
-    await expect(
-      alerts.raise({ kind: 'page_request_refused.setBookmark', count: 1 }),
-    ).resolves.toBe('suppressed');
+      await expect(
+        alerts.raise({ kind: `${group}.setBookmark`, count: 1 }),
+      ).resolves.toBe('suppressed');
 
-    expect(sent).toEqual([]);
-    expect(rateLimiter.inputs).toEqual([
-      {
-        key: 'operational-alert:page_request_refused.setBookmark',
-        limit: 1,
-        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
-      },
-      {
-        key: 'operational-alert:page_request_refused',
-        limit: 5,
-        windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
-      },
-    ]);
-  });
+      expect(sent).toEqual([]);
+      expect(rateLimiter.inputs).toEqual([
+        {
+          key: `operational-alert:${group}.setBookmark`,
+          limit: 1,
+          windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+        },
+        {
+          key: `operational-alert:${group}`,
+          limit: 5,
+          windowMs: OPERATIONAL_ALERT_COOLDOWN_MS,
+        },
+      ]);
+    },
+  );
 
   it.each([
     'page_request_refused.createCheckoutSession',
     'page_request_refused.createPortalSession',
     'page_request_refused.createTrialPaymentMethodSetupSession',
+    'page_request_failed.createCheckoutSession',
+    'page_request_failed.createPortalSession',
+    'page_request_failed.createTrialPaymentMethodSetupSession',
+    'webhook_failed.stripe',
   ] as const)('gives %s no limit but its own', async (kind) => {
     const { alerts, sent, rateLimiter } = setup([allowed(), taken()]);
 
@@ -213,6 +221,56 @@ describe('CooldownOperationalAlerts', () => {
 
     advance(2 * 60_000);
     await expect(alerts.raise(refused)).resolves.toBe('sent');
+  });
+
+  // DEBT-559: then every request fails. One email says so, not one for each.
+  it('says once that the database does not answer, whatever fails meanwhile', async () => {
+    const down = () => new Error('connection refused');
+    const { alerts, sent } = setup([down(), down(), down()]);
+
+    const outcomes: string[] = [];
+    for (const kind of [
+      'page_request_failed.getNextQuestion',
+      'page_request_failed.createCheckoutSession',
+      'webhook_failed.stripe',
+    ] as const) {
+      outcomes.push(await alerts.raise({ kind, count: 1 }));
+    }
+
+    expect(outcomes).toEqual(['sent', 'suppressed', 'suppressed']);
+    expect(sent).toEqual([
+      {
+        kind: 'database_unavailable',
+        count: 1,
+        sharedCooldown: 'unavailable',
+        window: '2026-10-08T00:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('names a request that still fails five minutes later, when the database answers again', async () => {
+    const { alerts, sent, rateLimiter, advance } = setup([
+      new Error('connection refused'),
+      allowed(),
+      allowed(),
+    ]);
+    const failed = {
+      kind: 'page_request_failed.getNextQuestion',
+      count: 1,
+    } as const;
+
+    await alerts.raise(failed);
+    advance(5 * 60_000 - 1);
+    // A database in trouble is not asked again for each request that fails.
+    await expect(alerts.raise(failed)).resolves.toBe('suppressed');
+    expect(rateLimiter.inputs).toHaveLength(1);
+
+    advance(1);
+    await expect(alerts.raise(failed)).resolves.toBe('sent');
+    expect(sent.map((event) => event.kind)).toEqual([
+      'database_unavailable',
+      'page_request_failed.getNextQuestion',
+    ]);
   });
 
   // BUG-323's alert reports the same database failing, so suppressing the

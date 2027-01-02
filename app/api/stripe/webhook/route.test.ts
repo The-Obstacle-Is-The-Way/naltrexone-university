@@ -8,6 +8,7 @@ import type {
 import { createStripeWebhookRenewalAcknowledgmentTestDeps } from '@/src/adapters/controllers/test-helpers/stripe-webhook-renewal-acknowledgment';
 import { ApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 import {
   FakeLogger,
   FakePaymentGateway,
@@ -68,11 +69,19 @@ function createTestDeps(
   }));
 
   const processStripeWebhook = vi.fn();
+  const alerts: FailedWebhookKind[] = [];
 
   return {
-    POST: createWebhookHandler(createContainer, processStripeWebhook),
+    POST: createWebhookHandler(
+      createContainer,
+      processStripeWebhook,
+      async (kind) => {
+        alerts.push(kind);
+      },
+    ),
     createContainer,
     processStripeWebhook,
+    alerts,
     routeLogger,
     createStripeWebhookDeps,
     createRateLimiter,
@@ -80,6 +89,14 @@ function createTestDeps(
     tx,
     transactions,
   };
+}
+
+function signedRequest(): Request {
+  return new Request('http://localhost/api/stripe/webhook', {
+    method: 'POST',
+    headers: { 'stripe-signature': 'sig_1' },
+    body: 'raw',
+  });
 }
 
 describe('POST /api/stripe/webhook', () => {
@@ -287,6 +304,45 @@ describe('POST /api/stripe/webhook', () => {
     expect(routeLogger.errorCalls).toEqual([
       { context: { error: { name: 'Error' } }, msg: 'Stripe webhook failed' },
     ]);
+  });
+
+  // DEBT-559: the failure is ours, so the owner hears of it. Anyone can send a
+  // bad signature, so nobody hears of that.
+  it.each([
+    [
+      'an event that we cannot read',
+      new ApplicationError('INVALID_WEBHOOK_PAYLOAD', 'Invalid payload'),
+      ['webhook_failed.stripe'],
+    ],
+    ['an event that we fail', new Error('boom'), ['webhook_failed.stripe']],
+    [
+      'a bad signature',
+      new ApplicationError('INVALID_WEBHOOK_SIGNATURE', 'Bad signature'),
+      [],
+    ],
+  ])('alerts as it should about %s', async (_case, error, expected) => {
+    const { POST, alerts, processStripeWebhook } = createTestDeps();
+    processStripeWebhook.mockRejectedValue(error);
+
+    await POST(signedRequest());
+
+    expect(alerts).toEqual(expected);
+  });
+
+  it('alerts when it cannot count the request, and not when there are too many', async () => {
+    const broken = createTestDeps(new Error('no database'));
+    const busy = createTestDeps({
+      success: false,
+      limit: 1000,
+      remaining: 0,
+      retryAfterSeconds: 60,
+    });
+
+    await broken.POST(signedRequest());
+    await busy.POST(signedRequest());
+
+    expect(broken.alerts).toEqual(['webhook_failed.stripe']);
+    expect(busy.alerts).toEqual([]);
   });
 
   it('passes container-created deps into processStripeWebhook', async () => {

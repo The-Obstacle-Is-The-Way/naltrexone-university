@@ -74,28 +74,16 @@ describe('reportRefusedRequest', () => {
     await expect(reportRefusedRequest(refused, deps)).resolves.toBeUndefined();
   });
 
-  it.each([
-    [
-      'the sign-in check fails',
-      {
-        getSessionClerkUserId: async () => {
-          throw new Error('no Clerk middleware');
-        },
-      },
-    ],
-    [
-      'nothing can run after the reply',
-      {
-        runAfterReply: async () => {
-          throw new Error('outside a request');
-        },
-      },
-    ],
-  ])('never fails its caller, and logs it, when %s', async (_case, broken) => {
+  it('never fails its caller, and logs it, when the sign-in check fails', async () => {
     const { deps, logger } = setup();
 
     await expect(
-      reportRefusedRequest(refused, { ...deps, ...broken }),
+      reportRefusedRequest(refused, {
+        ...deps,
+        getSessionClerkUserId: async () => {
+          throw new Error('no Clerk middleware');
+        },
+      }),
     ).resolves.toBeUndefined();
 
     expect(logger.errorCalls).toEqual([
@@ -104,7 +92,7 @@ describe('reportRefusedRequest', () => {
           request: 'setBookmark',
           error: expect.objectContaining({ name: 'Error' }),
         },
-        msg: 'page_request_refusal_not_reported',
+        msg: 'operational_alert_not_handed_over',
       },
     ]);
   });

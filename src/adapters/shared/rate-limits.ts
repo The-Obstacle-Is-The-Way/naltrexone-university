@@ -135,6 +135,13 @@ export const QUESTION_REPORT_RATE_LIMIT = {
   windowMs: ONE_MINUTE_MS,
 } as const;
 
+// DEBT-559: a learner meets changed terms once, and the page then shows the
+// new ones. Twice in half an hour means that it does not.
+export const CHANGED_OFFER_RATE_LIMIT = {
+  limit: 1,
+  windowMs: 30 * ONE_MINUTE_MS,
+} as const;
+
 export const HEALTH_CHECK_RATE_LIMIT = {
   limit: 600,
   windowMs: ONE_MINUTE_MS,

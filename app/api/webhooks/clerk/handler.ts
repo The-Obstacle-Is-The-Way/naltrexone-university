@@ -17,6 +17,7 @@ import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-di
 import { isApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 
 type StripeClient = {
   customers: {
@@ -51,7 +52,10 @@ export function createWebhookHandler(
     event: ClerkWebhookEvent,
   ) => Promise<void>,
   deleteStripeCustomer: DeleteStripeCustomerFn,
+  alert: (kind: FailedWebhookKind) => Promise<void>,
 ) {
+  const reportFailure = () => alert('webhook_failed.clerk');
+
   // biome-ignore lint/correctness/noComponentHookFactories: the Next.js POST route handler, not a React component.
   return async function POST(req: Request) {
     const container = createContainer();
@@ -62,6 +66,7 @@ export function createWebhookHandler(
       policy: CLERK_WEBHOOK_RATE_LIMIT,
       logger: container.logger,
       logMessage: 'Clerk webhook rate limiter failed',
+      reportFailure,
     });
     if (refusal) return refusal;
 
@@ -111,6 +116,7 @@ export function createWebhookHandler(
           { error: projectSafeErrorDiagnostics(error) },
           'Clerk webhook payload invalid',
         );
+        await reportFailure();
         return NextResponse.json(
           { error: 'Webhook validation failed' },
           { status: HTTP_BAD_REQUEST },
@@ -121,6 +127,7 @@ export function createWebhookHandler(
         { error: projectSafeErrorDiagnostics(error) },
         'Clerk webhook failed',
       );
+      await reportFailure();
       return NextResponse.json(
         { error: 'Webhook processing failed' },
         { status: HTTP_INTERNAL_SERVER_ERROR },
