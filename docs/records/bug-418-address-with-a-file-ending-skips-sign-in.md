@@ -38,7 +38,7 @@ Option 1, with a test that reads the pages from `app/`. A new folder whose pages
 ## Verification
 
 - [x] `tests/proxy-page-coverage.test.ts` asks for every page, with `x.png` wherever its address can end in anything. Four pages failed first.
-- [ ] On a production build with the fix, both addresses open the sign-in page, and a request sent to them is not a fault of ours.
+- [x] On a production build with the fix, both addresses open the sign-in page. A request sent to them is sent to sign-in too, and the log stays empty.
 - [ ] After promotion, `/app/questions/x.png` on the live site opens the sign-in page.
 
 ## Related
