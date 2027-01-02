@@ -5,26 +5,40 @@ import type {
   OperationalAlertKind,
   OperationalAlertOutcome,
   OperationalAlerts,
+  PageRequest,
 } from '@/src/application/ports/operational-alerts';
 import type { OperationalAlertEvent } from '../shared/operational-alert-events';
 import { projectSafeErrorDiagnostics } from '../shared/safe-error-diagnostics';
 
 export const OPERATIONAL_ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 export const OPERATIONAL_ALERT_COOLDOWN_KEY_PREFIX = 'operational-alert:';
-// DEBT-559: any account can set off an alert about a refused request, so these
-// share a second limit. Five name the requests to start with; the log has all.
-const REFUSED_REQUESTS = 'page_request_refused';
-const REFUSED_REQUEST_ALERTS_PER_WINDOW = 5;
+// DEBT-559: each request of our pages has kinds of its own, and each of these
+// groups shares a second limit. Any account can set off a refusal, so those
+// must not use up what the failures, which are our own, have. Five name the
+// requests to start with; the log has all.
+const REQUEST_GROUPS = ['page_request_refused', 'page_request_failed'] as const;
+type RequestGroup = (typeof REQUEST_GROUPS)[number];
+const REQUEST_ALERTS_PER_WINDOW = 5;
 // These have no limit but their own, so that no other alert can hide that
 // nobody can subscribe, add a card or manage billing.
-const PAYMENT_REQUESTS: ReadonlySet<OperationalAlertKind> = new Set([
-  'page_request_refused.createCheckoutSession',
-  'page_request_refused.createPortalSession',
-  'page_request_refused.createTrialPaymentMethodSetupSession',
+const PAYMENT_REQUESTS: ReadonlySet<string> = new Set<PageRequest>([
+  'createCheckoutSession',
+  'createPortalSession',
+  'createTrialPaymentMethodSetupSession',
 ]);
+// How long a server leaves the database alone about a request that failed
+// while it did not answer. After that, the request can raise its own alert.
+const DATABASE_RECOVERY_MS = 5 * 60 * 1000;
 // The caller may be answering a user, and the limiter's database may be what
 // is failing: past this, the shared cooldown counts as unavailable.
 export const SHARED_COOLDOWN_TIMEOUT_MS = 1_000;
+// The count itself goes on, and can still land. Then it keeps every server
+// silent until the window ends, so a server that has not sent the alert yet
+// waits this much longer for the answer. Nobody waits for that server: the
+// alerts about failures go out after the reply.
+const LATE_COUNT_TIMEOUT_MS = 10_000;
+
+type SharedCooldown = 'held' | 'taken' | 'unavailable';
 
 class SharedCooldownTimeout extends Error {
   constructor() {
@@ -45,8 +59,19 @@ async function withinTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-function sharesTheLimit(kind: OperationalAlertKind): boolean {
-  return kind.startsWith(`${REFUSED_REQUESTS}.`) && !PAYMENT_REQUESTS.has(kind);
+function sharedLimitOf(kind: OperationalAlertKind): RequestGroup | undefined {
+  const [group, request = ''] = kind.split('.');
+  return PAYMENT_REQUESTS.has(request)
+    ? undefined
+    : REQUEST_GROUPS.find((known) => known === group);
+}
+
+/** While the database does not answer, all of these fail. */
+function needsTheDatabase(kind: OperationalAlertKind): boolean {
+  return (
+    kind.startsWith('page_request_failed.') ||
+    kind.startsWith('webhook_failed.')
+  );
 }
 
 // The limiter's fixed windows start at multiples of their length since the
@@ -72,9 +97,9 @@ export class LocalAlertCooldown {
     return true;
   }
 
-  /** An alert that was held back may go out in the next window. */
-  holdForThisWindow(kind: OperationalAlertKind, nowMs: number): void {
-    this.lastAdmittedAt.set(kind, windowStart(nowMs));
+  /** An alert that did not go out now may do so from this time on. */
+  holdUntil(kind: OperationalAlertKind, atMs: number): void {
+    this.lastAdmittedAt.set(kind, atMs - OPERATIONAL_ALERT_COOLDOWN_MS);
   }
 
   admitRefusedRequest(nowMs: number): boolean {
@@ -82,7 +107,7 @@ export class LocalAlertCooldown {
     if (window > this.refusedRequests.window) {
       this.refusedRequests = { window, admitted: 0 };
     }
-    if (this.refusedRequests.admitted === REFUSED_REQUEST_ALERTS_PER_WINDOW) {
+    if (this.refusedRequests.admitted === REQUEST_ALERTS_PER_WINDOW) {
       return false;
     }
     this.refusedRequests.admitted += 1;
@@ -109,50 +134,105 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
   constructor(private readonly deps: CooldownOperationalAlertsDeps) {}
 
   async raise(alert: OperationalAlert): Promise<OperationalAlertOutcome> {
+    const { localCooldown } = this.deps;
     try {
       const nowMs = this.deps.now().getTime();
-      if (!this.deps.localCooldown.admit(alert.kind, nowMs)) {
-        return 'suppressed';
+      if (!localCooldown.admit(alert.kind, nowMs)) return 'suppressed';
+      const counted = this.holdSharedLimits(alert.kind);
+      const sharedCooldown = await this.sharedCooldownOnceCounted(
+        counted,
+        alert.kind,
+        SHARED_COOLDOWN_TIMEOUT_MS,
+      );
+      if (sharedCooldown !== 'unavailable' || !needsTheDatabase(alert.kind)) {
+        return await this.sendUnlessHeldBack(alert, sharedCooldown, nowMs);
       }
-      const sharedCooldown = await this.takeSharedCooldown(alert.kind);
-      if (
-        sharedCooldown === 'taken' ||
-        (sharesTheLimit(alert.kind) &&
-          !this.deps.localCooldown.admitRefusedRequest(nowMs))
-      ) {
-        this.deps.localCooldown.holdForThisWindow(alert.kind, nowMs);
-        return 'suppressed';
-      }
-      await this.deps.send({
-        kind: alert.kind,
-        count: alert.count,
-        sharedCooldown,
-        // The same window that the shared cooldown counted it in.
-        window: new Date(windowStart(nowMs)).toISOString(),
-      });
-      return 'sent';
+
+      localCooldown.holdUntil(alert.kind, nowMs + DATABASE_RECOVERY_MS);
+      const databaseOutcome = await this.reportDatabaseOnce(nowMs);
+      const lateCooldown = await this.sharedCooldownOnceCounted(
+        counted,
+        alert.kind,
+        LATE_COUNT_TIMEOUT_MS,
+      );
+      if (lateCooldown === 'unavailable') return databaseOutcome;
+      const outcome = await this.sendUnlessHeldBack(alert, lateCooldown, nowMs);
+      return outcome === 'sent' ? outcome : databaseOutcome;
     } catch (error) {
-      try {
-        this.deps.logger.error(
-          { alertKind: alert.kind, error: projectSafeErrorDiagnostics(error) },
-          'operational_alert_send_failed',
-        );
-      } catch {
-        // An alert that cannot be sent must not change the caller's outcome.
-      }
-      return 'failed';
+      return this.sendFailed(alert.kind, error);
     }
   }
 
-  private async takeSharedCooldown(
-    kind: OperationalAlertKind,
-  ): Promise<'held' | 'taken' | 'unavailable'> {
+  private async reportDatabaseOnce(
+    nowMs: number,
+  ): Promise<OperationalAlertOutcome> {
+    const kind = 'database_unavailable';
+    if (!this.deps.localCooldown.admit(kind, nowMs)) return 'suppressed';
     try {
-      const held = await withinTimeout(
-        this.holdSharedLimits(kind),
-        SHARED_COOLDOWN_TIMEOUT_MS,
+      await this.send(kind, 1, 'unavailable', nowMs);
+      return 'sent';
+    } catch (error) {
+      return this.sendFailed(kind, error);
+    }
+  }
+
+  private sendFailed(kind: OperationalAlertKind, error: unknown): 'failed' {
+    try {
+      this.deps.logger.error(
+        { alertKind: kind, error: projectSafeErrorDiagnostics(error) },
+        'operational_alert_send_failed',
       );
-      return held ? 'held' : 'taken';
+    } catch {
+      // An alert that cannot be sent must not change the caller's outcome.
+    }
+    return 'failed';
+  }
+
+  private async sendUnlessHeldBack(
+    { kind, count }: OperationalAlert,
+    sharedCooldown: SharedCooldown,
+    nowMs: number,
+  ): Promise<'sent' | 'suppressed'> {
+    const { localCooldown } = this.deps;
+    if (
+      sharedCooldown === 'taken' ||
+      (sharedLimitOf(kind) === 'page_request_refused' &&
+        !localCooldown.admitRefusedRequest(nowMs))
+    ) {
+      localCooldown.holdUntil(
+        kind,
+        windowStart(nowMs) + OPERATIONAL_ALERT_COOLDOWN_MS,
+      );
+      return 'suppressed';
+    }
+    localCooldown.holdUntil(kind, nowMs + OPERATIONAL_ALERT_COOLDOWN_MS);
+    await this.send(kind, count, sharedCooldown, nowMs);
+    return 'sent';
+  }
+
+  private send(
+    kind: OperationalAlertKind,
+    count: number,
+    sharedCooldown: OperationalAlertEvent['sharedCooldown'],
+    nowMs: number,
+  ): Promise<void> {
+    return this.deps.send({
+      kind,
+      count,
+      sharedCooldown,
+      // The same window that the shared cooldown counted it in.
+      window: new Date(windowStart(nowMs)).toISOString(),
+    });
+  }
+
+  private async sharedCooldownOnceCounted(
+    counted: Promise<boolean>,
+    kind: OperationalAlertKind,
+    timeoutMs: number,
+  ): Promise<SharedCooldown> {
+    try {
+      const isHeld = await withinTimeout(counted, timeoutMs);
+      return isHeld ? 'held' : 'taken';
     } catch (error) {
       this.deps.logger.warn(
         { alertKind: kind, error: projectSafeErrorDiagnostics(error) },
@@ -164,10 +244,8 @@ export class CooldownOperationalAlerts implements OperationalAlerts {
 
   private async holdSharedLimits(kind: OperationalAlertKind): Promise<boolean> {
     if (!(await this.holdSharedLimit(kind, 1))) return false;
-    return (
-      !sharesTheLimit(kind) ||
-      this.holdSharedLimit(REFUSED_REQUESTS, REFUSED_REQUEST_ALERTS_PER_WINDOW)
-    );
+    const group = sharedLimitOf(kind);
+    return !group || this.holdSharedLimit(group, REQUEST_ALERTS_PER_WINDOW);
   }
 
   private async holdSharedLimit(key: string, limit: number): Promise<boolean> {

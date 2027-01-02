@@ -1,13 +1,11 @@
-import { ZodError } from 'zod';
 import { logger } from '@/lib/logger';
+import { isOwnFailure } from '@/src/adapters/shared/own-failure';
 import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-diagnostics';
 import { toIdempotencyPublicError } from '@/src/adapters/shared/to-idempotency-public-error';
 import type {
   ApplicationErrorCode,
   ApplicationErrorDetails,
 } from '@/src/application/errors';
-import { isApplicationError } from '@/src/application/errors';
-import { errorDiagnosticPolicy } from '@/src/application/errors/error-diagnostic-policy';
 import type { Logger } from '@/src/application/ports/logger';
 
 export type ActionErrorCode = ApplicationErrorCode;
@@ -49,20 +47,8 @@ export function handleError(
   error: unknown,
   options?: { logger?: Logger; action?: string },
 ): ActionResult<never> {
-  const errorLogger = options?.logger ?? logger;
-
-  if (
-    errorDiagnosticPolicy(isApplicationError(error) ? error.code : undefined)
-      .logLevel !== null &&
-    !(error instanceof ZodError) &&
-    !(
-      typeof error === 'object' &&
-      error !== null &&
-      'digest' in error &&
-      (error as { digest?: unknown }).digest === 'DYNAMIC_SERVER_USAGE'
-    )
-  ) {
-    errorLogger.error(
+  if (isOwnFailure(error)) {
+    (options?.logger ?? logger).error(
       {
         ...(options?.action ? { action: options.action } : {}),
         err: projectSafeErrorDiagnostics(error),

@@ -1,4 +1,5 @@
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
+import { alertAfterReply } from '@/lib/alert-after-reply';
 import { createRequestContainer } from '@/lib/container';
 import type { ClerkWebhookEvent } from '@/src/adapters/controllers/clerk-webhook-controller';
 import { processClerkWebhook } from '@/src/adapters/controllers/clerk-webhook-controller';
@@ -54,4 +55,5 @@ export const POST = createWebhookHandler(
   verifyClerkWebhook,
   processClerkWebhook,
   deleteStripeCustomer,
+  alertAfterReply,
 );

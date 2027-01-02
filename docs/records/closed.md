@@ -378,6 +378,7 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-388 · A Question's Load Went Unchecked in E2E and Unshown in Review Mode · Resolved · 2026-12-06 · docs/records/bug-388-question-load-unchecked-and-unshown.md · #1818 · e3cd2eb23a7f90065eda07996af0b0de12eb4c27
 - BUG-389 · One Timeout in the Clerk Middleware Table Test Fails the Tests After It · Resolved · 2026-12-06 · docs/records/bug-389-clerk-table-test-timeout-fails-later-tests.md · #1816 · 232c3139d7cfbdb330a7c2a45a5bf6a7567b29c2
 - BUG-390 · An Older Stripe Read Can Be Stored After a Declined Newer One · Resolved · 2026-12-14 · docs/records/bug-390-older-read-stored-after-declined-write.md · #1847 · 195f1543c1dc16fc3678c78e4a6849c33124953a
+- BUG-391 · A New User's First Requests Still Deadlock, and the Retry Can Run Out · Resolved · 2027-01-02 · docs/records/bug-391-first-requests-deadlock.md · #1948 · 91e889842904a226c2d939eac2df1c9e0e3d9cbb
 - BUG-392 · A Stale Session Cookie Puts a Returning Visitor Behind the Sign-In Limit · Resolved · 2026-12-22 · docs/records/bug-392-stale-session-cookie-trips-sign-in-limit.md · #1887 · 05a2bfd40deb479231d07cbd0c13fd41cc3670bf
 - BUG-393 · A History Review That Fails to Load Has No Back Link · Resolved · 2026-12-22 · docs/records/bug-393-failed-history-review-has-no-back-link.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
 - BUG-394 · An Empty Session ID Makes a Review Show the Latest Attempt · Resolved · 2026-12-22 · docs/records/bug-394-empty-session-id-drops-the-attempt.md · #1888 · ddc53d5e7605ca6686c3f989db9b43178e29e74d
@@ -397,6 +398,9 @@ The frozen register histories up to 2026-10-05 are `docs/_archive/{bugs,debt}/re
 - BUG-409 · Leaving the Page Loses a Half-Written Report · Resolved · 2027-01-01 · docs/records/bug-409-half-written-report-is-lost.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
 - BUG-410 · The Feedback Form Hides Its Error, and Submit on a Small Phone · Resolved · 2027-01-01 · docs/records/bug-410-feedback-form-hides-its-error.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
 - BUG-412 · A Slow Request Can Hold Back an Exam's Last Answer · Resolved · 2027-01-01 · docs/records/bug-412-exam-submission-waits.md · #1938 · 286480e088cb02a231586a52ddd85b765fdf07a8
+- BUG-415 · Feedback Fails on an Answer Given Outside the Session · Resolved · 2027-01-02 · docs/records/bug-415-feedback-on-an-answer-outside-the-session.md · #1948 · 91e889842904a226c2d939eac2df1c9e0e3d9cbb
+- BUG-416 · Messages at the Bottom of the Page Are See-Through · Resolved · 2027-01-02 · docs/records/bug-416-messages-are-see-through.md · #1948 · 91e889842904a226c2d939eac2df1c9e0e3d9cbb
+- BUG-417 · A Practice Page's Buttons Wait for Its Background Reads · Resolved · 2027-01-02 · docs/records/bug-417-buttons-wait-for-background-reads.md · #1948 · 91e889842904a226c2d939eac2df1c9e0e3d9cbb
 
 ## Debt
 

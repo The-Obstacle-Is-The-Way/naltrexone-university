@@ -15,6 +15,7 @@ import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-di
 import { isApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 
 export type StripeWebhookRouteContainer = {
   logger: Pick<Logger, 'error' | 'warn'>;
@@ -28,7 +29,10 @@ export function createWebhookHandler(
     deps: StripeWebhookDeps,
     input: StripeWebhookInput,
   ) => Promise<void>,
+  alert: (kind: FailedWebhookKind) => Promise<void>,
 ) {
+  const reportFailure = () => alert('webhook_failed.stripe');
+
   // biome-ignore lint/correctness/noComponentHookFactories: the Next.js POST route handler, not a React component.
   return async function POST(req: Request) {
     const signature = req.headers.get('stripe-signature');
@@ -47,6 +51,7 @@ export function createWebhookHandler(
       policy: STRIPE_WEBHOOK_RATE_LIMIT,
       logger: container.logger,
       logMessage: 'Stripe webhook rate limiter failed',
+      reportFailure,
     });
     if (refusal) return refusal;
 
@@ -78,6 +83,7 @@ export function createWebhookHandler(
             { error: projectSafeErrorDiagnostics(error) },
             'Stripe webhook validation failed',
           );
+          await reportFailure();
         }
         return NextResponse.json(
           { error: 'Webhook validation failed' },
@@ -89,6 +95,7 @@ export function createWebhookHandler(
         { error: projectSafeErrorDiagnostics(error) },
         'Stripe webhook failed',
       );
+      await reportFailure();
       return NextResponse.json(
         { error: 'Webhook processing failed' },
         { status: HTTP_INTERNAL_SERVER_ERROR },

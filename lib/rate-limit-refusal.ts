@@ -22,6 +22,8 @@ export type RateLimitRefusalInput = {
   /** What the route logs, with the projected error, when its limiter fails. */
   logMessage: string;
   logContext?: LoggerContext;
+  /** Tells the owner when the limiter fails, where nobody else would. */
+  reportFailure?: () => Promise<void>;
   /** The route's own fields for both refusal bodies, such as health's `ok`. */
   body?: Record<string, unknown>;
 };
@@ -59,6 +61,7 @@ export async function refuseRateLimitedRequest(
       { ...input.logContext, error: projectSafeErrorDiagnostics(error) },
       input.logMessage,
     );
+    await input.reportFailure?.();
     return NextResponse.json(
       { ...input.body, error: 'Rate limiter unavailable' },
       { status: HTTP_SERVICE_UNAVAILABLE },

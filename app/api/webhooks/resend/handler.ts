@@ -17,6 +17,7 @@ import { projectSafeErrorDiagnostics } from '@/src/adapters/shared/safe-error-di
 import { isApplicationError } from '@/src/application/errors';
 import type { RateLimiter } from '@/src/application/ports/gateways';
 import type { Logger } from '@/src/application/ports/logger';
+import type { FailedWebhookKind } from '@/src/application/ports/operational-alerts';
 
 export type ResendWebhookRouteContainer = {
   logger: Logger;
@@ -29,7 +30,10 @@ export type ResendWebhookRouteContainer = {
 // signature is verified over the raw body before anything is parsed.
 export function createResendWebhookHandler(
   createContainer: () => ResendWebhookRouteContainer,
+  alert: (kind: FailedWebhookKind) => Promise<void>,
 ) {
+  const reportFailure = () => alert('webhook_failed.resend');
+
   // biome-ignore lint/correctness/noComponentHookFactories: the Next.js POST route handler, not a React component.
   return async function POST(req: Request) {
     const container = createContainer();
@@ -40,6 +44,7 @@ export function createResendWebhookHandler(
       policy: RESEND_WEBHOOK_RATE_LIMIT,
       logger: container.logger,
       logMessage: 'Resend webhook rate limiter failed',
+      reportFailure,
     });
     if (refusal) return refusal;
 
@@ -52,6 +57,7 @@ export function createResendWebhookHandler(
           { route: '/api/webhooks/resend' },
           'Resend webhook is not configured',
         );
+        await reportFailure();
         return NextResponse.json(
           { error: 'Webhook not configured' },
           { status: HTTP_SERVICE_UNAVAILABLE },
@@ -90,6 +96,7 @@ export function createResendWebhookHandler(
           { error: projectSafeErrorDiagnostics(error) },
           'Resend webhook payload invalid',
         );
+        await reportFailure();
         return NextResponse.json(
           { error: 'Webhook validation failed' },
           { status: HTTP_BAD_REQUEST },
@@ -99,6 +106,7 @@ export function createResendWebhookHandler(
         { error: projectSafeErrorDiagnostics(error) },
         'Resend webhook failed',
       );
+      await reportFailure();
       return NextResponse.json(
         { error: 'Webhook processing failed' },
         { status: HTTP_INTERNAL_SERVER_ERROR },

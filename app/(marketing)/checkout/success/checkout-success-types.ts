@@ -5,12 +5,18 @@ import type {
   RateLimiter,
 } from '@/src/application/ports/gateways';
 import type {
+  OperationalAlertKind,
+  OperationalAlerts,
+} from '@/src/application/ports/operational-alerts';
+import type {
   StripeCustomerRepository,
   SubscriptionRepository,
 } from '@/src/application/ports/repositories';
 import type { SubscriptionStatus } from '@/src/domain/value-objects';
 
 export type StripeCheckoutSessionLike = {
+  mode?: unknown;
+  status?: unknown;
   customer?: unknown;
   subscription?: unknown;
 };
@@ -79,6 +85,8 @@ export type CheckoutSuccessDeps = {
   transaction: <T>(
     fn: (tx: CheckoutSuccessTransaction) => Promise<T>,
   ) => Promise<T>;
+  // DEBT-559: returns at once, since the redirect after it waits for nothing.
+  alertAfterReply?: (kind: OperationalAlertKind) => void;
 };
 
 export type SyncCheckoutSuccessInput = {
@@ -117,9 +125,13 @@ export type CheckoutSuccessContainerLike = {
   };
   createStripeCustomerRepository: (tx: unknown) => StripeCustomerRepository;
   createSubscriptionRepository: (tx?: unknown) => SubscriptionRepository;
+  createOperationalAlerts: () => OperationalAlerts;
 };
 
 export type CheckoutSuccessModuleLoaders = {
   loadContainer: () => Promise<{ createRequestContainer: () => unknown }>;
   loadClerkServer: () => Promise<{ auth: () => Promise<ClerkAuthLike> }>;
+  loadNextServer: () => Promise<{
+    after: (work: () => Promise<void>) => void;
+  }>;
 };

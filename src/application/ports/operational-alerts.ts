@@ -66,6 +66,14 @@ export const OPERATIONAL_ALERT_KINDS = [
   // Vercel's login, or its configured address is unset or malformed. Every
   // preview shares the database that holds the real question bank.
   'preview_login_unconfirmed',
+  // DEBT-559: a request or a webhook failed, and the database did not answer
+  // the alert about it either. Then every request fails, and this one kind
+  // says so for all of them.
+  'database_unavailable',
+  // DEBT-559: the page that Stripe sends a buyer back to said that the checkout
+  // failed, or that it cannot confirm it. Stripe says that the purchase went
+  // through, or something of ours failed before Stripe could say so.
+  'completed_checkout_unconfirmed',
   // A periodic drill that proves the alert path works; no action needed.
   'operational_alert_drill',
 ] as const;
@@ -112,8 +120,28 @@ export type PageRequest =
  */
 export type RefusedPageRequestKind = `page_request_refused.${PageRequest}`;
 
+/** DEBT-559: this request failed, and the fault is ours, whoever sent it. */
+export type FailedPageRequestKind = `page_request_failed.${PageRequest}`;
+
+/**
+ * DEBT-559: the server refused to sell under old terms, twice in half an hour
+ * to the same learner. So the form goes on showing them.
+ */
+export type OldTermsKind = `page_shows_old_terms.${PageRequest}`;
+
+/**
+ * DEBT-559: a webhook passed its signature check, and then our own code failed
+ * it. Nobody but the provider can send one of those.
+ */
+export type WebhookProvider = 'clerk' | 'resend' | 'stripe';
+export type FailedWebhookKind = `webhook_failed.${WebhookProvider}`;
+
 export type OperationalAlertKind =
-  (typeof OPERATIONAL_ALERT_KINDS)[number] | RefusedPageRequestKind;
+  | (typeof OPERATIONAL_ALERT_KINDS)[number]
+  | RefusedPageRequestKind
+  | FailedPageRequestKind
+  | OldTermsKind
+  | FailedWebhookKind;
 
 export type OperationalAlert = {
   kind: OperationalAlertKind;

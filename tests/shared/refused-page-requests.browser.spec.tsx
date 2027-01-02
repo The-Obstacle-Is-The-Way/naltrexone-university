@@ -58,7 +58,8 @@ it.each(Object.entries(clientActions))(
   'looks at every request a page can send: %s',
   async (name, request) => {
     vi.mocked(submitExpiredExam).mockRejectedValue(new Error('No network'));
-    await request(null as never).catch(() => undefined);
+    // @ts-expect-error No page sends null.
+    await request(null).catch(() => undefined);
 
     await expect(failOnRefusedPageRequests()).rejects.toThrow(
       `  ${name}(null): `,

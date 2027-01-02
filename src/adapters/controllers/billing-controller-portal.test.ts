@@ -147,19 +147,17 @@ describe('billing-controller createPortalSession', () => {
     ]);
   });
 
-  it('returns VALIDATION_ERROR when fresh portal session output is invalid', async () => {
+  // DEBT-559: our reply broke its own check, so the request was not at fault.
+  it('returns INTERNAL_ERROR when fresh portal session output is invalid', async () => {
     const deps = createBillingControllerDeps({
       portalOutput: { url: '' },
     });
 
     const result = await createPortalSession({}, deps);
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       ok: false,
-      error: {
-        code: 'VALIDATION_ERROR',
-        fieldErrors: { url: expect.any(Array) },
-      },
+      error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
     });
     expect(deps.createPortalSessionUseCase.inputs).toEqual([
       {
@@ -169,7 +167,7 @@ describe('billing-controller createPortalSession', () => {
     ]);
   });
 
-  it('replays identical field errors when keyed portal output is invalid', async () => {
+  it('replays the internal error when keyed portal output is invalid', async () => {
     const rateLimiter = new FakeRateLimiter();
     const deps = createBillingControllerDeps({
       portalOutput: { url: '' },
@@ -184,13 +182,7 @@ describe('billing-controller createPortalSession', () => {
 
     expect(first).toEqual({
       ok: false,
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid input',
-        fieldErrors: {
-          url: ['Too small: expected string to have >=1 characters'],
-        },
-      },
+      error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
     });
     expect(second).toEqual(first);
     expect(deps.createPortalSessionUseCase.inputs).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { alertAfterReply } from '@/lib/alert-after-reply';
 import { createContainer } from '@/lib/container';
 import { createResendWebhookHandler } from './handler';
 
@@ -14,4 +15,4 @@ export const POST = createResendWebhookHandler(() => {
     recordProviderOutcome:
       container.createRecordRenewalNoticeProviderOutcomeUseCase(),
   };
-});
+}, alertAfterReply);

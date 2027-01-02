@@ -28,6 +28,7 @@ describe('transaction-bound lock wiring', () => {
     for (const factory of [
       'createStripeEventRepository',
       'createSubscriptionRepository',
+      'createUserRepository',
     ]) {
       expect(controllerFactories).toContain(`repositories.${factory}(tx)`);
     }

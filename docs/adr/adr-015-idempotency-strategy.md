@@ -161,3 +161,7 @@ One change to Section 3 and one correction of fact (DEBT-414 F19b). The claim-ex
 Sections 3 and 4 distinguish a direct cancellation review from management (DEBT-549). The two management forms keep their render-time keys. The separate **Cancel subscription** action sends no key or subscription ID. The controller ignores any supplied key and checks the rate limit, current subscription and ownership on each visit. Replaying a URL could bypass those checks after the subscription changed.
 
 The gateway gives a cancellation review a fresh `portal_cancel:` key, reused only for transport retries of that request. This separates the [Stripe deep link](https://docs.stripe.com/customer-management/portal-deep-links) from a management session with different parameters. Opening a review makes no subscription change. Stripe asks the subscriber to confirm.
+
+## Amendment — 2027-01-02
+
+A change to what a cached error says, not to when one is cached (DEBT-559). An output that fails its schema used to be stored as `VALIDATION_ERROR`, "Invalid input". `executeIdempotent` now turns that `ZodError` into a `BrokenReplyError` first, and stores it as `INTERNAL_ERROR`, still whatever the policy returns. So the first reply and every replay say that we failed, not that the request was wrong.
