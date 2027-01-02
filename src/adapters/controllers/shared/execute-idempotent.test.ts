@@ -244,9 +244,10 @@ describe('executeIdempotent inputs', () => {
     >().toEqualTypeOf<{ shouldCacheError: (error: unknown) => boolean }>();
   });
 
-  // DEBT-529 kept this: a schema refusal is deterministic, so it is cached
-  // even under a policy that caches nothing else.
-  it('caches a thrown validation error even when the action policy declines to cache', async () => {
+  // DEBT-529 kept this: a reply that our own check refuses is deterministic,
+  // so it is cached even under a policy that caches nothing else. DEBT-559: it
+  // is our failure, and a repeat must not read as the page's mistake either.
+  it('caches a reply of ours that breaks its check as our own failure, whatever the policy', async () => {
     const deps = createDeps();
     const schema = z.object({ value: z.number() });
     const execute = vi.fn(async () => schema.parse({ value: 'not a number' }));
@@ -260,8 +261,12 @@ describe('executeIdempotent inputs', () => {
       execute,
     };
 
-    await expect(executeIdempotent(args)).rejects.toBeDefined();
-    await expect(executeIdempotent(args)).rejects.toBeDefined();
+    for (const attempt of ['first', 'repeat']) {
+      await expect(executeIdempotent(args), attempt).rejects.toMatchObject({
+        code: 'INTERNAL_ERROR',
+        fieldErrors: undefined,
+      });
+    }
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(deps.idempotencyKeyRepository.calls).toContain('storeError');

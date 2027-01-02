@@ -1,4 +1,8 @@
-import { ZodError, type ZodType } from 'zod';
+import type { ZodType } from 'zod';
+import {
+  asBrokenReply,
+  BrokenReplyError,
+} from '@/src/adapters/shared/broken-reply-error';
 import {
   type IdempotencyOutcomeStoreFailurePolicy,
   withIdempotency,
@@ -62,8 +66,14 @@ export async function executeIdempotent<TOutput>({
     parseResult: (value) => outputSchema.parse(value),
     ...(beforeExecute ? { beforeExecute } : {}),
     shouldCacheError: (error) =>
-      error instanceof ZodError || shouldCacheError(error),
+      error instanceof BrokenReplyError || shouldCacheError(error),
     ...(outcomeStoreFailurePolicy ? { outcomeStoreFailurePolicy } : {}),
-    execute,
+    execute: async () => {
+      try {
+        return await execute();
+      } catch (error) {
+        throw asBrokenReply(error);
+      }
+    },
   });
 }

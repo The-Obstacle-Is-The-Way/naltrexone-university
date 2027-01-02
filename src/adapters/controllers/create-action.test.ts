@@ -229,16 +229,53 @@ describe('createAction', () => {
       ['something that is not there', new ApplicationError('NOT_FOUND', 'No')],
       ['a conflict', new ApplicationError('CONFLICT', 'Ended')],
       ['a failure of our own', new Error('boom')],
-      [
-        'a reply of ours that fails its own check',
-        z.object({ count: z.number() }).safeParse({}).error,
-      ],
     ])('is not %s', async (_case, error) => {
       const execute = async () => {
         throw error;
       };
 
       await expect(refusalsReported({ execute }, input)).resolves.toEqual([]);
+    });
+
+    it('is not a reply of ours that breaks our own check, which is our failure', async () => {
+      const replySchema = z.object({ rows: z.array(z.string()) });
+      const reported: RefusedRequest[] = [];
+      const logger = new FakeLogger();
+      const action = createAction({
+        action: 'setBookmark',
+        schema,
+        getDeps: async () => ({}),
+        execute: async () => replySchema.parse({ rows: [1] }),
+      });
+
+      const reply = await action(
+        input,
+        {},
+        {
+          logger,
+          reportRefusal: async (refused) => {
+            reported.push(refused);
+          },
+        },
+      );
+
+      expect(reply).toEqual({
+        ok: false,
+        error: { code: 'INTERNAL_ERROR', message: 'Internal error' },
+      });
+      expect(reported).toEqual([]);
+      expect(logger.errorCalls).toEqual([
+        {
+          context: {
+            action: 'setBookmark',
+            err: expect.objectContaining({
+              code: 'INTERNAL_ERROR',
+              fields: ['rows'],
+            }),
+          },
+          msg: 'Unhandled error in controller',
+        },
+      ]);
     });
 
     it('is reported before the visitor has their reply', async () => {

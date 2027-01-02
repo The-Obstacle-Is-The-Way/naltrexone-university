@@ -38,7 +38,7 @@ const REQUEST_ID_PATTERN = /^req_[A-Za-z0-9]{1,128}$/;
 
 const MAX_CAUSE_DEPTH = 8;
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
-const ERROR_CLASS_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const IDENTIFIER_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const POSTGRES_IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_$]{0,62}$/;
 
 export type SafeErrorDiagnostics = Readonly<{
@@ -51,6 +51,8 @@ export type SafeErrorDiagnostics = Readonly<{
   networkCode?: string;
   requestId?: string;
   statusCode?: number;
+  /** The names of the fields that a check of ours refused. */
+  fields?: readonly string[];
 }>;
 
 function safelyInspect<T>(inspect: () => T): T | null {
@@ -66,7 +68,7 @@ function getErrorClassName(value: object): string | null {
   return safelyInspect(() => {
     if (!(value instanceof Error)) return null;
     const name = value.constructor.name;
-    return ERROR_CLASS_PATTERN.test(name) ? name : null;
+    return IDENTIFIER_PATTERN.test(name) ? name : null;
   });
 }
 
@@ -103,6 +105,19 @@ function getConstraint(value: object): string | null {
     POSTGRES_IDENTIFIER_PATTERN.test(candidate)
     ? candidate
     : null;
+}
+
+// By name and shape, not by Zod's own class: browser code shares this file, and
+// importing Zod here would send all of it to every visitor.
+function getRefusedFields(value: object): string[] | null {
+  return safelyInspect(() => {
+    const { name, issues } = value as { name?: unknown; issues?: unknown };
+    if (name !== 'ZodError' || !Array.isArray(issues)) return null;
+    const fields = issues.map((issue) => issue?.path?.[0]);
+    return [...new Set(fields)].filter(
+      (field) => typeof field === 'string' && IDENTIFIER_PATTERN.test(field),
+    );
+  });
 }
 
 function getCause(value: object): { found: boolean; value?: unknown } | null {
@@ -149,6 +164,7 @@ export function projectSafeErrorDiagnostics(
   let code: ApplicationErrorCode | null = null;
   let sqlState: string | null = null;
   let constraint: string | null = null;
+  let fields: string[] | null = null;
   let current = error;
   let vendor: Partial<SafeErrorDiagnostics> = {};
 
@@ -159,6 +175,7 @@ export function projectSafeErrorDiagnostics(
     code ??= getApplicationErrorCode(current);
     sqlState ??= getSqlState(current);
     constraint ??= getConstraint(current);
+    fields ??= getRefusedFields(current);
     vendor = { ...vendorDiagnostics(current), ...vendor };
 
     const cause = getCause(current);
@@ -172,5 +189,6 @@ export function projectSafeErrorDiagnostics(
     ...(code ? { code } : {}),
     ...(sqlState ? { sqlState } : {}),
     ...(constraint ? { constraint } : {}),
+    ...(fields ? { fields } : {}),
   };
 }
