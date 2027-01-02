@@ -95,6 +95,14 @@ export async function syncCheckoutSuccess(
   const d = await getCheckoutSuccessDeps(deps);
   let isPurchaseComplete = false;
 
+  // DEBT-559: the buyer now reads that the checkout failed, and may buy again.
+  let isReported = false;
+  const reportUnconfirmedPurchase = () => {
+    if (!isPurchaseComplete || isReported) return;
+    isReported = true;
+    d.alertAfterReply?.('completed_checkout_unconfirmed');
+  };
+
   const fail = (
     reason: string,
     context: Record<string, unknown> = {},
@@ -114,9 +122,7 @@ export async function syncCheckoutSuccess(
       },
       'Checkout success validation failed',
     );
-    // DEBT-559: the buyer now reads "Checkout failed", and may buy again.
-    if (isPurchaseComplete)
-      d.alertAfterReply?.('completed_checkout_unconfirmed');
+    reportUnconfirmedPurchase();
     return redirectFn(CHECKOUT_ERROR_ROUTE);
   };
 
@@ -349,71 +355,80 @@ export async function syncCheckoutSuccess(
     };
   };
 
+  const storePurchase = async (): Promise<EffectiveSubscription> => {
+    try {
+      const { observation, write } = await persistSubscriptionObservation({
+        userId: user.id,
+        readVersion: (userId) =>
+          d.subscriptionVersions.findObservationVersionByUserId(userId),
+        retrieve: retrieveObservation,
+        getUserId: (subscription) => subscription.userId,
+        persist: (subscription, expectedVersion) =>
+          d.transaction(async ({ stripeCustomers, subscriptions }) => {
+            // Stripe webhook, checkout-success, and reconcile use advisory(user)
+            // -> stripe_subscriptions -> stripe_customers. User deletion is the
+            // fourth writer and takes the same advisory before its inverse cascade.
+            const result = await subscriptions.upsert({
+              userId: subscription.userId,
+              externalSubscriptionId: subscription.externalSubscriptionId,
+              plan: subscription.plan,
+              status: subscription.status,
+              currentPeriodEnd: subscription.currentPeriodEnd,
+              cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+              startedAt: subscription.startedAt,
+              billingCycleAnchor: subscription.billingCycleAnchor,
+              expectedVersion,
+            });
+
+            if (result.persisted) {
+              await stripeCustomers.insert(user.id, stripeCustomerId, {
+                conflictStrategy: 'authoritative',
+              });
+            }
+
+            return result;
+          }),
+      });
+
+      return write.persisted ? observation : write.current;
+    } catch (error) {
+      if (!isSubscriptionObservationAttemptsExhaustedError(error)) {
+        throw error;
+      }
+
+      const logContext = {
+        attempts: error.attempts,
+        reason: error.reason,
+        userId: user.id,
+      };
+      const current = await d.transaction(({ subscriptions }) =>
+        subscriptions.findByUserId(user.id),
+      );
+      if (current === null) {
+        d.logger.error(
+          logContext,
+          'Checkout success CAS exhausted with no current subscription row',
+        );
+        throw error;
+      }
+
+      d.logger.info(
+        logContext,
+        'Checkout success recovered entitlement from current row after CAS exhaustion',
+      );
+      return current;
+    }
+  };
+
   let effectiveSubscription: EffectiveSubscription;
   try {
-    const { observation, write } = await persistSubscriptionObservation({
-      userId: user.id,
-      readVersion: (userId) =>
-        d.subscriptionVersions.findObservationVersionByUserId(userId),
-      retrieve: retrieveObservation,
-      getUserId: (subscription) => subscription.userId,
-      persist: (subscription, expectedVersion) =>
-        d.transaction(async ({ stripeCustomers, subscriptions }) => {
-          // Stripe webhook, checkout-success, and reconcile use advisory(user)
-          // -> stripe_subscriptions -> stripe_customers. User deletion is the
-          // fourth writer and takes the same advisory before its inverse cascade.
-          const result = await subscriptions.upsert({
-            userId: subscription.userId,
-            externalSubscriptionId: subscription.externalSubscriptionId,
-            plan: subscription.plan,
-            status: subscription.status,
-            currentPeriodEnd: subscription.currentPeriodEnd,
-            cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-            startedAt: subscription.startedAt,
-            billingCycleAnchor: subscription.billingCycleAnchor,
-            expectedVersion,
-          });
-
-          if (result.persisted) {
-            await stripeCustomers.insert(user.id, stripeCustomerId, {
-              conflictStrategy: 'authoritative',
-            });
-          }
-
-          return result;
-        }),
-    });
-
-    effectiveSubscription = write.persisted ? observation : write.current;
+    effectiveSubscription = await storePurchase();
   } catch (error) {
     if (error instanceof PurchaseOnAnotherAccount) {
       return { purchaseOnAnotherAccount: true };
     }
-    if (!isSubscriptionObservationAttemptsExhaustedError(error)) {
-      throw error;
-    }
-
-    const logContext = {
-      attempts: error.attempts,
-      reason: error.reason,
-      userId: user.id,
-    };
-    const current = await d.transaction(({ subscriptions }) =>
-      subscriptions.findByUserId(user.id),
-    );
-    if (current === null) {
-      d.logger.error(
-        logContext,
-        'Checkout success CAS exhausted with no current subscription row',
-      );
-      throw error;
-    }
-
-    d.logger.info(
-      logContext,
-      'Checkout success recovered entitlement from current row after CAS exhaustion',
-    );
-    effectiveSubscription = current;
+    reportUnconfirmedPurchase();
+    throw error;
   }
 
   const effectiveStatus = effectiveSubscription.status;

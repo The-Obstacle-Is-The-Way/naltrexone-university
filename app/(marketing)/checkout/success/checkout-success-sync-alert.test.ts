@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ApplicationError } from '@/src/application/errors';
+import type { SubscriptionUpsertResult } from '@/src/application/ports/repositories';
 import {
   FakeAuthGateway,
   FakeLogger,
@@ -42,15 +44,27 @@ const withUnknownPrice: StripeSubscriptionLike = {
   },
 };
 
+class UnwritableSubscriptions extends FakeSubscriptionRepository {
+  override async upsert(): Promise<SubscriptionUpsertResult> {
+    throw new ApplicationError('INTERNAL_ERROR', 'connection lost');
+  }
+}
+
+class AlwaysOvertakenSubscriptions extends FakeSubscriptionRepository {
+  override async upsert(): Promise<SubscriptionUpsertResult> {
+    return { persisted: false, reason: 'version_conflict' };
+  }
+}
+
 /** The alerts after someone returns from Stripe to this session's page. */
 async function alertsAfterVisit(
   session: StripeCheckoutSessionLike,
-  subscription: StripeSubscriptionLike = subscribed,
+  subscription: StripeSubscriptionLike | Error = subscribed,
   sessionId: string | null = 'cs_test',
+  subscriptions = new FakeSubscriptionRepository(),
 ) {
   const alerts: string[] = [];
   const stripeCustomers = new FakeStripeCustomerRepository();
-  const subscriptions = new FakeSubscriptionRepository();
   const deps: CheckoutSuccessDeps = {
     authGateway: new FakeAuthGateway(buyer),
     subscriptionVersions: subscriptions,
@@ -64,7 +78,12 @@ async function alertsAfterVisit(
     rateLimiter: new FakeRateLimiter(),
     stripe: {
       checkout: { sessions: { retrieve: async () => session } },
-      subscriptions: { retrieve: async () => subscription },
+      subscriptions: {
+        retrieve: async () => {
+          if (subscription instanceof Error) throw subscription;
+          return subscription;
+        },
+      },
     },
     priceIds: { monthly: 'price_monthly', annual: 'price_annual' },
     appUrl: 'https://example.com',
@@ -91,6 +110,38 @@ describe('the alert about a completed checkout that the page cannot confirm', ()
       outcome: '/pricing?checkout=error',
     });
   });
+
+  // The buyer then sees the page's own error, which also leads to Pricing.
+  it.each([
+    [
+      'Stripe does not return the subscription',
+      new Error('No such subscription'),
+      new FakeSubscriptionRepository(),
+      'No such subscription',
+    ],
+    [
+      'the database does not take it',
+      subscribed,
+      new UnwritableSubscriptions(),
+      'connection lost',
+    ],
+    [
+      'something else overtakes every attempt to store it',
+      subscribed,
+      new AlwaysOvertakenSubscriptions(),
+      'Subscription observation version conflicted after 3 attempts',
+    ],
+  ])(
+    'goes out once when %s, and the error stays as it was',
+    async (_case, subscription, subscriptions, message) => {
+      await expect(
+        alertsAfterVisit(purchase, subscription, 'cs_test', subscriptions),
+      ).resolves.toEqual({
+        alerts: ['completed_checkout_unconfirmed'],
+        outcome: expect.stringContaining(message),
+      });
+    },
+  );
 
   it.each([
     ['that is unfinished', { ...purchase, status: 'open', subscription: null }],
