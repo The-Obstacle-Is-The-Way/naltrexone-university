@@ -55,7 +55,7 @@ The owner's delegate decided on 2027-01-01 to do first what options 1 and 3 shar
 5. Without a question on it, the page says "Loading question…" as soon as the learner opens one.
 6. A refused mark says that time is up only while its question is on the page. Another question waits for the page's own zero, and goes in with its own choice.
 
-Fifty mistakes were planted one at a time, in the page's older guards and in these fixes. An independent reviewer chose 23 of them. The two files with the tables notice 37, and other page tests 11. The last two change nothing that a learner could meet.
+Fifty mistakes were planted one at a time, in the page's older guards and in the first five fixes. An independent reviewer chose 23 of them. The two files with the tables notice 37, and other page tests 11. The last two change nothing that a learner could meet.
 
 **What stays.** Each request keeps its own guard, key and retries (DEBT-461, DEBT-529). The server judges expiry (BUG-347). A page that the learner leaves and reopens keeps an unsaved choice. If they pressed **Next** before they left, and its save is slow, the page still goes on to the next question when they are back.
 
@@ -64,7 +64,7 @@ Fifty mistakes were planted one at a time, in the page's older guards and in the
 - [x] The table covers these 228 pairs, and fails if a late reply gets through (2027-01-02). This record says which option follows, and why.
 - [x] An exam that is gone offers **Return to dashboard**, and nothing that would act on the exam, wherever the page learns of it (2027-01-02).
 - [x] The table has no exceptions. The browser tests of the page and the clock (`hooks/use-practice-session-page-model*.browser.spec.tsx`, `hooks/use-exam-timer*.browser.spec.tsx`) and `tests/e2e/exam-timing.spec.ts` keep their expectations, except for **Try again** on an exam that is gone (2027-01-02).
-- [x] Random exams that leave, return and reach zero on a bad network lose a last choice only if its submission arrives more than 15 seconds late, as before (BUG-412): 2,800 exams and 500 tutor sessions on 2027-01-02. In 400 more, a second tab could end the exam first, and then that submission counted (R40). The runner imitates Next's internals, so it is not in the repository. It is in `.git/claude-ops/practice-session-fuzz/` of the clone that built it, with instructions.
+- [x] Random exams that leave, return and reach zero on a bad network lose a last choice only if its submission arrives more than 15 seconds late, as before (BUG-412): 2,800 exams and 500 tutor sessions on 2027-01-02. In 400 more, a second tab could end the exam first, and then that submission counted (R40). They ran before the sixth fix, and did not meet that fault. 500 more, with slow marks in their last seconds, did: without that fix the page lost a choice in 14 of them, with it in none. The runner imitates Next's internals, so it is not in the repository. It is in `.git/claude-ops/practice-session-fuzz/` of the clone that built it, with instructions.
 - [ ] The fix passes [Practice Core Flows](../guides/qa/practice-core-flows.md) on the dev preview before its promotion.
 
 Corrected 2027-01-01: the record knew one small fault. It now names three, and says why the lost mark and the early error message happen.
